@@ -96,15 +96,13 @@ static bool PluginDescriptorIsValid(VoxelcraftPluginHost *host,
         return false;
     }
     if (descriptor->abi_version != VOXELCRAFT_PLUGIN_ABI_VERSION) {
-        PluginSetError(host, "plugin '%s' requires ABI %u (host ABI %u)",
-                       descriptor->id ? descriptor->id : "<unknown>",
+        PluginSetError(host, "plugin requires ABI %u (host ABI %u)",
                        descriptor->abi_version,
                        VOXELCRAFT_PLUGIN_ABI_VERSION);
         return false;
     }
     if (descriptor->struct_size < sizeof(VoxelcraftPluginDescriptor)) {
-        PluginSetError(host, "plugin '%s' descriptor is too small",
-                       descriptor->id ? descriptor->id : "<unknown>");
+        PluginSetError(host, "plugin descriptor is too small");
         return false;
     }
     if (!PluginIdIsValid(descriptor->id)) {

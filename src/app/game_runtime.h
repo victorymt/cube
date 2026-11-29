@@ -252,6 +252,7 @@ typedef struct GameRuntime {
   char debugTracePath[512];
 } GameRuntime;
 
+void GameRuntimePrintHelp(void);
 void GameRuntimeInit(GameRuntime *runtime, int argc, char **argv);
 
 /* Rejects any `--option` this build does not recognise, reporting the offending

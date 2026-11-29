@@ -514,10 +514,11 @@ static DebugControlCommand DebugControlParseWeather(DebugControl *control,
     }
     float fireRadius = 0.0f;
     float suppression = 1.0f;
+    int requiredEnd = 0;
     int fireFields = sscanf(
-        line, "weather fire suppress %d %d %d %f %f %c", &fireX,
-        &fireY, &fireZ, &fireRadius, &suppression, &trailing);
-    if ((fireFields == 4 || fireFields == 5) &&
+        line, "weather fire suppress %d %d %d %f %n%f %c", &fireX,
+        &fireY, &fireZ, &fireRadius, &requiredEnd, &suppression, &trailing);
+    if (((fireFields == 4 && !line[requiredEnd]) || fireFields == 5) &&
         fireX >= -1000000 && fireX <= 1000000 &&
         fireY >= -1000000 && fireY <= 1000000 &&
         fireZ >= -1000000 && fireZ <= 1000000 &&
@@ -558,9 +559,9 @@ static DebugControlCommand DebugControlParseWeather(DebugControl *control,
     }
     float tornadoDistance = 48.0f;
     int tornadoFields = sscanf(
-        line, "weather tornado force %f %u %f %c", &intensity, &frames,
-        &tornadoDistance, &trailing);
-    if ((tornadoFields == 2 || tornadoFields == 3) &&
+        line, "weather tornado force %f %u %n%f %c", &intensity, &frames,
+        &requiredEnd, &tornadoDistance, &trailing);
+    if (((tornadoFields == 2 && !line[requiredEnd]) || tornadoFields == 3) &&
         isfinite(intensity) && intensity >= 0.0f && intensity <= 1.0f &&
         frames >= 1u && frames <= 36000u && isfinite(tornadoDistance) &&
         tornadoDistance >= 8.0f && tornadoDistance <= 160.0f) {

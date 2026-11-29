@@ -707,23 +707,14 @@ static GameDebugDispatchResult GameDebugDispatchPersistenceCommand(
         }
         return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_UNDO:
-        if (game->screen == SCREEN_PLAYING && UndoBlockEdit()) {
-            DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL undo result=ok\n");
-        } else {
-            DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL undo result=empty\n");
-        }
+    case DEBUG_CONTROL_COMMAND_REDO: {
+        bool undo = command == DEBUG_CONTROL_COMMAND_UNDO;
+        bool changed = game->screen == SCREEN_PLAYING &&
+                       (undo ? UndoBlockEdit() : RedoBlockEdit());
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL %s result=%s\n",
+                          undo ? "undo" : "redo", changed ? "ok" : "empty");
         return GAME_DEBUG_DISPATCH_HANDLED;
-    case DEBUG_CONTROL_COMMAND_REDO:
-        if (game->screen == SCREEN_PLAYING && RedoBlockEdit()) {
-            DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL redo result=ok\n");
-        } else {
-            DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL redo result=empty\n");
-        }
-        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_LOAD:
         if (game->screen == SCREEN_PLAYING) {
             if (GameLoadMap(&game->player)) {

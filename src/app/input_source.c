@@ -107,8 +107,6 @@ void InputSourceInit(InputSource *source)
 
 bool InputSourceInjectPointer(InputSource *source, InputPoint point)
 {
-    if (!source) return false;
-    source->syntheticPointerActive = true;
     return QueueEvent(source, &(InputEvent){
         .type = INPUT_EVENT_POINTER_MOVE,
         .point = point
@@ -127,6 +125,8 @@ bool InputSourceInjectButton(InputSource *source, InputButton button, bool down)
 bool InputSourceInjectClick(InputSource *source, InputPoint point,
                             InputButton button)
 {
+    if (!source || button < 0 || button >= INPUT_BUTTON_COUNT ||
+        source->pendingCount > INPUT_EVENT_MAX_EVENTS - 3u) return false;
     return InputSourceInjectPointer(source, point) &&
            InputSourceInjectButton(source, button, true) &&
            InputSourceInjectButton(source, button, false);
@@ -210,9 +210,7 @@ static InputModifiers PhysicalModifiers(void)
 static void CaptureInjectedFrame(InputSource *source)
 {
     source->frame.injected = true;
-    if (!source->syntheticPointerActive) {
-        source->syntheticPointer = source->lastPointer;
-    }
+    source->syntheticPointer = source->lastPointer;
     source->syntheticPointerDelta = (InputPoint){ 0 };
     for (size_t i = 0; i < source->pendingCount; i++) {
         InputEvent event = source->pending[i];

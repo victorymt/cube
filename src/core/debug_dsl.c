@@ -99,9 +99,10 @@ static bool DebugDslLexerString(DebugDslLexer *lexer, size_t startOffset,
          lexer->source[lexer->offset] != '"') {
     unsigned char current = (unsigned char)lexer->source[lexer->offset++];
     if (current == '\\') {
-      char escaped = lexer->source[lexer->offset++];
+      char escaped = lexer->source[lexer->offset];
       if (escaped == '\0')
         break;
+      lexer->offset++;
       switch (escaped) {
       case 'n':
         current = '\n';

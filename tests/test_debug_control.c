@@ -581,6 +581,10 @@ static void TestWeatherCommands(void)
     assert(DebugControlParseText(
                &control, "weather fire suppress 0 70 0 4 1.1") ==
            DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control, "weather tornado force 0.5 10 far") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control, "weather fire suppress 0 70 0 4 hard") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&control, "weather step 0") ==
            DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&control, "weather damage maybe") ==

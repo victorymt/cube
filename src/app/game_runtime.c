@@ -180,6 +180,14 @@ static const char *const kKnownOptions[] = {
     "--chunk-workers"
 };
 
+void GameRuntimePrintHelp(void) {
+  puts("Usage: voxelcraft [options]\nAccepted options:");
+  puts("  --help");
+  for (size_t i = 0; i < sizeof(kKnownOptions) / sizeof(*kKnownOptions); i++)
+    printf("  %s\n", kKnownOptions[i]);
+  puts("See docs/debug-dsl.md for arguments and examples.");
+}
+
 static bool IsKnownOption(const char *argument) {
   size_t count = sizeof(kKnownOptions) / sizeof(kKnownOptions[0]);
   for (size_t index = 0; index < count; index++) {

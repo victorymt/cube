@@ -80,6 +80,7 @@ static void TestInjectedClickAndPointerDelta(void)
 {
     InputSource source;
     InputSourceInit(&source);
+    source.lastPointer = (InputPoint){ 118, 75 };
     assert(InputSourceInjectClick(&source, (InputPoint){ 120.0f, 80.0f },
                                   INPUT_BUTTON_LEFT));
     assert(InputSourceHasInjectedInput(&source));
@@ -90,13 +91,13 @@ static void TestInjectedClickAndPointerDelta(void)
     assert(frame->eventCount == 3u);
     assert(frame->events[0].type == INPUT_EVENT_POINTER_MOVE);
     assert(frame->events[0].point.x == 120.0f && frame->events[0].point.y == 80.0f);
-    assert(frame->events[0].delta.x == 120.0f && frame->events[0].delta.y == 80.0f);
+    assert(frame->events[0].delta.x == 2.0f && frame->events[0].delta.y == 5.0f);
     assert(frame->events[1].type == INPUT_EVENT_BUTTON_DOWN);
     assert(frame->events[1].button == INPUT_BUTTON_LEFT);
     assert(frame->events[1].point.x == 120.0f && frame->events[1].point.y == 80.0f);
     assert(frame->events[2].type == INPUT_EVENT_BUTTON_UP);
     assert(frame->pointer.x == 120.0f && frame->pointer.y == 80.0f);
-    assert(frame->pointerDelta.x == 120.0f && frame->pointerDelta.y == 80.0f);
+    assert(frame->pointerDelta.x == 2.0f && frame->pointerDelta.y == 5.0f);
     assert(!frame->buttonsDown[INPUT_BUTTON_LEFT]);
     assert(!InputSourceHasInjectedInput(&source));
     assert(physicalReads == 0);
@@ -163,6 +164,12 @@ static void TestRejectedInjection(void)
     assert(!InputSourceInjectKey(&source, INPUT_KEY_UNKNOWN, true));
     assert(!InputSourceInjectWheel(&source, 0.0f / 0.0f));
     assert(!InputSourceInjectText(&source, 0));
+    for (size_t i = 0; i < INPUT_EVENT_MAX_EVENTS - 2u; i++)
+        assert(InputSourceInjectText(&source, 'x'));
+    assert(!InputSourceInjectClick(&source, (InputPoint){ 12, 9 }, INPUT_BUTTON_LEFT));
+    InputSourceCaptureFrame(&source, 1);
+    assert(source.frame.eventCount == INPUT_EVENT_MAX_EVENTS - 2u);
+    assert(!source.frame.buttonsDown[INPUT_BUTTON_LEFT]);
     assert(!InputSourceInjectFileDrop(&source, ""));
     assert(!InputSourceHasInjectedInput(&source));
     assert(physicalReads == 0);

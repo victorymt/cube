@@ -476,9 +476,10 @@ static bool DebugDslFormatValue(DebugDslValue value, char *output,
   if (!output || outputSize == 0u)
     return false;
   switch (value.type) {
-  case DEBUG_DSL_VALUE_BOOL:
-    snprintf(output, outputSize, "%s", value.as.boolean ? "true" : "false");
-    return strlen(output) < outputSize;
+  case DEBUG_DSL_VALUE_BOOL: {
+    int written = snprintf(output, outputSize, "%s", value.as.boolean ? "true" : "false");
+    return written >= 0 && (size_t)written < outputSize;
+  }
   case DEBUG_DSL_VALUE_NUMBER: {
     int written = snprintf(output, outputSize, "%.17g", value.as.number);
     return written >= 0 && (size_t)written < outputSize;
@@ -522,8 +523,15 @@ static bool DebugDslInterpolateCommand(DebugDslExecutor *executor,
     }
     size_t expressionStart = index + 2u;
     size_t end = expressionStart;
-    while (input[end] != '\0' && input[end] != '}')
-      end++;
+    bool quoted = false;
+    while (input[end]) {
+      if (!quoted && input[end] == '}') break;
+      if (quoted && input[end] == '\\' && input[end + 1]) end += 2;
+      else {
+        if (input[end] == '"') quoted = !quoted;
+        end++;
+      }
+    }
     if (input[end] != '}') {
       DebugDslSetError(error, DEBUG_DSL_ERROR_SYNTAX, statement->line,
                        statement->column + index,
@@ -546,18 +554,18 @@ static bool DebugDslInterpolateCommand(DebugDslExecutor *executor,
       return false;
     DebugDslValue value = {0};
     bool evaluated = DebugDslEvaluate(executor, expression, &value, error);
+    char *destination = output + outputLength;
+    bool formatted = evaluated && DebugDslFormatValue(
+        value, destination, DEBUG_DSL_MAX_COMMAND_TEXT - outputLength);
     DebugDslExpressionDestroy(expression);
-    if (!evaluated)
-      return false;
-    char formatted[256];
-    if (!DebugDslFormatValue(value, formatted, sizeof(formatted)) ||
-        !DebugDslAppendText(output, DEBUG_DSL_MAX_COMMAND_TEXT, &outputLength,
-                            formatted, strlen(formatted))) {
+    if (!evaluated) return false;
+    if (!formatted) {
       DebugDslSetError(error, DEBUG_DSL_ERROR_LIMIT, statement->line,
                        statement->column + index,
                        "expanded command value is too long");
       return false;
     }
+    outputLength += strlen(destination);
     index = end + 1u;
   }
   return true;

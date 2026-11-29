@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stddef.h>
+#include <string.h>
 
 static int load_count;
 static int unload_count;
@@ -254,6 +255,12 @@ int main(int argc, char **argv)
     assert(!VoxelcraftPluginHostRegister(&host, &DUPLICATE));
     assert(VoxelcraftPluginHostLastError(&host)[0] != '\0');
     assert(!VoxelcraftPluginHostRegister(&host, &BAD_ABI));
+    VoxelcraftPluginDescriptor shortDescriptor = {
+        .abi_version = VOXELCRAFT_PLUGIN_ABI_VERSION,
+        .struct_size = offsetof(VoxelcraftPluginDescriptor, id)
+    };
+    assert(!VoxelcraftPluginHostRegister(&host, &shortDescriptor));
+    assert(strstr(VoxelcraftPluginHostLastError(&host), "too small"));
     assert(VoxelcraftPluginHostCount(&host) == 2u);
 
     int user_data = 7;

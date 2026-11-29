@@ -13,7 +13,6 @@ typedef struct InputSource {
     InputPoint lastPointer;
     InputPoint syntheticPointer;
     InputPoint syntheticPointerDelta;
-    bool syntheticPointerActive;
     bool syntheticButtonsDown[INPUT_BUTTON_COUNT];
     bool syntheticKeysDown[INPUT_KEY_COUNT];
     bool physicalButtonsDown[INPUT_BUTTON_COUNT];

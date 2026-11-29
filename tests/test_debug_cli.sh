@@ -42,6 +42,9 @@ assert_output_contains() {
     fi
 }
 
+run_case 0 "standalone help" --help
+assert_output_contains "available options" "--debug-resolution" --help
+
 run_case 2 "resolution below minimum" --debug-resolution 319x240
 assert_output_contains "resolution error message" \
     "Invalid or repeated --debug-resolution option" \

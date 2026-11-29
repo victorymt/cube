@@ -212,6 +212,8 @@ build/normal/voxelcraft --chunk-workers auto --debug-script PATH
 build/normal/voxelcraft --plugin-dir build/normal/plugins --debug-script PATH
 ```
 
+Run `voxelcraft --help` to list command-line options without opening a window.
+
 `--debug-script` accepts exactly one readable file. A missing path, an empty
 path, a path that is too long, or a repeated option is a startup error. The
 file is loaded before the first frame. `--debug-stdin` reads complete DSL
@@ -445,7 +447,7 @@ divided by scalar. Division or remainder by zero, non-finite results, and
 invalid type combinations are errors. Parentheses may group any expression;
 expression nesting is limited to 64 levels.
 
-Command interpolation evaluates an expression and formats it as follows:
+A closing brace inside a quoted string is part of that string. The expanded command, including all substitutions, can contain at most 1023 bytes. Command interpolation formats the result as follows:
 
 ```text
 teleport ${origin.x} ${origin.y} ${origin.z} 3.141593 -0.25

@@ -7,7 +7,7 @@
 typedef struct DslHarness {
   bool gate;
   int commandCount;
-  char commands[8][128];
+  char commands[8][DEBUG_DSL_MAX_COMMAND_TEXT];
   const char *failCommand;
 } DslHarness;
 
@@ -138,6 +138,18 @@ static void TestInterpolationFormattingAndLimits(void) {
   DebugDslExecutorDestroy(executor);
   DebugDslScriptDestroy(script);
 
+  char label[301], source[400], expected[400];
+  memset(label, 'z', sizeof(label) - 1);
+  label[sizeof(label) - 1] = '\0';
+  snprintf(source, sizeof(source), "let x = \"%s\"\nemit ${\"a\\\"}b\"} ${x}", label);
+  snprintf(expected, sizeof(expected), "emit a\"}b %s", label);
+  DslHarness strings = {0};
+  executor = ParseExecutor(source, &strings, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_COMPLETE);
+  assert(strings.commandCount == 1 && !strcmp(strings.commands[0], expected));
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
   executor = ParseExecutor("emit ${world.ready", &harness, &script);
   assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_ERROR);
   assert(error.code == DEBUG_DSL_ERROR_SYNTAX);
@@ -258,6 +270,7 @@ static void TestParseErrorsAndFullParse(void) {
   AssertParseError("let bad-name = 1", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("wait gate timeout 2", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("assert \"unterminated", DEBUG_DSL_ERROR_SYNTAX, 1u);
+  AssertParseError("assert \"unfinished\\", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("let and = true", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("let or = true", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("let not = true", DEBUG_DSL_ERROR_SYNTAX, 1u);
