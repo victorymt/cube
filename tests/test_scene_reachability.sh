@@ -1,6 +1,7 @@
 #!/bin/sh
 # Catch scenes with no game or scene-runner invocation. Follow the literal
-# arguments, copies and scene lists used by our drivers, without executing them.
+# arguments, copies and scene lists used by drivers, without executing them.
+# Count a function body only when a command reaches that function.
 set -eu
 cd "$(dirname "$0")/.."
 python3 - <<'PY'
@@ -38,6 +39,136 @@ def list_words(line):
     lexer.whitespace_split = True
     return list(lexer)
 
+def brace_delta(line):
+    """Count shell group braces, ignoring quotes, comments, and expansions."""
+    delta = 0
+    quote = None
+    escaped = False
+    for index, char in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and quote != "'":
+            escaped = True
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in "'\"":
+            quote = char
+            continue
+        if char == "#" and (index == 0 or line[index - 1].isspace()):
+            break
+        if char == "{" and (index == 0 or line[index - 1].isspace()):
+            delta += 1
+        elif char == "}" and (index == 0 or line[index - 1].isspace()):
+            delta -= 1
+    return delta
+
+def function_header(line):
+    """Return a conventional multiline shell function's name, if present."""
+    match = re.match(
+        r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*"
+        r"(?:\(\s*\))?\s*\{\s*(?:#.*)?$",
+        line,
+    )
+    return match[1] if match else None
+
+def called_functions(line, functions):
+    """Find direct function calls and callbacks registered with trap."""
+    names = command_names(line)
+    called = [name for name in names if name in functions]
+    if names and names[0] == "trap":
+        try:
+            words = shlex.split(line, comments=True)
+        except ValueError:
+            words = []
+        for word in words[1:]:
+            called.extend(name for name in command_names(word)
+                          if name in functions)
+    return called
+
+def command_names(line):
+    """Yield command-position words, not mentions in arguments or comments."""
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()")
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        words = list(lexer)
+    except ValueError:  # prose, or an incomplete multiline quote
+        return []
+    names = []
+    command_expected = True
+    for word in words:
+        if word and all(char in ";&|()" for char in word):
+            command_expected = True
+            continue
+        if word in {"if", "then", "else", "elif", "while", "until", "do", "!"}:
+            command_expected = True
+            continue
+        if not command_expected:
+            continue
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
+            continue
+        names.append(word)
+        command_expected = False
+    return names
+
+def executable_lines(source):
+    """Exclude function bodies unless a command in this file calls them."""
+    lines = source.splitlines()
+    heredoc_lines = set()
+    heredoc = None
+    for line_index, line in enumerate(lines):
+        if heredoc:
+            if line.strip() == heredoc:
+                heredoc = None
+            else:
+                heredoc_lines.add(line_index)
+            continue
+        if match := re.search(r"<<-?\s*['\"]?(\w+)['\"]?", line):
+            heredoc = match[1]
+    functions = {}
+    function_lines = {}
+    excluded = set()
+    index = 0
+    while index < len(lines):
+        if index in heredoc_lines:
+            index += 1
+            continue
+        name = function_header(lines[index])
+        if not name:
+            index += 1
+            continue
+        start = index
+        depth = brace_delta(lines[index])
+        index += 1
+        while index < len(lines) and depth > 0:
+            if index not in heredoc_lines:
+                depth += brace_delta(lines[index])
+            index += 1
+        end = index
+        functions[name] = True
+        function_lines[name] = list(range(start + 1, end - 1))
+        excluded.update(range(start, end))
+
+    top_level = [line for i, line in enumerate(lines) if i not in excluded]
+    reachable = set()
+    pending = [name for i, line in enumerate(lines) if i not in excluded and
+               i not in heredoc_lines for name in called_functions(line, functions)]
+    order = []
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        order.append(name)
+        for line_index in function_lines[name]:
+            if line_index not in heredoc_lines:
+                pending.extend(called_functions(lines[line_index], functions))
+    return top_level + [lines[i] for name in order for i in function_lines[name]]
+
 for driver in drivers:
     if not driver.is_file() or driver.name == "test_scene_reachability.sh":
         continue
@@ -60,7 +191,7 @@ for driver in drivers:
         return {n.removesuffix(".dsl") for n in names} & scenes
 
     heredoc = array_name = None
-    for line in source.splitlines():
+    for line in executable_lines(source):
         if heredoc:
             if line.strip() == heredoc:
                 heredoc = None

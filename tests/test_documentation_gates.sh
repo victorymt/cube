@@ -1,7 +1,8 @@
 #!/bin/sh
 # Exercise rejection paths in private repositories: an unstaged correction
 # must not hide a broken staged document, and a rejected record must not
-# overwrite its evidence. An orphan scene must fail even if a comment names it.
+# overwrite its evidence. An orphan scene must fail even if a comment names it;
+# scenes in uncalled functions are unreachable, while invoked helper chains count.
 set -eu
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -60,6 +61,20 @@ diff -u expected.log scene.log
 printf 'scripts/run-scene.sh comment_only\n' >> tests/example.sh
 sh tests/test_scene_reachability.sh
 
+touch tests/scenes/function_route.dsl
+cat >> tests/example.sh <<'SH'
+run_fixture_route() {
+    run_fixture_scene
+}
+run_fixture_scene() {
+    scripts/run-scene.sh --scene-file tests/scenes/function_route.dsl
+}
+SH
+if sh tests/test_scene_reachability.sh >scene.log 2>&1; then exit 1; fi
+grep -Fq 'tests/scenes/function_route.dsl' scene.log
+printf 'run_fixture_route\n' >> tests/example.sh
+sh tests/test_scene_reachability.sh
+
 cat > README.md <<'MD'
 # hello_world
 
@@ -104,4 +119,10 @@ grep -Fq 'README.md:2  dead link  -> missing-item.md' prose.log
 grep -Fq 'README.md:6  dead link  -> missing-nested.md' prose.log
 grep -Fq 'README.md:9  dead link  -> missing-heading.md' prose.log
 grep -Fq 'README.md:12  dead link  -> missing-table.md' prose.log
+cat > README.md <<'MD'
+<a id="real-anchor"></a>
+
+[valid fragment](#real-anchor)
+MD
+node "$repo/scripts/check-docs.mjs" --root .
 echo 'documentation gate rejection tests passed'
