@@ -28,6 +28,7 @@ Next, complete M5.3.1 so seam and pole chunks generate CGA structures through to
 
 ## Verified
 
+- 2026-11-29: After the [seven follow-up fixes](report-confirmed.md), `make test` reported `142 passed, 0 failed`, and the architecture checks passed. The runtime documentation probe resolved all 383 fields. The legacy planet selection, water undo/save/load, and mountain deposition replays passed in Hyprland.
 - 2026-11-29: The reachability gate follows scenes passed to the game or scene runner. The newly included mountain replay sampled the loaded slope, deposited 2,160 model units with zero boundary loss, and passed save/load in Hyprland. The documentation fixtures cover literal comment delimiters and same-page anchors with underscores.
 - 2026-11-29: Hydrology telemetry can query the bound cube face even when its map tile spans a seam, including after reloading the saved region.
 - 2026-11-29: On legacy planets, open doors and plants can be selected. Water deposited after undoing a water block survives section reload, and dry block undo works when fluid edit storage is full. Regression tests: `test_interaction_raycast` and `test_fluid_cube`.
