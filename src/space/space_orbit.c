@@ -170,12 +170,14 @@ bool SpaceKeplerOrbitFromState(const SpaceKeplerState *state,
     double nodeLength = SpaceKeplerLengthD(node);
     double inclination = acos(SpaceKeplerClampD(
         angularMomentum.z / angularMomentumLength, -1.0, 1.0));
-    double longitudeAscendingNode = nodeLength > 1.0e-10
+    bool inclined = nodeLength > angularMomentumLength * 1e-12;
+    double orientation = angularMomentum.z < 0 ? -1.0 : 1.0;
+    double longitudeAscendingNode = inclined
         ? atan2(node.y, node.x) : 0.0;
     double argumentPeriapsis = 0.0;
     double trueAnomaly = 0.0;
     if (eccentricity > 0.0) {
-        if (nodeLength > 1.0e-10) {
+        if (inclined) {
             SpaceKeplerVectorD nodeCrossEccentricity = SpaceKeplerCrossD(
                 node, eccentricityVector);
             argumentPeriapsis = atan2(
@@ -185,7 +187,7 @@ bool SpaceKeplerOrbitFromState(const SpaceKeplerState *state,
                 SpaceKeplerDotD(node, eccentricityVector) /
                     (nodeLength * eccentricity));
         } else {
-            argumentPeriapsis = atan2(eccentricityVector.y,
+            argumentPeriapsis = atan2(orientation * eccentricityVector.y,
                                       eccentricityVector.x);
         }
         SpaceKeplerVectorD eccentricityCrossPosition = SpaceKeplerCrossD(
@@ -196,7 +198,7 @@ bool SpaceKeplerOrbitFromState(const SpaceKeplerState *state,
                 (eccentricity * radiusKm * angularMomentumLength),
             SpaceKeplerDotD(eccentricityVector, position) /
                 (eccentricity * radiusKm));
-    } else if (nodeLength > 1.0e-10) {
+    } else if (inclined) {
         SpaceKeplerVectorD nodeCrossPosition = SpaceKeplerCrossD(node,
                                                                  position);
         trueAnomaly = atan2(
@@ -204,7 +206,7 @@ bool SpaceKeplerOrbitFromState(const SpaceKeplerState *state,
                 (nodeLength * radiusKm * angularMomentumLength),
             SpaceKeplerDotD(node, position) / (nodeLength * radiusKm));
     } else {
-        trueAnomaly = atan2(position.y, position.x);
+        trueAnomaly = atan2(orientation * position.y, position.x);
     }
 
     double eccentricAnomaly = eccentricity > 0.0

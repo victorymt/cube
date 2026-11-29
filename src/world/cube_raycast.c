@@ -13,11 +13,10 @@
 
 static bool CellAccepted(WorldCell cell, unsigned mask)
 {
+    bool solid = cell.block != BLOCK_AIR && !IsLiquidBlock(cell.block);
     bool liquid = IsLiquidBlock(cell.block) || cell.waterVolume > 0u;
-    if (cell.block == BLOCK_AIR && cell.waterVolume == 0u) return false;
-    unsigned bit = liquid ? CUBE_RAYCAST_BLOCK_LIQUID
-                          : CUBE_RAYCAST_BLOCK_SOLID;
-    return (mask & bit) != 0u;
+    return (solid && (mask & CUBE_RAYCAST_BLOCK_SOLID) != 0u) ||
+           (liquid && (mask & CUBE_RAYCAST_BLOCK_LIQUID) != 0u);
 }
 
 static bool NextCubeCell(SurfaceAddress cell, WorldBlockSide side,

@@ -34,14 +34,14 @@ static bool RejectCgaRegion(void *userData, CgaScope region,
 
 static void TestCgaHousePlannerFindsLandAnchor(void)
 {
-    CgaFeature features[CGA_MAX_FEATURES_PER_CHUNK];
+    CgaFeature features[CGA_MAX_FEATURES_PER_PLAN];
     bool found = false;
     int foundCx = 0;
     int foundCz = 0;
     for (int cz = -512; cz <= 512 && !found; cz += 16) {
         for (int cx = -512; cx <= 512; cx += 16) {
             size_t count = CgaTestPlanHouseFeatures(features,
-                                                     CGA_MAX_FEATURES_PER_CHUNK,
+                                                     CGA_MAX_FEATURES_PER_PLAN,
                                                      cx, cz, TERRAIN_VARIED);
             if (count > 0) {
                 assert(CgaScopeValid(features[0].scope));
@@ -63,13 +63,13 @@ static void TestCgaHousePlannerFindsLandAnchor(void)
     assert(found);
     CgaContext blocked = {NULL, RejectCgaRegion};
     assert(CgaTestPlanHouseFeaturesWithContext(
-               features, CGA_MAX_FEATURES_PER_CHUNK, foundCx, foundCz,
+               features, CGA_MAX_FEATURES_PER_PLAN, foundCx, foundCz,
                TERRAIN_VARIED, &blocked) == 0);
 }
 
 static void TestCgaPlannerFindsAllStructureKinds(void)
 {
-    CgaFeature features[CGA_MAX_FEATURES_PER_CHUNK];
+    CgaFeature features[CGA_MAX_FEATURES_PER_PLAN];
     bool seenHouse = false;
     bool seenClassicalComplex = false;
     bool seenMineshaft = false;
@@ -80,7 +80,7 @@ static void TestCgaPlannerFindsAllStructureKinds(void)
            seenDungeon && seenTemple); cz += 16) {
         for (int cx = -512; cx <= 512; cx += 16) {
             size_t count = CgaTestPlanStructureFeatures(
-                features, CGA_MAX_FEATURES_PER_CHUNK, cx, cz,
+                features, CGA_MAX_FEATURES_PER_PLAN, cx, cz,
                 TERRAIN_VARIED, NULL);
             for (size_t i = 0; i < count; i++) {
                 switch (features[i].grammarVersion) {

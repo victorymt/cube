@@ -7,6 +7,15 @@
 #include <math.h>
 #include <stddef.h>
 
+#define WORLD_BLOCK_BOX_CANDIDATE_CAPACITY 2048u
+#define WORLD_BLOCK_BOX_CANDIDATE_HASH_CAPACITY 4096u
+
+typedef struct WorldBlockBoxCandidates {
+    WorldBlockAddress cells[WORLD_BLOCK_BOX_CANDIDATE_CAPACITY];
+    unsigned hashSlots[WORLD_BLOCK_BOX_CANDIDATE_HASH_CAPACITY];
+    unsigned count;
+} WorldBlockBoxCandidates;
+
 static bool IsSurface(WorldDimension dimension)
 {
     return dimension == WORLD_DIMENSION_HOME || dimension == WORLD_DIMENSION_PLANET;
@@ -49,26 +58,51 @@ uint32_t WorldBlockAddressHash(WorldBlockAddress address)
     return hash;
 }
 
-static int BoxFind(const WorldBlockBoxQuery *query, SurfaceAddress cell)
+static bool BoxCandidatePush(WorldBlockBoxCandidates *candidates,
+                             WorldDimension dimension, SurfaceAddress cell)
 {
-    for (unsigned i = 0; i < query->count; i++)
-        if (SurfaceAddressEqual(query->cells[i].at.surface, cell))
-            return (int)i;
-    return -1;
+    WorldBlockAddress address = { .dimension = dimension,
+                                  .at.surface = cell };
+    unsigned slot = WorldBlockAddressHash(address) &
+                    (WORLD_BLOCK_BOX_CANDIDATE_HASH_CAPACITY - 1u);
+    while (candidates->hashSlots[slot] != 0u) {
+        const unsigned existingIndex = candidates->hashSlots[slot] - 1u;
+        if (WorldBlockAddressEqual(candidates->cells[existingIndex], address))
+            return true;
+        slot = (slot + 1u) &
+               (WORLD_BLOCK_BOX_CANDIDATE_HASH_CAPACITY - 1u);
+    }
+    if (candidates->count >= WORLD_BLOCK_BOX_CANDIDATE_CAPACITY) return false;
+    candidates->cells[candidates->count] = address;
+    candidates->hashSlots[slot] = ++candidates->count;
+    return true;
 }
 
-static void BoxPush(WorldBlockBoxQuery *query, WorldDimension dimension,
-                    SurfaceAddress cell)
+/* Keep the graph walk local to the body box. The normalized cube-face map is
+ * 1-Lipschitz in face coordinates because its unnormalized direction has a
+ * normal component of one. A cell's direction therefore moves by at most
+ * sqrt(2)/SURFACE_FACE_BLOCKS from its centre; radial displacement adds at
+ * most half a block. This sphere conservatively contains every point in the
+ * cell, so cells outside it cannot overlap the body box. */
+static bool BoxCellMayOverlap(const SurfaceAddress *cell,
+                              const SurfaceBasis *basis,
+                              Vector3 halfSize,
+                              bool *outMayOverlap)
 {
-    if (BoxFind(query, cell) >= 0) return;
-    if (query->count >= WORLD_BLOCK_BOX_MAX_CELLS) {
-        query->truncated = true;
-        return;
-    }
-    WorldBlockAddress address;
-    address.dimension = dimension;
-    address.at.surface = cell;
-    query->cells[query->count++] = address;
+    if (!cell || !basis || !outMayOverlap) return false;
+    SurfaceVector center;
+    if (!SurfaceCellCenter(*cell, &center)) return false;
+    const double outerRadius = SURFACE_RADIUS_BLOCKS +
+                               (double)cell->radial + 1.0;
+    const double cellRadius = 0.5 + fmax(0.0, outerRadius) *
+                                      sqrt(2.0) / SURFACE_FACE_BLOCKS;
+    const Vector3 local = SurfacePointToLocal(basis, center);
+    if (!isfinite(local.x) || !isfinite(local.y) || !isfinite(local.z) ||
+        !isfinite(cellRadius)) return false;
+    *outMayOverlap = fabs((double)local.x) <= (double)halfSize.x + cellRadius + 1e-6 &&
+                     fabs((double)local.y) <= (double)halfSize.y + cellRadius + 1e-6 &&
+                     fabs((double)local.z) <= (double)halfSize.z + cellRadius + 1e-6;
+    return true;
 }
 
 bool WorldBlockBoxCollect(const SurfacePose *pose, Vector3 halfSize,
@@ -88,16 +122,14 @@ bool WorldBlockBoxCollect(const SurfacePose *pose, Vector3 halfSize,
     SurfaceAddress start;
     if (!SurfaceCellFromPoint(pose->bodyId, pose->position, &start)) return false;
 
-    /* Collect candidates through the exact neighbour graph, then keep only the
-     * cells whose own volume the body box truly overlaps. Graph distance alone
-     * is not a volume test: it would add a ring of neighbouring cells. */
-    WorldBlockBoxQuery candidates;
-    candidates.count = 0;
-    candidates.truncated = false;
-    BoxPush(&candidates, dimension, start);
-    /* The frontier lives in the same fixed buffer as the result, so its bound
-     * is that capacity, not a larger magic number. An overflow here would
-     * silently drop candidates and under-report collisions. */
+    /* Walk only cells whose conservative bound can meet the body box. Keep a
+     * larger visited set than the public result, since the broad phase also
+     * includes cells that the exact overlap test will discard. */
+    WorldBlockBoxCandidates candidates = {0};
+    bool mayOverlap = false;
+    if (!BoxCellMayOverlap(&start, &basis, halfSize, &mayOverlap) ||
+        !mayOverlap) return false;
+    if (!BoxCandidatePush(&candidates, dimension, start)) return false;
     const SurfaceContract *contract = WorldCurrentSurfaceContract();
     for (unsigned head = 0; head < candidates.count; head++) {
         SurfaceAddress current = candidates.cells[head].at.surface;
@@ -107,10 +139,18 @@ bool WorldBlockBoxCollect(const SurfacePose *pose, Vector3 halfSize,
             if (SurfaceContractNeighbor(contract, current,
                                         (SurfaceDirection)direction, &next,
                                         NULL)) {
-                BoxPush(&candidates, dimension, next);
+                if (!BoxCellMayOverlap(&next, &basis, halfSize,
+                                      &mayOverlap)) {
+                    *out = (WorldBlockBoxQuery){0};
+                    return false;
+                }
+                if (mayOverlap &&
+                    !BoxCandidatePush(&candidates, dimension, next)) {
+                    *out = (WorldBlockBoxQuery){0};
+                    return false;
+                }
             }
         }
-        if (candidates.truncated) break;
     }
 
     /* Exact overlap: convert the cell's eight corners into the body frame and

@@ -248,8 +248,7 @@ static bool ActorOverlapsCubeWorld(const ActorCollider *collider,
                                    Vector3 position, bool allowUnready)
 {
     WorldBlockBoxQuery body;
-    if (!ActorCubeBodyQuery(collider, position, &body))
-        return !allowUnready;
+    if (!ActorCubeBodyQuery(collider, position, &body)) return true;
     if (!ActorCubeKnown(&body, NULL)) return !allowUnready;
     return ActorCubeSolid(&body, NULL);
 }

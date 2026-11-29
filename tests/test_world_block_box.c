@@ -171,6 +171,35 @@ static void TestInvalidInputRejected(void)
     assert(!WorldBlockBoxCollect(&bad, (Vector3){1, 1, 1}, &query));
 }
 
+static void TestLargeBoxCoverageIsComplete(void)
+{
+    SurfacePose pose;
+    assert(SurfacePoseFromGeographic(0, 0.1, 0.1, 40, 0, 0, &pose));
+    const Vector3 halfSize = {2, 2, 2};
+    WorldBlockBoxQuery query;
+    assert(WorldBlockBoxCollect(&pose, halfSize, &query));
+    assert(!query.truncated && query.count > 0u);
+
+    SurfaceBasis basis;
+    assert(SurfacePoseBasis(&pose, &basis));
+    for (int ix = 0; ix < 9; ix++)
+        for (int iy = 0; iy < 9; iy++)
+            for (int iz = 0; iz < 9; iz++) {
+                float x = ((ix + 0.5f) / 9.0f * 2.0f - 1.0f) * halfSize.x;
+                float y = ((iy + 0.5f) / 9.0f * 2.0f - 1.0f) * halfSize.y;
+                float z = ((iz + 0.5f) / 9.0f * 2.0f - 1.0f) * halfSize.z;
+                SurfaceAddress cell;
+                SurfaceVector point = SurfacePointFromLocal(&basis,
+                    (Vector3){x, y, z});
+                assert(SurfaceCellFromPoint(0, point, &cell));
+                bool found = false;
+                for (unsigned index = 0; index < query.count; index++)
+                    if (SurfaceAddressEqual(query.cells[index].at.surface, cell))
+                        found = true;
+                assert(found);
+            }
+}
+
 int main(void)
 {
     TestCoverage();
@@ -181,6 +210,7 @@ int main(void)
     TestBodyCornerInsideCell();
     TestRadialExtent();
     TestInvalidInputRejected();
+    TestLargeBoxCoverageIsComplete();
     assert(WorldInstallSurfaceSnapshot(NULL));
     puts("cube block box tests passed");
     return 0;

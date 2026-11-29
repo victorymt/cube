@@ -59,6 +59,11 @@ int GameUpdateWorldStreaming(GameRuntime *game, bool *localWorldActive)
     if (*localWorldActive) {
         GameRequestWorldStreaming(game->player.position, game->player.velocity,
                                   effectiveRenderDistance, 8u);
+        if (WorldCurrentDimensionAt(game->player.position.y + EYE_HEIGHT) ==
+            WORLD_DIMENSION_NETHER) {
+            UpdateNetherChunks(game->player.position,
+                               effectiveRenderDistance, 4);
+        }
         return effectiveRenderDistance;
     }
     if (WorldCurrentDimension() != WORLD_DIMENSION_PLANET) {
@@ -71,12 +76,6 @@ int GameUpdateWorldStreaming(GameRuntime *game, bool *localWorldActive)
         }
         UpdateSpaceChunks(game->player.position, effectiveRenderDistance,
                           spaceGenPerFrame);
-        if (HomeWorldSurfaceIsActive() &&
-            WorldCurrentDimensionAt(game->player.position.y + EYE_HEIGHT) ==
-                WORLD_DIMENSION_NETHER) {
-            UpdateNetherChunks(game->player.position,
-                               effectiveRenderDistance, 4);
-        }
         SpaceUpdateSolarGlow(game->player.position);
     }
     return effectiveRenderDistance;

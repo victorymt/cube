@@ -67,6 +67,11 @@ static void TestRemnantCausalEvolution(void)
     assert(atEvent.active && atOneThousandYears.active &&
            atOneHundredThousandYears.active);
     assert(!faded.active);
+    StellarProfile late = eventProfile;
+    late.ageGyr = late.luminousLifetimeGyr + 0.000245f;
+    SpaceRemnantState lateState;
+    assert(SpaceRemnantStateForProfile(&late, &lateState) && lateState.active);
+    assert(lateState.proxyShockRadiusGame > atOneHundredThousandYears.proxyShockRadiusGame);
     assert(atEvent.ageYears <= atOneThousandYears.ageYears);
     assert(atOneThousandYears.ageYears <
            atOneHundredThousandYears.ageYears);

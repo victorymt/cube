@@ -170,6 +170,7 @@ static bool EntityValidatePassiveSpawn(EntityPassiveSpawn *spawn,
     }
     if (spawn->evolvable &&
         spawn->archetype == EVOLUTION_ARCHETYPE_GROUND &&
+        !spawn->homeWorld &&
         !PlanetBiomeSupportsFauna(spawn->x, spawn->z) &&
         spawn->ecology.niche != PLANET_NICHE_CRYSTAL_GRAZER) {
         return false;

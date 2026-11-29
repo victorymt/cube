@@ -97,7 +97,7 @@ bool SpaceRemnantStateForProfile(const StellarProfile *profile,
     double shockRadiusPc = fmax(1.0e-6, fmin(freeExpansionPc, sedovPc));
     double progress = ageYears / SPACE_REMNANT_ACTIVE_LIFETIME_YEARS;
     double proxyRadius = 600.0 +
-                         (double)SPACE_REMNANT_MAX_PROXY_RADIUS_GAME *
+                         ((double)SPACE_REMNANT_MAX_PROXY_RADIUS_GAME - 600.0) *
                          pow(progress, 0.38);
     double shellThickness = fmax(200.0, proxyRadius * 0.13);
     double fade = pow(fmax(0.0, 1.0 - progress), 0.65);

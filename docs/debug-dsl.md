@@ -715,7 +715,7 @@ Runtime values are sampled when an expression is evaluated:
 | `flora.gallery_ground` | number | Ground-plant specimens in the latest flora gallery |
 | `flora.near_active` | bool | Whether `flora near` has completed in this process |
 | `flora.near_count` | number | Unique loaded flora roots within the latest `flora near` radius |
-| `flora.near_nearest_kind` | string | Structure kind of the nearest flora root, or `none` |
+| `flora.near_nearest_kind` | string | Structure kind of the nearest flora root, or `none` when the result is empty |
 | `flora.near_nearest_taxon` | string | Taxon common name of the nearest flora root, or `none` |
 | `flora.near_nearest_root` | vec3 | Legacy world X/Y/Z or cube local surface X/Y/Z of the nearest generated root |
 | `flora.near_nearest_bounds_min` | vec3 | Minimum legacy world-space or cube-local bounds of the nearest structure |
@@ -1152,6 +1152,11 @@ cell inspect X Y Z
 undo
 redo
 ```
+
+Water is stored as a finite volume in an air cell. `block set X Y Z Water`
+reports success when the resulting cell contains water, even though its solid
+block type remains Air. Empty `flora near` results expose `none` for nearest
+structure fields.
 
 `block inspect` accepts a stable numeric ID or a canonical block name;
 spaces, hyphens, underscores, and letter case are equivalent. It reports the

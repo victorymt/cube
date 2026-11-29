@@ -125,8 +125,8 @@ bool SpaceSystemFormationGenerate(const SpaceSystemFormationInput *input,
     float inner = SpaceSystemStableInnerOrbit(input);
     float outer = SpaceSystemSanitizeLimit(
         input->outerLimitGame, SPACE_SYSTEM_DEFAULT_OUTER_GAME);
-    outer = fmaxf(outer, inner + SPACE_SYSTEM_MIN_SPACING_GAME);
     outer = fminf(outer, 650.0f);
+    if (inner > outer) return false;
 
     float ageMetallicityScale = 1.05f - age * 0.0175f;
     float metallicity = SpaceSystemClamp(

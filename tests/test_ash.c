@@ -72,6 +72,12 @@ static void TestPersistence(void)
         rewind(f); assert(!AshRuntimeLoad(f)); fclose(f);
         assert(AshRuntimeStats().volume == expected.volume);
     }
+    /* The first cell follows the magic and six 64-bit ledger fields. */
+    size_t highVolume = 8u + (6u + 9u) * 8u + 4u;
+    bytes[highVolume] = 1;
+    f = tmpfile(); assert(f && fwrite(bytes, 1, (size_t)size, f) == (size_t)size);
+    rewind(f); assert(!AshRuntimeLoad(f)); fclose(f);
+    bytes[highVolume] = 0;
     bytes[16] ^= 1u;
     f = tmpfile(); assert(f && fwrite(bytes, 1, (size_t)size, f) == (size_t)size);
     rewind(f); assert(!AshRuntimeLoad(f)); fclose(f);

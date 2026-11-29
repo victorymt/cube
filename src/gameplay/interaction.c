@@ -599,6 +599,22 @@ HitResult RaycastBlocksFiltered(Vector3 origin, Vector3 direction,
                 if (accepted) overlayHit = hitT;
             }
         }
+        float hitDistance = travelled;
+        if (accepted && overlayHit >= 0.0f) {
+            hitDistance = overlayHit;
+        } else if (accepted) {
+            float height = liquid ? BlockLiquidHeightAt(x, y, z)
+                                  : BlockCollisionHeightAt(x, y, z);
+            if (height <= 0.0f) accepted = false;
+            else {
+                hitDistance = RayAABBEnter(
+                    origin, direction, (Vector3){ (float)x, (float)y, (float)z },
+                    (Vector3){ (float)x + 1.0f, (float)y + height,
+                               (float)z + 1.0f }, NULL);
+                if (hitDistance < 0.0f || hitDistance > maxDistance)
+                    accepted = false;
+            }
+        }
         if (accepted) {
             result.hit = true;
             result.x = x;
@@ -607,16 +623,7 @@ HitResult RaycastBlocksFiltered(Vector3 origin, Vector3 direction,
             result.nx = (int)normal.x;
             result.ny = (int)normal.y;
             result.nz = (int)normal.z;
-            if (overlayHit >= 0.0f) {
-                result.distance = overlayHit;
-            } else {
-                float top = (float)y + BlockCollisionHeightAt(x, y, z);
-                float hitT = RayAABBEnter(
-                    origin, direction,
-                    (Vector3){ (float)x, (float)y, (float)z },
-                    (Vector3){ (float)x + 1.0f, top, (float)z + 1.0f }, NULL);
-                result.distance = hitT >= 0.0f ? hitT : travelled;
-            }
+            result.distance = hitDistance;
             return result;
         }
 

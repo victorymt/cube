@@ -399,17 +399,17 @@ static void InsertSpaceSatelliteQueryCandidate(
 int SpaceSatellitesNear(Vector3 pos, float maxDist,
                         SpaceSatelliteInfo *out, int maxCount)
 {
+    int radiusAnchors;
     if (!out || maxCount <= 0 || !SpaceQueryVectorIsFinite(pos) ||
-        !isfinite(maxDist) || maxDist < 0.0f) {
-        return 0;
-    }
-    SolarSystemDef systems[STAR_NAVIGATION_MAX_SYSTEMS];
-    float systemRange = maxDist + 800.0f;
-    int systemCount = StarSystemsNear(pos, systemRange, systems,
-                                       STAR_NAVIGATION_MAX_SYSTEMS);
+        !SpaceQueryRadiusAnchors(maxDist, &radiusAnchors)) return 0;
+    int cx = FloorDivInt(SpaceLocalToGlobalX((int)floorf(pos.x)), STAR_SYSTEM_SPACING);
+    int cz = FloorDivInt(SpaceLocalToGlobalZ((int)floorf(pos.z)), STAR_SYSTEM_SPACING);
     int count = 0;
-    for (int systemIndex = 0; systemIndex < systemCount; systemIndex++) {
-        SolarSystemDef *system = &systems[systemIndex];
+    for (int ax = cx - radiusAnchors; ax <= cx + radiusAnchors; ax++) {
+      for (int az = cz - radiusAnchors; az <= cz + radiusAnchors; az++) {
+        SolarSystemDef candidateSystem;
+        SolarSystemDef *system = &candidateSystem;
+        if (!StarSystemAt(ax, az, system)) continue;
         SolarSystemRuntimeState runtime;
         if (!SolarSystemEvaluateAtElapsedTime(
                 system, SpaceElapsedSimulationTime(), &runtime)) {
@@ -487,12 +487,16 @@ int SpaceSatellitesNear(Vector3 pos, float maxDist,
                 snprintf(candidate.name, sizeof(candidate.name), "%s",
                          system->satellites[satelliteIndex].name);
             } else {
-                snprintf(candidate.name, sizeof(candidate.name), "%s Moon %c",
-                         system->name, 'a' + planetIndex);
+                int prefixSize = (int)(sizeof(candidate.name) -
+                                       sizeof(" Moon a"));
+                snprintf(candidate.name, sizeof(candidate.name),
+                         "%.*s Moon %c", prefixSize, system->name,
+                         'a' + planetIndex);
             }
             InsertSpaceSatelliteQueryCandidate(candidate, out, &count,
                                                 maxCount);
         }
+      }
     }
     for (int i = 0; i < count; i++) {
         int best = i;

@@ -787,7 +787,11 @@ static void TestWorldFrameSurfaceRoundTrip(void)
         .z = 0.5
     };
     WorldFrameId systemFrame = WorldFrameSystemId(0, 0);
-    systemFrame.bodyId = context.bodyId;
+    assert(WorldFrameCanTransform(WorldFrameSaveId(7), systemFrame));
+    WorldFramePoint foreign = body;
+    foreign.frame.bodyId = context.bodyId + 1;
+    assert(!WorldFrameTransformPoint(&foreign, WorldFrameSaveId(foreign.frame.bodyId),
+                                     8.0, &roundTrip));
     WorldFramePoint system;
     assert(WorldFrameTransformPoint(&local, systemFrame, 8.0, &system));
     assert(system.frame.kind == WORLD_FRAME_SYSTEM);

@@ -240,8 +240,10 @@ static void BlockSet(GameRuntime *game)
         BlockCommandError(game, "block_set_readback_failed");
         return;
     }
-    BlockType applied = appliedCell.block;
-    if (applied != type) {
+    WorldCell expectedCell = WorldCellWithBlock(previousCell, type);
+    BlockType applied = appliedCell.waterVolume > 0u
+        ? BLOCK_WATER : appliedCell.block;
+    if (!WorldCellEqual(appliedCell, expectedCell)) {
         DebugControlReply(&game->debugControl,
                           "DEBUG_CONTROL block set error reason=readback_mismatch "
                           "position=%d,%d,%d expected=%s actual=%s\n",

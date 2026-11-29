@@ -201,7 +201,7 @@ static void TestCgaSurfacePlanningDeterministic(void)
         assert(CgaPlanStructureFeaturesForBounds(
             &first, -80, -80, 80, 80, seed, TERRAIN_VARIED, NULL,
             SampleFlatCgaTerrain, NULL));
-        assert(first.featureCount <= CGA_MAX_FEATURES_PER_CHUNK);
+        assert(first.featureCount <= CGA_MAX_FEATURES_PER_PLAN);
     }
 }
 

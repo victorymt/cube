@@ -2559,6 +2559,9 @@ static void TestDeterministicSpaceQueries(void)
                   sizeof(satellites[0]) * (size_t)satelliteCount) == 0);
     for (int i = 0; i < satelliteCount; i++) {
         const SpaceSatelliteInfo *satellite = &satellites[i];
+        SpaceSatelliteInfo nearest;
+        assert(SpaceSatellitesNear(satellite->center, 1, &nearest, 1) == 1);
+        assert(nearest.dist == 0);
         SolarSystemDef system;
         assert(StarSystemAt(satellite->systemAnchorX,
                             satellite->systemAnchorZ, &system));

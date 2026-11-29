@@ -1253,7 +1253,7 @@ static bool AddFeature(CgaWorkspace *workspace, uint32_t grammarVersion,
                        uint32_t seed, int anchorX, int anchorZ,
                        CgaScope scope)
 {
-    if (workspace->featureCount >= CGA_MAX_FEATURES_PER_CHUNK) {
+    if (workspace->featureCount >= CGA_MAX_FEATURES_PER_PLAN) {
         workspace->overflow = true;
         return false;
     }
@@ -1407,11 +1407,11 @@ bool CgaPlanStructureFeaturesForBounds(
             int length = 12 + (int)(HomeSurfaceHashAtSeed(seed, x, z, 1433u) % 9u);
             int dx = (HomeSurfaceHashAtSeed(seed, x, z, 1427u) % 2u) ? 1 : -1;
             int dz = (HomeSurfaceHashAtSeed(seed, x, z, 1429u) % 2u) ? 1 : -1;
-            int endX = x + dx * (length - 1);
-            int endZ = z + dz * (length - 1);
+            int shaftEndX = x + dx * (length - 1);
+            int shaftEndZ = z + dz * (length - 1);
             CgaScope scope = {
-                endX < x ? endX : x, y, endZ < z ? endZ : z,
-                abs(endX - x) + 1, 4, abs(endZ - z) + 1,
+                shaftEndX < x ? shaftEndX : x, y, shaftEndZ < z ? shaftEndZ : z,
+                abs(shaftEndX - x) + 1, 4, abs(shaftEndZ - z) + 1,
                 (dx > 0 && dz > 0) ? CGA_ORIENTATION_0 :
                 (dx < 0 && dz > 0) ? CGA_ORIENTATION_90 :
                 (dx < 0 && dz < 0) ? CGA_ORIENTATION_180 :
@@ -1651,7 +1651,7 @@ bool CgaPlanHouseFeatures(CgaWorkspace *workspace, int cx, int cz,
     CgaWorkspaceReset(workspace);
     for (size_t i = 0; i < all.featureCount; i++) {
         if (all.features[i].grammarVersion == CGA_HOUSE_GRAMMAR_VERSION) {
-            if (workspace->featureCount >= CGA_MAX_FEATURES_PER_CHUNK) {
+            if (workspace->featureCount >= CGA_MAX_FEATURES_PER_PLAN) {
                 workspace->overflow = true;
                 return false;
             }

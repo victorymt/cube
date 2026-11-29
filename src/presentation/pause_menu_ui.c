@@ -40,7 +40,7 @@ static void BuildTinyLayout(PauseMenuUiLayout *layout, int sw, int sh)
         float qualityWidth = (contentWidth - 8.0f) / 3.0f;
         for (int quality = 0; quality < GRAPHICS_QUALITY_COUNT; quality++) {
             layout->quality[quality] = (Rectangle){
-                contentX + quality * (qualityWidth + 4.0f), y + 19.0f,
+                contentX + quality * (qualityWidth + 4.0f), y + 7.0f,
                 qualityWidth, 28.0f
             };
         }

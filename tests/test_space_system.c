@@ -182,6 +182,11 @@ static void TestInvalidInput(void)
     assert(!SpaceSystemFormationGenerate(NULL, &output));
     assert(memcmp(&output, &cleared, sizeof(output)) == 0);
     assert(!SpaceSystemFormationGenerate(&input, NULL));
+    input.stellarMassSolar = 1;
+    input.innerStabilityLimitGame = 700;
+    input.outerLimitGame = 650;
+    assert(!SpaceSystemFormationGenerate(&input, &output));
+    assert(output.planetCount == 0);
 }
 
 int main(void)

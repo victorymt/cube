@@ -18,6 +18,17 @@
 
 static int terrainBaseBlockLookups = 0;
 
+static void TestPartialBlockDoesNotOccludeWholeFace(void)
+{
+    unsigned short blocks[CHUNK_SIZE][CHUNK_SIZE] = {{0}};
+    blocks[1][0] = BLOCK_SLAB;
+    assert(ChunkFaceIsVisibleWithSnapshot(
+        blocks, 1, 0, 0, 0, NULL, 0, 0, 0, 1, 0, 0));
+    blocks[1][0] = BLOCK_STONE;
+    assert(!ChunkFaceIsVisibleWithSnapshot(
+        blocks, 1, 0, 0, 0, NULL, 0, 0, 0, 1, 0, 0));
+}
+
 typedef struct HomeTreeTestEmitterContext {
     Chunk *chunk;
     BlockType accentBlock;
@@ -1438,6 +1449,7 @@ int main(void)
     AssertSpecialBlockMeshContracts();
     AssertEcologyPlantMeshShapes();
     AssertFenceMeshContracts();
+    TestPartialBlockDoesNotOccludeWholeFace();
     AssertStandardBlockCullingAndPartitions();
     AssertGreedyMeshingContracts();
     AssertSolidFacesRemainVisibleUnderwater();

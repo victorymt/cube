@@ -173,6 +173,11 @@ int main(void)
     clock_t start = clock();
     LandformAtlas *a = LandformBuild(sea, Baseline, &sea);
     LandformBuildInput input = LandformLegacyBuildInput(sea, Baseline, &sea);
+    input.physics.radiusMeters *= 2;
+    LandformAtlas *large = LandformBuildWithInput(&input);
+    assert(large && fabsf(large->cells[0].localArea - 4 * LandformCellArea(0)) < .001f);
+    LandformDestroy(large);
+    input.physics.radiusMeters /= 2;
     LandformAtlas *b = LandformBuildWithInput(&input);
     assert(a && b && a->rivers && a->lakes);
     assert(!memcmp(a->cells, b->cells, sizeof(*a->cells) * LANDFORM_CELL_COUNT));

@@ -236,7 +236,7 @@ static void PreviewRender3D(Rectangle bounds)
         bottom = fminf(bottom, c.y - m->height * 0.5f);
         top = fmaxf(top, c.y + m->height * 0.5f);
     }
-    float targetY = (top - bottom) * 0.5f;
+    float targetY = (top + bottom) * 0.5f;
     if (preview.phenotype.locomotion == CREATURE_LOCOMOTION_AQUATIC) targetY = 0.4f;
     targetY += specimen.position.y;
     float viewHeight = fmaxf((top-bottom) * 1.7f, extent * 1.85f);

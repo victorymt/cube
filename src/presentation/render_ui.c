@@ -1091,7 +1091,7 @@ void DrawImportDialog(const ImportDialog *dialog,
 
     const char *shown = dialog->path[0] ? VisiblePathTail(dialog->path, (int)input.width - 44, 20) : "";
     int textX = (int)input.x + 16;
-    if (shown != dialog->path) {
+    if (dialog->path[0] && shown != dialog->path) {
         UiDrawText("...", textX, (int)input.y + 13, 20, Fade(WHITE, 0.85f));
         textX += UiMeasureText("...", 20);
     }

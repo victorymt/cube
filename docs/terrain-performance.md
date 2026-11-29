@@ -140,3 +140,5 @@ does not change the benchmark's mesh source closure. Re-running
 `make -s benchmark-chunks` reported the same invariant set with a 53.426 ms
 median and 54.629 ms p95; fleet variants were 54.629 ms and 55.143 ms, and the
 greedy CPU ratio remained 96.9%.
+
+The chunk atlas test checks a full block beside a slab as well as beside an opaque cube. The mesh benchmark measures the resulting face counts.

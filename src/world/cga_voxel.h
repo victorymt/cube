@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 
-#define CGA_MAX_FEATURES_PER_CHUNK 16
+#define CGA_MAX_FEATURES_PER_PLAN 64
 #define CGA_MAX_CHUNK_OPS 2048
 #define CGA_CLASSICAL_COMPLEX_OP_BUDGET 1500
 #define CGA_HOUSE_GRAMMAR_VERSION 5u
@@ -75,7 +75,7 @@ typedef struct CgaVoxelOp {
 } CgaVoxelOp;
 
 typedef struct CgaWorkspace {
-    CgaFeature features[CGA_MAX_FEATURES_PER_CHUNK];
+    CgaFeature features[CGA_MAX_FEATURES_PER_PLAN];
     size_t featureCount;
     CgaVoxelOp ops[CGA_MAX_CHUNK_OPS];
     size_t opCount;

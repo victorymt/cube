@@ -812,9 +812,9 @@ bool GameDebugFloraDslResolve(const GameRuntime *game, const char *name,
                               game->floraNearbyCount : 0u);
     }
     if (strcmp(name, "flora.near_nearest_kind") == 0) {
-        return FloraDslString(outValue, game->floraNearbyActive ?
-                              FloraStructureKindName(
-                                  game->floraNearbyNearestKind) : "none");
+        return FloraDslString(outValue,
+            game->floraNearbyActive && game->floraNearbyCount > 0u
+                ? FloraStructureKindName(game->floraNearbyNearestKind) : "none");
     }
     if (strcmp(name, "flora.near_nearest_taxon") == 0) {
         return FloraDslString(outValue, game->floraNearbyActive ?

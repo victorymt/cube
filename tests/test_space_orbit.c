@@ -254,6 +254,19 @@ static void TestOrbitReconstruction(void)
                                            replay.velocityGame)) < 0.00001);
     }
 
+    SpaceKeplerState retrograde = { .positionGame = {0,0,100}, .velocityGame = {1,0,0} };
+    double speed = SpaceUnitsGameVelocityToKilometersPerSecond(1);
+    double mass = SpaceUnitsGameDistanceToKilometers(100) * speed * speed /
+                  SPACE_UNITS_GRAVITATIONAL_CONSTANT_KM3_KG_S2;
+    for (int i = 0; i < 2; i++) {
+        retrograde.velocityGame.x = i ? 0.8 : 1.0;
+        SpaceKeplerOrbit orbit;
+        SpaceKeplerState replay;
+        assert(SpaceKeplerOrbitFromState(&retrograde, mass, &orbit));
+        assert(SpaceKeplerStateAtTime(&orbit, 0, &replay));
+        assert(VectorLength(VectorSubtract(retrograde.positionGame, replay.positionGame)) < 1e-4);
+        assert(VectorLength(VectorSubtract(retrograde.velocityGame, replay.velocityGame)) < 1e-5);
+    }
     SpaceKeplerState invalid = {
         .positionGame = { 340.0f, 0.0f, 0.0f },
         .velocityGame = { 1000.0f, 0.0f, 0.0f }

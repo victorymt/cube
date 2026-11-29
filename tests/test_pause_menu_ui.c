@@ -45,6 +45,21 @@ static void TestResponsiveLayouts(void)
         500, 400, PAUSE_MENU_PAGE_SYSTEM);
     assert(tiny.mode == PAUSE_MENU_LAYOUT_TINY);
     assert(tiny.tabsVisible && tiny.qualityVisible && tiny.workerVisible);
+    PauseMenuUiLayout smallest = PauseMenuUiLayoutFor(
+        320, 240, PAUSE_MENU_PAGE_SYSTEM);
+    for (int index = 0; index < GRAPHICS_QUALITY_COUNT; index++) {
+        assert(smallest.quality[index].y + smallest.quality[index].height <=
+               smallest.workerRow.y);
+    }
+    InputFrame tinyFrame = {0};
+    PauseMenuUiState tinyState = {0};
+    PauseMenuSettings tinySettings = DefaultSettings();
+    PauseMenuActions tinyActions = {0};
+    InputEvent workerClick = PressEvent(Center(smallest.workerMinus),
+                                        INPUT_EVENT_BUTTON_DOWN);
+    PauseMenuUiHandleEvent(&tinyState, &tinySettings, &tinyActions, &smallest,
+                           &tinyFrame, &workerClick);
+    assert(tinyActions.workersChanged && !tinyActions.qualityChanged);
     assert(!tiny.volumeVisible && !tiny.actionsVisible);
     assert(tiny.panel.x >= 0.0f && tiny.panel.y >= 0.0f);
     assert(tiny.panel.x + tiny.panel.width <= 500.0f);

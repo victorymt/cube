@@ -131,7 +131,7 @@ EnvironmentPresentationState EnvironmentPresentationEvaluate(
     state.starVisibility = Unit(night * (1.0f - cloud) * (1.0f - atmosphereFade));
     state.audioRain = rain * shelter;
     float altitudeWind = Unit(input->altitude / 96.0f);
-    state.audioWind = Unit(wind * (0.32f + 0.48f * (1.0f - shelter) +
+    state.audioWind = Unit(wind * (0.32f + 0.48f * shelter +
                                   altitudeWind * 0.20f));
     state.audioForest = input->forest ? Unit(0.22f + daylight * 0.48f) *
                                        (1.0f - rain * 0.62f) : 0.0f;

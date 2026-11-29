@@ -121,13 +121,16 @@ static bool SurfaceGlobeEnsureTarget(void)
     if (globe.initialized) {
         return globe.target.id != 0 && globe.target.texture.id != 0;
     }
-    globe.initialized = true;
-    globe.target = LoadRenderTexture(SURFACE_GLOBE_TEXTURE_SIZE,
-                                     SURFACE_GLOBE_TEXTURE_SIZE);
-    if (globe.target.texture.id != 0) {
-        SetTextureFilter(globe.target.texture, TEXTURE_FILTER_BILINEAR);
+    RenderTexture2D target = LoadRenderTexture(SURFACE_GLOBE_TEXTURE_SIZE,
+                                               SURFACE_GLOBE_TEXTURE_SIZE);
+    if (target.id == 0 || target.texture.id == 0) {
+        if (target.id != 0) UnloadRenderTexture(target);
+        return false;
     }
-    return globe.target.id != 0 && globe.target.texture.id != 0;
+    globe.target = target;
+    SetTextureFilter(globe.target.texture, TEXTURE_FILTER_BILINEAR);
+    globe.initialized = true;
+    return true;
 }
 
 bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params)

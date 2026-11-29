@@ -32,7 +32,8 @@ bool WorldFrameIdEqual(WorldFrameId a, WorldFrameId b)
 bool WorldFrameCanTransform(WorldFrameId source, WorldFrameId target)
 {
     if (WorldFrameIdEqual(source, target)) return true;
-    if (source.bodyId != target.bodyId) return false;
+    if (source.kind != WORLD_FRAME_SYSTEM && target.kind != WORLD_FRAME_SYSTEM &&
+        source.bodyId != target.bodyId) return false;
     if (source.kind == WORLD_FRAME_LOCAL &&
         target.kind == WORLD_FRAME_BODY_CENTERED) return true;
     if (source.kind == WORLD_FRAME_BODY_CENTERED &&
@@ -58,6 +59,8 @@ static bool WorldFramePointToLocal(const WorldFramePoint *point,
             isfinite(outLocal->z);
     }
     if (point->frame.kind == WORLD_FRAME_BODY_CENTERED) {
+        WorldSurfaceContext context = WorldCurrentSurfaceContext();
+        if (!context.active || context.bodyId != point->frame.bodyId) return false;
         SurfacePose pose = {
             .bodyId = point->frame.bodyId,
             .position = { point->x, point->y, point->z },

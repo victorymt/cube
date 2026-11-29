@@ -6,7 +6,7 @@
 #define SPACE_PHYSICAL_SECONDS_PER_GAME_TIME 86400.0
 
 // Canonical physical constants use kilometers, seconds, and kilograms.
-// Orbital scene coordinates use a linear system projection: 20 game distance
+// Orbital scene coordinates use a linear system projection: 1000 game distance
 // units are 1 AU. One unpaused gameplay second advances one game time unit, while one
 // game time unit represents one physical Earth day in the celestial simulation.
 //

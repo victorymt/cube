@@ -352,9 +352,10 @@ bool AshRuntimeLoad(FILE *f)
         uint64_t v[11];
         unsigned fieldCount = current ? 11u : addressV3 ? 7u : 6u;
         for (unsigned n = 0; n < fieldCount; n++) {
-            if (!ReadU64(f, &v[n]) || (n < 5 && v[n] > UINT32_MAX)) { ok = false; break; }
+            if (!ReadU64(f, &v[n]) || (n + 1u < fieldCount && v[n] > UINT32_MAX)) { ok = false; break; }
         }
         if (!ok) break;
+        if (current && v[1] > 1u) { ok = false; break; }
         AshCell c;
         if (current) {
             c = (AshCell){

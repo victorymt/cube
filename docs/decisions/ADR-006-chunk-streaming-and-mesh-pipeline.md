@@ -103,3 +103,5 @@ exact jobs remove owned tree blocks from solid/water input and build a separate
 wind-instanced flora mesh, while LOD jobs produce bounded tree proxies. Section
 generation also transfers newly discovered structure metadata into the resident
 chunk, so a later section job cannot lose the exact/LOD ownership record.
+
+A stone slab leaves the side of an adjacent full block visible above its top.

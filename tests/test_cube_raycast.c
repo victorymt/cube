@@ -2,6 +2,13 @@
  * first solid block, and respect the distance limit. The real cube edit store
  * supplies the solid cells, so this exercises production lookup too. */
 #include "world/cube_raycast.h"
+#include "world/block_edits.h"
+#include "world/chunks.h"
+#include "world/terrain.h"
+#include "space/space_chunks.h"
+#include "world/nether.h"
+#include "world/world_environment.h"
+#include "world/world_surface_snapshot.h"
 #include "world/world_cube.h"
 
 #include <assert.h>
@@ -15,6 +22,25 @@ void MarkGeneratedSectionAndNeighborsDirty(void *chunk, int sectionY)
 {
     (void)chunk;
     (void)sectionY;
+}
+
+/* These fallback dimensions are not exercised by this surface lookup test. */
+BlockType TerrainBaseBlockAt(int x, int y, int z, TerrainMode mode)
+{
+    (void)x; (void)y; (void)z; (void)mode;
+    return BLOCK_AIR;
+}
+
+BlockType SpaceBlockAt(int x, int y, int z)
+{
+    (void)x; (void)y; (void)z;
+    return BLOCK_AIR;
+}
+
+BlockType NetherBlockAt(int x, int y, int z)
+{
+    (void)x; (void)y; (void)z;
+    return BLOCK_AIR;
 }
 
 static WorldBlockAddress Cell(SurfaceAddress surface)
@@ -203,6 +229,53 @@ static void TestRaycastMasksLiquids(void)
     WorldCubeClearEdits();
 }
 
+static void TestWaterloggedPlantRemainsSolidSelectable(void)
+{
+    WorldCubeClearEdits();
+    SurfaceAddress target = {0, SURFACE_FACE_POS_X, 2048, 2048, 20};
+    SurfaceAddress start = target;
+    start.u -= 2;
+    SurfaceVector from, to;
+    assert(SurfaceCellCenter(start, &from));
+    assert(SurfaceCellCenter(target, &to));
+    assert(WorldCubeSetCell(Cell(target), (WorldCell){BLOCK_REED, 96}));
+    CubeRaycastHit hit;
+    SurfaceVector direction = SurfaceVectorSubtract(to, from);
+    assert(CubeRaycast(0, from, direction, 8.0,
+                       CUBE_RAYCAST_BLOCK_SOLID, &hit));
+    assert(WorldBlockAddressEqual(hit.address, Cell(target)));
+    assert(CubeRaycast(0, from, direction, 8.0,
+                       CUBE_RAYCAST_BLOCK_LIQUID, &hit));
+    assert(WorldBlockAddressEqual(hit.address, Cell(target)));
+    WorldCubeClearEdits();
+}
+
+static void TestBlockLookupUsesMapOrigin(void)
+{
+    WorldCubeClearEdits();
+    WorldSetCubeRuntimeEnabled(true);
+    WorldSurfaceSnapshot snapshot = { .context = {
+        .active = true,
+        .kind = WORLD_SURFACE_HOME,
+        .topology = SURFACE_TOPOLOGY_CUBE_V1,
+        .originX = 256,
+        .originZ = 256
+    } };
+    assert(WorldInstallSurfaceSnapshot(&snapshot));
+
+    const int radial = 20;
+    SurfaceAddress expected = SurfaceAddressAtWorld(0, 0, radial);
+    SurfaceAddress originIgnored =
+        SurfaceAddressFromMapCoordinates(0, 0, 0, radial);
+    assert(!SurfaceAddressEqual(expected, originIgnored));
+    assert(WorldCubeSetBlock(Cell(expected), BLOCK_STONE));
+    assert(WorldCubeSetBlock(Cell(originIgnored), BLOCK_DIRT));
+    assert(GetBlockAt(0, radial, 0) == BLOCK_STONE);
+
+    WorldCubeClearEdits();
+    assert(WorldInstallSurfaceSnapshot(NULL));
+}
+
 static void TestGrazingHitUsesExactCellGeometry(void)
 {
     WorldCubeClearEdits();
@@ -232,6 +305,8 @@ int main(void)
     TestHorizontalHit();
     TestCrossFaceRay();
     TestRaycastMasksLiquids();
+    TestWaterloggedPlantRemainsSolidSelectable();
+    TestBlockLookupUsesMapOrigin();
     TestGrazingHitUsesExactCellGeometry();
     puts("cube raycast tests passed");
     return 0;

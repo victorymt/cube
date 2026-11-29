@@ -179,3 +179,5 @@ legacy map 网格每一圈纬度固定 **1024 个区块**，与纬度无关。�
   都不得被解释为完整视锥或遮挡覆盖。
 - `saturated=true` 时，任何测试**不得**断言 `requested == admitted == ready`。
 - 字段命名固定，后续新增只能追加，不能改义。
+
+Structure planning budgets apply to the entire map rectangle intersecting a cube patch. Mineshafts can extend in any of the four horizontal direction combinations.

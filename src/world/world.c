@@ -859,8 +859,9 @@ bool RedoBlockEdit(void)
 static bool SurfaceCubeBlockAtMapCell(uint32_t bodyId, int x, int y, int z,
                                       BlockType *outType)
 {
-    Vector3 direction = SurfaceDirectionFromMapCoordinates((float)x, (float)z);
-    SurfaceAddress cell = SurfaceAddressFromDirection(bodyId, direction, y);
+    WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (!context.active || context.bodyId != bodyId) return false;
+    SurfaceAddress cell = SurfaceAddressAtWorld((float)x, (float)z, y);
     if (!SurfaceAddressIsValid(cell)) return false;
     WorldBlockAddress address;
     address.dimension = bodyId == 0 ? WORLD_DIMENSION_HOME

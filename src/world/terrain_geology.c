@@ -26,10 +26,6 @@ BlockType TerrainGeologyHomeStoneBlock(Biome biome, int depth, float region,
         region >= 0.44f && region < 0.52f && strata > 0.54f) {
         return BLOCK_DIORITE;
     }
-    if ((biome == BIOME_MOUNTAIN && depth >= 4 && region > 0.40f) ||
-        (depth >= 64 && region > 0.57f)) {
-        return BLOCK_GRANITE;
-    }
     if ((biome == BIOME_MOUNTAIN || biome == BIOME_DESERT) &&
         depth >= 3 && depth <= 22 && region > 0.82f && strata < 0.38f) {
         return BLOCK_TUFF;
@@ -37,6 +33,10 @@ BlockType TerrainGeologyHomeStoneBlock(Biome biome, int depth, float region,
     if (biome == BIOME_MOUNTAIN && depth >= 3 && depth <= 38 &&
         region > 0.78f && strata >= 0.38f && strata < 0.62f) {
         return BLOCK_RHYOLITE;
+    }
+    if ((biome == BIOME_MOUNTAIN && depth >= 4 && region > 0.40f) ||
+        (depth >= 64 && region > 0.57f)) {
+        return BLOCK_GRANITE;
     }
     if (biome == BIOME_MOUNTAIN && depth >= 5 && depth <= 62 &&
         region >= 0.28f && region < 0.40f && strata >= 0.40f) {

@@ -82,7 +82,7 @@ bool ChunkFaceIsVisibleWithSnapshot(
         blocks, height, layerY, chunkX, chunkZ, boundary,
         lx, y, lz, nx, ny, nz);
     return neighbor == BLOCK_AIR || neighbor == BLOCK_SPACESHIP_OCCUPIED ||
-           IsTranslucentBlock(neighbor);
+           neighbor == BLOCK_SLAB || IsTranslucentBlock(neighbor);
 }
 
 static bool BlockOccludesAmbient(BlockType block)

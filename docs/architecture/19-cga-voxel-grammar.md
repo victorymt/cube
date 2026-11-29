@@ -59,7 +59,9 @@ Gable roofs get a blue bargeboard ridge line at both ends and a short row of
 ridge beasts along the top ridge.
 
 All grammars use world half-open AABBs and remain bounded by
-`CGA_MAX_FEATURES_PER_CHUNK` and `CGA_MAX_CHUNK_OPS`. Expansion reserves its
+`CGA_MAX_FEATURES_PER_PLAN` and `CGA_MAX_CHUNK_OPS`. The larger feature plan
+capacity leaves room for intersecting features when a bounds query spans
+multiple chunks. Expansion reserves its
 operation budget before emitting records, so capacity failure cannot produce a
 partial structure. The classical complex additionally enforces
 `CGA_CLASSICAL_COMPLEX_OP_BUDGET` (1500 ops); the unit test asserts both the

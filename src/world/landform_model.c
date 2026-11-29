@@ -52,14 +52,24 @@ static double SolidAngle(double s, double t)
     return atan2(s * t, sqrt(1.0 + s * s + t * t));
 }
 
-float LandformCellArea(uint32_t cell)
+static float CellAreaAtRadius(uint32_t cell, double radius)
 {
     double s = 2.0 * (cell % N) / N - 1.0;
     double t = 2.0 * ((cell / N) % N) / N - 1.0;
     double d = 2.0 / N;
     double angle = SolidAngle(s + d, t + d) - SolidAngle(s, t + d) -
                    SolidAngle(s + d, t) + SolidAngle(s, t);
-    return (float)(angle * SURFACE_RADIUS_BLOCKS * SURFACE_RADIUS_BLOCKS);
+    return (float)(angle * radius * radius);
+}
+
+float LandformCellArea(uint32_t cell)
+{
+    return CellAreaAtRadius(cell, SURFACE_RADIUS_BLOCKS);
+}
+
+static double RadiusBlocks(const LandformAtlas *a)
+{
+    return a->physics.radiusMeters / a->physics.metersPerBlock;
 }
 
 static bool Before(const LandformCell *cells, uint32_t a, uint32_t b)
@@ -144,7 +154,7 @@ LandformAtlas *LandformBuildWithInput(const LandformBuildInput *input)
         c->spill = INFINITY;
         c->runoff = Clamp(b.runoff, 0, 1);
         c->hardness = Clamp(b.hardness, 0, 1);
-        c->localArea = c->area = LandformCellArea(i);
+        c->localArea = c->area = CellAreaAtRadius(i, RadiusBlocks(a));
         c->discharge = c->area * c->runoff;
         c->downstream = LANDFORM_NONE;
         c->watershed = i;
@@ -197,7 +207,7 @@ LandformAtlas *LandformBuildWithInput(const LandformBuildInput *input)
             uint32_t id = LandformNeighbor(order[k], e);
             const LandformCell *n = &a->cells[id];
             if (n->order >= c->order || n->spill > c->spill) continue;
-            float distance = Vector3Distance(c->direction, n->direction) * SURFACE_RADIUS_BLOCKS;
+            float distance = Vector3Distance(c->direction, n->direction) * RadiusBlocks(a);
             float slope = (c->spill - n->spill) / distance;
             if (slope > best || (slope == best && id < c->downstream)) {
                 c->downstream = id; best = slope;
@@ -290,7 +300,7 @@ static void SampleFan(const LandformAtlas *a, uint32_t id, Vector3 p,
     axis = Vector3Normalize(Vector3Subtract(axis,
         Vector3Scale(d->direction, Vector3DotProduct(axis, d->direction))));
     Vector3 side = Vector3Normalize(Vector3CrossProduct(d->direction, axis));
-    Vector3 offset = Vector3Scale(Vector3Subtract(p, d->direction), SURFACE_RADIUS_BLOCKS);
+    Vector3 offset = Vector3Scale(Vector3Subtract(p, d->direction), RadiusBlocks(a));
     float along = Vector3DotProduct(offset, axis);
     float length = fminf(sqrtf(d->localArea) * 1.8f, Clamp(sqrtf(c->area) * .12f, 12, 80));
     if (along <= 0 || along >= length) return;
@@ -336,7 +346,7 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
             : CellId(SurfaceAddressOffset(anchor, u * STEP, v * STEP, 0));
         const LandformCell *c = &a->cells[id];
         SampleFan(a, id, p, base, home->watershed, &deposit);
-        float pointDistance = Vector3Distance(p, c->direction) * SURFACE_RADIUS_BLOCKS;
+        float pointDistance = Vector3Distance(p, c->direction) * RadiusBlocks(a);
         float radius = sqrtf(c->localArea) * 1.5f;
         float w = fmaxf(0, 1.0f - pointDistance / radius);
         w *= w;
@@ -351,7 +361,7 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
         Vector3 offset = Vector3Subtract(p, c->direction);
         float t = Clamp(Vector3DotProduct(offset, edge) / Vector3LengthSqr(edge), 0, 1);
         Vector3 onLine = Vector3Normalize(Vector3Add(c->direction, Vector3Scale(edge, t)));
-        float distance = Vector3Distance(p, onLine) * SURFACE_RADIUS_BLOCKS;
+        float distance = Vector3Distance(p, onLine) * RadiusBlocks(a);
         float width = Lerp(c->width, fmaxf(c->width, d->width), t);
         float normalized = distance / width;
         // A shared confluence vertex has one spill height. All incident
