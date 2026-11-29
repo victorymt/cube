@@ -2817,6 +2817,9 @@ static void TestSpaceEditLayerMigration(void)
     WriteSpaceEditFixture(legacy, (BlockEdit){
         .x = 7, .y = 112, .z = -9, .type = BLOCK_STAR_MATTER
     });
+    FILE *truncated = tmpfile();
+    assert(truncated && !SpaceLoadEdits(truncated, 100));
+    fclose(truncated);
     assert(SpaceLoadEdits(legacy, 100));
     fclose(legacy);
 

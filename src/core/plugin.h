@@ -28,7 +28,7 @@
 #define VOXELCRAFT_PLUGIN_STREAM_V2_SERVICE_ID "voxelcraft.stream.v2"
 #define VOXELCRAFT_PLUGIN_STREAM_V2_SERVICE_ABI_VERSION 2u
 #define VOXELCRAFT_PLUGIN_HYDROLOGY_SERVICE_ID "voxelcraft.hydrology"
-#define VOXELCRAFT_PLUGIN_HYDROLOGY_SERVICE_ABI_VERSION 1u
+#define VOXELCRAFT_PLUGIN_HYDROLOGY_SERVICE_ABI_VERSION 2u
 
 typedef struct VoxelcraftPluginHost VoxelcraftPluginHost;
 typedef struct VoxelcraftPluginContext VoxelcraftPluginContext;
@@ -193,6 +193,7 @@ typedef struct VoxelcraftPluginHydrologySnapshot {
     double accumulator_seconds;
     double total_water_volume_m3;
     double total_sediment_mass_kg;
+    int32_t sample_map_x, sample_map_z; /* Centre of the active region. */
 } VoxelcraftPluginHydrologySnapshot;
 
 typedef struct VoxelcraftPluginHydrologyFeedback {

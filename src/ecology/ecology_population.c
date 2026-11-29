@@ -1030,10 +1030,6 @@ static void *EcologyPopulationWorkerMain(void *unused)
 
         struct timespec start, finish;
         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start);
-        EcologyPopulationBuildNeighbors(&job->context, job->neighbors);
-        job->context.neighbors = job->neighbors;
-        memset(&job->buffers, 0, sizeof(job->buffers));
-        EcologyPopulationSampleStep(&job->context, &job->buffers);
         EcologyPopulationPrepareStep(&job->context, &job->buffers);
         EcologyPopulationAccumulateMigration(&job->context, &job->buffers);
         EcologyPopulationCommitStep(&job->context, &job->buffers);
@@ -1228,6 +1224,10 @@ static void EcologyPopulationPrefetch(const EcologyPopulationWorkingSet *source,
     job->context.profile = &job->profile;
     job->context.workingSet = &job->result;
     job->context.neighbors = job->neighbors;
+    /* Snapshot world-dependent inputs while the main thread owns them. */
+    EcologyPopulationBuildNeighbors(&job->context, job->neighbors);
+    memset(&job->buffers, 0, sizeof(job->buffers));
+    EcologyPopulationSampleStep(&job->context, &job->buffers);
     job->epoch = ecologyPopulationEpoch;
     job->profileGeneration = EcologyProfileGeneration();
     job->seed = EcologyWorldSeed();

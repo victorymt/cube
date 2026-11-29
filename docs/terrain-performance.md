@@ -107,7 +107,7 @@ a portable failure.
 
 ## Scope
 
-The benchmark exercises `BuildChunkMeshData` and the related mesh emitters. It
+The benchmark exercises `BuildChunkMeshData` and the related mesh emitters. The dimension edit capacity test uses a serialized fixture and does not contribute to these benchmark timings. It
 does not replace the planet generation, chunk streaming, runtime scheduler,
 or input-event tests, which run separately. `mk/tests.mk` registers those test
 closures alongside other unit tests; adding them does not change the benchmark's

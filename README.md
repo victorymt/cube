@@ -194,7 +194,7 @@ extension is intentionally disabled unless a plugin directory is supplied.
 Plugins may also publish a versioned read-only service through the host
 registry, allowing independent extensions to share narrow contracts without
 introducing mutable cross-module globals. See [plugins/README.md](plugins/README.md)
-for the ABI surface and the layout a new plugin has to match.
+for the ABI surface and the layout a new plugin has to match. Hydrology service ABI 2 gives telemetry the map coordinates of the active region’s center.
 
 ## Build
 

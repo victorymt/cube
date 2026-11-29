@@ -26,7 +26,7 @@ void NetherInit(void);
 void NetherReset(void);
 void UpdateNetherChunks(Vector3 playerPosition, int groundRenderDistance, int generationPerFrame);
 BlockType NetherBlockAt(int x, int y, int z);
-void NetherSetBlock(int x, int y, int z, BlockType type);
+bool NetherSetBlock(int x, int y, int z, BlockType type);
 bool NetherSaveEdits(FILE *file);
 bool NetherLoadEdits(FILE *file);
 void UnloadAllNetherChunks(void);

@@ -131,17 +131,19 @@ static void ApplyNetherEditsToChunk(NetherChunk *chunk)
     }
 }
 
-static void NetherRememberEdit(int x, int y, int z, BlockType type)
+static bool NetherRememberEdit(int x, int y, int z, BlockType type)
 {
     for (int i = 0; i < netherEditCount; i++) {
         if (netherEdits[i].x == x && netherEdits[i].y == y && netherEdits[i].z == z) {
             netherEdits[i].type = type;
-            return;
+            return true;
         }
     }
     if (netherEditCount < MAX_NETHER_EDITS) {
         netherEdits[netherEditCount++] = (BlockEdit){ x, y, z, type };
+        return true;
     }
+    return false;
 }
 
 static void RebuildNetherChunkMesh(NetherChunk *chunk)
@@ -248,11 +250,11 @@ BlockType NetherBlockAt(int x, int y, int z)
     return (BlockType)chunk->blocks[lx][y - NETHER_LAYER_Y][lz];
 }
 
-void NetherSetBlock(int x, int y, int z, BlockType type)
+bool NetherSetBlock(int x, int y, int z, BlockType type)
 {
-    if (y < NETHER_LAYER_Y || y >= NETHER_LAYER_TOP) return;
+    if (y < NETHER_LAYER_Y || y >= NETHER_LAYER_TOP || !IsValidBlockType(type)) return false;
 
-    NetherRememberEdit(x, y, z, type);
+    if (!NetherRememberEdit(x, y, z, type)) return false;
 
     int cx = 0;
     int cz = 0;
@@ -260,9 +262,10 @@ void NetherSetBlock(int x, int y, int z, BlockType type)
     int lz = 0;
     WorldToChunkLocal(x, z, &cx, &cz, &lx, &lz);
     NetherChunk *chunk = FindNetherChunk(cx, cz);
-    if (!chunk) return;
+    if (!chunk) return true;
     chunk->blocks[lx][y - NETHER_LAYER_Y][lz] = (unsigned short)type;
     chunk->dirty = true;
+    return true;
 }
 
 bool NetherSaveEdits(FILE *file)

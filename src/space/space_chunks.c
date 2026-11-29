@@ -345,11 +345,6 @@ void SpaceProcessFinishedGenJobs(void)
                 chunk->dirty = true;
                 ApplySpaceEditsToChunk(chunk);
             }
-        } else if (slotIndex >= 0 && slotIndex < MAX_SPACE_CHUNKS) {
-            SpaceChunk *chunk = &spaceChunks[slotIndex];
-            if (chunk->generating && chunk->cx == job->cx && chunk->cz == job->cz) {
-                chunk->generating = false;
-            }
         }
 
         job->inUse = false;
@@ -358,7 +353,7 @@ void SpaceProcessFinishedGenJobs(void)
     }
 }
 
-static void SpaceRememberEdit(int x, int y, int z, BlockType type)
+static bool SpaceRememberEdit(int x, int y, int z, BlockType type)
 {
     int globalX = SpaceLocalToGlobalX(x);
     int globalZ = SpaceLocalToGlobalZ(z);
@@ -366,12 +361,14 @@ static void SpaceRememberEdit(int x, int y, int z, BlockType type)
         if (spaceEdits[i].x == globalX && spaceEdits[i].y == y &&
             spaceEdits[i].z == globalZ) {
             spaceEdits[i].type = type;
-            return;
+            return true;
         }
     }
     if (spaceEditCount < MAX_SPACE_EDITS) {
         spaceEdits[spaceEditCount++] = (BlockEdit){ globalX, y, globalZ, type };
+        return true;
     }
+    return false;
 }
 
 static void RebuildSpaceChunkMesh(SpaceChunk *chunk)
@@ -528,11 +525,11 @@ bool SpaceBlockReadyAt(int x, int y, int z)
     return chunk != NULL && chunk->loaded && !chunk->generating;
 }
 
-void SpaceSetBlock(int x, int y, int z, BlockType type)
+bool SpaceSetBlock(int x, int y, int z, BlockType type)
 {
-    if (y < SPACE_LAYER_Y || y >= SPACE_LAYER_TOP) return;
+    if (y < SPACE_LAYER_Y || y >= SPACE_LAYER_TOP || !IsValidBlockType(type)) return false;
 
-    SpaceRememberEdit(x, y, z, type);
+    if (!SpaceRememberEdit(x, y, z, type)) return false;
 
     int cx = 0;
     int cz = 0;
@@ -540,9 +537,10 @@ void SpaceSetBlock(int x, int y, int z, BlockType type)
     int lz = 0;
     WorldToChunkLocal(x, z, &cx, &cz, &lx, &lz);
     SpaceChunk *chunk = FindSpaceChunk(cx, cz);
-    if (!chunk) return;
+    if (!chunk) return true;
     chunk->blocks[lx][y - SPACE_LAYER_Y][lz] = (unsigned short)type;
     chunk->dirty = true;
+    return true;
 }
 
 bool SpaceSaveEdits(FILE *file)
@@ -562,7 +560,7 @@ bool SpaceLoadEdits(FILE *file, int storedLayerY)
     if (!file) return false;
 
     uint32_t count = 0;
-    if (fread(&count, sizeof(count), 1, file) != 1) return true;
+    if (fread(&count, sizeof(count), 1, file) != 1) return false;
 
     if (count > MAX_SPACE_EDITS) return false;
 

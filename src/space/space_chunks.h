@@ -33,7 +33,7 @@ const SpaceChunk *SpaceChunksView(void);
 void SpaceUpdateSolarGlow(Vector3 playerPosition);
 BlockType SpaceBlockAt(int x, int y, int z);
 bool SpaceBlockReadyAt(int x, int y, int z);
-void SpaceSetBlock(int x, int y, int z, BlockType type);
+bool SpaceSetBlock(int x, int y, int z, BlockType type);
 void UnloadAllSpaceChunks(void);
 int GetActiveSpaceChunkCount(void);
 RenderResourceSnapshot SpaceGetRenderResourceSnapshot(void);

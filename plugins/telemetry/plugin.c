@@ -147,16 +147,21 @@ static void TelemetryUpdate(void *state, const VoxelcraftPluginFrame *frame)
                 telemetry->stream_service->user_data,
                 &telemetry->stream_snapshot);
         }
+        telemetry->hydrology_feedback = (VoxelcraftPluginHydrologyFeedback){
+            .struct_size = sizeof(telemetry->hydrology_feedback)
+        };
         if (telemetry->hydrology_service &&
             telemetry->hydrology_service->snapshot(
                 telemetry->hydrology_service->user_data,
                 &telemetry->hydrology_snapshot)) {
             const VoxelcraftPluginHydrologySnapshot *snapshot =
                 &telemetry->hydrology_snapshot;
-            telemetry->hydrology_service->feedback_at(
-                telemetry->hydrology_service->user_data,
-                snapshot->surface_id, snapshot->region_x * 4,
-                snapshot->region_z * 4, &telemetry->hydrology_feedback);
+            VoxelcraftPluginHydrologyFeedback feedback = telemetry->hydrology_feedback;
+            if (snapshot->active && telemetry->hydrology_service->feedback_at(
+                    telemetry->hydrology_service->user_data, snapshot->surface_id,
+                    snapshot->sample_map_x, snapshot->sample_map_z, &feedback)) {
+                telemetry->hydrology_feedback = feedback;
+            }
         }
     }
 }

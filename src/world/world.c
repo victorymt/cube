@@ -438,6 +438,13 @@ bool EnsureBlockEditCapacity(int capacity)
         memcpy(nextMapCells, blockEditSurfaceMapCells,
                (size_t)blockEditCount * sizeof(*nextMapCells));
     }
+    if (!RebuildBlockEditIndex(nextCapacity)) {
+        free(nextEdits);
+        free(nextDimensions);
+        free(nextAddresses);
+        free(nextMapCells);
+        return false;
+    }
     free(blockEdits);
     free(blockEditDimensions);
     free(blockEditSurfaceAddresses);
@@ -447,7 +454,7 @@ bool EnsureBlockEditCapacity(int capacity)
     blockEditSurfaceAddresses = nextAddresses;
     blockEditSurfaceMapCells = nextMapCells;
     blockEditCapacity = nextCapacity;
-    return RebuildBlockEditIndex(blockEditCapacity);
+    return true;
 }
 
 bool WorldPersistenceReserveEdits(int capacity)
@@ -743,26 +750,6 @@ void WorldReset(uint32_t seed)
     WorldSetSeed(seed);
 }
 
-static bool UndoRestoreVolume(int x, int y, int z, uint8_t volume)
-{
-    return !WorldIsSurfaceActive() || FluidSetVolumeAt(x, y, z, volume);
-}
-
-static bool UndoSetCell(int x, int y, int z, BlockType type,
-                        uint8_t volume,
-                        const FluidBlockDisplacement *replay, bool after)
-{
-    if (!SetBlockNoUndoReplay(x, y, z, type, replay, after)) return false;
-    if (!UndoRestoreVolume(x, y, z, volume)) {
-        /* Best-effort reversal keeps a failed volume restore from leaving the
-         * block half-applied. The group caller owns broader rollback. */
-        (void)SetBlockNoUndoReplay(x, y, z, type == BLOCK_AIR ? BLOCK_AIR : type,
-                                   NULL, false);
-        return false;
-    }
-    return true;
-}
-
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward)
 {
     if (!entry) return false;
@@ -773,13 +760,20 @@ static bool UndoApplyEntry(const BlockUndo *entry, bool forward)
         };
         return WorldCubeSetCell(entry->cubeAddress, cell);
     }
-    const FluidBlockDisplacement *replay =
-        entry->fluidDisplacement.count > 0u
-            ? &entry->fluidDisplacement : NULL;
-    return UndoSetCell(entry->x, entry->y, entry->z,
-                       forward ? entry->next : entry->prev,
-                       forward ? entry->nextVolume : entry->prevVolume,
-                       replay, forward);
+    /* The source volume belongs to the same operation as the neighboring
+       cells. Even an edit with no displacement may restore partial water. */
+    FluidBlockDisplacement replay = entry->fluidDisplacement;
+    if (!replay.count) {
+        replay.count = 1;
+        replay.cells[0] = (FluidVolumeChange){
+            .x = entry->x, .y = entry->y, .z = entry->z
+        };
+    }
+    replay.cells[0].before = entry->prevVolume;
+    replay.cells[0].after = entry->nextVolume;
+    return SetBlockNoUndoReplay(entry->x, entry->y, entry->z,
+                                forward ? entry->next : entry->prev,
+                                &replay, forward);
 }
 
 bool UndoBlockEdit(void)
@@ -965,7 +959,7 @@ static bool SetBlockCore(
     int x, int y, int z, BlockType type, bool recordUndo,
     const FluidBlockDisplacement *replay, bool replayAfter)
 {
-    if (!InHeight(y)) return false;
+    if (!InHeight(y) || !IsValidBlockType(type)) return false;
     WorldCanonicalizeEditCoordinates(&x, &z);
     if (worldExtensionHooks.canSetBlock && !worldExtensionHooks.canSetBlock(x, y, z, type)) return false;
 
@@ -980,29 +974,51 @@ static bool SetBlockCore(
 
     Chunk *chunk = FindChunk(cx, cz);
     FluidBlockDisplacement displacement = { 0 };
-    if (!replay && chunk && previous == BLOCK_WATER && type != BLOCK_WATER &&
-        !WorldExtensionTryDisplaceBlock(x, y, z, &displacement)) {
-        return false;
-    }
+    /* Reserve the persistent edit before changing the resident section or its
+       fluid neighbors. From here RememberBlockEdit cannot need an allocation. */
+    BlockType existing;
+    if (!WorldGetBlockEditForCurrentDimensionAt(x, y, z, &existing) &&
+        !EnsureBlockEditCapacity(blockEditCount + 1)) return false;
+    if (replay && !chunk) return false;
 
     if (chunk) {
         int sectionY = SurfaceSectionYFromBlockY(y);
-        if (!MaterializeHomeSurfaceSectionForWrite(chunk, sectionY)) {
-            return false;
+        if (!MaterializeHomeSurfaceSectionForWrite(chunk, sectionY)) return false;
+        WorldCell old = ChunkGetLocalCell(chunk, lx, y, lz);
+        WorldCell next = WorldCellWithBlock(old, type);
+        if (replay) {
+            const FluidVolumeChange *source = &replay->cells[0];
+            next.waterVolume = replayAfter ? source->after : source->before;
+            /* Allocate destination storage before the all-cells fluid replay.
+               The fluid solver must see the old water until it records the
+               transition; it must also see a permeable block when undoing a
+               solid placement. No notification is published while staging. */
+            if (!ChunkSetLocalCell(chunk, lx, y, lz, next)) return false;
+            WorldCell stage = WorldCellCanContainWater(next.block)
+                ? (WorldCell){ next.block, old.waterVolume } : old;
+            (void)ChunkSetLocalCell(chunk, lx, y, lz, stage);
+            if ((worldExtensionHooks.replayBlockDisplacement || replay->count > 1) &&
+                !WorldExtensionReplayBlockDisplacement(replay, replayAfter)) {
+                (void)ChunkSetLocalCell(chunk, lx, y, lz, old);
+                return false;
+            }
+            /* Already allocated above. Replay wakes the affected neighbors. */
+            (void)ChunkSetLocalCell(chunk, lx, y, lz, next);
+        } else {
+            bool displace = type != BLOCK_WATER &&
+                (previous == BLOCK_WATER ||
+                 (previousVolume && !WorldCellCanContainWater(type)));
+            if (displace && !WorldExtensionTryDisplaceBlock(x, y, z, &displacement))
+                return false;
+            if (!ChunkSetLocalBlock(chunk, lx, y, lz, type)) return false;
         }
-        if (!ChunkSetLocalBlock(chunk, lx, y, lz, type)) return false;
         MarkChunkDirtyAtBlock(x, y, z);
-        if (previous != type) {
+        if (!replay && previous != type)
             WorldExtensionOnBlockChanged(x, y, z, previous, type);
-        }
-        if (replay && replay->count > 0u &&
-            !WorldExtensionReplayBlockDisplacement(replay, replayAfter)) {
-            return false;
-        }
     }
 
     BlockType persistedType = type;
-    if (replay && !replayAfter && type == BLOCK_WATER && replay->count > 0u) {
+    if (replay && !replayAfter && (type == BLOCK_WATER || type == BLOCK_AIR) && replay->count > 0u) {
         const FluidVolumeChange *source = &replay->cells[0];
         if (source->x == x && source->y == y && source->z == z &&
             source->baselineKnown) {
@@ -1048,11 +1064,11 @@ static bool SetBlockNoUndoReplay(
     WorldBlockRegion region = WorldBlockRegionAt(y);
     bool changed = true;
     if (region == WORLD_BLOCK_REGION_SPACE) {
-        SpaceSetBlock(x, y, z, type);
+        if (!SpaceSetBlock(x, y, z, type)) return false;
         if (type == BLOCK_TORCH) TorchLightAdd(x, y, z);
         else TorchLightRemove(x, y, z);
     } else if (region == WORLD_BLOCK_REGION_NETHER) {
-        NetherSetBlock(x, y, z, type);
+        if (!NetherSetBlock(x, y, z, type)) return false;
         if (type == BLOCK_TORCH) TorchLightAdd(x, y, z);
         else TorchLightRemove(x, y, z);
     } else if (region == WORLD_BLOCK_REGION_SURFACE && WorldIsSurfaceActive()) {
@@ -1099,16 +1115,16 @@ bool SetBlock(int x, int y, int z, BlockType type)
     WorldBlockRegion region = WorldBlockRegionAt(y);
     if (region == WORLD_BLOCK_REGION_SPACE) {
         BlockType previous = SpaceBlockAt(x, y, z);
+        if (!SpaceSetBlock(x, y, z, type)) return false;
         if (previous != type) PushBlockUndo(x, y, z, previous, type, 0u, 0u, NULL);
-        SpaceSetBlock(x, y, z, type);
         if (type == BLOCK_TORCH) TorchLightAdd(x, y, z);
         else TorchLightRemove(x, y, z);
     } else if (!WorldIsSurfaceActive()) {
         return false;
     } else if (region == WORLD_BLOCK_REGION_NETHER) {
         BlockType previous = NetherBlockAt(x, y, z);
+        if (!NetherSetBlock(x, y, z, type)) return false;
         if (previous != type) PushBlockUndo(x, y, z, previous, type, 0u, 0u, NULL);
-        NetherSetBlock(x, y, z, type);
         if (type == BLOCK_TORCH) TorchLightAdd(x, y, z);
         else TorchLightRemove(x, y, z);
     } else if (region == WORLD_BLOCK_REGION_SURFACE) {

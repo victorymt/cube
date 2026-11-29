@@ -5,6 +5,8 @@
 #include "gameplay/inventory.h"
 #include "space/space_state.h"
 #include "world/terrain.h"
+#include "world/surface_contract.h"
+#include "world/world_surface_snapshot.h"
 #include "world/block_edits.h"
 #include "world/world_environment.h"
 
@@ -285,9 +287,15 @@ bool PlanetPoiTryClaim(int x, int y, int z, PlanetPoi *out)
         return false;
     }
 
-    // This marker is persisted in the existing block-edit save data and prevents
-    // a scanned site from returning after its core has been collected.
-    SetBlock(x, y, z, BLOCK_BEDROCK);
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    bool marked = SurfaceContractSupportsPhysicalCoverage(contract)
+        ? SurfaceContractCellWrite(contract, SurfaceAddressAtWorld((float)x, (float)z, y),
+                                   WorldCellFromLegacyBlock(BLOCK_BEDROCK))
+        : SetBlockNoUndoFromSource(x, y, z, BLOCK_BEDROCK, WORLD_MUTATION_PLAYER);
+    if (!marked) {
+        InventoryConsume(poi.rewardBlock, added);
+        return false;
+    }
     if (out) {
         *out = poi;
         out->rewardAmount = added;

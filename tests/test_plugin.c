@@ -112,6 +112,8 @@ static bool TestHydrologySnapshot(
     out_snapshot->surface_id = 17u;
     out_snapshot->region_x = 3;
     out_snapshot->region_z = -2;
+    out_snapshot->sample_map_x = 448;
+    out_snapshot->sample_map_z = -192;
     out_snapshot->step_count = 99u;
     out_snapshot->simulation_time_seconds = 12.5;
     out_snapshot->accumulator_seconds = 0.25;
@@ -127,7 +129,7 @@ static bool TestHydrologyFeedbackAt(
     (void)user_data;
     if (!out_feedback || out_feedback->struct_size <
                             sizeof(VoxelcraftPluginHydrologyFeedback) ||
-        surface_id != 17u || map_x != 12 || map_z != -8) {
+        surface_id != 17u || map_x != 448 || map_z != -192) {
         return false;
     }
     out_feedback->active = true;
@@ -358,7 +360,8 @@ int main(int argc, char **argv)
     VoxelcraftPluginHydrologyFeedback hydrology_feedback = {
         .struct_size = sizeof(VoxelcraftPluginHydrologyFeedback)};
     assert(hydrology_interface->feedback_at(
-        NULL, hydrology_snapshot.surface_id, 12, -8, &hydrology_feedback));
+        NULL, hydrology_snapshot.surface_id, hydrology_snapshot.sample_map_x,
+        hydrology_snapshot.sample_map_z, &hydrology_feedback));
     assert(hydrology_feedback.active);
     assert(hydrology_feedback.surface_water_m == 0.75f);
     assert(hydrology_feedback.soil_moisture == 0.4f);

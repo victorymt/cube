@@ -49,7 +49,7 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 
 `expects_capture=0` 的场景（benchmark、history replay、诊断）不产生截图是正常的，不是失败。
 
-`screenshot` 是**延迟捕获**：先出 `DEBUG_CONTROL screenshot scheduled`，之后才是 `DEBUG_CONTROL capture ok png=... report=...`。读文件前先等 `capture ok`。
+`screenshot` 是**延迟捕获**：先出 `DEBUG_CONTROL screenshot scheduled`，之后才是 `DEBUG_CONTROL capture ok png=... report=...`。读文件前先等 `capture ok`。河流、湖泊、干河道与阶地场景可用 `make test-landform-home-e2e` 一起运行；场景同时检查读档后的地貌。
 
 ## 读报告
 

@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 #include "core/config.h"
 
 #define WORLD_SHADOW_SPAN 128.0f
@@ -768,14 +769,6 @@ void WorldRendererPrepare(const WorldLightingState *state)
     if (resources.waterReady) SetCommonUniforms(resources.waterShader);
 }
 
-static bool DrawSingleMesh(const Model *model, Material material,
-                           Matrix transform)
-{
-    if (model->meshCount != 1 || !model->meshes) return false;
-    DrawMesh(model->meshes[0], material, transform);
-    return true;
-}
-
 static Material PrepareWorldMaterial(Material material, Shader shader,
                                      bool transparent)
 {
@@ -791,6 +784,34 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
     return material;
 }
 
+static void DrawShadedMeshes(const Model *model, Matrix transform, Shader shader,
+                             bool transparent, bool shadow)
+{
+    if (!model->meshes) return;
+    for (int i = 0; i < model->meshCount; i++) {
+        int slot = model->meshMaterial ? model->meshMaterial[i] : 0;
+        if (slot < 0 || slot >= model->materialCount) continue;
+        Material material = model->materials[slot];
+        if (!material.maps) continue;
+        /* raylib 6 allocates and reads 12 maps per material. Shader-specific
+           textures belong to this draw, not to the caller's shared model. */
+        MaterialMap maps[12];
+        if (shadow) material.shader = shader;
+        else {
+            memcpy(maps, material.maps, sizeof(maps));
+            material.maps = maps;
+            material = PrepareWorldMaterial(material, shader, transparent);
+        }
+        if (model->boneMatrices && shader.locs &&
+            shader.locs[SHADER_LOC_MATRIX_BONETRANSFORMS] >= 0) {
+            rlEnableShader(shader.id);
+            rlSetUniformMatrices(shader.locs[SHADER_LOC_MATRIX_BONETRANSFORMS],
+                                 model->boneMatrices, model->skeleton.boneCount);
+        }
+        DrawMesh(model->meshes[i], material, transform);
+    }
+}
+
 void WorldRendererDrawModel(const Model *model, Vector3 translation,
                             Color fallbackTint,
                             bool transparent)
@@ -802,20 +823,11 @@ void WorldRendererDrawModel(const Model *model, Vector3 translation,
         DrawModel(*model, translation, 1.0f, fallbackTint);
         return;
     }
-    Model drawModel = *model;
-    Material material = PrepareWorldMaterial(model->materials[0], shader,
-                                              transparent);
     Matrix transform = MatrixMultiply(
         model->transform,
         MatrixTranslate(translation.x, translation.y, translation.z));
     if (transparent) rlDisableBackfaceCulling();
-    if (DrawSingleMesh(model, material, transform)) {
-        if (transparent) rlEnableBackfaceCulling();
-        return;
-    }
-    drawModel.materials = &material;
-    drawModel.materialCount = 1;
-    DrawModel(drawModel, translation, 1.0f, WHITE);
+    DrawShadedMeshes(model, transform, shader, transparent, false);
     if (transparent) rlEnableBackfaceCulling();
 }
 
@@ -835,16 +847,8 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
         if (disableCulling) rlEnableBackfaceCulling();
         return;
     }
-    Material material = PrepareWorldMaterial(model->materials[0], shader,
-                                              transparent);
     if (disableCulling) rlDisableBackfaceCulling();
-    if (DrawSingleMesh(model, material, transform)) {
-        if (disableCulling) rlEnableBackfaceCulling();
-        return;
-    }
-    drawModel.materials = &material;
-    drawModel.materialCount = 1;
-    DrawModel(drawModel, Vector3Zero(), 1.0f, WHITE);
+    DrawShadedMeshes(model, transform, shader, transparent, false);
     if (disableCulling) rlEnableBackfaceCulling();
 }
 
@@ -947,16 +951,10 @@ void WorldRendererDrawShadowModel(const Model *model, Vector3 translation)
 {
     if (!resources.shadowPassActive || !model || model->materialCount <= 0 ||
         !model->materials) return;
-    Model drawModel = *model;
-    Material material = model->materials[0];
-    material.shader = resources.shadowShader;
     Matrix transform = MatrixMultiply(
         model->transform,
         MatrixTranslate(translation.x, translation.y, translation.z));
-    if (DrawSingleMesh(model, material, transform)) return;
-    drawModel.materials = &material;
-    drawModel.materialCount = 1;
-    DrawModel(drawModel, translation, 1.0f, WHITE);
+    DrawShadedMeshes(model, transform, resources.shadowShader, false, true);
 }
 
 static void DrawShadowModelTransformed(const Model *model, Matrix transform,
@@ -964,18 +962,8 @@ static void DrawShadowModelTransformed(const Model *model, Matrix transform,
 {
     if (!resources.shadowPassActive || !model || model->materialCount <= 0 ||
         !model->materials) return;
-    Model drawModel = *model;
-    Material material = model->materials[0];
-    material.shader = resources.shadowShader;
     if (twoSided) rlDisableBackfaceCulling();
-    if (DrawSingleMesh(model, material, transform)) {
-        if (twoSided) rlEnableBackfaceCulling();
-        return;
-    }
-    drawModel.materials = &material;
-    drawModel.materialCount = 1;
-    drawModel.transform = transform;
-    DrawModel(drawModel, Vector3Zero(), 1.0f, WHITE);
+    DrawShadedMeshes(model, transform, resources.shadowShader, false, true);
     if (twoSided) rlEnableBackfaceCulling();
 }
 

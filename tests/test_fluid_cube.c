@@ -6,6 +6,7 @@
 #include "world/chunks.h"
 #include "world/chunks_internal.h"
 #include "world/fluid.h"
+#include "world/block_edits.h"
 #include "world/surface_contract_factory.h"
 #include "world/surface_topology.h"
 #include "world/world_cube.h"
@@ -135,9 +136,107 @@ static void TestCrossFaceWaterFlow(void)
     assert(sourceVolume > 0u || targetVolume > 0u);
 }
 
+/* Only the surface dimension is installed in this fixture. */
+bool SpaceSetBlock(int x, int y, int z, BlockType type)
+{
+    (void)x; (void)y; (void)z; (void)type;
+    return false;
+}
+bool NetherSetBlock(int x, int y, int z, BlockType type)
+{
+    return SpaceSetBlock(x, y, z, type);
+}
+
+static int committed;
+static bool rejectReplay;
+static FluidBlockDisplacement captured;
+
+static void CountCommit(int x, int y, int z, BlockType before, BlockType after)
+{
+    (void)x; (void)y; (void)z; (void)before; (void)after;
+    committed++;
+}
+
+static bool Replay(const FluidBlockDisplacement *changes, bool after)
+{
+    captured = *changes;
+    return !rejectReplay && FluidReplayBlockDisplacement(changes, after);
+}
+
+static void TestRejectedReplayPreservesWorld(void)
+{
+    ResetWorld();
+    ClearUndoHistory();
+    WorldSurfaceSnapshot snapshot = Snapshot();
+    snapshot.context.kind = WORLD_SURFACE_PLANET;
+    snapshot.context.bodyId = 7u;
+    snapshot.context.topology = (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1;
+    SurfaceContract *contract = SurfaceContractCreate(
+        &snapshot, TERRAIN_FLAT, WorldNextSurfaceGeneration());
+    assert(contract && WorldInstallSurfaceSnapshotWithContract(&snapshot, contract));
+    Chunk *chunk = &chunks[0];
+    memset(chunk, 0, sizeof(*chunk));
+    chunk->loaded = chunk->spherical = true;
+    chunk->cx = chunk->cz = 0;
+    chunk->surfaceKey = ChunkSurfaceKeyAt(0, 0);
+    chunk->surfaceAddress = ChunkSurfaceAddressAt(0, 0);
+    ChunkIndexInsert(chunk);
+    assert(ChunkSetLocalCell(chunk, 4, 5, 4, (WorldCell){ BLOCK_REED, 0u }));
+    assert(FluidSetVolumeAt(4, 5, 4, 83u));
+    const WorldExtensionHooks hooks = {
+        .tryDisplaceBlock = FluidTryDisplaceForBlockTracked,
+        .replayBlockDisplacement = Replay,
+        .onBlockChanged = FluidOnBlockChanged,
+        .onBlockCommitted = CountCommit
+    };
+    WorldInstallExtensionHooks(&hooks);
+    assert(SetBlock(4, 5, 4, BLOCK_STONE));
+    assert(FluidLoadedVolume() == 83u && committed == 1);
+    uint64_t revision = WorldGetEditRevision();
+    rejectReplay = true;
+    assert(!UndoBlockEdit());
+    assert(captured.count == 2 && committed == 1);
+    assert(WorldGetEditRevision() == revision);
+    assert(GetBlockAt(4, 5, 4) == BLOCK_STONE);
+    assert(ChunkGetLocalBlock(chunk, 4, 5, 4) == BLOCK_STONE);
+    const FluidVolumeChange neighbor = captured.cells[1];
+    assert(FluidGetVolumeAt(neighbor.x, neighbor.y, neighbor.z) == 83u);
+    assert(!RedoBlockEdit());
+
+    rejectReplay = false;
+    assert(UndoBlockEdit() && committed == 2);
+    assert(ChunkGetLocalBlock(chunk, 4, 5, 4) == BLOCK_REED);
+    assert(FluidGetVolumeAt(4, 5, 4) == 83u && FluidLoadedVolume() == 83u);
+    /* A solid placed over the destination rejects redo in the real solver,
+       after it validated the source but before changing either volume. */
+    assert(ChunkSetLocalBlock(chunk, neighbor.x, neighbor.y, neighbor.z, BLOCK_BRICK));
+    revision = WorldGetEditRevision();
+    assert(!RedoBlockEdit() && committed == 2);
+    assert(WorldGetEditRevision() == revision);
+    assert(GetBlockAt(4, 5, 4) == BLOCK_REED && FluidGetVolumeAt(4, 5, 4) == 83u);
+    assert(ChunkSetLocalBlock(chunk, neighbor.x, neighbor.y, neighbor.z, BLOCK_AIR));
+    assert(RedoBlockEdit() && committed == 3);
+    assert(GetBlockAt(4, 5, 4) == BLOCK_STONE && FluidLoadedVolume() == 83u);
+
+    /* A one-cell undo uses precisely the same failure boundary. */
+    assert(SetBlock(7, 5, 7, BLOCK_GLASS));
+    revision = WorldGetEditRevision();
+    rejectReplay = true;
+    assert(!UndoBlockEdit() && captured.count == 1);
+    assert(GetBlockAt(7, 5, 7) == BLOCK_GLASS && committed == 4);
+    assert(WorldGetEditRevision() == revision);
+    rejectReplay = false;
+    assert(UndoBlockEdit() && committed == 5);
+    assert(ChunkGetLocalBlock(chunk, 7, 5, 7) == BLOCK_AIR);
+    WorldInstallExtensionHooks(NULL);
+    ClearUndoHistory();
+    ResetWorld();
+}
+
 int main(void)
 {
     TestCrossFaceWaterFlow();
+    TestRejectedReplayPreservesWorld();
     ResetWorld();
     puts("cube fluid cross-face tests passed");
     return 0;

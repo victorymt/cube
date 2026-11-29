@@ -80,6 +80,8 @@ $(eval $(call define_test,FLUID_CUBE_TEST_TARGET,test_fluid_cube,$(TEST_SOURCES_
 $(eval $(call define_test,SURFACE_SAVE_TEST_TARGET,test_surface_save,src/world/surface_save.c src/world/surface_topology.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,GAME_SAVE_SPHERICAL_TEST_TARGET,test_game_save_spherical,src/app/game_save.c src/world/cube_address_save.c src/world/world_frame.c src/world/world_location.c src/world/surface_pose.c src/world/surface_cube.c src/world/world_cube.c src/gameplay/inventory.c src/world/ash_runtime.c src/world/lava_model.c src/world/lava_runtime.c src/world/volcano_model.c src/world/volcano_runtime.c src/world/surface_save.c src/world/surface_topology.c src/world/surface_contract.c src/world/hydrology_runtime.c src/world/hydrology_model.c,-DGAME_SAVE_TESTING -ffunction-sections -fdata-sections,,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),))
 
+$(eval $(call define_test,DIMENSION_EDITS_TEST_TARGET,test_dimension_edits,src/space/space_chunks.c src/world/nether.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm -pthread,$(RAYLIB_CFLAGS),))
+
 SPACE_PROPERTIES_SOURCES := \
 	$(SPACE_FEATURE_SRC) \
 	src/space/solar_catalog.c \

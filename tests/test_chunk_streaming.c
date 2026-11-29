@@ -371,20 +371,22 @@ BlockType NetherBlockAt(int x, int y, int z)
     return BLOCK_AIR;
 }
 
-void SpaceSetBlock(int x, int y, int z, BlockType type)
+bool SpaceSetBlock(int x, int y, int z, BlockType type)
 {
     (void)x;
     (void)y;
     (void)z;
     (void)type;
+    return true;
 }
 
-void NetherSetBlock(int x, int y, int z, BlockType type)
+bool NetherSetBlock(int x, int y, int z, BlockType type)
 {
     (void)x;
     (void)y;
     (void)z;
     (void)type;
+    return true;
 }
 
 static void AssertFreshStats(void)

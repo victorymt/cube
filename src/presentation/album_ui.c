@@ -313,12 +313,14 @@ static void UpdateGrid(void)
         (IsKeyPressed(KEY_ENTER) && IsKeyDown(KEY_LEFT_CONTROL))) {
         if (pages > 0) {
             album.page = (album.page + 1) % pages;
+            SelectPageItem(0);
             LoadThumbnailsForPage();
         }
     }
     if (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_LEFT)) {
         if (pages > 0) {
             album.page = (album.page + pages - 1) % pages;
+            SelectPageItem(0);
             LoadThumbnailsForPage();
         }
     }
@@ -524,10 +526,12 @@ static void DrawAlbumGrid(void)
     if (pages > 0) {
         if (DrawMenuButton(prevRect, "<", false)) {
             album.page = (album.page + pages - 1) % pages;
+            SelectPageItem(0);
             LoadThumbnailsForPage();
         }
         if (DrawMenuButton(nextRect, ">", false)) {
             album.page = (album.page + 1) % pages;
+            SelectPageItem(0);
             LoadThumbnailsForPage();
         }
     }

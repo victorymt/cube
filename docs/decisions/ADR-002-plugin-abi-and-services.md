@@ -10,7 +10,7 @@
 遥测、诊断这类工具要能单独构建、单独缺席，又不能直接摸领域模块的可变状态，这两条要求把扩展从主链接路径里赶出去。现有构建把源码归进七个组件归档（`mk/components.mk` 的 `define_component`），功能一旦编进去就自动进入 `build/normal/voxelcraft` 的链接，`make -j` 的并行粒度也随之退化。另一条硬约束来自 `tests/test_architecture.sh`：非 app 模块不得 include `app/` 头，`core` 不得依赖更高层模块，所以扩展边界上不能出现 `GameRuntime *` 这类组合根类型。raylib 的类型同样不进边界：`src/core/plugin.h` 不 include raylib，否则一个 `.so` 就和主程序的 raylib 布局绑死。边界因此被压到最小：`VOXELCRAFT_PLUGIN_ABI_VERSION` 为 `2u`，宿主只认一个导出符号 `VoxelcraftPluginGetDescriptor`，插件最多 `VOXELCRAFT_PLUGIN_MAX_COUNT` 个，服务最多 `VOXELCRAFT_PLUGIN_MAX_SERVICE_COUNT` 条。
 
 ## 决策
-扩展编成独立 `.so`，只依赖 `src/core/plugin.h`：描述符提供标识、语义版本、优先级与可选的生命周期回调，上下文提供不透明宿主指针、日志回调和两个服务钩子，跨插件通讯只走带 ID 与 ABI 版本的只读服务表。边界是只读的：服务接口必须是不可变函数表或值，宿主在激活前校验描述符 ABI 与 `struct_size`，这两项通过后才读取插件 ID；重复插件 ID 与重复服务 ID 都直接拒绝。加载只在 `--plugin-dir` 给出目录时发生，`GamePluginsStart` 先以宿主身份发布 `voxelcraft.game`、`voxelcraft.world`、`voxelcraft.stream`、`voxelcraft.stream.v2` 与 `voxelcraft.hydrology`，再激活插件。任何一步失败都由 `PluginHostClear` 逆序调用 `on_unload` 并 `dlclose`，不留半加载状态。
+扩展编成独立 `.so`，只依赖 `src/core/plugin.h`：描述符提供标识、语义版本、优先级与可选的生命周期回调，上下文提供不透明宿主指针、日志回调和两个服务钩子，跨插件通讯只走带 ID 与 ABI 版本的只读服务表。边界是只读的：服务接口必须是不可变函数表或值，宿主在激活前校验描述符 ABI 与 `struct_size`，这两项通过后才读取插件 ID；重复插件 ID 与重复服务 ID 都直接拒绝。加载只在 `--plugin-dir` 给出目录时发生，`GamePluginsStart` 先以宿主身份发布 `voxelcraft.game`、`voxelcraft.world`、`voxelcraft.stream`、`voxelcraft.stream.v2` 与 `voxelcraft.hydrology`，再激活插件。水文服务的 ABI 2 快照直接给出采样点的地图坐标；没有活动区域或查询失败时，遥测清空上一帧的反馈。任何一步失败都由 `PluginHostClear` 逆序调用 `on_unload` 并 `dlclose`，不留半加载状态。
 
 ## 备选方案
 ### 备选 1：把扩展直接编译进组件归档

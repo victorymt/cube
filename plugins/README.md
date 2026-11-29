@@ -48,7 +48,8 @@ identify individual observations; correlate independently captured screenshot,
 DSL, and plugin data by frame/tick/world generation, not capture-ID equality.
 `VOXELCRAFT_PLUGIN_HYDROLOGY_SERVICE_ID` exposes a versioned
 `VoxelcraftPluginHydrologyService` with runtime totals/location and explicit
-coarse-cell feedback queries. Callers must initialize each output's
+coarse-cell feedback queries. ABI 2 supplies the center of the active region
+as `sample_map_x` and `sample_map_z` for those queries. Callers must initialize each output's
 `struct_size`; no hydrology grid or mutable solver state is returned.
 
 Build the sample plugin with:
