@@ -6,6 +6,7 @@
 #include "world/chunks.h"
 #include "world/chunks_internal.h"
 #include "world/fluid.h"
+#include "world/terrain.h"
 #include "world/block_edits.h"
 #include "world/surface_contract_factory.h"
 #include "world/surface_topology.h"
@@ -163,7 +164,7 @@ static bool Replay(const FluidBlockDisplacement *changes, bool after)
     return !rejectReplay && FluidReplayBlockDisplacement(changes, after);
 }
 
-static void TestRejectedReplayPreservesWorld(void)
+static Chunk *InstallLegacyPlanet(void)
 {
     ResetWorld();
     ClearUndoHistory();
@@ -181,8 +182,6 @@ static void TestRejectedReplayPreservesWorld(void)
     chunk->surfaceKey = ChunkSurfaceKeyAt(0, 0);
     chunk->surfaceAddress = ChunkSurfaceAddressAt(0, 0);
     ChunkIndexInsert(chunk);
-    assert(ChunkSetLocalCell(chunk, 4, 5, 4, (WorldCell){ BLOCK_REED, 0u }));
-    assert(FluidSetVolumeAt(4, 5, 4, 83u));
     const WorldExtensionHooks hooks = {
         .tryDisplaceBlock = FluidTryDisplaceForBlockTracked,
         .replayBlockDisplacement = Replay,
@@ -190,6 +189,14 @@ static void TestRejectedReplayPreservesWorld(void)
         .onBlockCommitted = CountCommit
     };
     WorldInstallExtensionHooks(&hooks);
+    return chunk;
+}
+
+static void TestRejectedReplayPreservesWorld(void)
+{
+    Chunk *chunk = InstallLegacyPlanet();
+    assert(ChunkSetLocalCell(chunk, 4, 5, 4, (WorldCell){ BLOCK_REED, 0u }));
+    assert(FluidSetVolumeAt(4, 5, 4, 83u));
     assert(SetBlock(4, 5, 4, BLOCK_STONE));
     assert(FluidLoadedVolume() == 83u && committed == 1);
     uint64_t revision = WorldGetEditRevision();
@@ -233,10 +240,59 @@ static void TestRejectedReplayPreservesWorld(void)
     ResetWorld();
 }
 
+static void TestWaterAfterUndoSurvivesReload(void)
+{
+    Chunk *chunk = InstallLegacyPlanet();
+    const int x = 5, y = 112, z = 5;
+    const int sy = SurfaceSectionYFromBlockY(y);
+    assert(ChunkGetSection(chunk, sy, true));
+    assert(SetBlock(x, y, z, BLOCK_WATER));
+    assert(UndoBlockEdit() && FluidGetVolumeAt(x, y, z) == 0u);
+    assert(RedoBlockEdit() && FluidGetVolumeAt(x, y, z) == FLUID_CAPACITY);
+    assert(UndoBlockEdit() && FluidGetVolumeAt(x, y, z) == 0u);
+    assert(FluidTryDepositUnit(x, y, z));
+    assert(FluidGetVolumeAt(x, y, z) == FLUID_CAPACITY);
+    FILE *save = tmpfile();
+    assert(save && FluidSaveState(save));
+    rewind(save);
+    ChunkClearBlockStorage(chunk);
+    FluidReset();
+    assert(FluidLoadState(save));
+    fclose(save);
+    assert(ChunkGetSection(chunk, sy, true));
+    ApplyEditsToChunkSection(chunk, sy);
+    FluidApplyEditsToChunkSection(chunk, sy);
+    assert(FluidGetVolumeAt(x, y, z) == FLUID_CAPACITY);
+    WorldInstallExtensionHooks(NULL);
+}
+
+void FluidTestLimitEdits(uint32_t limit);
+
+static void TestDryUndoWithFullFluidEditTable(void)
+{
+    Chunk *chunk = InstallLegacyPlanet();
+    /* Keep a real wet edit at the cap; a second wet edit must fail. */
+    assert(ChunkGetSection(chunk, SurfaceSectionYFromBlockY(32), true));
+    assert(FluidSetVolumeAt(0, 32, 0, 1u));
+    uint32_t limit = FluidGetStats().editCount;
+    FluidTestLimitEdits(limit);
+    const int x = 6, y = 112, z = 6;
+    assert(ChunkGetSection(chunk, SurfaceSectionYFromBlockY(y), true));
+    assert(!FluidSetVolumeAt(x, y, z, 1u));
+    assert(SetBlock(x, y, z, BLOCK_STONE));
+    assert(UndoBlockEdit() && GetBlockAt(x, y, z) == BLOCK_AIR);
+    assert(RedoBlockEdit() && GetBlockAt(x, y, z) == BLOCK_STONE);
+    assert(FluidGetStats().editCount == limit);
+    FluidTestLimitEdits(UINT32_MAX);
+    WorldInstallExtensionHooks(NULL);
+}
+
 int main(void)
 {
     TestCrossFaceWaterFlow();
     TestRejectedReplayPreservesWorld();
+    TestWaterAfterUndoSurvivesReload();
+    TestDryUndoWithFullFluidEditTable();
     ResetWorld();
     puts("cube fluid cross-face tests passed");
     return 0;

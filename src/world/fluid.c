@@ -91,7 +91,8 @@ static double fluidCellBudget = 0.0;
 static FluidStats fluidStats = { 0 };
 
 static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
-                                   bool remember, bool stagedSource, int *deferredBucket);
+                                   bool remember, const FluidVolumeChange *source,
+                                   int *deferredBucket);
 static void FluidClearLoadedRuntime(void);
 
 static double FluidThreadCpuNowMs(void)
@@ -627,8 +628,19 @@ static void FluidRemoveEdit(uint32_t editIndex, int *deferredBucket)
     fluidStats.editCount = fluidEditCount;
 }
 
+#ifdef CHUNKS_TESTING
+static uint32_t testEditLimit = FLUID_MAX_EDIT_COUNT;
+void FluidTestLimitEdits(uint32_t limit)
+{
+    testEditLimit = limit;
+}
+#endif
+
 static bool FluidEnsureEditCapacity(uint32_t wanted)
 {
+#ifdef CHUNKS_TESTING
+    if (wanted > testEditLimit) return false;
+#endif
     if (wanted > FLUID_MAX_EDIT_COUNT) return false;
     if (wanted <= fluidEditCapacity && fluidEditIndexCapacity >= wanted * 2u) {
         return true;
@@ -654,10 +666,14 @@ static bool FluidEnsureEditCapacity(uint32_t wanted)
 
 static bool FluidRememberEdit(SurfaceAddress address, SurfaceChunkHandle chunk,
                               int x, int y, int z, uint8_t volume,
-                              uint8_t baseline, int *deferredBucket)
+                              uint8_t baseline, bool rebase, int *deferredBucket)
 {
     int existing = FluidFindEdit(address, x, y, z);
     if (existing >= 0) {
+        if (rebase) {
+            fluidEdits[existing].baselineKnown = true;
+            fluidEdits[existing].baseline = baseline;
+        }
         if (fluidEdits[existing].baselineKnown &&
             volume == fluidEdits[existing].baseline) {
             FluidRemoveEdit((uint32_t)existing, deferredBucket);
@@ -702,7 +718,7 @@ static bool FluidRememberEdit(SurfaceAddress address, SurfaceChunkHandle chunk,
 }
 
 static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
-                                  bool stagedSource)
+                                  const FluidVolumeChange *source)
 {
     if (!mutations || count <= 0 || !WorldIsSurfaceActive()) return false;
     uint32_t newEdits = 0u;
@@ -723,10 +739,16 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
             !FluidChunkFromStorageChunk(chunk, &handle) ||
             (mutation.volume > 0u &&
              (!FluidBlockCanHoldWater(block) ||
-              (!(stagedSource && mutationIndex == 0) && !FluidBlockCanHoldWater(
+              (!(source && mutationIndex == 0) && !FluidBlockCanHoldWater(
                   GetBlockAt(mutation.x, mutation.y, mutation.z)))))) {
             return false;
         }
+        uint8_t previous = FluidGetVolumeAt(mutation.x, mutation.y, mutation.z);
+        uint8_t baseline = source && mutationIndex == 0 && source->baselineKnown
+            ? source->baseline : previous;
+        /* No fluid storage or edit slot is needed when neither the resident
+           volume nor its delta from the block baseline changes. */
+        if (mutation.volume == previous && mutation.volume == baseline) continue;
         if (!section) {
             section = ChunkGetSection(
                 chunk, SurfaceSectionYFromBlockY(mutation.y), true);
@@ -748,7 +770,7 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
                 prior.z == mutation.z;
             if (duplicate) break;
         }
-        if (!duplicate) newEdits++;
+        if (!duplicate && mutation.volume != baseline) newEdits++;
     }
     if (!FluidEnsureEditCapacity(fluidEditCount + newEdits)) return false;
     for (int mutationIndex = 0; mutationIndex < count; mutationIndex++) {
@@ -764,9 +786,10 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
             !FluidChunkFromStorageChunk(chunk, &handle)) {
             return false;
         }
+        uint8_t baseline = source && mutationIndex == 0 && source->baselineKnown
+            ? source->baseline : FluidGetVolumeAt(mutation.x, mutation.y, mutation.z);
         if (FluidFindEdit(address, mutation.x, mutation.y, mutation.z) >= 0 ||
-            FluidGetVolumeAt(mutation.x, mutation.y, mutation.z) ==
-                mutation.volume) {
+            baseline == mutation.volume) {
             continue;
         }
         bool duplicate = false;
@@ -812,10 +835,10 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
 }
 
 static bool FluidApplyMutations(const FluidMutation *mutations, int count,
-                                bool stagedSource)
+                                const FluidVolumeChange *source)
 {
-    if (stagedSource && count > FLUID_BLOCK_DISPLACEMENT_MAX_CELLS) return false;
-    if (!FluidPrepareMutations(mutations, count, stagedSource)) return false;
+    if (source && count > FLUID_BLOCK_DISPLACEMENT_MAX_CELLS) return false;
+    if (!FluidPrepareMutations(mutations, count, source)) return false;
     /* Replay reserves every neighbor before writing. Keep those reservations
        alive if restoring a baseline removes the last edit in a bucket that
        will receive another edit later in the same replay. */
@@ -823,12 +846,12 @@ static bool FluidApplyMutations(const FluidMutation *mutations, int count,
     int written = 0;
     for (; written < count; written++) {
         const FluidMutation *mutation = &mutations[written];
-        if (stagedSource) deferred[written] = -1;
+        if (source) deferred[written] = -1;
         if (!FluidSetVolumeInternal(mutation->x, mutation->y, mutation->z,
-                                    mutation->volume, true, stagedSource && written == 0,
-                                    stagedSource ? &deferred[written] : NULL)) break;
+                                    mutation->volume, true, written == 0 ? source : NULL,
+                                    source ? &deferred[written] : NULL)) break;
     }
-    if (stagedSource) {
+    if (source) {
         for (int i = 0; i < written; i++) {
             if (deferred[i] >= 0) FluidReleaseEmptyBucket(&fluidChunkEditIndex[deferred[i]]);
         }
@@ -851,7 +874,8 @@ uint8_t FluidGetVolumeAt(int x, int y, int z)
 }
 
 static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
-                                   bool remember, bool stagedSource, int *deferredBucket)
+                                   bool remember, const FluidVolumeChange *source,
+                                   int *deferredBucket)
 {
     FluidCanonicalizeXZ(&x, &z);
     Chunk *chunk = NULL;
@@ -865,7 +889,7 @@ static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
     if (!FluidAddressFromXYZ(x, y, z, &address)) return false;
     if (volume > 0u &&
         (!FluidBlockCanHoldWater(block) ||
-         (!stagedSource && !FluidBlockCanHoldWater(GetBlockAt(x, y, z))))) return false;
+         (!source && !FluidBlockCanHoldWater(GetBlockAt(x, y, z))))) return false;
     if (!section && volume > 0u) {
         section = ChunkGetSection(
             chunk, SurfaceSectionYFromBlockY(y), true);
@@ -878,17 +902,20 @@ static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
         WorldIsProceduralOceanWaterAt(x, y, z)) {
         volume = FLUID_CAPACITY;
     }
-    if (previous == volume) return true;
-    if (!section || !FluidEnsureVolumes(section)) return false;
+    bool rebase = source && source->baselineKnown;
+    if (previous == volume && !rebase) return true;
+    if (previous != volume && (!section || !FluidEnsureVolumes(section))) return false;
     if (remember) {
         SurfaceAddress address;
         SurfaceChunkHandle handle;
         if (!FluidAddressFromXYZ(x, y, z, &address) ||
             !FluidChunkFromStorageChunk(chunk, &handle) ||
-            !FluidRememberEdit(address, handle, x, y, z, volume, previous, deferredBucket)) {
+            !FluidRememberEdit(address, handle, x, y, z, volume,
+                               rebase ? source->baseline : previous, rebase, deferredBucket)) {
             return false;
         }
     }
+    if (previous == volume) return true;
     section->waterVolumes[index] = volume;
     int lx = 0;
     int lz = 0;
@@ -905,7 +932,7 @@ static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
 bool FluidSetVolumeAt(int x, int y, int z, uint8_t volume)
 {
     if (!WorldIsSurfaceActive()) return false;
-    if (!FluidSetVolumeInternal(x, y, z, volume, true, false, NULL)) return false;
+    if (!FluidSetVolumeInternal(x, y, z, volume, true, NULL, NULL)) return false;
     FluidWakeCell(x, y, z);
     return true;
 }
@@ -924,7 +951,7 @@ bool FluidTryEvaporateAt(int x, int y, int z, uint8_t expected, uint8_t amount,
         return true;
     }
     FluidMutation mutation = { x, y, z, (uint8_t)(expected - amount) };
-    if (!FluidApplyMutations(&mutation, 1, false)) return false;
+    if (!FluidApplyMutations(&mutation, 1, NULL)) return false;
     FluidWakeCell(x, y, z);
     return true;
 }
@@ -1106,7 +1133,7 @@ static bool FluidTransfer(int sx, int sy, int sz, int tx, int ty, int tz,
         { sx, sy, sz, (uint8_t)(source - amount) },
         { tx, ty, tz, (uint8_t)(target + amount) }
     };
-    if (!FluidApplyMutations(mutations, 2, false)) return false;
+    if (!FluidApplyMutations(mutations, 2, NULL)) return false;
     FluidRecordFlow(sx, sy, sz, direction, amount);
     FluidRecordFlow(tx, ty, tz, direction, amount);
     fluidStats.transferredVolume += amount;
@@ -1404,7 +1431,7 @@ bool FluidTryDepositUnit(int x, int y, int z)
         }
         remaining -= amount;
     }
-    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, false)) {
+    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, NULL)) {
         return false;
     }
     for (int index = 0; index < mutationCount; index++) {
@@ -1433,7 +1460,7 @@ bool FluidTryCollectUnit(int x, int y, int z)
         };
         remaining -= amount;
     }
-    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, false)) {
+    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, NULL)) {
         return false;
     }
     for (int index = 0; index < mutationCount; index++) {
@@ -1497,7 +1524,7 @@ bool FluidTryDisplaceForBlockTracked(int x, int y, int z,
             };
         }
     }
-    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, false)) {
+    if (remaining != 0u || !FluidApplyMutations(mutations, mutationCount, NULL)) {
         return false;
     }
     if (outDisplacement) *outDisplacement = captured;
@@ -1529,7 +1556,7 @@ bool FluidReplayBlockDisplacement(
             after ? change->after : change->before
         };
     }
-    if (!FluidApplyMutations(mutations, displacement->count, true)) return false;
+    if (!FluidApplyMutations(mutations, displacement->count, &displacement->cells[0])) return false;
     for (uint8_t index = 0u; index < displacement->count; index++) {
         FluidWakeNeighborhood(mutations[index].x, mutations[index].y,
                               mutations[index].z);
@@ -1542,9 +1569,9 @@ void FluidOnBlockChanged(int x, int y, int z, BlockType previous,
 {
     if (!WorldIsSurfaceActive()) return;
     if (next == BLOCK_WATER) {
-        FluidSetVolumeInternal(x, y, z, FLUID_CAPACITY, true, false, NULL);
+        FluidSetVolumeInternal(x, y, z, FLUID_CAPACITY, true, NULL, NULL);
     } else if (previous == BLOCK_WATER) {
-        FluidSetVolumeInternal(x, y, z, 0u, true, false, NULL);
+        FluidSetVolumeInternal(x, y, z, 0u, true, NULL, NULL);
     }
     FluidWakeNeighborhood(x, y, z);
 }
@@ -1615,7 +1642,7 @@ void FluidApplyEditsToChunkSection(Chunk *chunk, int sectionY)
             continue;
         }
         FluidSetVolumeInternal(edit->x, edit->y, edit->z,
-                               edit->volume, false, false, NULL);
+                               edit->volume, false, NULL, NULL);
         FluidWakeNeighborhood(edit->x, edit->y, edit->z);
     }
 }

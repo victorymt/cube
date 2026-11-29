@@ -981,6 +981,15 @@ static bool SetBlockCore(
         !EnsureBlockEditCapacity(blockEditCount + 1)) return false;
     if (replay && !chunk) return false;
 
+    BlockType persistedType = type;
+    if (replay && !replayAfter && (type == BLOCK_WATER || type == BLOCK_AIR) && replay->count > 0u) {
+        const FluidVolumeChange *source = &replay->cells[0];
+        if (source->x == x && source->y == y && source->z == z &&
+            source->baselineKnown) {
+            persistedType = source->baseline > 0u ? BLOCK_WATER : BLOCK_AIR;
+        }
+    }
+
     if (chunk) {
         int sectionY = SurfaceSectionYFromBlockY(y);
         if (!MaterializeHomeSurfaceSectionForWrite(chunk, sectionY)) return false;
@@ -997,8 +1006,13 @@ static bool SetBlockCore(
             WorldCell stage = WorldCellCanContainWater(next.block)
                 ? (WorldCell){ next.block, old.waterVolume } : old;
             (void)ChunkSetLocalCell(chunk, lx, y, lz, stage);
+            /* Fluid edits are deltas against the block that will be loaded,
+               not against the transient volume left by the previous edit. */
+            FluidBlockDisplacement staged = *replay;
+            staged.cells[0].baselineKnown = true;
+            staged.cells[0].baseline = WorldCellFromLegacyBlock(persistedType).waterVolume;
             if ((worldExtensionHooks.replayBlockDisplacement || replay->count > 1) &&
-                !WorldExtensionReplayBlockDisplacement(replay, replayAfter)) {
+                !WorldExtensionReplayBlockDisplacement(&staged, replayAfter)) {
                 (void)ChunkSetLocalCell(chunk, lx, y, lz, old);
                 return false;
             }
@@ -1017,14 +1031,6 @@ static bool SetBlockCore(
             WorldExtensionOnBlockChanged(x, y, z, previous, type);
     }
 
-    BlockType persistedType = type;
-    if (replay && !replayAfter && (type == BLOCK_WATER || type == BLOCK_AIR) && replay->count > 0u) {
-        const FluidVolumeChange *source = &replay->cells[0];
-        if (source->x == x && source->y == y && source->z == z &&
-            source->baselineKnown) {
-            persistedType = source->baseline > 0u ? BLOCK_WATER : BLOCK_AIR;
-        }
-    }
     RememberBlockEdit(x, y, z, persistedType);
     if (type == BLOCK_TORCH) TorchLightAdd(x, y, z);
     else TorchLightRemove(x, y, z);
