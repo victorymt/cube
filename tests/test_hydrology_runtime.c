@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stddef.h>
 
 static void TestFixedStepAndBinding(void)
 {
@@ -69,6 +70,23 @@ static void TestRoundTripAndCorruption(void)
     HydrologyRuntimeSnapshot snapshot = { 0 };
     assert(HydrologyRuntimeGlobalSnapshot(&snapshot));
     assert(snapshot.active && snapshot.location.surfaceId == 4u);
+    uint64_t generation = HydrologyRuntimeGlobalGeneration();
+    long locationOffset = 3 * sizeof(uint32_t) + sizeof(HydrologyRuntimeConfig);
+    SurfaceMapCell wrongTile = {128, 64};
+    assert(fseek(file, locationOffset + offsetof(HydrologyRuntimeLocation, sample), SEEK_SET) == 0);
+    assert(fwrite(&wrongTile, sizeof(wrongTile), 1, file) == 1);
+    rewind(file);
+    assert(!HydrologyRuntimeGlobalLoadState(file));
+    assert(HydrologyRuntimeGlobalGeneration() == generation);
+
+    rewind(file);
+    assert(HydrologyRuntimeGlobalSaveState(file));
+    uint32_t oldVersion = 2u;
+    assert(fseek(file, sizeof(uint32_t), SEEK_SET) == 0);
+    assert(fwrite(&oldVersion, sizeof(oldVersion), 1, file) == 1);
+    rewind(file);
+    assert(!HydrologyRuntimeGlobalLoadState(file));
+    assert(HydrologyRuntimeGlobalGeneration() == generation);
     fclose(file);
 
     file = tmpfile();

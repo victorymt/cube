@@ -9,7 +9,7 @@
 #include <stdio.h>
 
 /* One bounded coarse solver covers the currently active canonical surface. */
-#define HYDROLOGY_RUNTIME_STATE_VERSION 2u
+#define HYDROLOGY_RUNTIME_STATE_VERSION 3u
 #define HYDROLOGY_RUNTIME_STATE_MAGIC 0x48594431u /* "HYD1" */
 #define HYDROLOGY_RUNTIME_REGION_SIZE 128
 #define HYDROLOGY_RUNTIME_GRID_SIZE 32
@@ -33,7 +33,9 @@ typedef struct HydrologyRuntimeLocation {
     int regionZ;
     /* Semantic contract region; cube faces can span many sampling regions. */
     SurfaceRegionHandle region;
-    bool hasRegion;
+    uint8_t hasRegion;
+    /* Representative map cell, persisted together with its region. */
+    SurfaceMapCell sample;
 } HydrologyRuntimeLocation;
 
 typedef struct HydrologyRuntimeCellInput {

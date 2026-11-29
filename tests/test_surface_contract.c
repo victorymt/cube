@@ -409,6 +409,57 @@ static void TestLegacyContract(void)
     assert(!SurfaceContractSupportsPhysicalPose(contract));
 }
 
+static SurfaceMapCell CheckHydrologySample(SurfaceAddress bound)
+{
+    SurfaceMapCell sample;
+    assert(HydrologyRuntimeGlobalSampleMapCell(&sample));
+    SurfaceAddress address = SurfaceAddressFromMapCoordinates(bound.bodyId, sample.x, sample.z, 0);
+    assert(address.face == bound.face);
+    HydrologyRuntimeFeedback feedback;
+    assert(HydrologyRuntimeGlobalFeedbackAtAddress(address, &feedback) && feedback.active);
+    return sample;
+}
+
+static void TestCubeHydrologySamples(void)
+{
+    SurfaceAddress seam = SurfaceAddressFromMapCoordinates(0, 1827.5f, 1666.5f, 0);
+    SurfaceAddress center = SurfaceAddressFromMapCoordinates(0, 1856, 1728, 0);
+    assert(seam.face != center.face);
+    assert(HydrologyRuntimeGlobalReset(NULL));
+    assert(HydrologyRuntimeGlobalBindAddress(seam));
+    CheckHydrologySample(seam);
+    uint64_t generation = HydrologyRuntimeGlobalGeneration();
+    assert(HydrologyRuntimeGlobalBind(0, 1856, 1728));
+    assert(HydrologyRuntimeGlobalGeneration() != generation);
+    CheckHydrologySample(center);
+    HydrologyRuntimeFeedback feedback;
+    assert(!HydrologyRuntimeGlobalFeedbackAtAddress(seam, &feedback));
+    generation = HydrologyRuntimeGlobalGeneration();
+    assert(HydrologyRuntimeGlobalBind(0, 1856, 1728));
+    assert(HydrologyRuntimeGlobalGeneration() == generation);
+    assert(HydrologyRuntimeGlobalBindAddress(seam));
+    assert(HydrologyRuntimeGlobalGeneration() != generation);
+    assert(!HydrologyRuntimeGlobalFeedbackAtAddress(center, &feedback));
+    generation = HydrologyRuntimeGlobalGeneration();
+    assert(HydrologyRuntimeGlobalBindAddress(seam));
+    assert(HydrologyRuntimeGlobalGeneration() == generation);
+
+    /* At the tip of this face the old post-load scan chose a different
+       cell near the very end of a 128x128 search. */
+    SurfaceAddress tip = SurfaceAddressFromMapCoordinates(0, 127, 2047, 0);
+    assert(HydrologyRuntimeGlobalBindAddress(tip));
+    SurfaceMapCell before = CheckHydrologySample(tip);
+    FILE *save = tmpfile();
+    assert(save && HydrologyRuntimeGlobalSaveState(save));
+    assert(HydrologyRuntimeGlobalBindAddress(center));
+    rewind(save);
+    assert(HydrologyRuntimeGlobalLoadState(save));
+    SurfaceMapCell after = CheckHydrologySample(tip);
+    assert(before.x == after.x && before.z == after.z);
+    fclose(save);
+    HydrologyRuntimeGlobalFree();
+}
+
 static void TestCubeContract(void)
 {
     ResetWorldMemory();
@@ -425,26 +476,7 @@ static void TestCubeContract(void)
     assert(strcmp(SurfaceContractBackendName(contract), "cube-grid") == 0);
     assert(WorldInstallSurfaceSnapshotWithContract(&snapshot, contract));
 
-    /* This map tile straddles +X and +Y. Telemetry must sample the bound
-       face, both immediately and after reloading without another bind. */
-    SurfaceAddress seam = SurfaceAddressFromMapCoordinates(0, 1827.5f, 1666.5f, 0);
-    assert(HydrologyRuntimeGlobalReset(NULL));
-    assert(HydrologyRuntimeGlobalBindAddress(seam));
-    FILE *hydroSave = tmpfile();
-    assert(hydroSave && HydrologyRuntimeGlobalSaveState(hydroSave));
-    for (int loaded = 0; loaded <= 1; loaded++) {
-        if (loaded) { rewind(hydroSave); assert(HydrologyRuntimeGlobalLoadState(hydroSave)); }
-        SurfaceMapCell sample;
-        HydrologyRuntimeFeedback feedback;
-        assert(HydrologyRuntimeGlobalSampleMapCell(&sample));
-        SurfaceAddress sampled = SurfaceAddressFromMapCoordinates(0, sample.x, sample.z, 0);
-        assert(sampled.face == seam.face);
-        assert(HydrologyRuntimeGlobalFeedbackAtAddress(sampled, &feedback) && feedback.active);
-        assert(!HydrologyRuntimeGlobalFeedbackAtAddress(
-            SurfaceAddressFromMapCoordinates(0, 1856, 1728, 0), &feedback));
-    }
-    fclose(hydroSave);
-    HydrologyRuntimeGlobalFree();
+    TestCubeHydrologySamples();
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
         0, 100.0f, 100.0f, 8);

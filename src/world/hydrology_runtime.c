@@ -57,15 +57,12 @@ static bool RegionHandleEqual(SurfaceRegionHandle a, SurfaceRegionHandle b)
     return a.opaque[0] == b.opaque[0] && a.opaque[1] == b.opaque[1];
 }
 
-static bool SurfaceRegionForMap(uint32_t surfaceId, int mapX, int mapZ,
-                                SurfaceRegionHandle *out)
+static bool SameBinding(const HydrologyRuntimeLocation *a,
+                        const HydrologyRuntimeLocation *b)
 {
-    const SurfaceContract *contract = WorldCurrentSurfaceContract();
-    SurfaceAddress address = SurfaceAddressFromMapCoordinates(
-        surfaceId, (float)mapX, (float)mapZ, 0);
-    if (!out || !contract) return false;
-    *out = SurfaceContractRegionForAddress(contract, address);
-    return out->opaque[0] != 0u || out->opaque[1] != 0u;
+    return a->surfaceId == b->surfaceId && a->regionX == b->regionX &&
+        a->regionZ == b->regionZ && a->hasRegion == b->hasRegion &&
+        (!a->hasRegion || RegionHandleEqual(a->region, b->region));
 }
 
 HydrologyRuntimeConfig HydrologyRuntimeDefaultConfig(void)
@@ -227,7 +224,13 @@ static bool RuntimeReady(const HydrologyRuntime *runtime)
 
 bool HydrologyRuntimeStateIsValid(const HydrologyRuntime *runtime)
 {
-    return RuntimeReady(runtime) && RuntimeCellsValid(runtime);
+    if (!RuntimeReady(runtime)) return false;
+    const HydrologyRuntimeLocation *loc = &runtime->location;
+    if (loc->hasRegion > 1 || (loc->hasRegion && (!runtime->active ||
+        (loc->region.opaque[0] == 0u && loc->region.opaque[1] == 0u)))) return false;
+    if (runtime->active && (RegionCoordinate(loc->sample.x) != loc->regionX ||
+                            RegionCoordinate(loc->sample.z) != loc->regionZ)) return false;
+    return RuntimeCellsValid(runtime);
 }
 
 static void InitializeCells(HydrologyRuntime *runtime)
@@ -249,71 +252,57 @@ static void InitializeCells(HydrologyRuntime *runtime)
     runtime->stepCount = 0u;
 }
 
-static bool BindResolvedRegion(HydrologyRuntime *runtime, uint32_t surfaceId,
-                               int regionX, int regionZ,
-                               SurfaceRegionHandle region, bool hasRegion)
+static bool BindResolvedRegion(HydrologyRuntime *runtime, HydrologyRuntimeLocation next)
 {
     if (!RuntimeReady(runtime)) return false;
-    if (runtime->active && runtime->location.surfaceId == surfaceId &&
-        runtime->location.regionX == regionX &&
-        runtime->location.regionZ == regionZ &&
-        runtime->location.hasRegion == hasRegion &&
-        (!hasRegion ||
-         RegionHandleEqual(runtime->location.region, region))) return true;
+    if (runtime->active && SameBinding(&runtime->location, &next)) return true;
     if (!HydrologyRuntimeStateIsValid(runtime)) return false;
     InitializeCells(runtime);
-    runtime->location = (HydrologyRuntimeLocation){
-        .surfaceId = surfaceId,
-        .regionX = regionX,
-        .regionZ = regionZ,
-        .region = region,
-        .hasRegion = hasRegion
-    };
+    runtime->location = next;
     runtime->active = true;
-    return HydrologyRuntimeStateIsValid(runtime);
+    return true;
 }
 
 bool HydrologyRuntimeBindRegion(HydrologyRuntime *runtime,
                                 uint32_t surfaceId, int regionX, int regionZ)
 {
-    SurfaceRegionHandle region = { 0 };
-    bool hasRegion = SurfaceRegionForMap(
-        surfaceId, regionX * HYDROLOGY_RUNTIME_REGION_SIZE + 64,
-        regionZ * HYDROLOGY_RUNTIME_REGION_SIZE + 64, &region);
-    return BindResolvedRegion(runtime, surfaceId, regionX, regionZ,
-                              region, hasRegion);
+    const int size = HYDROLOGY_RUNTIME_REGION_SIZE;
+    int64_t x = (int64_t)regionX * size + size / 2;
+    int64_t z = (int64_t)regionZ * size + size / 2;
+    if (x < INT_MIN || x > INT_MAX || z < INT_MIN || z > INT_MAX) return false;
+    HydrologyRuntimeLocation loc = {
+        .surfaceId = surfaceId, .regionX = regionX, .regionZ = regionZ,
+        .sample = { (int)x, (int)z }
+    };
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    if (contract) {
+        SurfaceAddress center = SurfaceAddressFromMapCoordinates(surfaceId, (float)x, (float)z, 0);
+        SurfaceMapCell canonical;
+        /* An unwrapped map tile can run the numeric solver but cannot
+           publish a canonical sample from a different tile. */
+        if (SurfaceAddressCanonicalMapCell(center, &canonical) &&
+            RegionCoordinate(canonical.x) == regionX && RegionCoordinate(canonical.z) == regionZ) {
+            loc.region = SurfaceContractRegionForAddress(contract, center);
+            loc.hasRegion = loc.region.opaque[0] != 0u || loc.region.opaque[1] != 0u;
+            loc.sample = canonical;
+        }
+    }
+    return BindResolvedRegion(runtime, loc);
 }
 
-static bool ResolveAddressRegion(SurfaceAddress address,
-                                 SurfaceRegionHandle *outRegion,
-                                 int *outRegionX, int *outRegionZ, SurfaceMapCell *sample)
+bool HydrologyRuntimeBindAddress(HydrologyRuntime *runtime, SurfaceAddress address)
 {
     const SurfaceContract *contract = WorldCurrentSurfaceContract();
-    SurfaceMapCell canonical;
-    if (!contract || !outRegion || !outRegionX || !outRegionZ ||
-        !SurfaceAddressIsValid(address) ||
-        !SurfaceAddressCanonicalMapCell(address, &canonical)) return false;
-    SurfaceRegionHandle region =
-        SurfaceContractRegionForAddress(contract, address);
+    SurfaceMapCell sample;
+    if (!contract || !SurfaceAddressIsValid(address) ||
+        !SurfaceAddressCanonicalMapCell(address, &sample)) return false;
+    SurfaceRegionHandle region = SurfaceContractRegionForAddress(contract, address);
     if (region.opaque[0] == 0u && region.opaque[1] == 0u) return false;
-    if (sample) *sample = canonical;
-    *outRegion = region;
-    *outRegionX = RegionCoordinate(canonical.x);
-    *outRegionZ = RegionCoordinate(canonical.z);
-    return true;
-}
-
-bool HydrologyRuntimeBindAddress(HydrologyRuntime *runtime,
-                                 SurfaceAddress address)
-{
-    SurfaceRegionHandle region;
-    int regionX;
-    int regionZ;
-    if (!ResolveAddressRegion(address, &region, &regionX, &regionZ, NULL)) {
-        return false;
-    }
-    return BindResolvedRegion(runtime, address.bodyId, regionX, regionZ,
-                              region, true);
+    return BindResolvedRegion(runtime, (HydrologyRuntimeLocation){
+        .surfaceId = address.bodyId, .regionX = RegionCoordinate(sample.x),
+        .regionZ = RegionCoordinate(sample.z), .region = region,
+        .hasRegion = true, .sample = sample
+    });
 }
 
 bool HydrologyRuntimeBind(HydrologyRuntime *runtime,
@@ -513,11 +502,6 @@ bool HydrologyRuntimeFeedbackAtAddress(const HydrologyRuntime *runtime,
 
 static HydrologyRuntime globalRuntime;
 static uint64_t globalGeneration = 1u;
-/* Binding supplies a representative on the active face, even when the
-   centre of the 128x128 map region falls across a cube seam. */
-static SurfaceMapCell globalSample;
-static uint64_t sampleGeneration;
-
 static void GlobalInputsChanged(void)
 {
     if (++globalGeneration == 0u) globalGeneration = 1u;
@@ -544,66 +528,35 @@ void HydrologyRuntimeGlobalFree(void)
 bool HydrologyRuntimeGlobalBind(uint32_t surfaceId, int mapX, int mapZ)
 {
     if (!globalRuntime.initialized && !HydrologyRuntimeGlobalReset(NULL)) return false;
-    bool changed = !globalRuntime.active ||
-        globalRuntime.location.surfaceId != surfaceId ||
-        globalRuntime.location.regionX != RegionCoordinate(mapX) ||
-        globalRuntime.location.regionZ != RegionCoordinate(mapZ);
+    bool active = globalRuntime.active;
+    HydrologyRuntimeLocation before = globalRuntime.location;
     if (!HydrologyRuntimeBind(&globalRuntime, surfaceId, mapX, mapZ)) return false;
-    if (changed) GlobalInputsChanged();
+    if (!active || !SameBinding(&before, &globalRuntime.location)) GlobalInputsChanged();
     return true;
 }
 
 bool HydrologyRuntimeGlobalBindAddress(SurfaceAddress address)
 {
     if (!globalRuntime.initialized && !HydrologyRuntimeGlobalReset(NULL)) return false;
-    SurfaceRegionHandle region;
-    int regionX;
-    int regionZ;
-    SurfaceMapCell sample;
-    if (!ResolveAddressRegion(address, &region, &regionX, &regionZ, &sample)) {
-        return false;
-    }
-    bool changed = !globalRuntime.active ||
-        globalRuntime.location.surfaceId != address.bodyId ||
-        globalRuntime.location.regionX != regionX ||
-        globalRuntime.location.regionZ != regionZ ||
-        !globalRuntime.location.hasRegion ||
-        !RegionHandleEqual(globalRuntime.location.region, region);
-    if (!BindResolvedRegion(&globalRuntime, address.bodyId, regionX, regionZ,
-                            region, true)) return false;
-    if (changed) GlobalInputsChanged();
-    if (sampleGeneration != globalGeneration) {
-        globalSample = sample;
-        sampleGeneration = globalGeneration;
-    }
+    bool active = globalRuntime.active;
+    HydrologyRuntimeLocation before = globalRuntime.location;
+    if (!HydrologyRuntimeBindAddress(&globalRuntime, address)) return false;
+    if (!active || !SameBinding(&before, &globalRuntime.location)) GlobalInputsChanged();
     return true;
 }
 
 bool HydrologyRuntimeGlobalSampleMapCell(SurfaceMapCell *out)
 {
-    const HydrologyRuntimeLocation *location = &globalRuntime.location;
-    if (!out || !globalRuntime.active || !location->hasRegion) return false;
-    if (sampleGeneration != globalGeneration) {
-        /* A loaded save has the region but no transient sample. Recover a
-           representative once; the common case succeeds at its centre. */
-        const int size = HYDROLOGY_RUNTIME_REGION_SIZE;
-        int64_t x0 = (int64_t)location->regionX * size;
-        int64_t z0 = (int64_t)location->regionZ * size;
-        if (x0 < INT_MIN || x0 + size - 1 > INT_MAX ||
-            z0 < INT_MIN || z0 + size - 1 > INT_MAX) return false;
-        for (int i = -1; i < size * size; i++) {
-            int x = (int)x0 + (i < 0 ? size / 2 : i % size);
-            int z = (int)z0 + (i < 0 ? size / 2 : i / size);
-            SurfaceAddress address = SurfaceAddressFromMapCoordinates(location->surfaceId, x, z, 0);
-            HydrologyRuntimeFeedback feedback;
-            if (!HydrologyRuntimeFeedbackAtAddress(&globalRuntime, address, &feedback)) continue;
-            globalSample = (SurfaceMapCell){x, z};
-            sampleGeneration = globalGeneration;
-            break;
-        }
-        if (sampleGeneration != globalGeneration) return false;
-    }
-    *out = globalSample;
+    const HydrologyRuntimeLocation *loc = &globalRuntime.location;
+    if (!out || !globalRuntime.active || !loc->hasRegion) return false;
+    /* Loading can precede installing the saved world's surface contract. */
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    if (!contract) return false;
+    SurfaceAddress address = SurfaceAddressFromMapCoordinates(loc->surfaceId,
+        (float)loc->sample.x, (float)loc->sample.z, 0);
+    if (!RegionHandleEqual(SurfaceContractRegionForAddress(contract, address), loc->region))
+        return false;
+    *out = loc->sample;
     return true;
 }
 

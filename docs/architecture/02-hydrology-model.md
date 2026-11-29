@@ -60,10 +60,8 @@ runoff are intentional sinks and are accumulated in the stats structure.
 
 ## Integration boundary and limitations
 
-This stage does not yet sample `WeatherFieldSample` precipitation, write
-terrain blocks, or replace `fluid.c`'s voxel solver. A future world-runtime
-adapter should aggregate weather precipitation into grid cells, persist the
-coarse hydrology state, and project river discharge back onto chunk water
-levels. The current model has no channel width, saturated lateral aquifer
-flow, snowpack, tidal boundary, or sediment grain classes; those are deferred
-until a runtime adapter and profiling budget exist.
+The model itself does not sample weather or write terrain blocks. The
+[runtime adapter](11-hydrology-runtime-integration.md) supplies weather inputs
+and persists the active grid and its sampling location. The model does not
+replace the voxel fluid solver. Channel width, saturated lateral aquifer flow,
+snowpack, tides and sediment grain classes remain outside its scope.

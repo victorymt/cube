@@ -11,8 +11,10 @@ sediment for climate feedback.
 ## Spatial and temporal budget
 
 One canonical 128x128 map region is active at a time. The region is sampled on
-a 32x32 grid with 4 metre cells. Binding uses `surfaceId`, `regionX` and
-`regionZ`, so longitude wrapping and pole aliases retain one identity. The
+a 32x32 grid with 4 metre cells. The binding identifies both the tile and its
+surface region. When a tile spans a cube seam, switching to its other face
+resets the solver and advances the input generation, even if the tile coordinates
+stay the same. Rebinding the same tile and face preserves the solver. The
 runtime uses a fixed step and an accumulator with a bounded catch-up count;
 render frames never mutate solver state directly.
 
@@ -37,8 +39,10 @@ The fixed-step solver continues to consume the cached rates every step.
 ## Persistence
 
 `WORLD_SAVE_FORMAT_V22` introduced a magic/version-checked hydrology payload
-after radiation and before map markers. V30 retains that payload and is now the
-only accepted world format. Historical V18-V21 reset behavior remains covered
+after radiation and before map markers. V30 is the only accepted world format.
+Its version 3 hydrology payload stores a representative map cell with the region
+handle. After load the plugin can query the same cell without searching the tile.
+Older saves containing a version 2 hydrology payload are rejected. Historical V18-V21 reset behavior remains covered
 by standalone subsystem tests. Corrupt retained payloads fail transactionally;
 the world loader rejects trailing bytes.
 
