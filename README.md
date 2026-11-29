@@ -189,8 +189,7 @@ ABI in `src/core/plugin.h`. Shared objects are declared independently in
 deterministic priority/id order with `--plugin-dir DIRECTORY`. A plugin only
 receives lifecycle callbacks and an opaque host context, so work on world,
 ecology, presentation, or tooling extensions can proceed in separate targets
-without adding private cross-module includes to the game. The sample telemetry
-extension is intentionally disabled unless a plugin directory is supplied.
+without adding private cross-module includes to the game. The optional telemetry extension reads hydrology on the same surface face as the active simulation.
 Plugins may also publish a versioned read-only service through the host
 registry, allowing independent extensions to share narrow contracts without
 introducing mutable cross-module globals. See [plugins/README.md](plugins/README.md)

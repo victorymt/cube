@@ -193,7 +193,7 @@ typedef struct VoxelcraftPluginHydrologySnapshot {
     double accumulator_seconds;
     double total_water_volume_m3;
     double total_sediment_mass_kg;
-    int32_t sample_map_x, sample_map_z; /* Centre of the active region. */
+    int32_t sample_map_x, sample_map_z; /* A canonical map cell on the active surface region. */
 } VoxelcraftPluginHydrologySnapshot;
 
 typedef struct VoxelcraftPluginHydrologyFeedback {

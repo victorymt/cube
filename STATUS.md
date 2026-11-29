@@ -28,6 +28,7 @@ Next, complete M5.3.1 so seam and pole chunks generate CGA structures through to
 
 ## Verified
 
+- 2026-11-29: Hydrology telemetry can query the bound cube face even when its map tile spans a seam, including after reloading the saved region.
 - 2026-11-29: On legacy planets, open doors and plants can be selected. Water deposited after undoing a water block survives section reload, and dry block undo works when fluid edit storage is full. Regression tests: `test_interaction_raycast` and `test_fluid_cube`.
 - 2026-11-29: The [review triage and repair index](report-confirmed.md) records the clean-build result and regression checks. The Hyprland V30 reload preserved 128 units of water in a flower cell.
 

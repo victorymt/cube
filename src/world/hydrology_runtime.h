@@ -126,6 +126,8 @@ bool HydrologyRuntimeGlobalReset(const HydrologyRuntimeConfig *config);
 void HydrologyRuntimeGlobalFree(void);
 bool HydrologyRuntimeGlobalBind(uint32_t surfaceId, int mapX, int mapZ);
 bool HydrologyRuntimeGlobalBindAddress(SurfaceAddress address);
+/* Integer map coordinates project back onto the bound semantic region. */
+bool HydrologyRuntimeGlobalSampleMapCell(SurfaceMapCell *out);
 /* Process-local epoch, changed by reset/free, region rebinding and successful
  * load (including loading the same region). Never serialized. */
 uint64_t HydrologyRuntimeGlobalGeneration(void);

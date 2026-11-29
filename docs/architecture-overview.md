@@ -58,7 +58,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 - `BUILD_ROOT` 决定产物根目录，`BUILD_VARIANT`（`normal`/`sanitize`/`coverage`/`ci`）区分标志集，变体之间不共享对象。
 - `build/<variant>/.build-config` 记录有效编译配置的指纹，命令行覆盖了 `CFLAGS` 之类的变量才会触发全量重建。
 - raylib 是内置的固定版本加校验和，与宿主机装了哪个版本无关，原因见 [ADR-001](decisions/ADR-001-vendored-raylib.md)。
-- 可选扩展编译成独立 `.so`，运行时用 `--plugin-dir DIRECTORY` 加载，见 [ADR-002](decisions/ADR-002-plugin-abi-and-services.md)。
+- 水文插件读取活动模拟区域内的采样格，采样点由宿主选择。可选扩展编译成独立 `.so`，运行时用 `--plugin-dir DIRECTORY` 加载，见 [ADR-002](decisions/ADR-002-plugin-abi-and-services.md)。
 
 ## 一个帧的执行顺序
 

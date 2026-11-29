@@ -425,6 +425,27 @@ static void TestCubeContract(void)
     assert(strcmp(SurfaceContractBackendName(contract), "cube-grid") == 0);
     assert(WorldInstallSurfaceSnapshotWithContract(&snapshot, contract));
 
+    /* This map tile straddles +X and +Y. Telemetry must sample the bound
+       face, both immediately and after reloading without another bind. */
+    SurfaceAddress seam = SurfaceAddressFromMapCoordinates(0, 1827.5f, 1666.5f, 0);
+    assert(HydrologyRuntimeGlobalReset(NULL));
+    assert(HydrologyRuntimeGlobalBindAddress(seam));
+    FILE *hydroSave = tmpfile();
+    assert(hydroSave && HydrologyRuntimeGlobalSaveState(hydroSave));
+    for (int loaded = 0; loaded <= 1; loaded++) {
+        if (loaded) { rewind(hydroSave); assert(HydrologyRuntimeGlobalLoadState(hydroSave)); }
+        SurfaceMapCell sample;
+        HydrologyRuntimeFeedback feedback;
+        assert(HydrologyRuntimeGlobalSampleMapCell(&sample));
+        SurfaceAddress sampled = SurfaceAddressFromMapCoordinates(0, sample.x, sample.z, 0);
+        assert(sampled.face == seam.face);
+        assert(HydrologyRuntimeGlobalFeedbackAtAddress(sampled, &feedback) && feedback.active);
+        assert(!HydrologyRuntimeGlobalFeedbackAtAddress(
+            SurfaceAddressFromMapCoordinates(0, 1856, 1728, 0), &feedback));
+    }
+    fclose(hydroSave);
+    HydrologyRuntimeGlobalFree();
+
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
         0, 100.0f, 100.0f, 8);
     assert(SurfaceContractAddressIsValid(address));

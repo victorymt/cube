@@ -76,10 +76,10 @@ static bool GamePluginHydrologySnapshot(
     outSnapshot->surface_id = snapshot.location.surfaceId;
     outSnapshot->region_x = snapshot.location.regionX;
     outSnapshot->region_z = snapshot.location.regionZ;
-    outSnapshot->sample_map_x = snapshot.location.regionX * HYDROLOGY_RUNTIME_REGION_SIZE +
-                                HYDROLOGY_RUNTIME_REGION_SIZE / 2;
-    outSnapshot->sample_map_z = snapshot.location.regionZ * HYDROLOGY_RUNTIME_REGION_SIZE +
-                                HYDROLOGY_RUNTIME_REGION_SIZE / 2;
+    SurfaceMapCell sample = {0};
+    if (snapshot.active && !HydrologyRuntimeGlobalSampleMapCell(&sample)) return false;
+    outSnapshot->sample_map_x = sample.x;
+    outSnapshot->sample_map_z = sample.z;
     outSnapshot->step_count = snapshot.stepCount;
     outSnapshot->simulation_time_seconds = snapshot.simulationTimeSeconds;
     outSnapshot->accumulator_seconds = snapshot.accumulatorSeconds;
@@ -99,7 +99,7 @@ static bool GamePluginHydrologyFeedbackAt(
     }
     HydrologyRuntimeFeedback feedback = { 0 };
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
-        surfaceId, (float)mapX + 0.5f, (float)mapZ + 0.5f, 0);
+        surfaceId, (float)mapX, (float)mapZ, 0);
     if (!HydrologyRuntimeGlobalFeedbackAtAddress(address, &feedback)) {
         return false;
     }
