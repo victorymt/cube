@@ -31,7 +31,28 @@ cmp registry.before docs/doc-claims.json
 
 cp "$repo/tests/test_scene_reachability.sh" tests/
 touch tests/scenes/landform_replay.dsl
+# A fixture creating a same-named file must not become its execution route.
+printf '%s\n' 'touch tests/scenes/landform_replay.dsl' > tests/example.sh
+printf '%s\n' 'echo "$binary" --debug-script tests/scenes/landform_replay.dsl' >> tests/example.sh
 printf '# landform_replay\n' >> Makefile
 if sh tests/test_scene_reachability.sh >scene.log 2>&1; then exit 1; fi
 grep -q 'scenes nothing invokes' scene.log
+printf 'replay:\n\tscripts/run-scene.sh --scene-file tests/scenes/landform_replay.dsl\n' >> Makefile
+sh tests/test_scene_reachability.sh
+
+cat > README.md <<'MD'
+# hello_world
+
+[heading](#hello_world)
+
+A literal `<!--` and a longer span ``a ` <!-- [example](not-a-file.md)``.
+
+<!-- an actual comment with ` backticks
+
+[ignored](no-file.md) -->
+MD
+node "$repo/scripts/check-docs.mjs" --root .
+printf '\nShow `<!--` literally.\n\n[broken](missing.md)\n' >> README.md
+if node "$repo/scripts/check-docs.mjs" --root . >prose.log 2>&1; then exit 1; fi
+grep -q 'dead link  -> missing.md' prose.log
 echo 'documentation gate rejection tests passed'

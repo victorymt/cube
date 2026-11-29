@@ -1,51 +1,100 @@
 #!/bin/sh
-#
-# Every scene in tests/scenes must be reachable from something.
-#
-# A `.dsl` scene is not a test until a script runs it. Scenes accumulate: they
-# are written for a bug investigation, the investigation ends, and the file stays
-# behind with nothing invoking it. Three had drifted that way -- landform_replay,
-# landform_terrace and volcano_history_face_boundary -- and two of them turned
-# out to be the only coverage of river and terrace landform assertions.
-#
-# This test fails when no `tests/*.sh` driver and no make target runs a scene.
-# The fix is either to wire it up or to delete it, and both are decisions someone
-# has to make. Documentation does not count -- see the note below.
-
+# Catch scenes with no game or scene-runner invocation. Follow the literal
+# arguments, copies and scene lists used by our drivers, without executing them.
 set -eu
+cd "$(dirname "$0")/.."
+python3 - <<'PY'
+from pathlib import Path
+import re
+import shlex
 
-repository=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$repository"
+scenes = {p.stem for p in Path("tests/scenes").glob("*.dsl")}
+reached = set()
+drivers = [Path("Makefile"), *Path("mk").glob("*.mk"),
+           *Path("tests").glob("*.sh"), *Path("scripts").glob("*.sh")]
 
-missing=
-total=0
-for scene in tests/scenes/*.dsl; do
-    total=$((total + 1))
-    name=$(basename "$scene" .dsl)
-    # Only a driver counts. A prose mention is not execution: `landform_replay`
-    # and `landform_terrace` were both named in a design document while no script
-    # ran either one, which is exactly the state this test exists to catch.
-    referenced=false
-    for driver in tests/*.sh Makefile mk/*.mk scripts/*.sh; do
-        [ -f "$driver" ] || continue
-        [ "$driver" != tests/test_scene_reachability.sh ] || continue
-        if awk -v name="$name" '{
-            sub(/(^|[[:space:]])#.*/, "")
-            if ($0 ~ ("(^|[^[:alnum:]_])" name "([^[:alnum:]_]|$)")) found=1
-        } END {exit !found}' "$driver"; then referenced=true; break; fi
-    done
-    if "$referenced"; then
+def invocation(args):
+    """Strip the command wrappers used by these drivers."""
+    while args:
+        head = args[0].lstrip("@(")
+        if head in {"if", "!", "exec", "env"}:
+            args = args[1:]
+        elif head == "cd" and args[2:3] == ["&&"]:
+            args = args[3:]
+        elif head == "-u" and len(args) >= 2:
+            args = args[2:]
+        elif head == "timeout":
+            args = args[1:]
+            while args and args[0].startswith("--"):
+                args = args[1:]
+            args = args[1:]  # duration
+        else:
+            return [head, *args[1:]]
+    return []
+
+for driver in drivers:
+    if not driver.is_file() or driver.name == "test_scene_reachability.sh":
         continue
-    fi
-    missing="$missing $name"
-done
+    source = driver.read_text().replace("\\\n", " ")
+    # Our drivers use shell arrays and for loops to run batches of scenes.
+    values = {}
+    paths = {}
+    for var, items in re.findall(r"^\s*(\w+)=\(([^)]*)\)", source, re.M):
+        values.setdefault(var, set()).update(items.split())
+    for var, items in re.findall(r"^\s*for (\w+) in ([^;\n]+)", source, re.M):
+        array = re.fullmatch(r'"?\$\{(\w+)\[@\]\}"?', items)
+        values.setdefault(var, set()).update(values.get(array[1], ()) if array else items.split())
 
-if [ -n "$missing" ]; then
-    printf 'scenes nothing invokes:' >&2
-    for name in $missing; do printf '\n  tests/scenes/%s.dsl' "$name" >&2; done
-    printf '\n\nRun the scene from a tests/*.sh driver or a make target, or delete it.\n' >&2
-    printf 'A document citing the scene is not enough: it has to execute.\n' >&2
-    exit 1
-fi
+    def inputs(arg, bare=False):
+        if arg in paths:
+            return paths[arg]
+        token = arg.rsplit("/", 1)[-1]
+        if not bare and "tests/scenes/" not in arg:
+            return set()
+        stem = token.removesuffix(".dsl")
+        if stem.startswith("$"):
+            names = values.get(stem[1:].strip("{}"), ())
+        else:
+            names = [stem]
+        return {n.removesuffix(".dsl") for n in names} & scenes
 
-printf 'scene reachability passed: %s scene(s), all referenced\n' "$total"
+    heredoc = None
+    for line in source.splitlines():
+        if heredoc:
+            if line.strip() == heredoc:
+                heredoc = None
+            continue
+        if match := re.search(r"<<-?\s*['\"]?(\w+)['\"]?", line):
+            heredoc = match[1]
+            continue
+        try:
+            args = invocation(shlex.split(line, comments=True))
+        except ValueError:  # prose or a multiline quoted string
+            continue
+        if not args:
+            continue
+        if m := re.fullmatch(r'(\w+)=\$\(realpath\s+([^()]+)\)', line.strip()):
+            paths["$" + m[1]] = inputs(m[2])
+        elif m := re.fullmatch(r'(\w+)=(\w+\.dsl)', line.strip()):
+            values[m[1]] = {m[2]}
+        elif args[0] == "cp" and len(args) == 3:
+            paths[args[2]] = inputs(args[1])
+        elif args[0].endswith("/run-scene.sh"):
+            if "--scene-file" in args:
+                i = args.index("--scene-file")
+                if i + 1 < len(args):
+                    reached.update(inputs(args[i+1]))
+            else:
+                reached.update(inputs(args[-1], bare=True))
+        elif "--debug-script" in args and (
+                args[0] in {"$binary", "$game_binary", "$game", "voxelcraft"} or
+                args[0].endswith("/voxelcraft")):
+            i = args.index("--debug-script")
+            if i + 1 < len(args):
+                reached.update(inputs(args[i+1].rstrip(")")))
+
+missing = sorted(scenes - reached)
+if missing:
+    raise SystemExit("scenes nothing invokes:\n  " + "\n  ".join("tests/scenes/"+s+".dsl" for s in missing))
+print(f"scene reachability passed: {len(scenes)} scene(s), all referenced")
+PY

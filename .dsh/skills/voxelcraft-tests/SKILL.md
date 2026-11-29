@@ -33,6 +33,8 @@ Save frame 采用要测试 local → save → local、非法数值和被丢弃�
 
 **存量债务怎么处理**：规则只向前收紧，不追溯全罚。规则生效前就存在的无说明测试登记在 `tests/test_declarations_allowlist.txt` 里，每行是可偿还的债；给某个文件补了说明就把那行删掉，否则 `test_declarations.sh` 会报 stale 并失败。`make test-declarations-backlog` 打印剩余清单和字段缺失情况，用来数欠账，不阻断开发。
 
+场景可达性只认可把场景交给游戏的入口。通过 `scripts/run-scene.sh` 或 `--debug-script` 运行；仅在夹具里创建同名文件不能覆盖这个场景。
+
 ## 1. 适用背景：这个项目的测试怎么组织
 
 四层，按成本从低到高：

@@ -1423,9 +1423,11 @@ layout). The mountain comes from ordinary terrain generation, not block edits.
 The scene disables geological activity in its isolated settings so spontaneous
 events cannot change the snapshot during inspection.
 
-A bounded 128×128, one-block-resolution H0 grid samples the real western slope
-and runs 5,000 steps. Two explicit upper-flank sources, 30 blocks west and 12
-blocks north/south of the center, supply older and recent flows (2,160 blocks
+A bounded 128×128, one-block-resolution H0 grid uses the top occupied block
+of each loaded column on the western slope and runs 5,000 steps. An unloaded
+column stops the command before any deposits are placed. Two explicit
+upper-flank sources, 30 blocks west and 12 blocks north/south of the center,
+supply older and recent flows (2,160 blocks
 total). Only the resulting deposits are imported as blocks and fractional
 thermal overlays. The command rejects touched model boundaries or excess
 runtime capacity before importing. The existing lava budgets are unchanged.

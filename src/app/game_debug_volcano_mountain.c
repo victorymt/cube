@@ -41,8 +41,18 @@ bool GameDebugVolcanoMountain(GameRuntime *game)
     int centerZ = control->geologyTerrainZ - world.originZ;
     int originX = centerX - 126, originZ = centerZ - MID;
     double ground[SIDE * SIDE];
-    for (int z = 0; z < SIDE; z++) for (int x = 0; x < SIDE; x++)
-        ground[z * SIDE + x] = WorldSurfaceHeightAt(originX + x, originZ + z) + 1;
+    /* The model imports into these exact block columns. A surface-address
+       height can refer to a neighbouring map column on the same cube cell. */
+    int minY = WorldSurfaceMinY(), maxY = WorldSurfaceMaxYExclusive();
+    for (int z = 0; z < SIDE; z++) for (int x = 0; x < SIDE; x++) {
+        int px = originX + x, pz = originZ + z;
+        if (!SurfaceBlockReadyAt(px, control->geologyTerrainY, pz))
+            return Fail(game, "mountain_ground_column_unloaded");
+        int y = maxY - 1;
+        while (y >= minY && GetBlockBaseAt(px, y, pz) == BLOCK_AIR) --y;
+        if (y < minY || y + 1 >= maxY) return Fail(game, "mountain_ground_out_of_range");
+        ground[z * SIDE + x] = y + 1;
+    }
     VolcanoDepositionConfig config = {SIDE, SIDE, 5000, 1, 24, 293, 8, 12};
     VolcanoDepositionModel *model = VolcanoDepositionCreate(config, ground);
     if (!model) return Fail(game, "mountain_model_allocation_failed");
@@ -69,8 +79,11 @@ bool GameDebugVolcanoMountain(GameRuntime *game)
         records += layers; if (c.temperatureK > 293.00000001) hot += layers;
         for (unsigned j = 0; j < whole + layers; j++) {
             int y = (int)c.ground + (int)j;
-            if (!SurfaceBlockReadyAt(originX + x, y, originZ + z) ||
-                GetBlockBaseAt(originX + x, y, originZ + z) != BLOCK_AIR) {
+            bool ready = SurfaceBlockReadyAt(originX + x, y, originZ + z);
+            BlockType block = ready ? GetBlockBaseAt(originX + x, y, originZ + z) : BLOCK_AIR;
+            if (!ready || block != BLOCK_AIR) {
+                DebugControlReply(control, "DEBUG_CONTROL geology mountain rejected position=%d,%d,%d ready=%d block=%d ground=%.0f\n",
+                    originX + x, y, originZ + z, ready, (int)block, c.ground);
                 VolcanoDepositionDestroy(model);
                 return Fail(game, "mountain_deposit_region_unloaded_or_occupied");
             }

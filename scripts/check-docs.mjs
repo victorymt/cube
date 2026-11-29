@@ -168,27 +168,47 @@ function proseBlocks(source) {
   return blocks
 }
 
-/**
- * Extract relative link targets from a document's prose.
- * @param {string} source - file contents.
- * @returns {{ line: number, target: string }[]}
- */
-function visibleLines(source) {
-  let fence = '', comment = false
-  return source.split('\n').map(line => {
+/* Hide fenced code and HTML comments. Read matching backtick runs before
+ * treating their contents as markup. Unmatched runs remain ordinary text. */
+function visibleLines(source, hideCode = false) {
+  const lines = source.split('\n')
+  let fence = '', comment = false, spanEnd = -1, spanColumn = 0
+  return lines.map((line, index) => {
     if (fence) {
       if (new RegExp('^ {0,3}' + fence[0] + '{' + fence.length + ',}\\s*$').test(line)) fence = ''
       return ''
     }
-    const opening = !comment && /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    const opening = !comment && index > spanEnd && /^ {0,3}(`{3,}|~{3,})/.exec(line)
     if (opening) { fence = opening[1]; return '' }
-    let visible = ''
-    while (line.length) {
-      const at = line.indexOf(comment ? '-->' : '<!--')
-      if (at < 0) return visible + (comment ? '' : line)
-      if (!comment) visible += line.slice(0, at)
-      line = line.slice(at + (comment ? 3 : 4))
-      comment = !comment
+    let visible = '', pos = 0
+    while (pos < line.length) {
+      if (index <= spanEnd && (index < spanEnd || pos < spanColumn)) {
+        const end = index === spanEnd ? spanColumn : line.length
+        visible += hideCode ? ' ' : line.slice(pos, end)
+        pos = end
+        continue
+      }
+      if (comment) {
+        const end = line.indexOf('-->', pos)
+        if (end < 0) break
+        pos = end + 3; comment = false
+        continue
+      }
+      const match = /<!--|`+/g
+      match.lastIndex = pos
+      const token = match.exec(line)
+      if (!token) return visible + line.slice(pos)
+      visible += line.slice(pos, token.index)
+      pos = match.lastIndex
+      if (token[0] === '<!--') { comment = true; continue }
+      // Code spans can cross soft line breaks but not paragraph boundaries.
+      const close = new RegExp('(?<!`)`{' + token[0].length + '}(?!`)', 'g')
+      for (let k = index; k < lines.length; k++) {
+        if (k > index && (!lines[k].trim() || /^ {0,3}(`{3,}|~{3,}|#{1,6} )/.test(lines[k]))) break
+        close.lastIndex = k === index ? pos : 0
+        if (close.exec(lines[k])) { spanEnd = k; spanColumn = close.lastIndex; break }
+      }
+      if (!hideCode || spanEnd < index || (spanEnd === index && spanColumn <= pos)) visible += token[0]
     }
     return visible
   })
@@ -196,10 +216,8 @@ function visibleLines(source) {
 
 function relativeLinks(source) {
   const found = []
-  for (const [index, line] of visibleLines(source).entries()) {
-    // Inline code is literal text, so a link written inside backticks is not a link.
-    const stripped = line.replace(/`[^`]*`/g, '')
-    for (const match of stripped.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+  for (const [index, line] of visibleLines(source, true).entries()) {
+    for (const match of line.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
       const target = match[1]
       if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue
       if (target.startsWith('//') || target.startsWith('<')) continue
@@ -268,9 +286,10 @@ function run(root, config) {
         const slug = (text) =>
           text
             .toLowerCase()
-            .replace(/[`*_[\]()]/g, '')
+            .replace(/(?<![\p{L}\p{N}_])(_{1,3})(?=\S)(.+?)\1(?![\p{L}\p{N}_])/gu, '$2')
+            .replace(/[`*[\]()]/g, '')
             .trim()
-            .replace(/[^\p{L}\p{N}\s-]/gu, '')
+            .replace(/[^\p{L}\p{N}\s_-]/gu, '')
             .replace(/\s+/g, '-')
         const anchors = new Set(), ids = new Set()
         for (const line of visibleLines(heading)) {
