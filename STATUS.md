@@ -2,7 +2,7 @@
 
 The single home for what is true right now. Every other document links here instead of restating it. One physical line per entry; a stale line is a bug.
 
-Updated 2026-11-13. Source of the statements below: the status sections previously duplicated in `README.md`, `todo/00-roadmap.md`, and `docs/surface-cube.md`.
+Updated 2026-11-29. Source of the statements below: the status sections previously duplicated in `README.md`, `todo/00-roadmap.md`, and `docs/surface-cube.md`.
 
 ## Current work
 
@@ -27,6 +27,8 @@ Homeworld has switched to cube-grid/1 using cube base 9 plus the historical laye
 Next, complete M5.3.1 so seam and pole chunks generate CGA structures through topology-native planning; M5.4 follows on that final workload.
 
 ## Verified
+
+- 2026-11-29: The [review triage and repair index](report-confirmed.md) records the clean-build result and regression checks. The Hyprland V30 reload preserved 128 units of water in a flower cell.
 
 - 2026-11-29: A Hyprland replay at 320×240 verifies that a failed save keeps the pause menu open and a volume adjustment preserves the other settings. Run `bash tests/test_pause_persistence_e2e.sh`.
 
