@@ -36,7 +36,7 @@ run() {
 
 inotifywait -m -q -r \
     -e modify -e create -e delete -e move \
-    --include '\.(md|json|c|h|mk|sh|mjs)$' \
+    --include '(^|/)Makefile$|\.(md|json|c|h|mk|sh|mjs)$' \
     src mk docs todo .dsh/skills Makefile 2>/dev/null |
 while read -r _directory _events file; do
     run

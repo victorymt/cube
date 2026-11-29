@@ -109,7 +109,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 - 截图与同名键值报告由 `app` 写盘（`F10` 或 DSL `screenshot`），性能路线由 `--perf` 驱动并对照基线判定回归，见 [地形性能](terrain-performance.md)。
 - 文档门禁把文档当代码验收：登记表、tier、陈旧检测与运行时名字探针，见 [ADR-004](decisions/ADR-004-documentation-truth-gate.md) 与 [文档规则](documentation-rules.md)。
 
-场景脚本在隔离目录里跑，避免覆盖玩家存档与设置，入口是 `scripts/run-scene.sh`。
+场景脚本在隔离目录里跑，避免覆盖玩家存档与设置，入口是 `scripts/run-scene.sh`。主世界的河流、湖泊、干河道与阶地由 `make test-landform-home-e2e` 在图形会话中验证。
 
 ## 演化中的已知张力
 

@@ -11,6 +11,9 @@ fail()
     exit 2
 }
 
+repository=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+[ "$(pwd -P)" = "$repository" ] || fail "run clean from $repository"
+
 case "$build_root" in
     ''|/|.|..|../*|*/..|*/../*)
         fail "unsafe BUILD_ROOT '$build_root'"

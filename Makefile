@@ -173,6 +173,7 @@ test-public-header-seams:
 # tests/scenes is executed by nothing.
 test-scene-reachability:
 	@sh tests/test_scene_reachability.sh
+	@sh tests/test_documentation_gates.sh
 
 # Every test file must declare what it verifies, per .dsh/skills/voxelcraft-tests.
 # Files predating the rule are listed in tests/test_declarations_allowlist.txt as
@@ -242,16 +243,13 @@ test-ci:
 # catch a flag problem, without paying for the full sanitizer matrix twice.
 CLEAN_ROOT ?= build/clean-root
 test-clean-root:
-	@rm -rf '$(CLEAN_ROOT)'
-	@mkdir -p '$(CLEAN_ROOT)/raylib'
-	@if test -f '$(BUILD_ROOT)/raylib/raylib-$(RAYLIB_VERSION).tar.gz'; then \
-		cp '$(BUILD_ROOT)/raylib/raylib-$(RAYLIB_VERSION).tar.gz' '$(CLEAN_ROOT)/raylib/'; \
-	else \
-		printf 'test-clean-root: no local tarball, the build will download raylib\n'; \
-	fi
-	@$(MAKE) BUILD_ROOT='$(CLEAN_ROOT)' CFLAGS='$(CI_CFLAGS)' all
-	@$(MAKE) BUILD_ROOT='$(CLEAN_ROOT)' CFLAGS='$(CI_CFLAGS)' test
-	@rm -rf '$(CLEAN_ROOT)'
+	@mkdir -p -- '$(CLEAN_ROOT)'
+	+@set -eu; scratch=$$(mktemp -d -- '$(CLEAN_ROOT)/voxelcraft.XXXXXXXX'); \
+		trap 'rm -rf -- "$$scratch"' EXIT; \
+		mkdir -p "$$scratch/raylib"; \
+		if test -f '$(RAYLIB_TARBALL)'; then cp -- '$(RAYLIB_TARBALL)' "$$scratch/raylib/"; fi; \
+		$(MAKE) BUILD_ROOT="$$scratch" CFLAGS='$(CI_CFLAGS)' all; \
+		$(MAKE) BUILD_ROOT="$$scratch" CFLAGS='$(CI_CFLAGS)' test
 
 test-sanitize:
 	ASAN_OPTIONS='detect_leaks=$(SANITIZER_LEAKS):halt_on_error=1:strict_string_checks=1' \
@@ -289,6 +287,11 @@ test-e2e: $(TARGET) $(BUILD_DIR)/diagnostics-plugins/diagnostics.so
 .PHONY: test-atmosphere-e2e test-landform-planets-e2e test-water-section-e2e test-flat-baseline-e2e test-debug-fields-e2e
 test-atmosphere-e2e: $(TARGET)
 	bash tests/test_atmosphere_e2e.sh $(TARGET)
+
+.PHONY: test-landform-home-e2e
+test-landform-home-e2e: $(TARGET)
+	scripts/run-scene.sh --binary $(TARGET) --scene-file tests/scenes/landform_replay.dsl
+	scripts/run-scene.sh --binary $(TARGET) --scene-file tests/scenes/landform_terrace.dsl
 
 test-landform-planets-e2e: $(TARGET)
 	bash tests/test_landform_planets_e2e.sh $(TARGET)

@@ -17,6 +17,25 @@ set -eu
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+code=$(printf '%s\n' "$staged" | grep -E '^(src|mk)/|^Makefile$' || true)
+
+# Validate exactly the tree git will commit. A private checkout also prevents
+# untracked source or a binary built from unstaged changes from entering the gate.
+tree=$(git write-tree)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+unset $(git rev-parse --local-env-vars)
+git clone --quiet --shared --no-checkout -- "$repo" "$scratch/index"
+cd "$scratch/index"
+git read-tree --reset -u "$tree"
+# Only reuse the downloaded archive; the build verifies its pinned checksum.
+for archive in "$repo"/build/raylib/raylib-*.tar.gz; do
+    [ -f "$archive" ] || continue
+    mkdir -p build/raylib
+    cp -- "$archive" build/raylib/
+done
+
 if ! make -s check-docs; then
     echo "" >&2
     echo "pre-commit: documentation gate failed." >&2
@@ -26,8 +45,6 @@ if ! make -s check-docs; then
     exit 1
 fi
 
-staged=$(git diff --cached --name-only --diff-filter=ACMR)
-code=$(printf '%s\n' "$staged" | grep -E '^(src|mk)/|^Makefile$' || true)
 if [ -z "$code" ]; then
     exit 0
 fi

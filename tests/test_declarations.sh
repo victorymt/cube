@@ -68,11 +68,20 @@ is_grandfathered() {
 # Prose of the leading comment block, as a word count.
 declaration_words() {
     header_of "$1" |
-        sed -n '/\/\*/,/\*\//p' |
-        sed 's|/\*||; s|\*/||; s|^[[:space:]]*\*||' |
-        sed 's|^[[:space:]]*//||' |
-        tr -s ' \t\n' ' ' |
-        awk '{ print NF }'
+        awk '{
+            line=$0
+            while (length(line)) {
+                if (block) {
+                    pos=index(line,"*/")
+                    if (!pos) {print line; break}
+                    print substr(line,1,pos-1); line=substr(line,pos+2); block=0
+                } else if (match(line,/\/\*|\/\//)) {
+                    tag=substr(line,RSTART,2); line=substr(line,RSTART+2)
+                    if (tag=="//") {print line; break}
+                    block=1
+                } else break
+            }
+        }' | awk '{gsub(/^[[:space:]]*\*/, ""); count+=NF} END {print count+0}'
 }
 
 for file in tests/test_*.c; do

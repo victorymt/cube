@@ -96,3 +96,5 @@ Next, complete M5.3.1 so seam and pole chunks generate CGA structures through to
 ## Not verified
 
 Primitives exercised in isolation, and historical test passes on earlier commits, do not establish completion of the normal-game conversion or current visual acceptance. No GPU, occlusion, coverage, or visual acceptance has been re-run since the statements above were written. `make test` still does not cover `benchmark_chunks`, so the benchmark is only gated by its own CI job.
+
+The clean-build test uses a temporary child of the requested root so existing build directories can be retained for comparison.

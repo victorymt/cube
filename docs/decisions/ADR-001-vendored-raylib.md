@@ -83,3 +83,5 @@ rebuilds raylib from an empty build root.
 The cube decoration-collision replay also uses that same vendored binary; it
 checks catalogue collision shapes through real scripted movement without adding
 a platform or raylib variant.
+
+The clean-build test copies the local raylib tarball into a fresh child directory and removes only that child when the build finishes.

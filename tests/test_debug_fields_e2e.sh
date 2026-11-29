@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 #
-# Every runtime name `docs/debug-dsl.md` advertises must still resolve.
-#
-# `make docs-probe` already answers this, but it needs a live frame loop and a
-# readable display, so it only runs on the Hyprland runner. This test is the
-# subset that needs no GPU: it drives `--debug-stdin` against the real parser and
-# checks that each documented field name is accepted as an expression. It does
-# not check values -- that is what docs-probe is for -- only that the name the
-# documentation promises is a name the engine knows.
-#
-# A sample of one field per namespace runs by default so `make test` stays fast.
+# Drive the real parser in a Wayland session and check that each selected
+# documented field resolves. The default sample covers each namespace first.
 # Set DEBUG_FIELD_SAMPLE=all to check every documented field.
 
 set -euo pipefail
@@ -62,8 +54,13 @@ by_namespace = {}
 for name in names:
     by_namespace.setdefault(name.split('.')[0], []).append(name)
 picked = [group[0] for group in by_namespace.values()]
-if limit != 'all':
+if limit == 'all':
+    picked = names
+else:
     limit = int(limit)
+    if limit <= 0:
+        sys.exit('sample size must be positive')
+    picked = picked[:limit]
     for name in names:
         if len(picked) >= limit:
             break

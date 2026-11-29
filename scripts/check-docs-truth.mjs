@@ -287,7 +287,7 @@ function normalize(path) {
  * @param {string} root
  * @param {{ errors: string[], warnings: string[], checked: number }}
  */
-function run(root) {
+function run(root, recording = false) {
   const errors = []
   const warnings = []
   const registryPath = join(root, DEFAULT_REGISTRY)
@@ -435,7 +435,7 @@ function run(root) {
     const newest = anchorsToWatch
       .map((anchor) => ({
         anchor,
-        time: haveGit ? lastCommitTime(root, anchor) : statSync(join(root, anchor) || '.').mtimeMs / 1000
+        time: haveGit ? lastCommitTime(root, anchor) : (existsSync(join(root, anchor)) ? statSync(join(root, anchor)).mtimeMs / 1000 : 0)
       }))
       .map((entry) => (dirty.has(entry.anchor) ? { anchor: entry.anchor, time: now } : entry))
       .reduce((best, current) => (current.time > best.time ? current : best), { anchor: '', time: 0 })
@@ -446,7 +446,7 @@ function run(root) {
     // works before the commit exists. A document that stayed put while its
     // anchors moved is what this reports.
     const reference = dirty.has(file) ? Number.POSITIVE_INFINITY : Math.max(docTime, verifiedTime)
-    if (newest.time > reference) {
+    if (!recording && newest.time > reference) {
       const recipes = (claim.recipes ?? []).join('; ') || '(none declared)'
       errors.push(
         `${file}  stale document  ${newest.anchor} changed after this document was verified; re-run: ${recipes} — then update verifiedAt`
@@ -482,12 +482,9 @@ const argv = process.argv.slice(2)
 const rootArg = argv.indexOf('--root')
 const root = resolve(rootArg >= 0 ? argv[rootArg + 1] : process.cwd())
 
-if (argv.includes('--record')) {
-  record(root)
-  process.exit(0)
-}
-
-const result = run(root)
+const recording = argv.includes('--record')
+const result = run(root, recording)
+if (recording && result.errors.length === 0) record(root)
 if (argv.includes('--json')) {
   console.log(JSON.stringify(result, null, 2))
 } else {

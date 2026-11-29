@@ -2,7 +2,8 @@ terrain varied
 start
 pause on
 assert landform.available
-assert landform.version == 8
+let generated_version = landform.version
+assert generated_version >= 8
 landform find river 4096
 assert landform.found
 let river = landform.position

@@ -25,7 +25,16 @@ for scene in tests/scenes/*.dsl; do
     # Only a driver counts. A prose mention is not execution: `landform_replay`
     # and `landform_terrace` were both named in a design document while no script
     # ran either one, which is exactly the state this test exists to catch.
-    if grep -rqF "$name" tests/*.sh Makefile mk/*.mk scripts/*.sh 2>/dev/null; then
+    referenced=false
+    for driver in tests/*.sh Makefile mk/*.mk scripts/*.sh; do
+        [ -f "$driver" ] || continue
+        [ "$driver" != tests/test_scene_reachability.sh ] || continue
+        if awk -v name="$name" '{
+            sub(/(^|[[:space:]])#.*/, "")
+            if ($0 ~ ("(^|[^[:alnum:]_])" name "([^[:alnum:]_]|$)")) found=1
+        } END {exit !found}' "$driver"; then referenced=true; break; fi
+    done
+    if "$referenced"; then
         continue
     fi
     missing="$missing $name"

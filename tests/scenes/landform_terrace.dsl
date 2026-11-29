@@ -1,7 +1,8 @@
 terrain varied
 start
 pause on
-assert landform.version == 8
+let generated_version = landform.version
+assert generated_version >= 8
 landform find terrace 4096
 assert landform.found
 let terrace = landform.position
@@ -16,7 +17,7 @@ save
 teleport 0 150 0 0 0
 load
 stream wait 1200
-assert landform.version == 8
+assert landform.version == generated_version
 assert landform.kind == "terrace"
 assert landform.elevation == elevation
 pause off

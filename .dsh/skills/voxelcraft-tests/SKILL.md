@@ -107,7 +107,7 @@ Save frame 采用要测试 local → save → local、非法数值和被丢弃�
 
 - [ ] 边界是枚举出来的（面、极点、非法输入清单），不是"测了一些边界"。
 - [ ] 单个 `Test*` 函数没有长到无法定位：一眼扫不完、或一个断言失败无法判断是哪项契约，就拆。
-- [ ] 场景/脚本有驱动者：`.dsl` 必须被某个 `tests/*.sh` 或 make 目标执行（`test_scene_reachability.sh` 强制）。
+- [ ] 场景/脚本有驱动者：`.dsl` 必须被某个 `tests/*.sh` 或 make 目标执行（`test_scene_reachability.sh` 强制）。注释和其他场景的名称前缀都不算引用；`make test-scene-reachability` 还会用没有驱动的仓库验证这个失败分支。
 - [ ] 不变量是测量出来的，不是打印出来的（`test_benchmark_invariants.sh` 强制）。
 
 **不满足时怎么办**（按优先级）：

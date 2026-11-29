@@ -173,22 +173,36 @@ function proseBlocks(source) {
  * @param {string} source - file contents.
  * @returns {{ line: number, target: string }[]}
  */
+function visibleLines(source) {
+  let fence = '', comment = false
+  return source.split('\n').map(line => {
+    if (fence) {
+      if (new RegExp('^ {0,3}' + fence[0] + '{' + fence.length + ',}\\s*$').test(line)) fence = ''
+      return ''
+    }
+    const opening = !comment && /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (opening) { fence = opening[1]; return '' }
+    let visible = ''
+    while (line.length) {
+      const at = line.indexOf(comment ? '-->' : '<!--')
+      if (at < 0) return visible + (comment ? '' : line)
+      if (!comment) visible += line.slice(0, at)
+      line = line.slice(at + (comment ? 3 : 4))
+      comment = !comment
+    }
+    return visible
+  })
+}
+
 function relativeLinks(source) {
   const found = []
-  let fence = null
-  for (const [index, line] of source.split('\n').entries()) {
-    const trimmed = line.trim()
-    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
-      fence = fence ? null : trimmed.slice(0, 3)
-      continue
-    }
-    if (fence) continue
+  for (const [index, line] of visibleLines(source).entries()) {
     // Inline code is literal text, so a link written inside backticks is not a link.
     const stripped = line.replace(/`[^`]*`/g, '')
     for (const match of stripped.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
       const target = match[1]
       if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue
-      if (target.startsWith('#') || target.startsWith('<')) continue
+      if (target.startsWith('//') || target.startsWith('<')) continue
       found.push({ line: index + 1, target })
     }
   }
@@ -243,7 +257,7 @@ function run(root, config) {
     // 1. Relative links resolve, including #fragment on local Markdown.
     for (const { line, target } of relativeLinks(source)) {
       const [pathPart, fragment] = target.split('#')
-      const targetAbs = pathPart ? resolve(dirname(abs), pathPart) : abs
+      const targetAbs = pathPart.startsWith('/') ? resolve(root, '.' + pathPart) : pathPart ? resolve(dirname(abs), pathPart) : abs
       if (!existsSync(targetAbs)) {
         errors.push(`${file}:${line}  dead link  -> ${target}`)
         continue
@@ -258,13 +272,18 @@ function run(root, config) {
             .trim()
             .replace(/[^\p{L}\p{N}\s-]/gu, '')
             .replace(/\s+/g, '-')
-        const anchors = new Set(
-          readFileSync(targetAbs, 'utf8')
-            .split('\n')
-            .filter((l) => /^#{1,6}\s/.test(l))
-            .map((l) => slug(l.replace(/^#{1,6}\s+/, ''))),
-        )
-        for (const match of heading.matchAll(/<a\s+id="([^"]+)"/g)) anchors.add(match[1])
+        const anchors = new Set(), ids = new Set()
+        for (const line of visibleLines(heading)) {
+          const title = /^ {0,3}#{1,6}\s+(.+)/.exec(line)
+          if (title) {
+            const base = slug(title[1])
+            let id = base, n = 0
+            while (anchors.has(id)) id = base + '-' + ++n
+            anchors.add(id)
+          }
+          for (const match of line.matchAll(/<a\s+id="([^"]+)"/g)) ids.add(match[1])
+        }
+        for (const id of ids) anchors.add(id)
         if (!anchors.has(fragment)) errors.push(`${file}:${line}  dead anchor  -> ${target}`)
       }
     }

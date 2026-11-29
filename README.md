@@ -542,3 +542,5 @@ make run
 - `F1` toggle help
 - `Esc` open the pause menu (Resume / Save World / Save & Quit); the world and
   day/night cycle freeze while paused
+
+`make test-clean-root` builds in a fresh, private subdirectory of `CLEAN_ROOT`. Existing files in that directory are preserved.

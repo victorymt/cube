@@ -37,7 +37,7 @@ function option(name, fallback = null) {
 
 const root = resolve(option('--root', process.cwd()))
 const binary = resolve(root, option('--binary', 'build/normal/voxelcraft'))
-const batchSize = Number.parseInt(option('--batch', '40'), 10)
+const batchSize = Number(argv.includes('--batch') ? option('--batch') : 40)
 const verbose = argv.includes('--verbose')
 const asJson = argv.includes('--json')
 const keep = argv.includes('--keep')
@@ -59,6 +59,9 @@ function finish(result, code) {
   process.exit(code)
 }
 
+if (!Number.isSafeInteger(batchSize) || batchSize < 1) {
+  finish({ status: 'failed', failures: ['--batch requires a positive integer'], messages: [] }, 2)
+}
 if (!existsSync(binary)) {
   finish({ status: 'failed', failures: [`binary not found: ${binary} (run make first)`], messages: [] }, 1)
 }
@@ -193,7 +196,7 @@ try {
     const batch = names.slice(start, start + batchSize)
     const scenePath = join(workDir, `probe-${start}.dsl`)
     writeFileSync(scenePath, sceneFor(batch))
-    const { log } = runScene(scenePath)
+    const initial = runScene(scenePath)
 
     // A failing `let` aborts the script, and the reply names the offending
     // expression rather than our probe variable. So a batch that errors has to
@@ -203,13 +206,15 @@ try {
     for (let attempt = 0; attempt < batch.length + 1 && pending.length > 0; attempt += 1) {
       const scene = attempt === 0 ? scenePath : join(workDir, `probe-${start}-${attempt}.dsl`)
       if (attempt > 0) writeFileSync(scene, sceneFor(pending))
-      const result = attempt === 0 ? { log } : runScene(scene)
+      const result = attempt === 0 ? initial : runScene(scene)
       const broken = [...result.log.matchAll(/undefined variable '([^']+)'/g)].map((match) => match[1])
       const attributed = pending.filter((name) => broken.includes(name))
       if (attributed.length === 0) {
         if (/DEBUG_SCRIPT error/.test(result.log)) {
           const error = /DEBUG_SCRIPT error.*/.exec(result.log)[0]
           failures.push(`docs/debug-dsl.md  probe batch starting at ${pending[0]} failed: ${error}`)
+        } else if (result.code !== 0 || !/^DEBUG_SCRIPT exit code=0$/m.test(result.log)) {
+          failures.push(`field batch starting at ${pending[0]} did not finish (exit ${result.code})`)
         } else {
           resolved += pending.length
         }
@@ -228,7 +233,8 @@ try {
   // The ready line is generated from the parser; the document quotes it.
   const readyScene = join(workDir, 'ready.dsl')
   writeFileSync(readyScene, 'terrain flat\nstart\nwait until game.screen == "playing" timeout 7200\nexit 0\n')
-  const { log: readyLog } = runScene(readyScene)
+  const { log: readyLog, code: readyCode } = runScene(readyScene)
+  if (readyCode !== 0) failures.push(`ready scene exited ${readyCode}`)
   const printed = /DEBUG_CONTROL ready mode=dsl.*/.exec(readyLog)?.[0]?.trim()
   const documented = /DEBUG_CONTROL ready mode=dsl[^`\n]*/.exec(source)?.[0]?.trim()
   if (!printed) {
@@ -250,7 +256,8 @@ try {
     for (const entry of commands) lines.push(entry.command)
     lines.push('exit 0')
     writeFileSync(smokeScene, `${lines.join('\n')}\n`)
-    const { log } = runScene(smokeScene)
+    const { log, code } = runScene(smokeScene)
+    if (code !== 0) failures.push(`command scene exited ${code}`)
     for (const entry of commands) {
       if (!log.includes(entry.expect)) {
         failures.push(`docs/debug-dsl.md  command smoke failed: "${entry.command}" did not reply with "${entry.expect}"`)
