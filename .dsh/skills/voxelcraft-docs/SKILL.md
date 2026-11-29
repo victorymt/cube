@@ -75,6 +75,8 @@ make docs-probe     # 运行时：DSL 字段真的能解析
 
 `commit identifier in prose` 这一条已经移到真值检查里按 tier 判定，不再由散文检查报。
 
+`check-docs.mjs` 按 Markdown 段落、列表项、引用块、标题和表格划分行内代码跨度；未闭合反引号不能跨列表项或标题吞掉链接。普通段落和同一列表项的续行仍可跨软换行。
+
 `wrap` 在本仓库是 `off`：段落仍建议一个物理行（diff 更可读），但不要为了这个去重排你没有在改的段落。
 
 ### 第二层：真值检查（`check-docs-truth.mjs`）

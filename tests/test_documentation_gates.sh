@@ -40,12 +40,42 @@ grep -q 'scenes nothing invokes' scene.log
 printf 'replay:\n\tscripts/run-scene.sh --scene-file tests/scenes/landform_replay.dsl\n' >> Makefile
 sh tests/test_scene_reachability.sh
 
+touch tests/scenes/quoted.dsl tests/scenes/single.dsl tests/scenes/direct.dsl tests/scenes/comment_only.dsl
+cat >> tests/example.sh <<'SH'
+cat <<'EXAMPLE'
+scenes=(comment_only)
+EXAMPLE
+scenes=("quoted" # comment_only ) is never executed
+        'single')
+for scene in "${scenes[@]}"; do
+    scripts/run-scene.sh "$scene"
+done
+for scene in "direct"; do
+    scripts/run-scene.sh "$scene"
+done
+SH
+if sh tests/test_scene_reachability.sh >scene.log 2>&1; then exit 1; fi
+printf 'scenes nothing invokes:\n  tests/scenes/comment_only.dsl\n' >expected.log
+diff -u expected.log scene.log
+printf 'scripts/run-scene.sh comment_only\n' >> tests/example.sh
+sh tests/test_scene_reachability.sh
+
 cat > README.md <<'MD'
 # hello_world
 
 [heading](#hello_world)
 
 A literal `<!--` and a longer span ``a ` <!-- [example](not-a-file.md)``.
+
+A span can start on one line `and ignore
+[a literal link](not-a-file.md) on the next`.
+
+- A list item can also start a span `and ignore
+  [a literal link](not-a-file.md) before closing it`.
+
+> A quoted paragraph can `continue
+> [a literal link](not-a-file.md) inside the same span`.
+
 
 <!-- an actual comment with ` backticks
 
@@ -55,4 +85,23 @@ node "$repo/scripts/check-docs.mjs" --root .
 printf '\nShow `<!--` literally.\n\n[broken](missing.md)\n' >> README.md
 if node "$repo/scripts/check-docs.mjs" --root . >prose.log 2>&1; then exit 1; fi
 grep -q 'dead link  -> missing.md' prose.log
+cat > README.md <<'MD'
+- First item has a stray `
+- [broken in next item](missing-item.md) and another `
+
+1. Parent
+   1. Nested item opens `
+   2. [broken in nested item](missing-nested.md) followed by `
+
+# Heading with a stray `
+[broken after heading](missing-heading.md) and another `
+
+| table cell with an unmatched ` |
+| [broken between table rows](missing-table.md) and another `
+MD
+if node "$repo/scripts/check-docs.mjs" --root . >prose.log 2>&1; then exit 1; fi
+grep -Fq 'README.md:2  dead link  -> missing-item.md' prose.log
+grep -Fq 'README.md:6  dead link  -> missing-nested.md' prose.log
+grep -Fq 'README.md:9  dead link  -> missing-heading.md' prose.log
+grep -Fq 'README.md:12  dead link  -> missing-table.md' prose.log
 echo 'documentation gate rejection tests passed'

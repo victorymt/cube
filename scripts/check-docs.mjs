@@ -168,10 +168,43 @@ function proseBlocks(source) {
   return blocks
 }
 
+// Backticks can pair across soft wraps in one paragraph (including a list
+// item's continuation). A new item or quote starts a separate inline block;
+// headings, fences and thematic breaks cannot share one with either neighbour.
+function inlineBlocks(lines) {
+  let block = 0, isolated = true, quoteDepth = 0, itemIndent = 0
+  return lines.map((raw) => {
+    let text = raw, depth = 0
+    while (/^ {0,3}>/.test(text)) {
+      text = text.replace(/^ {0,3}>[ \t]?/, '')
+      depth++
+    }
+    const newQuote = depth !== quoteDepth
+    if (newQuote) itemIndent = 0
+    const item = /^( *)([-*+]|(\d{1,9})[.)])([ \t]+|$)/.exec(text)
+    const newItem = Boolean(item)
+    if (newItem) {
+      itemIndent = item[0].length
+      text = text.slice(itemIndent)
+    } else if (itemIndent && text.startsWith(' '.repeat(itemIndent))) {
+      text = text.slice(itemIndent)
+    }
+    const structure = !text.trim() || text.startsWith('|') ||
+      /^ {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,})/.test(text) ||
+      /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,}|[=-]+[ \t]*)$/.test(text)
+    if (isolated || structure || newItem || newQuote) block++
+    isolated = structure
+    if (!text.trim()) itemIndent = 0
+    quoteDepth = depth
+    return block
+  })
+}
+
 /* Hide fenced code and HTML comments. Read matching backtick runs before
  * treating their contents as markup. Unmatched runs remain ordinary text. */
 function visibleLines(source, hideCode = false) {
   const lines = source.split('\n')
+  const blocks = inlineBlocks(lines)
   let fence = '', comment = false, spanEnd = -1, spanColumn = 0
   return lines.map((line, index) => {
     if (fence) {
@@ -203,8 +236,7 @@ function visibleLines(source, hideCode = false) {
       if (token[0] === '<!--') { comment = true; continue }
       // Code spans can cross soft line breaks but not paragraph boundaries.
       const close = new RegExp('(?<!`)`{' + token[0].length + '}(?!`)', 'g')
-      for (let k = index; k < lines.length; k++) {
-        if (k > index && (!lines[k].trim() || /^ {0,3}(`{3,}|~{3,}|#{1,6} )/.test(lines[k]))) break
+      for (let k = index; k < lines.length && blocks[k] === blocks[index]; k++) {
         close.lastIndex = k === index ? pos : 0
         if (close.exec(lines[k])) { spanEnd = k; spanColumn = close.lastIndex; break }
       }

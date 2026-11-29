@@ -32,6 +32,12 @@ def invocation(args):
             return [head, *args[1:]]
     return []
 
+def list_words(line):
+    """Tokenize literal driver lists, keeping shell delimiters separate."""
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=");")
+    lexer.whitespace_split = True
+    return list(lexer)
+
 for driver in drivers:
     if not driver.is_file() or driver.name == "test_scene_reachability.sh":
         continue
@@ -39,11 +45,6 @@ for driver in drivers:
     # Our drivers use shell arrays and for loops to run batches of scenes.
     values = {}
     paths = {}
-    for var, items in re.findall(r"^\s*(\w+)=\(([^)]*)\)", source, re.M):
-        values.setdefault(var, set()).update(items.split())
-    for var, items in re.findall(r"^\s*for (\w+) in ([^;\n]+)", source, re.M):
-        array = re.fullmatch(r'"?\$\{(\w+)\[@\]\}"?', items)
-        values.setdefault(var, set()).update(values.get(array[1], ()) if array else items.split())
 
     def inputs(arg, bare=False):
         if arg in paths:
@@ -58,14 +59,35 @@ for driver in drivers:
             names = [stem]
         return {n.removesuffix(".dsl") for n in names} & scenes
 
-    heredoc = None
+    heredoc = array_name = None
     for line in source.splitlines():
         if heredoc:
             if line.strip() == heredoc:
                 heredoc = None
             continue
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if array_name is None and (m := re.match(r"^\s*(\w+)=\(", line)):
+            array_name = m[1]
+            values[array_name] = set()
+            line = line[m.end():]
+        if array_name is not None:
+            words = list_words(line)
+            closed = words and words[-1] in {")", ");"}
+            values[array_name].update(words[:-1] if closed else words)
+            if closed:
+                array_name = None
+            continue
         if match := re.search(r"<<-?\s*['\"]?(\w+)['\"]?", line):
             heredoc = match[1]
+            continue
+        if m := re.match(r"^\s*for\s+(\w+)\s+in\s+(.*)", line):
+            words = list_words(m[2])
+            if ";" in words:
+                words = words[:words.index(";")]
+            array = re.fullmatch(r'\$\{(\w+)\[@\]\}', words[0]) if len(words) == 1 else None
+            values[m[1]] = (set(values.get(array[1], ()))
+                            if array and not m[2].startswith("'") else set(words))
             continue
         try:
             args = invocation(shlex.split(line, comments=True))

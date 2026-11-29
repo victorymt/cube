@@ -51,4 +51,4 @@
 - [文档门禁记录](../architecture/23-doc-truth-gate-2026-10-24.md)
 - [文档规则](../documentation-rules.md)
 
-Field batches must exit successfully and reach the DSL exit marker. Static checks resolve root-relative links within the repository and ignore headings in code fences. Inline code may show an HTML comment delimiter without hiding subsequent links. In heading fragments, underscores within identifiers are literal.
+Field batches must exit successfully and reach the DSL exit marker. Static checks resolve root-relative links within the repository and ignore headings in code fences. Inline code may show an HTML comment delimiter without hiding subsequent links; a multiline span is confined to its Markdown paragraph or list item, so an unmatched delimiter cannot hide later links in another item or heading. In heading fragments, underscores within identifiers are literal.

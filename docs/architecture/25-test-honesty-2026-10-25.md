@@ -62,7 +62,7 @@ Three e2e scripts had no make target, no CI entry, and nothing sourcing them: `t
 
 Two more scenes were in the same state: `flat_static_benchmark.dsl` and `flat_rotation_benchmark.dsl`, whose only reference was the shell command printed in `docs/performance/flat-rotation-baseline.md`. `volcano_menu.dsl` was cited once in `docs/debug-dsl.md` as a manual command.
 
-All six are wired up now. `tests/test_scene_reachability.sh` fails when a scene in `tests/scenes/` is executed by nothing — documentation does not count, because citing a scene is exactly what those two had. It found the three scenes that were still unreferenced after the first pass.
+All six are wired up now. `tests/test_scene_reachability.sh` fails when a scene in `tests/scenes/` is executed by nothing — documentation does not count, because citing a scene is exactly what those two had. It found the three scenes that were still unreferenced after the first pass. The gate tokenizes quoted, multiline array entries and for-loop lists, and skips shell comments and heredoc bodies; a name appearing in a comment or a file-creation command is not an execution route.
 
 ## Also fixed
 
