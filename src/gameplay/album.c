@@ -48,7 +48,8 @@ bool AlbumHasPath(const char *path)
 
 AlbumAddResult AlbumAddPath(const char *path)
 {
-    if (!path || !path[0] || strlen(path) >= ALBUM_PATH_MAX) {
+    if (!path || !path[0] || strlen(path) >= ALBUM_PATH_MAX ||
+        strpbrk(path, "\r\n")) {
         return ALBUM_ADD_INVALID;
     }
     if (album.imageCount >= ALBUM_MAX_IMAGES) return ALBUM_ADD_FULL;
@@ -102,13 +103,13 @@ bool AlbumLoad(FILE *file)
     int separator = 0;
     while ((separator = fgetc(file)) != '\n' && separator != EOF) {}
     for (int index = 0; index < count; index++) {
-        char path[ALBUM_PATH_MAX] = { 0 };
+        char path[ALBUM_PATH_MAX + 2];  // longest path plus CRLF and NUL
         if (!fgets(path, sizeof(path), file)) return false;
         size_t length = strlen(path);
-        while (length > 0 &&
-               (path[length - 1] == '\n' || path[length - 1] == '\r')) {
-            path[--length] = '\0';
-        }
+        if (!length || path[length - 1] != '\n') return false;
+        path[--length] = '\0';
+        if (length && path[length - 1] == '\r') path[--length] = '\0';
+        if (length >= ALBUM_PATH_MAX) return false;
         if (!FileExists(path)) continue;
 
         bool duplicate = false;
@@ -122,7 +123,7 @@ bool AlbumLoad(FILE *file)
         if (duplicate) continue;
         AlbumImage *image = &loaded.images[loaded.imageCount++];
         image->used = true;
-        snprintf(image->path, sizeof(image->path), "%s", path);
+        memcpy(image->path, path, length + 1);
     }
     album = loaded;
     return true;

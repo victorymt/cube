@@ -926,7 +926,8 @@ Homeworld already starts on cube-grid. Homeworld legacy topology is no longer
 accepted. The planet form
 creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
-the playing screen. `save` and `load` require the playing screen.
+the playing screen. `save` and `load` require the playing screen. If writing the save fails,
+the command reports `reason=save_failed` and stops the current DSL block.
 Capture report format version 14 embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.

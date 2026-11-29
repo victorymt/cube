@@ -42,7 +42,7 @@ Player 的位置在 save boundary 通过 `WorldFrameSaveId()` 和 `WorldFrameTra
 ### 备选 2：原地覆盖写目标文件
 - 优点：实现最短，一次 `fopen(..., "wb")` 加一串 `fwrite`；不需要临时文件和备份。
 - 缺点：写到一半失败，旧存档已经截断，磁盘上只剩半份文件；磁盘满、断电或进程被杀都会走到这一步。
-- 未采用原因：`SaveIoWriteAtomic` 的整个结构就是为了让“写失败”退化为“什么都没发生”。`GameSaveMap` 在失败时只提示 `"Save failed: existing save was kept intact."`，这句话只有在旧文件真的没被动过时才成立。`tests/test_save_io.c` 的 `TestFailedWritePreservesDestination` 直接钉住这一点。
+- 未采用原因：`SaveIoWriteAtomic` 的整个结构就是为了让“写失败”退化为“什么都没发生”。`GameSaveMap` 在写入失败时返回 false，让「保存并退出」停留在菜单，并提示 `"Save failed: existing save was kept intact."`，这句话只有在旧文件真的没被动过时才成立。`tests/test_save_io.c` 的 `TestFailedWritePreservesDestination` 直接钉住这一点。
 
 ### 备选 3：保留备份，但读失败不回滚
 - 优点：写侧仍有旧文件保护，读侧实现简单，失败了就提示玩家重开。

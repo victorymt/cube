@@ -1020,9 +1020,10 @@ static void GameApplyPauseMenuResult(GameRuntime *game,
     }
     if (actions->saveAndQuit) {
         GameSyncHomeDaylight(game);
-        GameSaveMap(&game->player);
-        game->quitSaveDone = true;
-        game->quitRequested = true;
+        if (GameSaveMap(&game->player)) {
+            game->quitSaveDone = true;
+            game->quitRequested = true;
+        }
     }
 }
 

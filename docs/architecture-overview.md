@@ -90,7 +90,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 几条容易越界的边界，各自有唯一所有者：
 
 - 表面身份与拓扑策略由 `app` 在排空区块 worker 后安装成不可变快照（`WorldInstallSurfaceSnapshot`），`world` 只读。
-- 方块编辑的持久化内容由 `world` 提供编解码，`app` 负责调用顺序与事务（`SaveIoWriteAtomic`、`SaveIoReadTransactional`）。跨模块的保存与恢复只允许 `app` 协调。
+- 方块编辑的持久化内容由 `world` 提供编解码，`app` 负责调用顺序与事务（`SaveIoWriteAtomic`、`SaveIoReadTransactional`）。跨模块的保存与恢复只允许 `app` 协调；暂停菜单收到保存成功的返回值后才退出。
 - 音频、粒子、提示这类表现副作用由领域层发布中性事件（`core/game_effects.h`、`core/game_notice.h`），`app` 在两个帧边界 `EffectDispatchPending` 分发给表现层。领域层直接调 `AudioPlay*` 或 `ParticlesEmit*` 会被边界测试拒绝。
 - 渲染资源计量（`core/render_resources.h`）与物理光照值（`world/world_lighting.h`）属于中性数据，`world`、`space` 可以发布，合成与回退在 `presentation`。
 - 天气只以物理采样值过界（`WeatherFieldSample`），视觉推导在 `presentation/weather_presentation.c`。

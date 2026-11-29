@@ -691,7 +691,12 @@ static GameDebugDispatchResult GameDebugDispatchPersistenceCommand(
     case DEBUG_CONTROL_COMMAND_SAVE:
         if (game->screen == SCREEN_PLAYING) {
             GameSyncHomeDaylight(game);
-            GameSaveMap(&game->player);
+            if (!GameSaveMap(&game->player)) {
+                GameDebugMarkCommandError(game, "save_failed");
+                DebugControlReply(&game->debugControl,
+                                  "DEBUG_CONTROL save error reason=save_failed\n");
+                return GAME_DEBUG_DISPATCH_ERROR;
+            }
             DebugControlReply(&game->debugControl,
                               "DEBUG_CONTROL save result=%s\n",
                               GameNoticeCurrent());

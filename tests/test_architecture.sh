@@ -639,7 +639,7 @@ if grep -n 'GraphicsQualityProfileFor' src/app/game_settings.c; then
     fail "settings persistence must not own rendering quality policy"
 fi
 
-grep -q '^void GameSaveMap(' src/app/game_save.c ||
+grep -q '^bool GameSaveMap(' src/app/game_save.c ||
     fail "app must coordinate cross-module persistence"
 grep -q '^bool GameLoadMap(' src/app/game_save.c ||
     fail "app must coordinate cross-module restore"

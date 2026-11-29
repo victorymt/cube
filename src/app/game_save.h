@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-void GameSaveMap(const Player *player);
+bool GameSaveMap(const Player *player);
 // False leaves the caller's clocks/input state intact; see the posted notice.
 bool GameLoadMap(Player *player);
 

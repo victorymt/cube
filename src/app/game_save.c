@@ -389,21 +389,22 @@ static bool GameSaveWriteFile(FILE *file, void *opaque)
     return ok;
 }
 
-void GameSaveMap(const Player *player)
+bool GameSaveMap(const Player *player)
 {
     if (!player) {
         GameNoticePost("Save failed: player state is unavailable.");
-        return;
+        return false;
     }
 
     GameSaveContext context = { .player = player };
     if (!SaveIoWriteAtomic(
             SAVE_FILE, SAVE_FILE_BAK, GameSaveWriteFile, &context)) {
         GameNoticePost("Save failed: existing save was kept intact.");
-        return;
+        return false;
     }
     GameNoticePost(TextFormat("Saved map to %s (%d edits).", SAVE_FILE,
                                 WorldGetEditCount()));
+    return true;
 }
 
 static bool GameLoadPlayerState(FILE *file, LoadedGameSave *data)

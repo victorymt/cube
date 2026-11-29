@@ -88,7 +88,10 @@ static UiEventResult GameUiRoutePlaying(void *context,
     if (game->paused) {
         PauseMenuUiLayout layout = PauseMenuUiLayoutFor(
             GetScreenWidth(), GetScreenHeight(), game->pauseMenuUi.page);
-        route->result->pauseMenuSettingsValid = true;
+        if (!route->result->pauseMenuSettingsValid) {
+            route->result->pauseMenuSettings = PauseMenuSettingsSnapshot(game);
+            route->result->pauseMenuSettingsValid = true;
+        }
         return PauseMenuUiHandleEvent(
             &game->pauseMenuUi, &route->result->pauseMenuSettings,
             &route->result->pauseMenuActions, &layout, frame, event);

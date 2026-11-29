@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 static void TestAlbumCollection(void)
 {
@@ -31,18 +32,25 @@ static void TestAlbumCollection(void)
 static void TestAlbumPersistence(void)
 {
     AlbumReset();
+    char longest[ALBUM_PATH_MAX];
+    size_t prefix = sizeof(longest) - sizeof("README.md");
+    assert(prefix % 2 == 0);
+    for (size_t i = 0; i < prefix; i += 2) memcpy(longest + i, "./", 2);
+    memcpy(longest + prefix, "README.md", sizeof("README.md"));
+    assert(AlbumAddPath(longest) == ALBUM_ADD_OK);
     assert(AlbumAddPath("tests/test_album.c") == ALBUM_ADD_OK);
-    assert(AlbumAddPath("README.md") == ALBUM_ADD_OK);
-
     FILE *saved = tmpfile();
     assert(saved);
     assert(AlbumSave(saved));
+    assert(fputs("next section\n", saved) >= 0);
     rewind(saved);
     AlbumReset();
     assert(AlbumLoad(saved));
     assert(AlbumImageCount() == 2);
     assert(AlbumHasPath("tests/test_album.c"));
-    assert(AlbumHasPath("README.md"));
+    assert(AlbumHasPath(longest));
+    char next[32];
+    assert(fgets(next, sizeof(next), saved) && strcmp(next, "next section\n") == 0);
     fclose(saved);
 
     FILE *invalid = tmpfile();
