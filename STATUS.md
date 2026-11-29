@@ -29,7 +29,7 @@ Next, complete M5.3.1 so seam and pole chunks generate CGA structures through to
 ## Verified
 
 - 2026-11-29: The hydrology plugin returns a queryable sample after changing cube faces within one tile. At (127, 2047), five first snapshots after load returned the saved cell in under 0.01 ms on the development machine; the previous search took about 92 ms.
-- 2026-11-29: Scene reachability now reads quoted multiline shell lists without counting comments or heredocs as executions; all 58 repository scenes pass. Documentation fixtures cover code spans across paragraph, list-item, and quoted soft wraps, and ensure links remain visible after list, heading, and table boundaries.
+- 2026-11-29: `make test-scene-reachability` confirms every repository scene is reachable through top-level commands or invoked function chains; an uncalled function body cannot make a scene reachable. Documentation fixtures reject fragment anchors found only in inline code while retaining real HTML anchors, and cover code spans and links across paragraph, list-item, quote, heading, and table boundaries.
 
 - 2026-11-29: After the [seven follow-up fixes](report-confirmed.md), `make test` reported `142 passed, 0 failed`, and the architecture checks passed. The runtime documentation probe resolved all 383 fields. The legacy planet selection, water undo/save/load, and mountain deposition replays passed in Hyprland.
 - 2026-11-29: The reachability gate follows scenes passed to the game or scene runner. The newly included mountain replay sampled the loaded slope, deposited 2,160 model units with zero boundary loss, and passed save/load in Hyprland. The documentation fixtures cover literal comment delimiters and same-page anchors with underscores.

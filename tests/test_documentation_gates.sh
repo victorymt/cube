@@ -3,6 +3,7 @@
 # must not hide a broken staged document, and a rejected record must not
 # overwrite its evidence. An orphan scene must fail even if a comment names it;
 # scenes in uncalled functions are unreachable, while invoked helper chains count.
+# HTML-looking text in inline code must not satisfy a Markdown fragment link.
 set -eu
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -120,9 +121,17 @@ grep -Fq 'README.md:6  dead link  -> missing-nested.md' prose.log
 grep -Fq 'README.md:9  dead link  -> missing-heading.md' prose.log
 grep -Fq 'README.md:12  dead link  -> missing-table.md' prose.log
 cat > README.md <<'MD'
+# Heading with `<a id="not-an-anchor">` in inline code
+
+[broken fragment](#not-an-anchor)
+
 <a id="real-anchor"></a>
 
 [valid fragment](#real-anchor)
 MD
+if node "$repo/scripts/check-docs.mjs" --root . >anchor.log 2>&1; then exit 1; fi
+grep -Fq 'dead anchor  -> #not-an-anchor' anchor.log
+sed '/broken fragment/d' README.md > README.fixed.md
+mv README.fixed.md README.md
 node "$repo/scripts/check-docs.mjs" --root .
 echo 'documentation gate rejection tests passed'

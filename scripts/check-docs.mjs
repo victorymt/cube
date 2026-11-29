@@ -324,7 +324,9 @@ function run(root, config) {
             .replace(/[^\p{L}\p{N}\s_-]/gu, '')
             .replace(/\s+/g, '-')
         const anchors = new Set(), ids = new Set()
-        for (const line of visibleLines(heading)) {
+        const headingLines = visibleLines(heading)
+        const anchorLines = visibleLines(heading, true)
+        for (const [index, line] of headingLines.entries()) {
           const title = /^ {0,3}#{1,6}\s+(.+)/.exec(line)
           if (title) {
             const base = slug(title[1])
@@ -332,7 +334,7 @@ function run(root, config) {
             while (anchors.has(id)) id = base + '-' + ++n
             anchors.add(id)
           }
-          for (const match of line.matchAll(/<a\s+id="([^"]+)"/g)) ids.add(match[1])
+          for (const match of anchorLines[index].matchAll(/<a\s+id="([^"]+)"/g)) ids.add(match[1])
         }
         for (const id of ids) anchors.add(id)
         if (!anchors.has(fragment)) errors.push(`${file}:${line}  dead anchor  -> ${target}`)

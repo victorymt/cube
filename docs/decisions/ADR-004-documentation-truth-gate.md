@@ -38,7 +38,7 @@
 - 验证方式：`make check-docs`（散文加真值）、`make docs-probe`、`make docs-record`。
 
 ## 证据
-- `scripts/check-docs.mjs`：`run`、`proseBlocks`、`relativeLinks`、`volatileCountPattern`
+- `scripts/check-docs.mjs`：`run`、`proseBlocks`、`relativeLinks`、`visibleLines`、`volatileCountPattern`；锚点收集会隐藏行内代码，避免代码样例伪造 `<a id>`
 - `scripts/check-docs-truth.mjs`：`TIERS`、`makeTargets`、`dirtyPaths`、`lastCommitTime`、`revisionTime`、`record`
 - `scripts/check-docs-truth.mjs`：`stale document`、`orphan document`、`missing anchor`、`stale pin`、`unknown recipe target`
 - `scripts/docs-probe.mjs`：`documentedFields`、`sceneFor`、`finish`、`--require-display`
