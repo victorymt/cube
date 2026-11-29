@@ -7,6 +7,7 @@
 #include "space/space.h"
 #include "world/world_state.h"
 #include "world/block_types.h"
+#include "world/block_catalog.h"
 #include "world/block_edits.h"
 #include "world/world_environment.h"
 
@@ -19,6 +20,7 @@
 #include <string.h>
 
 static int solidX = -1;
+static BlockType foreground = BLOCK_AIR;
 static int waterX = -1;
 static int overlayX = -1;
 static float overlaySolid, overlayLiquid;
@@ -170,6 +172,7 @@ BlockType GetBlockAt(int x, int y, int z)
         return overlayLiquid > overlaySolid ? BLOCK_LAVA : BLOCK_BASALT;
     }
     if (x == waterX && y == 0 && z == 0) return BLOCK_WATER;
+    if (x == 1 && y == 0 && z == 0 && foreground != BLOCK_AIR) return foreground;
     return x == solidX && y == 0 && z == 0 ? BLOCK_STONE : BLOCK_AIR;
 }
 
@@ -196,7 +199,7 @@ bool IsLiquidBlock(BlockType type)
 
 float BlockCollisionHeight(BlockType type)
 {
-    return type == BLOCK_AIR ? 0.0f : 1.0f;
+    return BlockCatalogGet(type)->collisionHeight;
 }
 
 bool IsTranslucentBlock(BlockType type)
@@ -221,6 +224,7 @@ bool SpaceBlockReadyAt(int x, int y, int z)
 static void ResetRayWorld(void)
 {
     solidX = -1;
+    foreground = BLOCK_AIR;
     waterX = -1;
     overlayX = -1;
     overlaySolid = overlayLiquid = 0.0f;
@@ -322,6 +326,24 @@ static void TestPlacementOverlapUsesPlacedBlock(void)
 
     player.x = 1.0f - PLAYER_RADIUS;
     assert(!BlockWouldOverlapPlayer(1, 1, 0, BLOCK_STONE, player));
+}
+
+static void TestSelectablePassThroughBlocks(void)
+{
+    ResetRayWorld();
+    const Vector3 origin = { 0.5f, 0.75f, 0.5f }, right = { 1, 0, 0 };
+    solidX = 2;
+    const BlockType types[] = { BLOCK_DOOR_OPEN, BLOCK_FENCE_GATE_OPEN, BLOCK_FLOWER };
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+        foreground = types[i];
+        HitResult hit = RaycastBlocks(origin, right, 3.0f);
+        assert(hit.hit && hit.x == 1 && hit.nx == -1);
+    }
+    foreground = BLOCK_SLAB;
+    HitResult above = RaycastBlocks(origin, right, 3.0f);
+    assert(above.hit && above.x == 2);
+    HitResult below = RaycastBlocks((Vector3){0.5f, 0.25f, 0.5f}, right, 3.0f);
+    assert(below.hit && below.x == 1);
 }
 
 static void TestPartialOverlayRaycasts(void)
@@ -523,6 +545,7 @@ int main(void)
     TestRaycastCanIgnoreLiquids();
     TestPartialOverlayRaycasts();
     TestPlacementOverlapUsesPlacedBlock();
+    TestSelectablePassThroughBlocks();
     TestImageImportLimits();
     TestImageImportFailureLifecycle();
     TestImageImportClosesUndoGroup();

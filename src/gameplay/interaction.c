@@ -605,6 +605,9 @@ HitResult RaycastBlocksFiltered(Vector3 origin, Vector3 direction,
         } else if (accepted) {
             float height = liquid ? BlockLiquidHeightAt(x, y, z)
                                   : BlockCollisionHeightAt(x, y, z);
+            /* Open doors and plants are selectable even though actors can
+               walk through them. Partial solid blocks keep their own height. */
+            if (!liquid && height == 0.0f) height = 1.0f;
             if (height <= 0.0f) accepted = false;
             else {
                 hitDistance = RayAABBEnter(
