@@ -628,7 +628,7 @@ static void FluidRemoveEdit(uint32_t editIndex, int *deferredBucket)
     fluidStats.editCount = fluidEditCount;
 }
 
-#ifdef CHUNKS_TESTING
+#ifdef VOXELCRAFT_FLUID_TESTING
 static uint32_t testEditLimit = FLUID_MAX_EDIT_COUNT;
 void FluidTestLimitEdits(uint32_t limit)
 {
@@ -638,7 +638,7 @@ void FluidTestLimitEdits(uint32_t limit)
 
 static bool FluidEnsureEditCapacity(uint32_t wanted)
 {
-#ifdef CHUNKS_TESTING
+#ifdef VOXELCRAFT_FLUID_TESTING
     if (wanted > testEditLimit) return false;
 #endif
     if (wanted > FLUID_MAX_EDIT_COUNT) return false;
@@ -717,6 +717,16 @@ static bool FluidRememberEdit(SurfaceAddress address, SurfaceChunkHandle chunk,
     return true;
 }
 
+/* In one active world a canonical XYZ tuple determines its surface address. */
+static bool FluidMutationSeen(const FluidMutation *mutations, int count, FluidMutation cell)
+{
+    for (int i = 0; i < count; i++) {
+        FluidMutation prior = FluidCanonicalMutation(mutations[i]);
+        if (prior.x == cell.x && prior.y == cell.y && prior.z == cell.z) return true;
+    }
+    return false;
+}
+
 static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
                                   const FluidVolumeChange *source)
 {
@@ -726,17 +736,12 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
         FluidMutation mutation = FluidCanonicalMutation(
             mutations[mutationIndex]);
         SurfaceAddress address;
-        SurfaceChunkHandle handle;
-        if (!FluidAddressFromXYZ(mutation.x, mutation.y, mutation.z,
-                                 &address)) {
-            return false;
-        }
+        if (!FluidAddressFromXYZ(mutation.x, mutation.y, mutation.z, &address)) return false;
         Chunk *chunk = NULL;
         ChunkSection *section = NULL;
         BlockType block = BLOCK_AIR;
         if (!FluidLocateCell(mutation.x, mutation.y, mutation.z, &chunk,
                              &section, NULL, &block) ||
-            !FluidChunkFromStorageChunk(chunk, &handle) ||
             (mutation.volume > 0u &&
              (!FluidBlockCanHoldWater(block) ||
               (!(source && mutationIndex == 0) && !FluidBlockCanHoldWater(
@@ -755,22 +760,10 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
         }
         if (!section || !FluidEnsureVolumes(section)) return false;
 
-        if (FluidFindEdit(address, mutation.x, mutation.y, mutation.z) >= 0) {
-            continue;
-        }
-        bool duplicate = false;
-        for (int previous = 0; previous < mutationIndex; previous++) {
-            FluidMutation prior = FluidCanonicalMutation(
-                mutations[previous]);
-            SurfaceAddress priorAddress;
-            duplicate = FluidAddressFromXYZ(
-                prior.x, prior.y, prior.z, &priorAddress) &&
-                SurfaceContractAddressEqual(priorAddress, address) &&
-                prior.x == mutation.x && prior.y == mutation.y &&
-                prior.z == mutation.z;
-            if (duplicate) break;
-        }
-        if (!duplicate && mutation.volume != baseline) newEdits++;
+        if (mutation.volume != baseline &&
+            FluidFindEdit(address, mutation.x, mutation.y, mutation.z) < 0 &&
+            !FluidMutationSeen(mutations, mutationIndex, mutation))
+            newEdits++;
     }
     if (!FluidEnsureEditCapacity(fluidEditCount + newEdits)) return false;
     for (int mutationIndex = 0; mutationIndex < count; mutationIndex++) {
@@ -792,32 +785,15 @@ static bool FluidPrepareMutations(const FluidMutation *mutations, int count,
             baseline == mutation.volume) {
             continue;
         }
-        bool duplicate = false;
-        for (int previous = 0; previous < mutationIndex; previous++) {
-            FluidMutation prior = FluidCanonicalMutation(
-                mutations[previous]);
-            SurfaceAddress priorAddress;
-            if (FluidAddressFromXYZ(
-                    prior.x, prior.y, prior.z, &priorAddress) &&
-                SurfaceContractAddressEqual(priorAddress, address) &&
-                prior.x == mutation.x && prior.y == mutation.y &&
-                prior.z == mutation.z) {
-                duplicate = true;
-                break;
-            }
-        }
-        if (duplicate) continue;
+        if (FluidMutationSeen(mutations, mutationIndex, mutation)) continue;
 
         uint32_t additions = 1u;
         for (int previous = 0; previous < mutationIndex; previous++) {
             FluidMutation prior = FluidCanonicalMutation(
                 mutations[previous]);
-            SurfaceAddress priorAddress;
             SurfaceChunkHandle priorHandle;
             Chunk *priorChunk = NULL;
-            if (FluidAddressFromXYZ(
-                    prior.x, prior.y, prior.z, &priorAddress) &&
-                FluidLocateCell(prior.x, prior.y, prior.z, &priorChunk,
+            if (FluidLocateCell(prior.x, prior.y, prior.z, &priorChunk,
                                 NULL, NULL, NULL) &&
                 FluidChunkFromStorageChunk(priorChunk, &priorHandle) &&
                 FluidChunkEqual(priorHandle, handle)) {
@@ -906,10 +882,8 @@ static bool FluidSetVolumeInternal(int x, int y, int z, uint8_t volume,
     if (previous == volume && !rebase) return true;
     if (previous != volume && (!section || !FluidEnsureVolumes(section))) return false;
     if (remember) {
-        SurfaceAddress address;
         SurfaceChunkHandle handle;
-        if (!FluidAddressFromXYZ(x, y, z, &address) ||
-            !FluidChunkFromStorageChunk(chunk, &handle) ||
+        if (!FluidChunkFromStorageChunk(chunk, &handle) ||
             !FluidRememberEdit(address, handle, x, y, z, volume,
                                rebase ? source->baseline : previous, rebase, deferredBucket)) {
             return false;

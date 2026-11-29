@@ -5,7 +5,7 @@
  * those are covered by the surface-cube and V30 tests. */
 #include "world/chunks.h"
 #include "world/chunks_internal.h"
-#include "world/fluid.h"
+#include "world/fluid_test.h"
 #include "world/terrain.h"
 #include "world/block_edits.h"
 #include "world/surface_contract_factory.h"
@@ -265,8 +265,6 @@ static void TestWaterAfterUndoSurvivesReload(void)
     assert(FluidGetVolumeAt(x, y, z) == FLUID_CAPACITY);
     WorldInstallExtensionHooks(NULL);
 }
-
-void FluidTestLimitEdits(uint32_t limit);
 
 static void TestDryUndoWithFullFluidEditTable(void)
 {
