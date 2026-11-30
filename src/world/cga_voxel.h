@@ -90,7 +90,7 @@ typedef struct CgaContext {
 } CgaContext;
 
 /* Planning sampling is supplied by the active terrain backend. Coordinates are
- * canonical map coordinates, but callers need not expose map chunk identity. */
+ * offsets from the anchor in the cube site planner. */
 typedef struct CgaTerrainSample {
     int height;
     Biome biome;
@@ -99,11 +99,6 @@ typedef struct CgaTerrainSample {
 typedef bool (*CgaTerrainSampleFn)(void *userData, int x, int z,
                                    TerrainMode mode,
                                    CgaTerrainSample *outSample);
-
-/* Visit the final block writes in evaluation order. Addresses are the common
- * surface identity; the caller decides which backing chunk consumes them. */
-typedef bool (*CgaSurfaceCellVisitor)(void *userData, SurfaceAddress address,
-                                      BlockType block);
 
 void CgaWorkspaceReset(CgaWorkspace *workspace);
 bool CgaScopeValid(CgaScope scope);
@@ -121,21 +116,15 @@ bool CgaPlanHouseFeatures(CgaWorkspace *workspace, int cx, int cz,
                           TerrainMode mode, const CgaContext *context);
 bool CgaPlanStructureFeatures(CgaWorkspace *workspace, int cx, int cz,
                               TerrainMode mode, const CgaContext *context);
-bool CgaPlanStructureFeaturesForBounds(
-    CgaWorkspace *workspace, int minX, int minZ, int maxX, int maxZ,
-    uint32_t worldSeed, TerrainMode mode, const CgaContext *context,
-    CgaTerrainSampleFn sample, void *sampleUserData);
+bool CgaPlanCubeSite(CgaWorkspace *workspace, SurfaceAddress root,
+                     uint32_t seed, bool allowComplex, bool allowRuins,
+                     TerrainMode mode, CgaTerrainSampleFn sample, void *data);
 bool CgaExpandHouse(CgaWorkspace *workspace, CgaFeature feature);
 bool CgaExpandFeature(CgaWorkspace *workspace, CgaFeature feature);
 bool CgaAppendOp(CgaWorkspace *workspace, CgaOpKind kind, CgaStage stage,
                  int priority, CgaFeature feature, CgaScope scope, BlockType material);
 void CgaSortOps(CgaWorkspace *workspace);
 bool CgaEvaluateChunk(Chunk *chunk, int cx, int cz, CgaWorkspace *workspace);
-bool CgaVisitSurfaceCells(CgaWorkspace *workspace, uint32_t bodyId,
-                          int minX, int minZ, int maxX, int maxZ,
-                          int minY, int maxY,
-                          CgaSurfaceCellVisitor visitor, void *userData);
-
 /* Generates the first CGA-backed structure set for a Homeworld chunk. */
 bool CgaGenerateHouseFeatures(Chunk *chunk, int cx, int cz, TerrainMode mode,
                               const CgaContext *context);

@@ -18,6 +18,8 @@
 | `presentation` | 表现层：渲染、云与天空、粒子与音频、环境表现合成、各类 HUD 与面板 | 模拟状态的所有权 |
 | `app` | 组合根：`GameRun`、帧循环、fixed-step 调度与输入 staging、世界切换、存档编排、调试 DSL 与截图、性能路线 | 领域策略 |
 
+Cube CGA planning unfolds the target column onto nearby anchor faces and clips grammar operations to the requested column or radial section.
+
 Cube column content follows `base terrain -> cube-native Home trees -> CGA`.
 Tree roots and local crown bounds are `SurfaceAddress` data; each intersecting
 chunk owns only its emitted cells, while exact/LOD flora mesh builders consume

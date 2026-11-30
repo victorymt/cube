@@ -185,6 +185,7 @@ static bool ComplexTerrainBase(CgaScope scope, TerrainMode mode, int *outBase,
             int height = terrain.height;
             if (height < minHeight) minHeight = height;
             if (height > maxHeight) maxHeight = height;
+            if (maxHeight - minHeight > 10) return false;
         }
     }
     if (maxHeight < 4 || maxHeight - minHeight > 10) return false;
@@ -1213,42 +1214,6 @@ bool CgaEvaluateChunk(Chunk *chunk, int cx, int cz, CgaWorkspace *workspace)
     return true;
 }
 
-bool CgaVisitSurfaceCells(CgaWorkspace *workspace, uint32_t bodyId,
-                          int minX, int minZ, int maxX, int maxZ,
-                          int minY, int maxY,
-                          CgaSurfaceCellVisitor visitor, void *userData)
-{
-    if (!workspace || workspace->overflow || !visitor ||
-        minX >= maxX || minZ >= maxZ || minY >= maxY) return false;
-    CgaSortOps(workspace);
-    for (size_t i = 0; i < workspace->opCount; i++) {
-        const CgaVoxelOp *op = &workspace->ops[i];
-        int x0 = op->scope.minX > minX ? op->scope.minX : minX;
-        int z0 = op->scope.minZ > minZ ? op->scope.minZ : minZ;
-        int y0 = op->scope.minY > minY ? op->scope.minY : minY;
-        int x1 = op->scope.minX + op->scope.sizeX;
-        int z1 = op->scope.minZ + op->scope.sizeZ;
-        int y1 = op->scope.minY + op->scope.sizeY;
-        if (x1 > maxX) x1 = maxX;
-        if (z1 > maxZ) z1 = maxZ;
-        if (y1 > maxY) y1 = maxY;
-        if (x0 >= x1 || z0 >= z1 || y0 >= y1) continue;
-        BlockType block = op->kind == CGA_OP_CARVE
-            ? BLOCK_AIR : op->material;
-        for (int x = x0; x < x1; x++) {
-            for (int z = z0; z < z1; z++) {
-                for (int y = y0; y < y1; y++) {
-                    SurfaceAddress address = SurfaceAddressFromMapCoordinates(
-                        bodyId, (float)x + 0.5f, (float)z + 0.5f, y);
-                    if (!SurfaceAddressIsValid(address) ||
-                        !visitor(userData, address, block)) return false;
-                }
-            }
-        }
-    }
-    return true;
-}
-
 static bool AddFeature(CgaWorkspace *workspace, uint32_t grammarVersion,
                        uint32_t seed, int anchorX, int anchorZ,
                        CgaScope scope)
@@ -1305,171 +1270,72 @@ static bool PlanMineshaftOnly(CgaWorkspace *workspace, int cx, int cz,
 }
 #endif
 
-bool CgaPlanStructureFeaturesForBounds(
-    CgaWorkspace *workspace, int minX, int minZ, int maxX, int maxZ,
-    uint32_t worldSeed, TerrainMode mode, const CgaContext *context,
-    CgaTerrainSampleFn sample, void *sampleUserData)
+/* All grammars at a cube site share the same local origin. Their footprints
+ * overlap there, so the existing complex reservation and ID ordering select
+ * at most one structure before expansion. */
+bool CgaPlanCubeSite(CgaWorkspace *workspace, SurfaceAddress root,
+                     uint32_t seed, bool allowComplex, bool allowRuins,
+                     TerrainMode mode, CgaTerrainSampleFn sample, void *data)
 {
-    if (!workspace || workspace->overflow || !sample ||
-        minX >= maxX || minZ >= maxZ) return false;
-    int startX = minX;
-    int startZ = minZ;
-    int endX = maxX;
-    int endZ = maxZ;
-    uint32_t seed = worldSeed;
-
-    const int complexSpacing = 320;
-    const int complexHalfExtent = 54;
-    int minAnchorX = FloorDivInt(startX - complexHalfExtent, complexSpacing);
-    int maxAnchorX = FloorDivInt(endX + complexHalfExtent, complexSpacing);
-    int minAnchorZ = FloorDivInt(startZ - complexHalfExtent, complexSpacing);
-    int maxAnchorZ = FloorDivInt(endZ + complexHalfExtent, complexSpacing);
-    for (int ax = minAnchorX; ax <= maxAnchorX; ax++) {
-        for (int az = minAnchorZ; az <= maxAnchorZ; az++) {
-            int x = ax * complexSpacing;
-            int z = az * complexSpacing;
-            CgaTerrainSample terrain;
-            if (!sample(sampleUserData, x, z, mode, &terrain)) continue;
-            Biome biome = terrain.biome;
-            if ((biome != BIOME_PLAINS && biome != BIOME_FOREST) ||
-                HomeSurfaceHashAtSeed(seed, x, z, 1543u) % 100u >= 50u ||
-                terrain.height < 4) continue;
-            /* A classical Chinese courtyard faces south.  Keep the gate
-             * and the main hall on the same south-facing axis. */
-            CgaOrientation orientation = CGA_ORIENTATION_0;
-            int width = CGA_COMPLEX_WIDTH;
-            int depth = CGA_COMPLEX_DEPTH;
-            CgaScope scope = { x - width / 2, 0, z - depth / 2,
-                               width, CGA_COMPLEX_HEIGHT, depth, orientation };
-            if (scope.minX >= endX || scope.minX + scope.sizeX <= startX ||
-                scope.minZ >= endZ || scope.minZ + scope.sizeZ <= startZ) continue;
-            int base = 0;
-            if (!ComplexTerrainBase(scope, mode, &base, sample,
-                                    sampleUserData)) continue;
-            scope.minY = base;
+    if (!workspace || !sample || !SurfaceAddressIsValid(root)) return false;
+    workspace->featureCount = workspace->opCount = 0;
+    workspace->overflow = false;
+    int identityX = (int)root.face * SURFACE_FACE_BLOCKS + root.u;
+    uint32_t bodySeed = seed ^ root.bodyId;
+#define SITE_HASH(lane) CgaFeatureId(bodySeed, (lane), identityX, root.v)
+    CgaTerrainSample ground;
+    if (!sample(data, 0, 0, mode, &ground)) return false;
+    bool courtyard = false;
+    if (allowComplex && ground.height >= 4 &&
+        (ground.biome == BIOME_PLAINS || ground.biome == BIOME_FOREST) &&
+        SITE_HASH(1543u) % 100 < 50) {
+        CgaScope scope = {-CGA_COMPLEX_WIDTH / 2, 0, -CGA_COMPLEX_DEPTH / 2,
+            CGA_COMPLEX_WIDTH, CGA_COMPLEX_HEIGHT, CGA_COMPLEX_DEPTH, CGA_ORIENTATION_0};
+        if (ComplexTerrainBase(scope, mode, &scope.minY, sample, data)) {
+            courtyard = true;
             if (!AddFeature(workspace, CGA_CLASSICAL_COMPLEX_GRAMMAR_VERSION,
-                            seed, ax, az, scope)) return false;
+                            seed, 0, 0, scope)) return false;
         }
     }
-
-    const int houseSpacing = 64;
-    const int houseHalfExtent = 9;
-    minAnchorX = FloorDivInt(startX - houseHalfExtent, houseSpacing);
-    maxAnchorX = FloorDivInt(endX + houseHalfExtent, houseSpacing);
-    minAnchorZ = FloorDivInt(startZ - houseHalfExtent, houseSpacing);
-    maxAnchorZ = FloorDivInt(endZ + houseHalfExtent, houseSpacing);
-    for (int ax = minAnchorX; ax <= maxAnchorX; ax++) {
-        for (int az = minAnchorZ; az <= maxAnchorZ; az++) {
-            int x = ax * houseSpacing;
-            int z = az * houseSpacing;
-            CgaTerrainSample terrain;
-            if (!sample(sampleUserData, x, z, mode, &terrain)) continue;
-            if (HomeSurfaceHashAtSeed(seed, x, z, 1481u) % 100u >= 62u ||
-                terrain.biome == BIOME_DESERT || terrain.height < 4) continue;
-            int base = terrain.height;
-            CgaOrientation orientation = (CgaOrientation)(
-                HomeSurfaceHashAtSeed(seed, x, z, 1493u) % 4u);
-            int width = (orientation & 1) ? 13 : 17;
-            int depth = (orientation & 1) ? 17 : 13;
-            CgaScope scope = {x - width / 2, base, z - depth / 2,
-                              width, 12, depth, orientation};
-            if (scope.minX >= endX || scope.minX + scope.sizeX <= startX ||
-                scope.minZ >= endZ || scope.minZ + scope.sizeZ <= startZ) continue;
-            if (!HouseTerrainSuitable(scope, base, mode, sample,
-                                      sampleUserData)) continue;
-            bool complexReserved = false;
-            for (size_t i = 0; i < workspace->featureCount; i++) {
-                if (workspace->features[i].grammarVersion ==
-                        CGA_CLASSICAL_COMPLEX_GRAMMAR_VERSION &&
-                    ScopeOverlapsXZ(scope, workspace->features[i].scope)) {
-                    complexReserved = true;
-                    break;
-                }
-            }
-            if (complexReserved) continue;
-            if (!AddFeature(workspace, CGA_HOUSE_GRAMMAR_VERSION, seed,
-                            ax, az, scope)) return false;
-        }
+    if (!courtyard && ground.height >= 4 && ground.biome != BIOME_DESERT &&
+        SITE_HASH(1481u) % 100 < 62) {
+        CgaOrientation orientation = (CgaOrientation)(SITE_HASH(1493u) % 4);
+        int width = (orientation & 1) ? 13 : 17;
+        int depth = (orientation & 1) ? 17 : 13;
+        CgaScope scope = {-width / 2, ground.height, -depth / 2,
+                          width, 12, depth, orientation};
+        if (HouseTerrainSuitable(scope, ground.height, mode, sample, data) &&
+            !AddFeature(workspace, CGA_HOUSE_GRAMMAR_VERSION, seed, 0, 0, scope))
+            return false;
     }
-
-    const int shaftSpacing = 64;
-    const int shaftExtent = 20;
-    minAnchorX = FloorDivInt(startX - shaftExtent, shaftSpacing);
-    maxAnchorX = FloorDivInt(endX + shaftExtent, shaftSpacing);
-    minAnchorZ = FloorDivInt(startZ - shaftExtent, shaftSpacing);
-    maxAnchorZ = FloorDivInt(endZ + shaftExtent, shaftSpacing);
-    for (int ax = minAnchorX; ax <= maxAnchorX; ax++) {
-        for (int az = minAnchorZ; az <= maxAnchorZ; az++) {
-            int x = ax * shaftSpacing;
-            int z = az * shaftSpacing;
-            if (HomeSurfaceHashAtSeed(seed, x, z, 1409u) % 100u >= 75u) continue;
-            int y = 8 + (int)(HomeSurfaceHashAtSeed(seed, x, z, 1423u) % 5u);
-            int length = 12 + (int)(HomeSurfaceHashAtSeed(seed, x, z, 1433u) % 9u);
-            int dx = (HomeSurfaceHashAtSeed(seed, x, z, 1427u) % 2u) ? 1 : -1;
-            int dz = (HomeSurfaceHashAtSeed(seed, x, z, 1429u) % 2u) ? 1 : -1;
-            int shaftEndX = x + dx * (length - 1);
-            int shaftEndZ = z + dz * (length - 1);
-            CgaScope scope = {
-                shaftEndX < x ? shaftEndX : x, y, shaftEndZ < z ? shaftEndZ : z,
-                abs(shaftEndX - x) + 1, 4, abs(shaftEndZ - z) + 1,
-                (dx > 0 && dz > 0) ? CGA_ORIENTATION_0 :
-                (dx < 0 && dz > 0) ? CGA_ORIENTATION_90 :
-                (dx < 0 && dz < 0) ? CGA_ORIENTATION_180 :
-                CGA_ORIENTATION_270};
-            if (scope.minX >= endX || scope.minX + scope.sizeX <= startX ||
-                scope.minZ >= endZ || scope.minZ + scope.sizeZ <= startZ) continue;
-            if (!AddFeature(workspace, CGA_MINESHAFT_GRAMMAR_VERSION, seed,
-                            ax, az, scope)) return false;
-        }
+    if (SITE_HASH(1409u) % 100 < 75) {
+        int length = 12 + (int)(SITE_HASH(1433u) % 9);
+        bool positiveX = SITE_HASH(1427u) % 2;
+        bool positiveZ = SITE_HASH(1429u) % 2;
+        CgaScope scope = {positiveX ? 0 : 1 - length, 8 + (int)(SITE_HASH(1423u) % 5),
+            positiveZ ? 0 : 1 - length, length, 4, length,
+            positiveX ? (positiveZ ? CGA_ORIENTATION_0 : CGA_ORIENTATION_270)
+                      : (positiveZ ? CGA_ORIENTATION_90 : CGA_ORIENTATION_180)};
+        if (!AddFeature(workspace, CGA_MINESHAFT_GRAMMAR_VERSION, seed, 0, 0, scope))
+            return false;
     }
-
-    const int dungeonSpacing = 128;
-    const int dungeonExtent = 6;
-    minAnchorX = FloorDivInt(startX - dungeonExtent, dungeonSpacing);
-    maxAnchorX = FloorDivInt(endX + dungeonExtent, dungeonSpacing);
-    minAnchorZ = FloorDivInt(startZ - dungeonExtent, dungeonSpacing);
-    maxAnchorZ = FloorDivInt(endZ + dungeonExtent, dungeonSpacing);
-    for (int ax = minAnchorX; ax <= maxAnchorX; ax++) {
-        for (int az = minAnchorZ; az <= maxAnchorZ; az++) {
-            int x = ax * dungeonSpacing;
-            int z = az * dungeonSpacing;
-            if (HomeSurfaceHashAtSeed(seed, x, z, 1451u) % 100u >= 64u) continue;
-            CgaScope scope = {x - 3,
-                10 + (int)(HomeSurfaceHashAtSeed(seed, x, z, 1453u) % 4u),
-                              z - 3, 7, 4, 7, CGA_ORIENTATION_0};
-            if (scope.minX >= endX || scope.minX + scope.sizeX <= startX ||
-                scope.minZ >= endZ || scope.minZ + scope.sizeZ <= startZ) continue;
-            if (!AddFeature(workspace, CGA_DUNGEON_GRAMMAR_VERSION, seed,
-                            ax, az, scope)) return false;
-        }
+    if (allowRuins && SITE_HASH(1451u) % 100 < 64) {
+        CgaScope scope = {-3, 10 + (int)(SITE_HASH(1453u) % 4), -3,
+                          7, 4, 7, CGA_ORIENTATION_0};
+        if (!AddFeature(workspace, CGA_DUNGEON_GRAMMAR_VERSION, seed, 0, 0, scope))
+            return false;
     }
-
-    const int templeSpacing = 128;
-    const int templeExtent = 7;
-    minAnchorX = FloorDivInt(startX - templeExtent, templeSpacing);
-    maxAnchorX = FloorDivInt(endX + templeExtent, templeSpacing);
-    minAnchorZ = FloorDivInt(startZ - templeExtent, templeSpacing);
-    maxAnchorZ = FloorDivInt(endZ + templeExtent, templeSpacing);
-    for (int ax = minAnchorX; ax <= maxAnchorX; ax++) {
-        for (int az = minAnchorZ; az <= maxAnchorZ; az++) {
-            int x = ax * templeSpacing;
-            int z = az * templeSpacing;
-            CgaTerrainSample terrain;
-            if (!sample(sampleUserData, x, z, mode, &terrain) ||
-                terrain.biome != BIOME_DESERT ||
-                HomeSurfaceHashAtSeed(seed, x, z, 1471u) % 100u >= 40u) continue;
-            int base = terrain.height;
-            CgaScope scope = {x - 4, base - 4, z - 4, 9, 9, 9,
-                              CGA_ORIENTATION_0};
-            if (scope.minX >= endX || scope.minX + scope.sizeX <= startX ||
-                scope.minZ >= endZ || scope.minZ + scope.sizeZ <= startZ) continue;
-            if (!AddFeature(workspace, CGA_DESERT_TEMPLE_GRAMMAR_VERSION, seed,
-                            ax, az, scope)) return false;
-        }
+    if (allowRuins && ground.biome == BIOME_DESERT && SITE_HASH(1471u) % 100 < 40) {
+        CgaScope scope = {-4, ground.height - 4, -4, 9, 9, 9, CGA_ORIENTATION_0};
+        if (!AddFeature(workspace, CGA_DESERT_TEMPLE_GRAMMAR_VERSION, seed, 0, 0, scope))
+            return false;
     }
+    for (size_t i = 0; i < workspace->featureCount; i++) {
+        workspace->features[i].id = SITE_HASH(workspace->features[i].grammarVersion);
+    }
+#undef SITE_HASH
     workspace->featureCount = ResolveFeatureConflicts(workspace->features,
-                                                      workspace->featureCount,
-                                                      context);
+                                                       workspace->featureCount, NULL);
     return true;
 }
 
