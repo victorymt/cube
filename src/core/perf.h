@@ -18,6 +18,19 @@ typedef enum PerfDrawKind {
     PERF_DRAW_KIND_COUNT
 } PerfDrawKind;
 
+/* Consecutive intervals from the existing update marker to PerfEndFrame. */
+typedef enum PerfDrawStage {
+    PERF_STAGE_BACKGROUND,
+    PERF_STAGE_WORLD_PREPARE,
+    PERF_STAGE_SHADOW,
+    PERF_STAGE_WORLD_MAIN,
+    PERF_STAGE_SCENE_AND_UI,
+    PERF_STAGE_END_DRAWING,
+    PERF_STAGE_CAPTURE_AND_AUDIT,
+    PERF_STAGE_RESOURCE_STATS,
+    PERF_STAGE_COUNT
+} PerfDrawStage;
+
 typedef struct PerfFrameDiagnostics {
     int frame;
     int gpuFrame;
@@ -41,6 +54,7 @@ int PerfFrameIndex(void);
 bool PerfRouteComplete(void);
 void PerfBeginFrame(void);
 void PerfMarkUpdateComplete(void);
+void PerfMarkDrawStageComplete(PerfDrawStage stage);
 void PerfBeginGpuFrame(void);
 void PerfEndGpuFrame(void);
 void PerfRecordWorldCandidate(bool distanceVisible, bool frustumVisible);

@@ -829,6 +829,19 @@ wall-clock timestamp, and locations use chunk/section indices, not blocks.
 
 `stream profile` starts an uncapped stationary measurement at the current scene camera. The first 120 frames warm up the scene. The following 600 frames feed `scene-perf.keyvalue` in the run directory. Use `wait until perf.report_written` before reading the report. A value of -1 for `first_settled_frame` means the queues and workers never stayed idle for 30 consecutive frames in the window. Run each sample in a fresh process for an independent peak RSS.
 
+The report selects frames whose draw wall time reaches or exceeds that run's unrounded nearest-rank `cpu_draw_p95_ms`, including ties. Compare `slow_draw_complete_frames` to `slow_draw_frames` before using the breakdown. The complete frames contribute to `slow_draw_wall_mean_ms` and to each stage's `slow_draw_<stage>_wall_mean_ms` and `slow_draw_<stage>_main_cpu_mean_ms`. The eight wall means add up to the draw mean within report rounding. Main CPU measures time scheduled on the game thread. GPU queries have a separate sample window around the world pass.
+
+| Stage | Interval ends after |
+|---|---|
+| `background` | Plugin update, begin drawing and background, starting at the existing update marker |
+| `world_prepare` | GPU query setup and world frame preparation |
+| `shadow` | Shadow pass |
+| `world_main` | Entering 3D mode and drawing the main world |
+| `scene_and_ui` | Remaining 3D actors and effects, overlays, HUD and plugin drawing |
+| `end_drawing` | raylib flush, swap and event handling in `EndDrawing()` |
+| `capture_and_audit` | Screenshot, debug trace and stream audit hooks |
+| `resource_stats` | Streaming statistics and render-resource snapshots, ending at the existing frame boundary |
+
 ### Session, rendering, and world
 
 ```text

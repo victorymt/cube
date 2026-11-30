@@ -1,6 +1,7 @@
 #include "core/perf.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -34,6 +35,24 @@ static RenderResourceSnapshot TestResources(uint64_t bytes)
         .workerThreadsStarted = 2,
         .workerThreadsActive = 1
     };
+}
+
+static double ReportNumber(const char *path, const char *key)
+{
+    FILE *file = fopen(path, "r");
+    assert(file);
+    char line[256];
+    double value = NAN;
+    while (fgets(line, sizeof(line), file)) {
+        size_t length = strlen(key);
+        if (strncmp(line, key, length) == 0 && line[length] == '=') {
+            assert(sscanf(line + length + 1, "%lf", &value) == 1);
+            break;
+        }
+    }
+    fclose(file);
+    assert(isfinite(value));
+    return value;
 }
 
 static void RunFrames(RenderResourceSnapshot resources, ChunkStreamingStats streaming)
@@ -104,6 +123,7 @@ int main(void)
     assert(FileContains(report, "generation_canceled=0"));
     assert(FileContains(report, "resource_bytes_kind=estimated_public_mesh_buffers"));
     assert(FileContains(report, "baseline_resource_target=pass"));
+    assert(!FileContains(report, "slow_draw_frames="));
     PerfShutdown();
 
     assert(PerfStartSceneSample(report, 678u, 12));
@@ -117,6 +137,34 @@ int main(void)
     assert(FileContains(report, "first_settled_frame=-1"));
     assert(FileContains(report, "sample_generation_queue_full_events=4"));
     assert(FileContains(report, "sample_queue_full_longest_streak_frames=4"));
+    assert(FileContains(report, "slow_draw_complete_frames=0\n"));
+    assert(!FileContains(report, "slow_draw_wall_mean_ms="));
+    PerfShutdown();
+
+    assert(PerfStartSceneSample(report, 678u, 12));
+    for (int frame = 0; frame < 6; frame++) {
+        PerfBeginFrame();
+        PerfMarkUpdateComplete();
+        for (int stage = 0; stage < PERF_STAGE_RESOURCE_STATS; stage++)
+            PerfMarkDrawStageComplete((PerfDrawStage)stage);
+        PerfEndFrame((ChunkStreamingStats){ 0 }, TestResources(100));
+    }
+    const char *stages[] = { "background", "world_prepare", "shadow", "world_main",
+                             "scene_and_ui", "end_drawing", "capture_and_audit", "resource_stats" };
+    double sum = 0.0;
+    for (size_t i = 0; i < sizeof(stages) / sizeof(stages[0]); i++) {
+        char key[96];
+        snprintf(key, sizeof(key), "slow_draw_%s_wall_mean_ms", stages[i]);
+        sum += ReportNumber(report, key);
+        snprintf(key, sizeof(key), "slow_draw_%s_main_cpu_mean_ms", stages[i]);
+        assert(ReportNumber(report, key) >= 0.0);
+    }
+    double tail = ReportNumber(report, "slow_draw_frames");
+    assert(tail >= 1 && tail <= 4 && tail == ReportNumber(report, "slow_draw_complete_frames"));
+    /* With four samples the nearest-rank p95 is the maximum, including ties. */
+    double slowMean = ReportNumber(report, "slow_draw_wall_mean_ms");
+    assert(slowMean == ReportNumber(report, "cpu_draw_p95_ms"));
+    assert(fabs(sum - slowMean) < 0.005);
     PerfShutdown();
 
     file = fopen(baseline, "w");

@@ -788,8 +788,10 @@ static void GameRenderWorldPass(GameRuntime *game,
     WorldRenderSetWaterDebugThrough(game->debugControl.waterDebugThrough);
     WorldRenderFramePrepare(&game->camera, frame->effectiveRenderDistance,
                             drawSurfaceChunks);
+    PerfMarkDrawStageComplete(PERF_STAGE_WORLD_PREPARE);
     DrawWorldShadowMap(&game->camera, frame->inNether,
                        &frame->worldLighting);
+    PerfMarkDrawStageComplete(PERF_STAGE_SHADOW);
     if (game->debugTraceEnabled) {
         double now = GameDebugTraceMainCpuNowMs();
         frame->debugShadowMainCpuMs = now - stageStarted;
@@ -798,6 +800,7 @@ static void GameRenderWorldPass(GameRuntime *game,
     BeginMode3D(game->camera);
     DrawWorld(&game->camera, frame->worldTint, frame->inNether,
               &frame->worldLighting);
+    PerfMarkDrawStageComplete(PERF_STAGE_WORLD_MAIN);
     if (game->debugTraceEnabled) {
         frame->debugWorldSubmitMainCpuMs =
             GameDebugTraceMainCpuNowMs() - stageStarted;
@@ -1123,6 +1126,7 @@ static void GameRenderFrame(GameRuntime *game,
 {
     BeginDrawing();
     GameRenderBackground(game, frame);
+    PerfMarkDrawStageComplete(PERF_STAGE_BACKGROUND);
     GameRenderWorldPass(game, frame);
 
     char shipHudSystem[48] = { 0 };
@@ -1137,7 +1141,9 @@ static void GameRenderFrame(GameRuntime *game,
     DrawLandingTransitionOverlay(&game->landingTransition);
     GameRenderPauseOverlay(game);
     GamePluginsRender(game, frame ? frame->dt : 0.0f);
+    PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
     GameEndDrawing(game, frame);
+    PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }
 static bool GameUpdateFrame(GameRuntime *game, float dt,
                             bool debugStartRequested)
@@ -1473,6 +1479,7 @@ int GameRun(int argc, char **argv)
             GameStreamAuditFrame(&game);
             continue;
         }
+        PerfMarkDrawStageComplete(PERF_STAGE_CAPTURE_AND_AUDIT);
         PerfEndFrame(ChunksGetStreamingStats(), CurrentRenderResourceSnapshot());
         if (game.perfMode && PerfReportWritten() && !game.debugControlEnabled) {
             game.quitRequested = true;

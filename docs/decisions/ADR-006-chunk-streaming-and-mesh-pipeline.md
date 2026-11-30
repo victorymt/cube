@@ -28,6 +28,8 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
 
+固定相机的 `stream profile` 将帧末流式统计和资源快照单列为 `resource_stats`。原绘制墙钟预算包含这一段，慢帧分项可以直接核对统计本身占用的主线程时间。
+
 ## 备选方案
 
 ### 备选 1：在主线程同步生成并同步建网格

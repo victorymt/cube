@@ -80,6 +80,16 @@ typedef struct PerfBaseline {
     bool hasGpu;
 } PerfBaseline;
 
+typedef struct PerfDrawStamp {
+    double wallMs;
+    double mainCpuMs;
+} PerfDrawStamp;
+
+typedef struct PerfDrawTimeline {
+    PerfDrawStamp start;
+    PerfDrawStamp end[PERF_STAGE_COUNT];
+} PerfDrawTimeline;
+
 typedef struct PerfCollector {
     bool enabled;
     bool diagnostics;
@@ -96,6 +106,8 @@ typedef struct PerfCollector {
     double *frameMs;
     double *updateMs;
     double *drawMs;
+    PerfDrawTimeline *sceneDrawFrames;
+    PerfDrawTimeline *currentSceneDraw;
     double *uploadMs;
     double *gpuMs;
     bool *gpuValid;
@@ -127,6 +139,15 @@ static double PerfNowMs(void)
     struct timespec value;
     if (clock_gettime(CLOCK_MONOTONIC, &value) != 0) return 0.0;
     return (double)value.tv_sec * 1000.0 + (double)value.tv_nsec / 1000000.0;
+}
+
+static PerfDrawStamp PerfDrawTimestamp(double wallMs)
+{
+    struct timespec cpu;
+    double mainCpuMs = NAN;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu) == 0)
+        mainCpuMs = (double)cpu.tv_sec * 1000.0 + (double)cpu.tv_nsec / 1000000.0;
+    return (PerfDrawStamp){ wallMs, mainCpuMs };
 }
 
 static bool PerfResolveGpu(void)
@@ -203,6 +224,7 @@ static void PerfFreeArrays(void)
     free(collector.frameMs);
     free(collector.updateMs);
     free(collector.drawMs);
+    free(collector.sceneDrawFrames);
     free(collector.uploadMs);
     free(collector.gpuMs);
     free(collector.gpuValid);
@@ -210,6 +232,8 @@ static void PerfFreeArrays(void)
     collector.frameMs = NULL;
     collector.updateMs = NULL;
     collector.drawMs = NULL;
+    collector.sceneDrawFrames = NULL;
+    collector.currentSceneDraw = NULL;
     collector.uploadMs = NULL;
     collector.gpuMs = NULL;
     collector.gpuValid = NULL;
@@ -375,6 +399,50 @@ static uint64_t ProcessPeakRssBytes(void)
     return 0;
 }
 
+static void PerfWriteSlowDraw(FILE *file, double drawP95)
+{
+    static const char *const stages[] = {
+        "background", "world_prepare", "shadow", "world_main", "scene_and_ui",
+        "end_drawing", "capture_and_audit", "resource_stats"
+    };
+    _Static_assert(sizeof(stages) / sizeof(stages[0]) == PERF_STAGE_COUNT,
+                   "Every timed draw stage needs a report key");
+    int tailCount = 0;
+    int complete = 0;
+    double totalDrawMs = 0.0;
+    PerfDrawStamp totals[PERF_STAGE_COUNT] = { 0 };
+    for (int i = 0; i < collector.sampleCount; i++) {
+        if (collector.drawMs[i] < drawP95) continue;
+        tailCount++;
+        const PerfDrawTimeline *frame = &collector.sceneDrawFrames[i];
+        PerfDrawStamp previous = frame->start;
+        bool valid = previous.wallMs > 0.0 && isfinite(previous.mainCpuMs);
+        PerfDrawStamp elapsed[PERF_STAGE_COUNT];
+        for (int s = 0; s < PERF_STAGE_COUNT; s++) {
+            PerfDrawStamp end = frame->end[s];
+            elapsed[s] = (PerfDrawStamp){ end.wallMs - previous.wallMs,
+                                         end.mainCpuMs - previous.mainCpuMs };
+            if (!(elapsed[s].wallMs >= 0.0 && elapsed[s].mainCpuMs >= 0.0))
+                valid = false;
+            previous = end;
+        }
+        if (!valid) continue;
+        complete++;
+        totalDrawMs += collector.drawMs[i];
+        for (int s = 0; s < PERF_STAGE_COUNT; s++) {
+            totals[s].wallMs += elapsed[s].wallMs;
+            totals[s].mainCpuMs += elapsed[s].mainCpuMs;
+        }
+    }
+    fprintf(file, "slow_draw_frames=%d\nslow_draw_complete_frames=%d\n", tailCount, complete);
+    if (complete == 0) return;
+    fprintf(file, "slow_draw_wall_mean_ms=%.3f\n", totalDrawMs / complete);
+    for (int s = 0; s < PERF_STAGE_COUNT; s++) {
+        fprintf(file, "slow_draw_%s_wall_mean_ms=%.3f\n", stages[s], totals[s].wallMs / complete);
+        fprintf(file, "slow_draw_%s_main_cpu_mean_ms=%.3f\n", stages[s], totals[s].mainCpuMs / complete);
+    }
+}
+
 static void PerfWriteReport(PerfStreamingStats streaming)
 {
     if (!collector.enabled || collector.reportWritten) return;
@@ -471,6 +539,7 @@ static void PerfWriteReport(PerfStreamingStats streaming)
     fprintf(file, "cpu_frame_p95_ms=%.3f\n", cpuP95);
     fprintf(file, "cpu_update_p95_ms=%.3f\n", updateP95);
     fprintf(file, "cpu_draw_p95_ms=%.3f\n", drawP95);
+    if (collector.sceneSample) PerfWriteSlowDraw(file, drawP95);
     fprintf(file, "upload_p95_ms=%.3f\n", uploadP95);
     fprintf(file, "upload_peak_ms=%.3f\n", streaming.maxUploadCpuMs);
     fprintf(file, "gpu_timer_supported=%d\n", collector.gpu.supported ? 1 : 0);
@@ -591,6 +660,11 @@ bool PerfStartSceneSample(const char *path, uint32_t seed, int effectiveRenderDi
     if (collector.enabled && !collector.reportWritten) return false;
     PerfConfigure(true, path, NULL);
     if (!collector.enabled) return false;
+    collector.sceneDrawFrames = calloc(PERF_SAMPLE_FRAMES, sizeof(PerfDrawTimeline));
+    if (!collector.sceneDrawFrames) {
+        PerfShutdown();
+        return false;
+    }
     collector.sceneSample = true;
     collector.firstSettledFrame = -1;
     PerfSetMetadata(seed, effectiveRenderDistance);
@@ -631,6 +705,12 @@ void PerfBeginFrame(void)
     PerfPollGpu();
     collector.currentCounters = (PerfCounters){ 0 };
     collector.updateMarked = false;
+    int sample = collector.frame - PERF_WARMUP_FRAMES;
+    collector.currentSceneDraw = NULL;
+    if (collector.sceneSample && sample >= 0 && sample < PERF_SAMPLE_FRAMES) {
+        collector.currentSceneDraw = &collector.sceneDrawFrames[sample];
+        *collector.currentSceneDraw = (PerfDrawTimeline){ 0 };
+    }
     collector.frameStartedMs = PerfNowMs();
 }
 
@@ -638,7 +718,15 @@ void PerfMarkUpdateComplete(void)
 {
     if (!collector.enabled) return;
     collector.updateCompletedMs = PerfNowMs();
+    if (collector.currentSceneDraw)
+        collector.currentSceneDraw->start = PerfDrawTimestamp(collector.updateCompletedMs);
     collector.updateMarked = true;
+}
+
+void PerfMarkDrawStageComplete(PerfDrawStage stage)
+{
+    if (collector.currentSceneDraw && stage >= 0 && stage < PERF_STAGE_COUNT)
+        collector.currentSceneDraw->end[stage] = PerfDrawTimestamp(PerfNowMs());
 }
 
 void PerfBeginGpuFrame(void)
@@ -688,6 +776,8 @@ void PerfEndFrame(PerfStreamingStats streaming, PerfResourceSnapshot resources)
         return;
     }
     double now = PerfNowMs();
+    if (collector.currentSceneDraw)
+        collector.currentSceneDraw->end[PERF_STAGE_RESOURCE_STATS] = PerfDrawTimestamp(now);
     PerfResourceSnapshotMax(&collector.resourcePeak, resources);
     if (collector.frame < PERF_WARMUP_FRAMES) collector.warmupStreaming = streaming;
     if (collector.sceneSample && collector.firstSettledFrame < 0) {
