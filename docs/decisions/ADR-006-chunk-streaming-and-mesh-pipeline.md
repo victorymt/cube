@@ -105,3 +105,5 @@ generation also transfers newly discovered structure metadata into the resident
 chunk, so a later section job cannot lose the exact/LOD ownership record.
 
 A stone slab leaves the side of an adjacent full block visible above its top.
+
+The scene profiler records process peak RSS, generation cancellations, and queue-full events after warmup. Its stationary window also records the longest consecutive run of queue-full frames.

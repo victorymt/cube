@@ -98,6 +98,7 @@ const char *GameDebugDslCommandBlocked(
     case DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_CUBE:
     case DEBUG_CONTROL_COMMAND_SURFACE_POSE:
         return game->screen == SCREEN_PLAYING ? NULL : "not_playing";
+    case DEBUG_CONTROL_COMMAND_STREAM_PROFILE:
     case DEBUG_CONTROL_COMMAND_STREAM_AUDIT:
     case DEBUG_CONTROL_COMMAND_STREAM_WAIT:
         if (game->screen != SCREEN_PLAYING || !WorldIsSurfaceActive()) {

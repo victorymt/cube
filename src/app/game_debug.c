@@ -634,6 +634,9 @@ static GameDebugDispatchResult GameDebugDispatchSystemCommand(
             "DEBUG_CONTROL water debug through=%d\n",
             game->debugControl.waterDebugThrough ? 1 : 0);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_STREAM_PROFILE:
+        if (!GameStreamProfileStart(game)) GameDebugMarkCommandError(game, "stream_profile_unavailable");
+        return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_STREAM_AUDIT:
         GameStreamAuditStart(game);
         return GAME_DEBUG_DISPATCH_HANDLED;

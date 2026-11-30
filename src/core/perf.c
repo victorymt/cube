@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#if defined(__linux__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 #define PERF_VERSION 3
 #ifdef PERF_TESTING
@@ -103,6 +106,11 @@ typedef struct PerfCollector {
     RenderResourceSnapshot resourceFinal;
     bool haveResourceRepeatCheckpoint;
     int stableFrames;
+    bool sceneSample;
+    int firstSettledFrame;
+    int queueFullStreak;
+    int longestQueueFullStreak;
+    PerfStreamingStats warmupStreaming;
     PerfCounters currentCounters;
     uint32_t seed;
     int effectiveRenderDistance;
@@ -352,6 +360,21 @@ static bool PerfStreamingSettled(PerfStreamingStats streaming,
            resources.workerThreadsActive == 0;
 }
 
+static uint64_t ProcessPeakRssBytes(void)
+{
+#if defined(__linux__) || defined(__APPLE__)
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+#ifdef __APPLE__
+        return (uint64_t)usage.ru_maxrss;
+#else
+        return (uint64_t)usage.ru_maxrss * 1024u;
+#endif
+    }
+#endif
+    return 0;
+}
+
 static void PerfWriteReport(PerfStreamingStats streaming)
 {
     if (!collector.enabled || collector.reportWritten) return;
@@ -430,6 +453,17 @@ static void PerfWriteReport(PerfStreamingStats streaming)
     fprintf(file, "route_frames=%d\n", PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES);
     fprintf(file, "effective_render_distance=%d\n", collector.effectiveRenderDistance);
     fprintf(file, "report_status=%s\n", collector.reportStatus ? collector.reportStatus : "pending");
+    fprintf(file, "process_peak_rss_bytes=%llu\n", (unsigned long long)ProcessPeakRssBytes());
+    fprintf(file, "generation_canceled=%llu\n", (unsigned long long)streaming.generationCanceled);
+    fprintf(file, "mesh_canceled=%llu\n", (unsigned long long)streaming.meshCanceled);
+    const PerfStreamingStats *warm = &collector.warmupStreaming;
+    fprintf(file, "sample_generation_queue_full_events=%llu\n",
+            (unsigned long long)(streaming.generationQueueFullEvents - warm->generationQueueFullEvents));
+    fprintf(file, "sample_mesh_queue_full_events=%llu\n",
+            (unsigned long long)(streaming.meshQueueFullEvents - warm->meshQueueFullEvents));
+    fprintf(file, "sample_queue_full_longest_streak_frames=%d\n", collector.longestQueueFullStreak);
+    if (collector.sceneSample)
+        fprintf(file, "first_settled_frame=%d\n", collector.firstSettledFrame);
     fprintf(file, "warmup_frames=%d\n", PERF_WARMUP_FRAMES);
     fprintf(file, "sample_frames=%d\n", collector.sampleCount);
     fprintf(file, "stability_frames=%d\n", PERF_STABILITY_FRAMES);
@@ -552,6 +586,18 @@ void PerfSetMetadata(uint32_t seed, int effectiveRenderDistance)
     collector.effectiveRenderDistance = effectiveRenderDistance;
 }
 
+bool PerfStartSceneSample(const char *path, uint32_t seed, int effectiveRenderDistance)
+{
+    if (collector.enabled && !collector.reportWritten) return false;
+    PerfConfigure(true, path, NULL);
+    if (!collector.enabled) return false;
+    collector.sceneSample = true;
+    collector.firstSettledFrame = -1;
+    PerfSetMetadata(seed, effectiveRenderDistance);
+    PerfBeginFrame();
+    return true;
+}
+
 void PerfEnableDiagnostics(void)
 {
     if (collector.diagnostics) return;
@@ -643,8 +689,19 @@ void PerfEndFrame(PerfStreamingStats streaming, PerfResourceSnapshot resources)
     }
     double now = PerfNowMs();
     PerfResourceSnapshotMax(&collector.resourcePeak, resources);
+    if (collector.frame < PERF_WARMUP_FRAMES) collector.warmupStreaming = streaming;
+    if (collector.sceneSample && collector.firstSettledFrame < 0) {
+        collector.stableFrames = PerfStreamingSettled(streaming, resources) ? collector.stableFrames + 1 : 0;
+        if (collector.stableFrames == PERF_STABILITY_FRAMES)
+            collector.firstSettledFrame = collector.frame + 1 - PERF_STABILITY_FRAMES;
+    }
     if (!collector.updateMarked) collector.updateCompletedMs = now;
     if (collector.frame >= PERF_WARMUP_FRAMES && collector.frame < PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES) {
+        bool queueFull = streaming.generationQueueFullEvents > collector.previousStreaming.generationQueueFullEvents ||
+                         streaming.meshQueueFullEvents > collector.previousStreaming.meshQueueFullEvents;
+        collector.queueFullStreak = queueFull ? collector.queueFullStreak + 1 : 0;
+        if (collector.queueFullStreak > collector.longestQueueFullStreak)
+            collector.longestQueueFullStreak = collector.queueFullStreak;
         int sample = collector.frame - PERF_WARMUP_FRAMES;
         collector.frameMs[sample] = now - collector.frameStartedMs;
         collector.updateMs[sample] = collector.updateCompletedMs - collector.frameStartedMs;
@@ -670,6 +727,11 @@ void PerfEndFrame(PerfStreamingStats streaming, PerfResourceSnapshot resources)
     }
     collector.previousStreaming = streaming;
     collector.frame++;
+    if (collector.sceneSample) {
+        if (!collector.reportWritten && collector.frame == PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES)
+            PerfWriteReport(streaming);
+        return;
+    }
     if (!collector.reportWritten &&
         collector.stableFrames >= PERF_STABILITY_FRAMES) {
         bool drainComplete = !collector.gpu.supported || collector.frame >=

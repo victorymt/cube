@@ -1,12 +1,15 @@
 #include "world/chunks_internal.h"
 
 #include <stdio.h>
+#include <string.h>
 #include "world/surface_topology.h"
 
 static ChunkDiagnosticsEvent chunkDiagnosticsLastEvent = { .reason = "none" };
 
 void ChunkDiagnosticsRecordReasonLocked(const char *reason)
 {
+    if (reason && !strcmp(reason, "generation_queue_full")) streamingStats.generationQueueFullEvents++;
+    if (reason && !strcmp(reason, "mesh_queue_full")) streamingStats.meshQueueFullEvents++;
     uint64_t sequence = chunkDiagnosticsLastEvent.sequence + 1u;
     chunkDiagnosticsLastEvent = (ChunkDiagnosticsEvent){
         .sequence = sequence ? sequence : 1u,

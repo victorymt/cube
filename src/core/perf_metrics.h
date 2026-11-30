@@ -16,6 +16,8 @@ typedef struct PerfStreamingStats {
     uint64_t syncRebuilds;
     uint64_t uploadedMeshes;
     uint64_t uploadBudgetDeferrals;
+    uint64_t generationQueueFullEvents;
+    uint64_t meshQueueFullEvents;
     uint64_t generationQueuePeak;
     uint64_t meshQueuePeak;
     uint64_t pendingMeshSnapshotBytes;

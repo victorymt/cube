@@ -99,8 +99,24 @@ int main(void)
     assert(FileContains(report, "stability_frames=2"));
     assert(FileContains(report, "estimated_mesh_bytes_final=9000"));
     assert(FileContains(report, "worker_threads_started_peak=2"));
+    assert(FileContains(report, "process_peak_rss_bytes="));
+    assert(FileContains(report, "sample_generation_queue_full_events=0"));
+    assert(FileContains(report, "generation_canceled=0"));
     assert(FileContains(report, "resource_bytes_kind=estimated_public_mesh_buffers"));
     assert(FileContains(report, "baseline_resource_target=pass"));
+    PerfShutdown();
+
+    assert(PerfStartSceneSample(report, 678u, 12));
+    assert(!PerfStartSceneSample(report, 678u, 12));
+    for (int frame = 0; frame < 6; frame++) {
+        PerfBeginFrame();
+        PerfEndFrame((ChunkStreamingStats){.generationQueueFullEvents = (uint64_t)frame,
+                                          .generationSubmitted = 1}, TestResources(100));
+    }
+    assert(PerfReportWritten());
+    assert(FileContains(report, "first_settled_frame=-1"));
+    assert(FileContains(report, "sample_generation_queue_full_events=4"));
+    assert(FileContains(report, "sample_queue_full_longest_streak_frames=4"));
     PerfShutdown();
 
     file = fopen(baseline, "w");

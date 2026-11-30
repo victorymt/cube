@@ -827,6 +827,8 @@ use `stream wait` or `stream.surface_ready` for that. `last_event_*` retains
 budget deferrals and failures even after queues drain. Its time is a monotonic
 wall-clock timestamp, and locations use chunk/section indices, not blocks.
 
+`stream profile` starts an uncapped stationary measurement at the current scene camera. The first 120 frames warm up the scene. The following 600 frames feed `scene-perf.keyvalue` in the run directory. Use `wait until perf.report_written` before reading the report. A value of -1 for `first_settled_frame` means the queues and workers never stayed idle for 30 consecutive frames in the window. Run each sample in a fresh process for an independent peak RSS.
+
 ### Session, rendering, and world
 
 ```text

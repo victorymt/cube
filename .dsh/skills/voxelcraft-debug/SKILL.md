@@ -22,6 +22,7 @@ metadata:
 
 ```sh
 scripts/run-scene.sh cga_house                    # 单个场景
+scripts/run-scene.sh cube_cga_seam                # 核对自然地牢两侧的墙
 scripts/run-scene.sh --run-dir .cubetest/run1 cga_house
 scripts/run-scene.sh --timeout 300 volcano_live
 scripts/run-scene.sh --interactive cga_house      # 不追加 exit，留着窗口接手

@@ -76,6 +76,7 @@ static DebugControlCommand DebugControlParseMarker(
 static DebugControlCommand DebugControlParseStreamAudit(
     DebugControl *control, const char *line)
 {
+    if (strcmp(line, "stream profile") == 0) return DEBUG_CONTROL_COMMAND_STREAM_PROFILE;
     if (strcmp(line, "stream wait") == 0) {
         control->streamWaitFrames = DEBUG_CONTROL_STREAM_WAIT_DEFAULT_FRAMES;
         return DEBUG_CONTROL_COMMAND_STREAM_WAIT;

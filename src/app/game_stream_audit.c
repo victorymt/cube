@@ -3,6 +3,8 @@
 #include "app/game_runtime.h"
 #include "app/game_coverage_evidence.h"
 #include "core/debug_control.h"
+#include "core/perf.h"
+#include "world/world_state.h"
 #include "gameplay/player_motion.h"
 #include "world/chunks.h"
 #include "world/block_types.h"
@@ -514,8 +516,24 @@ void GameStreamAuditStart(GameRuntime *game)
         audit.focusCx, audit.focusSectionY, audit.focusCz, radius);
 }
 
+bool GameStreamProfileStart(GameRuntime *game)
+{
+    if (game->perfMode || !PerfStartSceneSample("scene-perf.keyvalue", WorldGetSeed(),
+                                                ChunksRenderDistance())) return false;
+    ClearWindowState(FLAG_VSYNC_HINT);
+    SetTargetFPS(0);
+    game->streamAudit.profiling = true;
+    DebugControlReply(&game->debugControl, "DEBUG_CONTROL stream profile ok report=scene-perf.keyvalue\n");
+    return true;
+}
+
 void GameStreamAuditFrame(GameRuntime *game)
 {
+    if (game && game->streamAudit.profiling && PerfReportWritten()) {
+        SetWindowState(FLAG_VSYNC_HINT);
+        SetTargetFPS(60);
+        game->streamAudit.profiling = false;
+    }
     if (!game) return;
     GameStreamWaitFrame(game);
     if (!game->streamAudit.active) return;

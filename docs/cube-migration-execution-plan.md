@@ -709,7 +709,11 @@ the final workload is stable enough to freeze for M5.4. Commit
 
 #### M5.4: close coverage and performance evidence
 
-**Status:** ready for sampling
+**Status:** G4 failed on the 2026-11-30 same-host baseline.
+
+The [scene medians](performance/homeworld-cga-2026-11-30/medians.tsv) and adjacent per-run key/value files record three fresh processes per scene at 1280×720 on an AMD Ryzen 9 7845HX under Hyprland. Run `scripts/profile-cube-landscape.sh` to reproduce the stationary workload before the separate ground-cover change. The six occupied scenes validate a dungeon wall. The empty control uses the seed and anchor verified in the column tests. Base distances 2 and 6 at the center camera yield measured distances 4 and 8.
+
+The CPU frame p95 medians were 23.908 ms at the seam and 25.218 ms at the corner, against 16.7 ms. Draw p95 was 16.821 and 17.654 ms there, against 8 ms. The generation/mesh pipelines never stayed idle for 30 consecutive frames in either 720-frame observation. The pole and center first settled at frames 523 and 410, against 300. Both edge and corner views reached the 625-column cap. Every final capture had local terrain ready and positive draw submissions. GPU and upload medians stayed within their budgets, with zero synchronous rebuilds. `report_status` in the raw collector output covers its own checks. G4 uses the budgets below. The stationary runs establish the first baseline; same-scene regressions and repeated-route resource growth remain unverified.
 
 Repeat frame-time, memory, queue and saturation measurements on the same machine
 and scenes. If a budget fails, record the deficit and stop rather than changing

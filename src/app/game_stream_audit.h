@@ -67,6 +67,7 @@ typedef struct GameStreamAuditState {
     int elapsedFrames;
     int staleSections;
     bool active;
+    bool profiling;
     struct {
         int focusCx;
         int focusCz;
@@ -80,6 +81,7 @@ typedef struct GameStreamAuditState {
 
 struct GameRuntime;
 
+bool GameStreamProfileStart(struct GameRuntime *game);
 void GameStreamAuditStart(struct GameRuntime *game);
 void GameStreamAuditFrame(struct GameRuntime *game);
 void GameStreamWaitStart(struct GameRuntime *game);

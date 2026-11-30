@@ -34,6 +34,7 @@ void PerfConfigure(bool enabled, const char *reportPath, const char *baselinePat
 /* Counters and nonblocking GPU queries, without enabling the perf route. */
 void PerfEnableDiagnostics(void);
 PerfFrameDiagnostics PerfGetFrameDiagnostics(void);
+bool PerfStartSceneSample(const char *path, uint32_t seed, int effectiveRenderDistance);
 void PerfSetMetadata(uint32_t seed, int effectiveRenderDistance);
 bool PerfIsEnabled(void);
 int PerfFrameIndex(void);
