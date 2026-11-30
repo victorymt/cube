@@ -674,7 +674,9 @@ Code commit target: `test(cube): cover the Homeworld visual matrix`.
 
 #### M5.3.1: restore CGA structure parity at cube seams and poles
 
-**Status:** next
+**Status:** complete (2026-11-30)
+
+Production column and slab fixtures verify complete dungeon walls at twelve edges, eight vertices, both poles and an interior control. Seed 1234 reproduces both seam walls through the Hyprland DSL in `cube_cga_seam`. Site ownership and the corner footprint restriction are recorded in the [cube contract](cube-contract.md).
 
 Design and proposed production-entry tests are in the [Homeworld landscape review](architecture/43-homeworld-landscape-2026-11-30.md).
 
@@ -707,7 +709,7 @@ the final workload is stable enough to freeze for M5.4. Commit
 
 #### M5.4: close coverage and performance evidence
 
-**Status:** pending M5.3.1
+**Status:** ready for sampling
 
 Repeat frame-time, memory, queue and saturation measurements on the same machine
 and scenes. If a budget fails, record the deficit and stop rather than changing

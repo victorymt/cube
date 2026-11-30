@@ -197,6 +197,8 @@ typedef struct DebugControl {
     int blockSetX;
     int blockSetY;
     int blockSetZ;
+    bool cellInspectByAddress;
+    int cellInspectFace;
     int cellInspectX;
     int cellInspectY;
     int cellInspectZ;

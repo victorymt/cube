@@ -1149,6 +1149,7 @@ block inspect NAME_OR_ID
 block set X Y Z NAME_OR_ID
 block gallery X Y Z
 cell inspect X Y Z
+cell inspect address FACE U V RADIAL
 undo
 redo
 ```
@@ -1162,6 +1163,7 @@ structure fields.
 spaces, hyphens, underscores, and letter case are equivalent. It reports the
 resolved ID and name, face textures, render shape, collision, translucency,
 material response, and Stage 05 membership. `block set` resolves the target through the active `SurfaceContract`; physical cube cells record a volume-preserving cube edit in the shared undo history, while the legacy map backend keeps the ordinary persistent `SetBlock` path. It requires the target cell to be loaded, reads the result back through the contract, and reports the submitted coordinate plus its canonical spherical cell.
+The address form reads the exact surface cell on the active body. Use `wait until cell.known` when streaming is still in progress.
 `cell inspect` resolves the target through the active `SurfaceContract` and
 reports block plus authoritative water volume, submerged state and plant flood
 tolerance. `undo` and `redo` apply the ordinary volume-aware edit history. It is

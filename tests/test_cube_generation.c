@@ -47,15 +47,121 @@ static void Reset(void)
     genWorkerThreadsConfigured = 0;
 }
 
-static TerrainCubeContext *ContextWithMode(TerrainMode mode)
+static TerrainCubeContext *SeededContext(TerrainMode mode, uint32_t seed)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
         .kind = WORLD_SURFACE_HOME, .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1},
-        .bodyId = 0, .seed = 1234}};
+        .bodyId = 0, .seed = seed}};
     TerrainCubeContext *context = TerrainCubeContextCreate(
         &snapshot, mode, WorldCurrentGeneration());
     assert(context);
     return context;
+}
+
+static TerrainCubeContext *ContextWithMode(TerrainMode mode)
+{
+    return SeededContext(mode, 1234);
+}
+
+typedef struct DungeonFixture {
+    uint32_t seed;
+    SurfaceFace face;
+    int u, v, floor;
+} DungeonFixture;
+
+static void CheckDungeonFixture(DungeonFixture fixture, bool empty)
+{
+    SurfaceAddress root = {0, fixture.face, fixture.u, fixture.v, 0};
+    SurfaceAddress walls[24];
+    SurfaceCubeChunkKey keys[4];
+    int wallCount = 0, keyCount = 0;
+    for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) {
+        SurfaceAddress cell;
+        assert(SurfaceCellOffset(root, x, z, fixture.floor, &cell));
+        SurfaceCubeChunkKey key;
+        assert(SurfaceCubeChunkAt(cell, &key));
+        int i = 0;
+        while (i < keyCount && !SurfaceCubeChunkKeyEqual(keys[i], key)) i++;
+        if (i == keyCount) {
+            assert(keyCount < 4);
+            keys[keyCount++] = key;
+        }
+        if (abs(x) == 3 || z == 3 || (z == -3 && x != -1 && x != 0))
+            walls[wallCount++] = cell;
+    }
+    assert(wallCount == 22);
+    TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, fixture.seed);
+    /* Generate columns forward, then rebuild each involved slab in reverse.
+     * Include the natural material around a room dug below streamed ground. */
+    Chunk *columns[4];
+    for (int i = 0; i < keyCount; i++) {
+        columns[i] = calloc(1, sizeof(*columns[i]));
+        assert(columns[i] && TerrainCubeGenerateChunk(context, keys[i], columns[i]));
+    }
+    for (int i = keyCount - 1; i >= 0; i--) {
+        SurfaceCubeChunkKey key = keys[i];
+        Chunk *slabs = calloc(1, sizeof(*slabs));
+        assert(slabs);
+        slabs->spherical = slabs->cubeGrid = true;
+        slabs->cubeKey = key;
+        for (int sy = (fixture.floor + 3) / SURFACE_SECTION_HEIGHT;
+             sy >= fixture.floor / SURFACE_SECTION_HEIGHT; sy--) {
+            assert(TerrainCubeGenerateChunkSection(context, slabs, sy));
+            const ChunkSection *a = ChunkGetSectionConst(columns[i], sy);
+            const ChunkSection *b = ChunkGetSectionConst(slabs, sy);
+            if (!empty) assert(a && b && !memcmp(a->blocks, b->blocks, sizeof(a->blocks)));
+        }
+        for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
+            bool wall = false;
+            for (int w = 0; !empty && w < wallCount; w++)
+                if (walls[w].face == key.face && walls[w].u == key.u * CHUNK_SIZE + u &&
+                    walls[w].v == key.v * CHUNK_SIZE + v) wall = true;
+            for (int y = fixture.floor; y < fixture.floor + 4; y++) {
+                assert((ChunkGetLocalBlock(columns[i], u, y, v) == BLOCK_STONE_BRICKS) == wall);
+                assert((ChunkGetLocalBlock(slabs, u, y, v) == BLOCK_STONE_BRICKS) == wall);
+            }
+        }
+        ChunkClearBlockStorage(slabs);
+        ChunkClearBlockStorage(columns[i]);
+        free(slabs);
+        free(columns[i]);
+    }
+    TerrainCubeContextRelease(context);
+}
+
+static void TestDungeonTopologyMatrix(void)
+{
+    /* Seed, owning face, canonical anchor U/V and dungeon floor. The first
+     * twelve cover all edges, the next eight the vertices, then both poles
+     * and an interior control. None depend on a production feature query. */
+    const DungeonFixture fixtures[] = {
+        {2, 0, 0, 2048, 10},
+        {9, 0, 4095, 2048, 10},
+        {24, 0, 2048, 0, 10},
+        {43, 0, 2048, 4095, 10},
+        {13, 1, 0, 2048, 11},
+        {39, 1, 4095, 2048, 10},
+        {1, 1, 2048, 0, 12},
+        {4, 1, 2048, 4095, 13},
+        {17, 2, 2048, 0, 11},
+        {79, 2, 2048, 4095, 13},
+        {1, 3, 2048, 0, 11},
+        {37, 3, 2048, 4095, 12},
+        {3, 0, 19, 0, 13},
+        {32, 0, 19, 4095, 13},
+        {11, 0, 4076, 0, 12},
+        {17, 0, 4076, 4095, 11},
+        {48, 1, 19, 0, 12},
+        {1, 1, 19, 4095, 12},
+        {36, 1, 4076, 0, 10},
+        {6, 1, 4076, 4095, 13},
+        {36, 2, 2048, 2048, 10},
+        {40, 3, 2048, 2048, 10},
+        {5, 4, 2048, 2048, 11},
+    };
+    for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++)
+        CheckDungeonFixture(fixtures[i], false);
+    CheckDungeonFixture((DungeonFixture){20, SURFACE_FACE_POS_Z, 2048, 2048, 10}, true);
 }
 
 /* The 7x7 dungeon has solid side walls three cells from its anchor.
@@ -1607,6 +1713,7 @@ static void TestCubeCellSelectionGeometry(void)
 int main(void)
 {
     TestGeneratedSeamDungeon();
+    TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
     TestCubeHomeTreeDecision();
     TestCrossFaceCubeTreeGeneration();

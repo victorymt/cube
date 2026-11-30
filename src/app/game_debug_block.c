@@ -264,6 +264,23 @@ static void BlockSet(GameRuntime *game)
         BlockName(previous), (int)type, BlockName(type));
 }
 
+static bool ReadInspectedCell(const DebugControl *control, WorldCell *cell)
+{
+    int x = control->cellInspectX, y = control->cellInspectY, z = control->cellInspectZ;
+    *cell = (WorldCell){BLOCK_AIR, 0};
+    if (control->cellInspectByAddress) {
+        if (!WorldIsSurfaceActive()) return false;
+        SurfaceAddress address = {WorldCurrentSurfaceId(),
+            (SurfaceFace)control->cellInspectFace, x, z, y};
+        return SurfaceContractCellRead(WorldCurrentSurfaceContract(), address, cell);
+    }
+    if (WorldIsSurfaceActive())
+        return SurfaceContractCellRead(WorldCurrentSurfaceContract(),
+                                       SurfaceAddressAtWorld((float)x, (float)z, y), cell);
+    cell->block = GetBlockAt(x, y, z);
+    return true;
+}
+
 static void CellInspect(GameRuntime *game)
 {
     int x = game->debugControl.cellInspectX;
@@ -275,27 +292,34 @@ static void CellInspect(GameRuntime *game)
         BlockCommandError(game, "cell_inspect_invalid_position");
         return;
     }
-    WorldCell cell = { GetBlockAt(x, y, z), 0u };
-    bool known = true;
-    if (WorldIsSurfaceActive()) {
-        SurfaceAddress address = SurfaceAddressAtWorld((float)x, (float)z, y);
-        known = SurfaceContractCellRead(
-            WorldCurrentSurfaceContract(), address, &cell);
+    char position[96];
+    if (game->debugControl.cellInspectByAddress) {
+        SurfaceAddress address = {WorldCurrentSurfaceId(),
+            (SurfaceFace)game->debugControl.cellInspectFace, x, z, y};
+        if (!SurfaceAddressIsValid(address) || !WorldIsSurfaceActive()) {
+            BlockCommandError(game, "cell_inspect_invalid_address");
+            return;
+        }
+        snprintf(position, sizeof(position), "address=%d,%d,%d,%d", address.face, x, z, y);
+    } else {
+        snprintf(position, sizeof(position), "position=%d,%d,%d", x, y, z);
     }
+    WorldCell cell;
+    bool known = ReadInspectedCell(&game->debugControl, &cell);
     if (!known) {
         DebugControlReply(&game->debugControl,
-                          "DEBUG_CONTROL cell inspect ok position=%d,%d,%d known=0\n",
-                          x, y, z);
+                          "DEBUG_CONTROL cell inspect ok %s known=0\n",
+                          position);
         return;
     }
     FloraFloodTolerance tolerance = FloraFloodToleranceForBlock(cell.block);
     bool submerged = cell.waterVolume > 0u;
     DebugControlReply(
         &game->debugControl,
-        "DEBUG_CONTROL cell inspect ok position=%d,%d,%d known=1 "
+        "DEBUG_CONTROL cell inspect ok %s known=1 "
         "block_id=%d block=\"%s\" water_volume=%u submerged=%d "
         "flood_tolerance=%d flood_tolerance_name=\"%s\"\n",
-        x, y, z, (int)cell.block, BlockName(cell.block), cell.waterVolume,
+        position, (int)cell.block, BlockName(cell.block), cell.waterVolume,
         submerged ? 1 : 0, (int)tolerance,
         FloraFloodToleranceName(tolerance));
 }
@@ -386,16 +410,8 @@ bool GameDebugBlockDslResolve(const GameRuntime *game, const char *name,
         return BlockDslNumber(outValue, BLOCK_GALLERY_ROWS);
     }
     if (strncmp(name, "cell.", 5u) == 0) {
-        int x = game->debugControl.cellInspectX;
-        int y = game->debugControl.cellInspectY;
-        int z = game->debugControl.cellInspectZ;
-        WorldCell cell = { GetBlockAt(x, y, z), 0u };
-        bool known = true;
-        if (WorldIsSurfaceActive()) {
-            SurfaceAddress address = SurfaceAddressAtWorld((float)x, (float)z, y);
-            known = SurfaceContractCellRead(
-                WorldCurrentSurfaceContract(), address, &cell);
-        }
+        WorldCell cell;
+        bool known = ReadInspectedCell(&game->debugControl, &cell);
         if (strcmp(name, "cell.known") == 0)
             return BlockDslBool(outValue, known);
         if (strcmp(name, "cell.block") == 0)

@@ -6,7 +6,7 @@ Updated 2026-11-30. Source of the statements below: the status sections previous
 
 ## Current work
 
-**Homeworld cube-grid migration, M5.3 complete; M5.3.1 next.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
+**Homeworld cube-grid migration, M5.3.1 complete; M5.4 next.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
 
 What works today: both legacy-map and cube-grid implement one topology-neutral `SurfaceContract`; the active contract owns the only long-lived cube generation context, and policy declaration accepts independent or mixed per-surface topologies. A fresh normal Homeworld now starts on cube-grid, while planets remain on legacy-map/1. The player lands, walks, picks and edits through the contract, physical coverage drives cube streaming, and cube edits round-trip through V30. Cube-grid has continuous poses, explicit cell/chunk identity, an immutable v9 base generator, shared projected geometry, physical coverage enumeration, and runtime adapters covering generation, in-memory edits, budgeted admission, mesh projection, and render bounds. `ChunksUpdateCubeCoverage` plans retention, eviction, duplicate absorption, stale replacement and nearest-first submission from one physical candidate list before mutating the fixed 625-slot pool. Cube LOD selection now uses the same physical patch distance as admission and draw culling; the main and shadow passes only draw the latest admitted set. `stream.cube.observation_sequence`, target-LOD readiness/missing-section counts and `render.coverage.*` distinguish scheduler observation, target readiness, visibility and actual model submission. M2 aligned cube mesh vertices and frustum bounds with the same section anchor frame, eliminating the remaining vertical stretch in the deterministic Hyprland wall replay. `WorldSurfaceSampleAt` is now the consumer-facing column sample for elevation, waterline, bathymetry, slope and both Home/planet biome identity.
 
@@ -19,14 +19,13 @@ Homeworld varied terrain generates trees. Its cube chunk and section generators 
 | Blocker | Symptom | Owning record |
 |---|---|---|
 | Polar ground coverage | Confirmed a structural limit of the legacy lat/long grid, not an enumeration bug; only the cube migration can fix it | [Cube contract capacity table](docs/cube-contract.md) |
-| Seam/polar CGA structure parity | Map-space CGA skips structures when a cube chunk has no single canonical map rectangle; terrain remains valid, but M5.4 must not freeze performance before this workload gap is fixed | [M5.3.1](docs/cube-migration-execution-plan.md#m531-restore-cga-structure-parity-at-cube-seams-and-poles) |
 | Game E2E content-count drift | The full `test-game-e2e` route currently stops later at the existing `block.catalog_count == 412` fixture mismatch; not a coverage/LOD failure, but the assertion must be reconciled before the M6 final gate | [Test honesty record](docs/architecture/25-test-honesty-2026-10-25.md) |
 
 ## Activation target
 
 Homeworld has switched to cube-grid/1 using cube base 9 plus the historical layer 11. Planets remain legacy-map/1 and will move under a separate planet plan. New worlds require V30; V29 and older files are rejected without migration or deletion. Preserving v7/v8 fingerprints is no longer a requirement. Regional ecology payload V7 and terrain generator v11 have independent version sequences. The authoritative version, identity, ownership, and capacity tables live in the [cube activation contract](docs/cube-contract.md).
 
-Next, complete M5.3.1 so seam and pole chunks generate CGA structures through topology-native planning; M5.4 follows on that final workload.
+M5.4 measures the topology-native CGA workload. Seed 1234 has a verified dungeon spanning +X and +Z at face V=1032.
 
 ## Verified
 

@@ -175,3 +175,6 @@ done
 echo "cube surface matrix passed: $case_count cases"
 echo "matrix artifacts: $runtime_dir"
 echo "matrix summary: $summary"
+
+# The visual matrix also verifies both walls of one naturally generated room.
+scripts/run-scene.sh --binary "$game_binary" --run-dir "$runtime_dir/cga" cube_cga_seam

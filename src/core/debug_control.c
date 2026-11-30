@@ -239,10 +239,21 @@ static DebugControlCommand DebugControlParseBlock(DebugControl *control,
         return DEBUG_CONTROL_COMMAND_BLOCK_GALLERY;
     }
 
+    int face;
+    if (sscanf(line, "cell inspect address %d %d %d %d %c", &face, &x, &z,
+               &y, &trailing) == 4) {
+        control->cellInspectByAddress = true;
+        control->cellInspectFace = face;
+        control->cellInspectX = x;
+        control->cellInspectY = y;
+        control->cellInspectZ = z;
+        return DEBUG_CONTROL_COMMAND_CELL_INSPECT;
+    }
     if (sscanf(line, "cell inspect %d %d %d %c", &x, &y, &z,
                &trailing) == 3 && x >= -1000000 && x <= 1000000 &&
         y >= -1000000 && y <= 1000000 &&
         z >= -1000000 && z <= 1000000) {
+        control->cellInspectByAddress = false;
         control->cellInspectX = x;
         control->cellInspectY = y;
         control->cellInspectZ = z;
