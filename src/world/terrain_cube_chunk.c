@@ -99,6 +99,7 @@ bool TerrainCubeGenerateChunkSection(const TerrainCubeContext *context,
                                      Chunk *staging, int sectionY)
 {
     if (!GenerateCubeSectionBase(context, staging, sectionY) ||
+        !TerrainCubeGenerateHomeCover(context, staging, sectionY) ||
         !TerrainCubeGenerateHomeTrees(context, staging, sectionY)) return false;
     return GenerateCubeStructures(context, staging, sectionY);
 }
@@ -137,6 +138,7 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
         if (required[sectionY - FIRST] &&
             !GenerateCubeSectionBase(context, staging, sectionY))
             return false;
-    if (!TerrainCubeGenerateHomeTrees(context, staging, INT_MIN)) return false;
+    if (!TerrainCubeGenerateHomeCover(context, staging, INT_MIN) ||
+        !TerrainCubeGenerateHomeTrees(context, staging, INT_MIN)) return false;
     return GenerateCubeStructures(context, staging, INT_MIN);
 }

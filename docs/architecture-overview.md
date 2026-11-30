@@ -20,7 +20,7 @@
 
 Cube CGA planning unfolds the target column onto nearby anchor faces and clips grammar operations to the requested column or radial section.
 
-Cube column content follows `base terrain -> cube-native Home trees -> CGA`.
+Cube column content follows `base terrain and water -> shoreline and ground cover -> cube-native Home trees -> CGA`.
 Tree roots and local crown bounds are `SurfaceAddress` data; each intersecting
 chunk owns only its emitted cells, while exact/LOD flora mesh builders consume
 the same structure record. This keeps terrain generation separate from the

@@ -31,4 +31,13 @@ wait until stream.surface_ready timeout 1800
 render pick 640 360
 assert render.pick.hit
 screenshot
+# Fixed natural ground cover, including a waterlogged shoreline plant.
+surface address 0 2092 1700 3 0 -1.2
+cell inspect address 0 2092 1700 80
+wait until cell.known timeout 1800
+assert cell.block == "Moss Carpet" && cell.water_volume == 255
+surface address 0 2434 5 3 0 -1.2
+cell inspect address 0 2434 5 84
+wait until cell.known timeout 1800
+assert cell.block == "Leaf Litter" && cell.water_volume == 0
 exit 0

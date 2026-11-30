@@ -19,6 +19,8 @@ typedef struct TerrainCubeHomeTree {
 // the first trunk block. This performs biome, soil, density and spacing checks.
 bool TerrainCubeHomeTreeAt(const TerrainCubeContext *context,
                            SurfaceAddress root, TerrainCubeHomeTree *outTree);
+bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
+                                  Chunk *staging, int sectionY);
 bool TerrainCubeGenerateHomeTrees(const TerrainCubeContext *context,
                                   Chunk *staging, int sectionY);
 

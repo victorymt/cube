@@ -118,6 +118,16 @@ void CurveCubeFloraInstances(FloraVisualInstance *instances, int count,
     for (int index = 0; index < count; index++) {
         SurfaceVector planet = {instances[index].anchor.x,
             instances[index].anchor.y, instances[index].anchor.z};
+        /* Tree roots already carry a body-space point. Standalone plants
+         * start in the same face-local coordinates as their mesh vertices. */
+        if (!instances[index].cubeNative) {
+            Vector3 local = instances[index].anchor;
+            SurfaceCoordinates coords = {key.face, local.x, local.z, radial + local.y};
+            if (!SurfacePointFromCoordinates(coords, &planet)) continue;
+            instances[index].rootAddress = (SurfaceAddress){key.bodyId, key.face,
+                (int)floorf(local.x), (int)floorf(local.z), (int)floor(coords.radial)};
+            instances[index].cubeNative = true;
+        }
         SurfaceVector offset = SurfaceVectorSubtract(planet, anchor);
         instances[index].anchor = (Vector3){
             (float)SurfaceVectorDot(offset, east),

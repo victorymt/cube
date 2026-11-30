@@ -12,7 +12,7 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. `surface debug home` and `surface debug cube` both activate Home cube-grid; `surface debug home` no longer creates a legacy baseline.
 
-Homeworld varied terrain generates trees. Its cube chunk and section generators omit the shoreline and ground-cover passes that place reeds and forest litter. The [landscape review](docs/architecture/43-homeworld-landscape-2026-11-30.md) records the placement rules and proposed fix.
+Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84).
 
 ## Open blockers
 

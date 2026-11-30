@@ -517,15 +517,13 @@ static FloraTaxonId HomeTreeTaxonForFamily(int treeX, int treeZ,
 }
 #endif
 
-static FloraHabitat HomeFloraHabitatAt(
-    int x, int z, TerrainMode mode, const SurfaceTerrainSample *knownSurface)
+FloraHabitat TerrainHomeFloraHabitat(const SurfaceTerrainSample *surface,
+                                     BlockType substrate)
 {
-    SurfaceTerrainSample surface = knownSurface ? *knownSurface :
-        SurfaceTerrainAt(x, z, mode);
     float temperatureK = 288.0f;
     float moisture = 0.55f;
     float usableLight = 0.76f;
-    switch (surface.biome) {
+    switch (surface->biome) {
     case BIOME_FOREST:
         temperatureK = 285.0f;
         moisture = 0.78f;
@@ -555,23 +553,31 @@ static FloraHabitat HomeFloraHabitatAt(
     default:
         break;
     }
-    float elevation = fmaxf(surface.elevation - surface.seaLevel, 0.0f);
-    moisture = fmaxf(moisture, surface.landform.wetness);
+    float elevation = fmaxf(surface->elevation - surface->seaLevel, 0.0f);
+    moisture = fmaxf(moisture, surface->landform.wetness);
     temperatureK -= elevation * 0.0065f;
-    int groundY = (int)lroundf(surface.elevation);
-    BlockType substrate = TerrainHomeBaseBlockFromSample(
-        x, groundY, z, mode, &surface, TerrainSeaLevel(mode));
     return (FloraHabitat){
         .temperatureK = temperatureK,
         .moisture = moisture,
         .usableLight = usableLight,
         .elevation = elevation,
-        .slope = Clamp(surface.slope / 8.0f, 0.0f, 1.0f),
-        .biome = surface.biome,
+        .slope = Clamp(surface->slope / 8.0f, 0.0f, 1.0f),
+        .biome = surface->biome,
         .substrate = substrate,
         .burnSeverity = 0.0f,
         .burnRecovery = 1.0f
     };
+}
+
+static FloraHabitat HomeFloraHabitatAt(
+    int x, int z, TerrainMode mode, const SurfaceTerrainSample *knownSurface)
+{
+    SurfaceTerrainSample surface = knownSurface ? *knownSurface :
+        SurfaceTerrainAt(x, z, mode);
+    int groundY = (int)lroundf(surface.elevation);
+    BlockType substrate = TerrainHomeBaseBlockFromSample(
+        x, groundY, z, mode, &surface, TerrainSeaLevel(mode));
+    return TerrainHomeFloraHabitat(&surface, substrate);
 }
 
 FloraHabitat TerrainHomeFloraHabitatAt(int x, int z, TerrainMode mode)
@@ -1747,11 +1753,10 @@ static bool HomeFloraSubstrate(BlockType block)
     }
 }
 
-static BlockType HomeTaxonGroundCoverBlock(
-    int x, int z, TerrainMode mode, const SurfaceTerrainSample *surface,
-    BlockType substrate, unsigned int hash)
+BlockType TerrainHomeGroundCover(const SurfaceTerrainSample *surface, BlockType substrate,
+                                 uint32_t hash, uint32_t seed)
 {
-    if (surface->biome == BIOME_DESERT) return BLOCK_AIR;
+    if (surface->biome == BIOME_DESERT || !HomeFloraSubstrate(substrate)) return BLOCK_AIR;
     unsigned divisor = 9u;
     switch (surface->biome) {
     case BIOME_FOREST: divisor = 5u; break;
@@ -1767,13 +1772,18 @@ static BlockType HomeTaxonGroundCoverBlock(
         }
         return BLOCK_AIR;
     }
-    FloraHabitat habitat = HomeFloraHabitatAt(x, z, mode, surface);
-    habitat.substrate = substrate;
+    FloraHabitat habitat = TerrainHomeFloraHabitat(surface, substrate);
     FloraTaxonId selected = FloraSelectTaxon(
-        &habitat, WorldHash2DBits(hash ^ 0x4d595df4u,
-                                 hash ^ 0x8f3f73b5u), false);
+        &habitat, MixSeed(Hash2DBits(hash ^ 0x4d595df4u,
+                                      hash ^ 0x8f3f73b5u), seed), false);
     const FloraTaxon *taxon = FloraTaxonAt(selected);
     return taxon ? taxon->primaryBlock : BLOCK_AIR;
+}
+
+BlockType TerrainHomeShoreCover(Biome biome, uint32_t hash)
+{
+    if (hash % 7u != 0u) return BLOCK_AIR;
+    return biome == BIOME_SWAMP ? BLOCK_COMMON_REED : BLOCK_MOSS_CARPET;
 }
 
 static void PlaceHomeShorelineCover(
@@ -1790,10 +1800,8 @@ static void PlaceHomeShorelineCover(
         cell.block != BLOCK_AIR) return;
     unsigned hash = HomeSurfaceHashAt(
         chunk->cx * CHUNK_SIZE + lx, chunk->cz * CHUNK_SIZE + lz, 0x51a7u);
-    if (hash % 7u != 0u) return;
-    BlockType cover = sample->biome == BIOME_SWAMP
-        ? BLOCK_COMMON_REED : BLOCK_MOSS_CARPET;
-    (void)ChunkSetLocalBlock(chunk, lx, y, lz, cover);
+    BlockType cover = TerrainHomeShoreCover(sample->biome, hash);
+    if (cover != BLOCK_AIR) (void)ChunkSetLocalBlock(chunk, lx, y, lz, cover);
 }
 
 FloraTaxonId TerrainHomeGroundTaxonAt(int x, int z, TerrainMode mode,
@@ -1888,11 +1896,9 @@ void GenerateChunkTerrain(Chunk *chunk, int cx, int cz, TerrainMode mode)
                 if (atGroundCover.block != BLOCK_AIR ||
                     atGroundCover.waterVolume > 0u) continue;
                 BlockType ground = ChunkGetLocalBlock(chunk, lx, height, lz);
-                if (!HomeFloraSubstrate(ground)) continue;
                 unsigned int h = HomeSurfaceHashAt(
                     worldX, worldZ, 1327u);
-                BlockType cover = HomeTaxonGroundCoverBlock(
-                    worldX, worldZ, mode, sample, ground, h);
+                BlockType cover = TerrainHomeGroundCover(sample, ground, h, WorldGetSeed());
                 if (cover != BLOCK_AIR) {
                     SetChunkLocalBlock(chunk, worldX, height + 1, worldZ,
                                        cover);

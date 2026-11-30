@@ -105,6 +105,11 @@ void HomeSurfaceLatLonAt(int x, int z, float *outLongitude, float *outLatitude);
 PlanetSurfaceSample PlanetSurfaceBaselineAt(int x, int z);
 PlanetSurfaceSample PlanetSurfaceAtTime(int x, int z, double simulationTime);
 bool ShouldPlaceTree(int x, int z, TerrainMode mode);
+FloraHabitat TerrainHomeFloraHabitat(const SurfaceTerrainSample *surface,
+                                     BlockType substrate);
+BlockType TerrainHomeGroundCover(const SurfaceTerrainSample *surface, BlockType substrate,
+                                 uint32_t hash, uint32_t seed);
+BlockType TerrainHomeShoreCover(Biome biome, uint32_t hash);
 FloraHabitat TerrainHomeFloraHabitatAt(int x, int z, TerrainMode mode);
 FloraTaxonId TerrainHomeTreeTaxonAt(int x, int z, TerrainMode mode);
 FloraTaxonId TerrainHomeGroundTaxonAt(int x, int z, TerrainMode mode,

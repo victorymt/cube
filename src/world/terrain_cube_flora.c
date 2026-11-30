@@ -24,7 +24,7 @@ static uint32_t MixHash(uint32_t value)
     return value ^ (value >> 16);
 }
 
-static uint32_t CubeTreeHash(SurfaceAddress root, uint32_t salt,
+static uint32_t CubeFloraHash(SurfaceAddress root, uint32_t salt,
                              uint32_t seed)
 {
     return MixHash(SurfaceCubeCellHash(root) ^ MixHash(seed + salt));
@@ -51,7 +51,7 @@ static int HomeTreeCrownRadius(FloraTaxonId taxonId)
 
 static bool PotentialRoot(SurfaceAddress root, uint32_t seed)
 {
-    uint32_t hash = CubeTreeHash(root, 1303u, seed);
+    uint32_t hash = CubeFloraHash(root, 1303u, seed);
     return hash % 47u == 0u || hash % 67u == 0u || hash % 131u == 0u ||
         hash % 149u == 0u || hash % 211u == 0u;
 }
@@ -69,7 +69,7 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
         surface->landform.kind == LANDFORM_DRY_CHANNEL) return false;
     unsigned divisor = HomeTreeDensityDivisor(surface->biome);
     if (divisor == 0u) return false;
-    uint32_t hash = CubeTreeHash(root, 1303u, seed);
+    uint32_t hash = CubeFloraHash(root, 1303u, seed);
     if (hash % divisor != 0u) return false;
     int height = (int)lroundf(surface->elevation);
     if (height <= (int)lroundf(surface->seaLevel) ||
@@ -77,36 +77,7 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
 
     BlockType substrate = BLOCK_AIR;
     if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;
-    float temperatureK = 288.0f;
-    float moisture = 0.55f;
-    float usableLight = 0.76f;
-    switch (surface->biome) {
-    case BIOME_FOREST:
-        temperatureK = 285.0f; moisture = 0.78f; usableLight = 0.54f; break;
-    case BIOME_DESERT:
-        temperatureK = 306.0f; moisture = 0.10f; usableLight = 0.94f; break;
-    case BIOME_SNOW:
-        temperatureK = 263.0f; moisture = 0.48f; usableLight = 0.62f; break;
-    case BIOME_MOUNTAIN:
-        temperatureK = 275.0f; moisture = 0.42f; usableLight = 0.82f; break;
-    case BIOME_SWAMP:
-        temperatureK = 286.0f; moisture = 0.94f; usableLight = 0.64f; break;
-    default: break;
-    }
-    float elevation = fmaxf(surface->elevation - surface->seaLevel, 0.0f);
-    moisture = fmaxf(moisture, surface->landform.wetness);
-    temperatureK -= elevation * 0.0065f;
-    FloraHabitat habitat = {
-        .temperatureK = temperatureK,
-        .moisture = moisture,
-        .usableLight = usableLight,
-        .elevation = elevation,
-        .slope = Clamp(surface->slope / 8.0f, 0.0f, 1.0f),
-        .biome = surface->biome,
-        .substrate = substrate,
-        .burnSeverity = 0.0f,
-        .burnRecovery = 1.0f
-    };
+    FloraHabitat habitat = TerrainHomeFloraHabitat(surface, substrate);
     FloraTaxonId taxon = FloraSelectTaxon(&habitat, hash, true);
     if (taxon == FLORA_TAXON_COUNT) return false;
     if (outTaxon) *outTaxon = taxon;
@@ -128,7 +99,7 @@ static bool CubeShouldPlaceTree(const TerrainCubeContext *context,
     FloraTaxonId taxon = FLORA_TAXON_COUNT;
     if (!CubeTreeCandidateAt(context, root, seed, &taxon)) return false;
     if (outTaxon) *outTaxon = taxon;
-    uint32_t priority = CubeTreeHash(root, 1307u, seed);
+    uint32_t priority = CubeFloraHash(root, 1307u, seed);
     int crownRadius = HomeTreeCrownRadius(taxon);
     if (crownRadius < CUBE_TREE_MIN_SPACING)
         crownRadius = CUBE_TREE_MIN_SPACING;
@@ -151,7 +122,7 @@ static bool CubeShouldPlaceTree(const TerrainCubeContext *context,
                 required = CUBE_TREE_MIN_SPACING;
             int distance = abs(du) > abs(dv) ? abs(du) : abs(dv);
             if (distance > required) continue;
-            uint32_t neighborPriority = CubeTreeHash(neighbor, 1307u, seed);
+            uint32_t neighborPriority = CubeFloraHash(neighbor, 1307u, seed);
             if (neighborPriority < priority ||
                 (neighborPriority == priority &&
                  CompareAddress(neighbor, root) < 0)) return false;
@@ -179,7 +150,7 @@ bool TerrainCubeHomeTreeAt(const TerrainCubeContext *context,
     root.radial = base;
     const FloraTaxon *taxonInfo = FloraTaxonAt(taxon);
     if (!taxonInfo) return false;
-    uint32_t shapeHash = CubeTreeHash(root, 1319u, seed);
+    uint32_t shapeHash = CubeFloraHash(root, 1319u, seed);
     HomeTreeShapeSpec spec = {
         .rootX = root.u,
         .baseY = base,
@@ -273,6 +244,43 @@ static void RegisterCubeTree(Chunk *chunk, SurfaceAddress root,
             .minV = bounds->minZ - root.v,
             .maxV = bounds->maxZ - root.v
         };
+}
+
+bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
+                                  Chunk *staging, int sectionY)
+{
+    const WorldSurfaceSnapshot *snapshot = TerrainCubeContextSnapshot(context);
+    if (!snapshot || !staging) return false;
+    if (snapshot->context.kind != WORLD_SURFACE_HOME ||
+        TerrainCubeContextMode(context) == TERRAIN_FLAT) return true;
+    SurfaceCubeChunkKey key = staging->cubeKey;
+    uint32_t seed = snapshot->context.seed;
+    for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
+        SurfaceAddress root = {key.bodyId, key.face, key.u * CHUNK_SIZE + u,
+                               key.v * CHUNK_SIZE + v, 0};
+        TerrainCubeColumn column;
+        if (!TerrainCubeSampleColumn(context, root, &column)) return false;
+        const SurfaceTerrainSample *surface = &column.terrain;
+        int height = (int)lroundf(surface->elevation);
+        int y = height + 1;
+        if (sectionY != INT_MIN && SurfaceSectionYFromBlockY(y) != sectionY) continue;
+        WorldCell cell = ChunkGetLocalCell(staging, u, y, v);
+        if (cell.block != BLOCK_AIR) continue;
+        BlockType cover = BLOCK_AIR;
+        if (cell.waterVolume) {
+            float level = surface->seaLevel;
+            if (surface->landform.hasWater) level = fmaxf(level, surface->landform.waterLevel);
+            /* Confine shoreline plants to one or two submerged cells. */
+            if ((int)floorf(level) <= height + 2)
+                cover = TerrainHomeShoreCover(surface->biome, CubeFloraHash(root, 0x51a7u, seed));
+        } else if (height >= 4 && !surface->landform.hasWater) {
+            BlockType substrate;
+            if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;
+            cover = TerrainHomeGroundCover(surface, substrate, CubeFloraHash(root, 1327u, seed), seed);
+        }
+        if (cover != BLOCK_AIR && !ChunkSetLocalBlock(staging, u, y, v, cover)) return false;
+    }
+    return true;
 }
 
 bool TerrainCubeGenerateHomeTrees(const TerrainCubeContext *context,

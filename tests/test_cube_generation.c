@@ -192,6 +192,53 @@ static TerrainCubeContext *Context(void)
     return ContextWithMode(TERRAIN_FLAT);
 }
 
+static void TestGeneratedHomeCover(void)
+{
+    TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
+    const struct {
+        int u, v, radial;
+        BlockType block;
+        uint8_t water;
+    } fixtures[] = {
+        {2092, 1700, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
+        {2434, 5, 84, BLOCK_LEAF_LITTER, 0},       /* forest */
+        {1753, 2498, 96, BLOCK_BIG_BLUESTEM, 0},   /* dry ground in previous slab */
+        {2026, 1700, 76, BLOCK_AIR, 255},          /* deep water */
+        {3, 5, 162, BLOCK_AIR, 0}                  /* stone */
+    };
+    for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++) {
+        SurfaceAddress cell = {0, SURFACE_FACE_POS_X, fixtures[i].u, fixtures[i].v, fixtures[i].radial};
+        SurfaceCubeChunkKey key;
+        assert(SurfaceCubeChunkAt(cell, &key));
+        for (int pass = 0; pass < 3; pass++) {
+            Chunk *chunk = calloc(1, sizeof(*chunk));
+            assert(chunk);
+            if (pass == 0) {
+                assert(TerrainCubeGenerateChunk(context, key, chunk));
+            } else {
+                chunk->spherical = chunk->cubeGrid = true;
+                chunk->cubeKey = key;
+                assert(TerrainCubeGenerateChunkSection(context, chunk,
+                            SurfaceSectionYFromBlockY(cell.radial)));
+                assert(chunk->resolvedTerrainSectionCount == 1);
+            }
+            WorldCell actual = ChunkGetLocalCell(chunk, cell.u % CHUNK_SIZE, cell.radial, cell.v % CHUNK_SIZE);
+            assert(actual.block == fixtures[i].block && actual.waterVolume == fixtures[i].water);
+            ChunkClearBlockStorage(chunk);
+            free(chunk);
+        }
+    }
+    TerrainCubeContextRelease(context);
+    context = SeededContext(TERRAIN_FLAT, 1448040515u);
+    Chunk *chunk = calloc(1, sizeof(*chunk));
+    assert(chunk && TerrainCubeGenerateChunk(context, (SurfaceCubeChunkKey){0, SURFACE_FACE_POS_X, 120, 100}, chunk));
+    for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++)
+        assert(ChunkGetLocalBlock(chunk, u, 9, v) == BLOCK_AIR);
+    ChunkClearBlockStorage(chunk);
+    free(chunk);
+    TerrainCubeContextRelease(context);
+}
+
 static void TestCubeHomeTreeDecision(void)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
@@ -320,7 +367,12 @@ static void TestCubeHomeTreeDecision(void)
         assert(instance->anchor.y > -2.0f && instance->anchor.y < 18.0f);
         assert(fabsf(instance->anchor.x) < 24.0f &&
                fabsf(instance->anchor.z) < 24.0f);
-        assert(instance->height > 0.0f && instance->windResponse > 0.0f);
+        bool carpet = instance->vertexCount == 12 &&
+            BlockRenderShapeFor(ChunkGetLocalBlock(staging,
+                instance->rootAddress.u % CHUNK_SIZE, instance->rootAddress.radial,
+                instance->rootAddress.v % CHUNK_SIZE)) == BLOCK_RENDER_CARPET;
+        assert((carpet ? instance->height == 0.0f : instance->height > 0.0f) &&
+               instance->windResponse > 0.0f);
         assert(instance->cubeNative && SurfaceAddressIsValid(
             instance->rootAddress));
     }
@@ -1715,6 +1767,7 @@ int main(void)
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
+    TestGeneratedHomeCover();
     TestCubeHomeTreeDecision();
     TestCrossFaceCubeTreeGeneration();
     TestCubeMeshIdentity();
