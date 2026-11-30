@@ -27,6 +27,8 @@ Homeworld has switched to cube-grid/1 using cube base 9 plus the historical laye
 
 The [M5.4 baseline](docs/performance/homeworld-cga-2026-11-30/medians.tsv) records 21 captures before the separate vegetation change. The seam and corner CPU frame p95 medians exceeded the 16.7 ms budget at 23.908 and 25.218 ms. Both views saturated the 625-column pool and exceeded the settling budget.
 
+The [draw breakdown after ground cover](docs/performance/homeworld-draw-2026-11-30/README.md) identifies repeated section bounds in the main and shadow passes as the first optimization target. The same-revision control draw p95 was 16.240 ms at the seam and 17.679 ms at the corner against the 8 ms budget.
+
 ## Verified
 
 - 2026-11-29: The hydrology plugin returns a queryable sample after changing cube faces within one tile. At (127, 2047), five first snapshots after load returned the saved cell in under 0.01 ms on the development machine; the previous search took about 92 ms.

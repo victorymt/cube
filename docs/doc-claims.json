@@ -543,6 +543,15 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/homeworld-draw-2026-11-30/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/homeworld-draw-2026-11-30/seam.dsl",
+        "docs/performance/homeworld-draw-2026-11-30/corner.dsl",
+        "docs/performance/homeworld-draw-2026-11-30/draw-probe.c"
+      ]
+    },
     "docs/performance/cube-surface-matrix-2026-11-10.md": {
       "tier": "record",
       "trackCode": false,

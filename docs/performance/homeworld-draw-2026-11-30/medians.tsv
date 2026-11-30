@@ -1,0 +1,5 @@
+site	build	runs	cpu_frame_p95_ms	cpu_update_p95_ms	cpu_draw_p95_ms	upload_p95_ms	gpu_frame_p95_ms	requested	admitted	first_settled_frame
+seam	base	3	23.616	7.631	16.240	0.448	4.539	942	625	-1
+seam	timed	3	23.468	7.522	16.176	0.352	0.428	942	625	-1
+corner	base	3	26.694	9.340	17.679	0.461	7.655	1342	625	-1
+corner	timed	3	26.485	9.238	17.486	0.469	7.647	1342	625	-1

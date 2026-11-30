@@ -1,0 +1,7 @@
+site	run	complete_frames	slow_draw_wall_mean_ms	background_wall_mean_ms	background_main_cpu_mean_ms	world_prepare_wall_mean_ms	world_prepare_main_cpu_mean_ms	shadow_wall_mean_ms	shadow_main_cpu_mean_ms	world_main_wall_mean_ms	world_main_main_cpu_mean_ms	scene_and_ui_wall_mean_ms	scene_and_ui_main_cpu_mean_ms	end_drawing_wall_mean_ms	end_drawing_main_cpu_mean_ms	capture_and_audit_wall_mean_ms	capture_and_audit_main_cpu_mean_ms	resource_stats_wall_mean_ms	resource_stats_main_cpu_mean_ms
+seam	1	31	16.539	0.020	0.020	0.053	0.053	6.009	5.956	9.923	9.865	0.210	0.209	0.191	0.188	0.002	0.002	0.131	0.131
+seam	2	31	16.435	0.022	0.022	0.059	0.058	5.874	5.837	9.934	9.883	0.207	0.206	0.214	0.212	0.002	0.002	0.121	0.121
+seam	3	31	16.325	0.019	0.019	0.052	0.051	5.825	5.785	9.937	9.853	0.194	0.192	0.196	0.193	0.002	0.002	0.101	0.101
+corner	1	31	17.650	0.017	0.017	0.046	0.046	6.510	6.472	10.620	10.566	0.135	0.134	0.214	0.213	0.002	0.002	0.106	0.106
+corner	2	31	17.705	0.017	0.017	0.044	0.045	6.480	6.442	10.709	10.651	0.131	0.130	0.222	0.221	0.002	0.002	0.100	0.099
+corner	3	31	18.137	0.018	0.018	0.046	0.046	6.623	6.548	10.988	10.867	0.144	0.143	0.179	0.171	0.002	0.002	0.137	0.135
