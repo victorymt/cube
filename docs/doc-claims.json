@@ -619,6 +619,18 @@
         "scripts/run-scene.sh --scene-file <cube scene>"
       ]
     },
+    "docs/architecture/43-homeworld-landscape-2026-11-30.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "src/world/terrain_cube_chunk.c",
+        "src/world/cga_voxel.c",
+        "src/world/terrain.c",
+        "tests/test_cube_generation.c",
+        "tests/cube_surface_matrix.cases"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "docs/procedural-generation-analysis-2026-11-12.md": {
       "tier": "record",
       "trackCode": false,

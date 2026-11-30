@@ -50,6 +50,7 @@ new physical-simulation stages.
 | 40 | [intent-driven ground locomotion P8.1 (2026-11-14)](40-intent-driven-ground-locomotion-p8-1-2026-11-14.md) | actor-neutral ground intent/profile, ordinary walk/sprint/jump simulation, and one-tick Player state commit |
 | 41 | [unified player environment motion P8.2 (2026-11-14)](41-unified-player-environment-motion-p8-2-2026-11-14.md) | one intent/mode/profile pipeline for ground, water, space and floating, common collision, and a single Player body commit |
 | 42 | [tornado environment sample P8.3 (2026-11-14)](42-tornado-environment-sample-p8-3-2026-11-14.md) | tornado force fields in combined environment samples, chest-offset sampling, and app external-force consumption |
+| 43 | [Homeworld landscape generation (2026-11-30)](43-homeworld-landscape-2026-11-30.md) | Causes, proposed fixes and acceptance cases for missing seam structures and ground cover |
 
 Programmatic-generation review: [2026-11-12 procedural generation analysis](../procedural-generation-analysis-2026-11-12.md) records the current generation pipeline, determinism model, content gaps and suggested order.
 

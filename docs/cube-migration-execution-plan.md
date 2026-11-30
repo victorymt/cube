@@ -676,6 +676,8 @@ Code commit target: `test(cube): cover the Homeworld visual matrix`.
 
 **Status:** next
 
+Design and proposed production-entry tests are in the [Homeworld landscape review](architecture/43-homeworld-landscape-2026-11-30.md).
+
 M5.3 proved terrain, coverage, LOD and drawing across the full cube topology,
 but exposed a consumer-parity gap: map-space CGA planning cannot represent every
 face-edge, corner or polar cube chunk as one canonical map rectangle. Those
