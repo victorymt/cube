@@ -409,6 +409,8 @@ static void PerfWriteSlowDraw(FILE *file, double drawP95)
                    "Every timed draw stage needs a report key");
     int tailCount = 0;
     int complete = 0;
+    int droppedMissingStart = 0;
+    int droppedIncompleteStage = 0;
     double totalDrawMs = 0.0;
     PerfDrawStamp totals[PERF_STAGE_COUNT] = { 0 };
     for (int i = 0; i < collector.sampleCount; i++) {
@@ -416,7 +418,11 @@ static void PerfWriteSlowDraw(FILE *file, double drawP95)
         tailCount++;
         const PerfDrawTimeline *frame = &collector.sceneDrawFrames[i];
         PerfDrawStamp previous = frame->start;
-        bool valid = previous.wallMs > 0.0 && isfinite(previous.mainCpuMs);
+        if (!(previous.wallMs > 0.0 && isfinite(previous.mainCpuMs))) {
+            droppedMissingStart++;
+            continue;
+        }
+        bool valid = true;
         PerfDrawStamp elapsed[PERF_STAGE_COUNT];
         for (int s = 0; s < PERF_STAGE_COUNT; s++) {
             PerfDrawStamp end = frame->end[s];
@@ -426,7 +432,10 @@ static void PerfWriteSlowDraw(FILE *file, double drawP95)
                 valid = false;
             previous = end;
         }
-        if (!valid) continue;
+        if (!valid) {
+            droppedIncompleteStage++;
+            continue;
+        }
         complete++;
         totalDrawMs += collector.drawMs[i];
         for (int s = 0; s < PERF_STAGE_COUNT; s++) {
@@ -434,7 +443,17 @@ static void PerfWriteSlowDraw(FILE *file, double drawP95)
             totals[s].mainCpuMs += elapsed[s].mainCpuMs;
         }
     }
-    fprintf(file, "slow_draw_frames=%d\nslow_draw_complete_frames=%d\n", tailCount, complete);
+    /* Tail frames can be selected and then dropped when an instrumentation
+     * marker is missing or out of order. Report that separately: a run with no
+     * slow frames and a run whose markers silently broke would otherwise both
+     * show frames == complete == 0. */
+    fprintf(file,
+            "slow_draw_frames=%d\nslow_draw_complete_frames=%d\n"
+            "slow_draw_dropped_frames=%d\n"
+            "slow_draw_dropped_missing_start=%d\n"
+            "slow_draw_dropped_incomplete_stage=%d\n",
+            tailCount, complete, tailCount - complete, droppedMissingStart,
+            droppedIncompleteStage);
     if (complete == 0) return;
     fprintf(file, "slow_draw_wall_mean_ms=%.3f\n", totalDrawMs / complete);
     for (int s = 0; s < PERF_STAGE_COUNT; s++) {
@@ -460,12 +479,43 @@ static void PerfWriteReport(PerfStreamingStats streaming)
     double gpuP95 = PerfPercentile(gpuValues, gpuCount, 0.95);
     for (int i = 0; i < gpuCount; i++) gpuTotal += gpuValues[i];
     uint64_t drawCalls = PerfSumCounter(-1);
+    const PerfStreamingStats *warm = &collector.warmupStreaming;
+    /* Budget verdicts below use the same sample window as the `sample_*`
+     * fields: warmup counters are subtracted from the lifetime counters. A run
+     * that rejected submissions or fell back to synchronous rebuilds before the
+     * window opened must not fail a window that was healthy, and vice versa.
+     * The lifetime peaks stay informative but no longer decide a target --
+     * they are bounded by the fixed job arrays, so `peak <= capacity` could
+     * never be false. */
+    uint64_t sampleGenerationQueueFull =
+        streaming.generationQueueFullEvents - warm->generationQueueFullEvents;
+    uint64_t sampleMeshQueueFull =
+        streaming.meshQueueFullEvents - warm->meshQueueFullEvents;
+    uint64_t sampleSyncRebuilds = streaming.syncRebuilds - warm->syncRebuilds;
     bool cpuPass = true;
     bool gpuPass = true;
     bool uploadPass = true;
-    bool syncPass = streaming.syncRebuilds == 0;
-    bool queuePass = streaming.generationQueuePeak <= MAX_CHUNK_GEN_JOBS &&
-                     streaming.meshQueuePeak <= MAX_CHUNK_MESH_JOBS;
+    bool syncPass = sampleSyncRebuilds == 0u;
+    /* What this target guards: a queue that stayed full across the sampling
+     * window, which is the gate `docs/cube-migration-execution-plan.md` states
+     * ("no sustained generation or mesh queue-full state during accepted
+     * samples"; raw event counts are recorded separately).
+     *
+     * The input is `longestQueueFullStreak`, built in PerfEndFrame() from "did a
+     * queue-full counter grow this frame"; the counters grow only at a rejected
+     * submission, never at an observation point. A momentarily saturated queue
+     * that never turns a request down therefore leaves the streak at zero and
+     * passes -- a healthy state cannot be reported as a failure. Conversely a
+     * single transient refusal does not fail a 600-frame sample either: the
+     * budget is about "sustained", so the verdict trips only when refusals
+     * persist for as long as the stability window (PERF_STABILITY_FRAMES
+     * consecutive sampling frames).
+     *
+     * The lifetime peaks stay in the report as context and no longer decide a
+     * target: they count `inUse && !done` over fixed-size job arrays, so
+     * `peak <= capacity` could never be false and the old comparison measured
+     * nothing. */
+    bool queuePass = collector.longestQueueFullStreak < PERF_STABILITY_FRAMES;
     bool threadPass =
         collector.resourcePeak.workerThreadsConfigured <=
             MAX_BACKGROUND_WORKER_THREADS &&
@@ -524,11 +574,10 @@ static void PerfWriteReport(PerfStreamingStats streaming)
     fprintf(file, "process_peak_rss_bytes=%llu\n", (unsigned long long)ProcessPeakRssBytes());
     fprintf(file, "generation_canceled=%llu\n", (unsigned long long)streaming.generationCanceled);
     fprintf(file, "mesh_canceled=%llu\n", (unsigned long long)streaming.meshCanceled);
-    const PerfStreamingStats *warm = &collector.warmupStreaming;
     fprintf(file, "sample_generation_queue_full_events=%llu\n",
-            (unsigned long long)(streaming.generationQueueFullEvents - warm->generationQueueFullEvents));
+            (unsigned long long)sampleGenerationQueueFull);
     fprintf(file, "sample_mesh_queue_full_events=%llu\n",
-            (unsigned long long)(streaming.meshQueueFullEvents - warm->meshQueueFullEvents));
+            (unsigned long long)sampleMeshQueueFull);
     fprintf(file, "sample_queue_full_longest_streak_frames=%d\n", collector.longestQueueFullStreak);
     if (collector.sceneSample)
         fprintf(file, "first_settled_frame=%d\n", collector.firstSettledFrame);
@@ -559,6 +608,7 @@ static void PerfWriteReport(PerfStreamingStats streaming)
     fprintf(file, "frustum_culled=%llu\n", (unsigned long long)PerfSumCandidates(2));
     fprintf(file, "visible_chunks=%llu\n", (unsigned long long)PerfSumCandidates(3));
     fprintf(file, "sync_rebuilds=%llu\n", (unsigned long long)streaming.syncRebuilds);
+    fprintf(file, "sample_sync_rebuilds=%llu\n", (unsigned long long)sampleSyncRebuilds);
     fprintf(file, "mesh_snapshot_bytes=%llu\n", (unsigned long long)streaming.meshSnapshotBytes);
     fprintf(file, "generation_submitted=%llu\n", (unsigned long long)streaming.generationSubmitted);
     fprintf(file, "generation_completed=%llu\n", (unsigned long long)streaming.generationCompleted);
@@ -697,6 +747,8 @@ PerfFrameDiagnostics PerfGetFrameDiagnostics(void)
 bool PerfIsEnabled(void) { return collector.enabled; }
 int PerfFrameIndex(void) { return collector.frame; }
 bool PerfRouteComplete(void) { return collector.frame >= PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES; }
+int PerfWarmupFrames(void) { return PERF_WARMUP_FRAMES; }
+int PerfSampleFrames(void) { return PERF_SAMPLE_FRAMES; }
 
 void PerfBeginFrame(void)
 {

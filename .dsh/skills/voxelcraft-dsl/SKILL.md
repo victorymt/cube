@@ -42,7 +42,7 @@ metadata:
 3. **执行**：在 `src/app/game_debug.c` 的 `GameDispatchDebugCommandValue` 分发链里接上。按域放进对应的 `GameDebug*Dispatch`。**注意 `game_debug.c` 有 2100 行上限**（`make test-architecture` 强制），接近上限时把新域拆成独立 `game_debug_<domain>.{h,c}`，像 `game_debug_world.c` 那样——由 `game_debug.c` 调一个 `bool GameDebug<Domain>Dispatch(game, command)`。 <!-- volatile-counts:allow -->
 可选数值参数要区分省略和非法尾串：例如 `weather tornado force 0.7 360 far` 应报错。
 
-4. **回复**：用 `DebugControlReply`，格式 `DEBUG_CONTROL <域> <ok|error> key=value...`。命令失败时调用 `GameDebugMarkCommandError` 让 DSL 块中止，不要只打日志。例如 `save` 写入失败会以 `save_failed` 中止当前块。
+4. **回复**：用 `DebugControlReply`，格式 `DEBUG_CONTROL <域> <ok|error> key=value...`。命令失败时调用 `GameDebugMarkCommandError` 让 DSL 块中止，不要只打日志。例如 `save` 写入失败会以 `save_failed` 中止当前块。**失败也必须回复**：只标记不回复会让 `--debug-stdin` 客户端一直等到超时（`cell inspect address` 的非法地址和重复 `stream profile` 都曾如此），stdin 路径的命令因此至少要保证每个分支都有 `ok` 或 `error` 行。
 5. **文档 + 测试**：见下。
 
 新模块要同时补 `tests/test_architecture.sh` 的归属断言，否则下一个人会把逻辑搬回 `game_debug.c`。

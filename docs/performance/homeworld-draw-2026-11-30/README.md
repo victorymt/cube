@@ -21,6 +21,10 @@ Each entry is the median of three per-process p95 values. Draw medians differed 
 
 Each run contributed 31 complete frames at or above its unrounded draw p95, including the threshold frame. The table pools the 93 selected frames per site. Each stage shows mean wall time and mean main-thread CPU time measured between the same pair of markers. Draw and update use the existing monotonic wall-clock budget. GPU timing covers the world pass and is asynchronous. [Eight stages for every run](slow-draw.tsv)
 
+A run selects tail frames and then discards the ones whose markers are unusable. Three counts make that visible instead of leaving a run with no usable tail looking exactly like a fast run: `slow_draw_dropped_frames` is how many selected frames were discarded, and `slow_draw_dropped_missing_start` plus `slow_draw_dropped_incomplete_stage` splits it by cause. The first cause means the frame has no update-boundary start stamp, the second means a stage stamp is missing or out of order. Both identities below hold by construction in `PerfWriteSlowDraw`, and `tests/test_perf.c` asserts them, so broken markers become a reported number rather than a silent zero.
+
+Two window-shaped fields join the slow-frame counts in the same report. `sample_sync_rebuilds` is what `sync_rebuild_target` compares, so a synchronous fallback during warmup no longer fails a healthy sample. `sample_queue_full_longest_streak_frames` is what `queue_capacity_target` compares; the two `sample_*_queue_full_events` counters are recorded beside it as evidence, and every `*QueueFullEvents` counter now grows only when a submission is actually refused rather than once per frame that merely observed a saturated queue. See [reading older reports](#reading-older-reports) before comparing these verdicts with the archived key/value files.
+
 | Site | Slow draw wall, ms | Main world wall / CPU, ms | Shadow wall / CPU, ms | Main + shadow share of draw wall | EndDrawing wall, ms | Resource stats wall, ms |
 |---|---:|---:|---:|---:|---:|---:|
 | Seam | 16.433 | 9.931 / 9.867 | 5.903 / 5.859 | 96.4% | 0.200 | 0.118 |
@@ -52,17 +56,29 @@ runs=$(mktemp -d)
 for repeat in 1 2 3; do
     for site in seam corner; do
         scripts/run-scene.sh --no-trace --timeout 240 --scene-file "$record/$site.dsl" \
-            --run-dir "$runs/$site/run$repeat" || exit 1
+            --run-dir "$runs/$site/run$repeat" --force || exit 1
     done
 done
 ```
 
-For function timings, link the same normal-build objects with GNU ld wrappers. Repeat the loop with `--binary "$runs/draw-probe"` and fresh run directories. Each `game.log` contains one `DRAW_PROBE` line per pass with the count and mean wall time over the 600 frames.
+`--force` is deliberate: a rerun into an existing directory would otherwise be refused, and the archived commands above are meant to be repeated. It only clears the run directory it is given.
+
+For function timings, link the same normal-build objects with GNU ld wrappers. Repeat the loop with `--binary "$runs/draw-probe"` and fresh run directories. Each `game.log` contains one `DRAW_PROBE` line per pass with the count and mean wall time over the measured frames.
+
+The probe asks the collector for the window shape (`PerfWarmupFrames` and `PerfSampleFrames`) instead of repeating 120 and 600 itself. A test build shrinks both, and a probe carrying its own literals would then time the wrong frames or none at all. Opening a pass remembers the pass it replaced, so the enclosing pass keeps accumulating across a nested one and both still print; each pass prints on the frame that completes its window and starts a fresh window if the process samples again.
 
 ```bash
 cc -O2 -std=c11 -pthread -Isrc -Ibuild/raylib/raylib-6.0/src "$record/draw-probe.c" \
-    -Wl,--wrap={DrawWorld,DrawWorldShadowMap,ChunkWithinCoverageAdmission,ChunkWithinDrawDistance,SurfaceChunkRenderTransform,SurfaceChunkRenderBounds} \
+    -Wl,--wrap=DrawWorld -Wl,--wrap=DrawWorldShadowMap \
+    -Wl,--wrap=ChunkWithinCoverageAdmission -Wl,--wrap=ChunkWithinDrawDistance \
+    -Wl,--wrap=SurfaceChunkRenderTransform -Wl,--wrap=SurfaceChunkRenderBounds \
     -Wl,--start-group build/normal/modules/*.a -Wl,--end-group \
     build/raylib/raylib-6.0/src/libraylib.a -lwayland-cursor -lwayland-egl -lwayland-client \
     -lxkbcommon -lX11 -lGL -lm -pthread -ldl -lrt -o "$runs/draw-probe"
 ```
+
+The `--wrap` flags are spelled out one per symbol because the brace form `-Wl,--wrap={A,B}` is not portable. Brace expansion is a bash and zsh extension rather than a POSIX feature, so the form silently stays a single literal argument wherever `/bin/sh` is `dash` (Debian and Ubuntu, Makefile recipes, `sh -c`), and `ld` then reports `cannot find DrawWorldShadowMap` for every symbol but the first. Quoting the argument produces the same five errors in any shell. The line above was compiled against a `BUILD_ROOT` other than `build` by substituting that root for `build` in the two library paths.
+
+## Reading older reports
+
+`queue_capacity_target` no longer means what the older key/value files in this directory and in [the seven-site baseline](../homeworld-cga-2026-11-30/medians.tsv) recorded. It used to compare the lifetime queue peaks with the fixed job-array sizes, a comparison that cannot fail because the peaks are counted over those same arrays; a `generation_queue_peak=64` line therefore always came with `pass`. It now fails only on a sustained queue-full state inside the sample window, measured as `sample_queue_full_longest_streak_frames` reaching the stability window, and the peaks are context instead of a verdict. The other two window-shaped values are `sample_sync_rebuilds`, which is what `sync_rebuild_target` compares, and the two `sample_*_queue_full_events` counters, which are recorded as evidence but do not decide the verdict on their own. A `pass` from either era means "this budget did not trip"; compare the fields before drawing a conclusion across the two.

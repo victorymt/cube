@@ -67,7 +67,6 @@ typedef struct GameStreamAuditState {
     int elapsedFrames;
     int staleSections;
     bool active;
-    bool profiling;
     struct {
         int focusCx;
         int focusCz;

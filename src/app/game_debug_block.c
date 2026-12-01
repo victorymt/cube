@@ -297,6 +297,9 @@ static void CellInspect(GameRuntime *game)
         SurfaceAddress address = {WorldCurrentSurfaceId(),
             (SurfaceFace)game->debugControl.cellInspectFace, x, z, y};
         if (!SurfaceAddressIsValid(address) || !WorldIsSurfaceActive()) {
+            DebugControlReply(&game->debugControl,
+                              "DEBUG_CONTROL cell inspect error "
+                              "reason=invalid_address\n");
             BlockCommandError(game, "cell_inspect_invalid_address");
             return;
         }

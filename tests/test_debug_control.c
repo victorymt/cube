@@ -45,13 +45,15 @@ static void TestCommandStream(void)
     DebugControlInitFds(&control, true, inputPipe[0], outputPipe[1]);
     const char *commands =
         "\n START \r\nscreenshot\nstatus\npause on\npause off\nworld topology\nwater debug on\nwater debug through on\n"
-        "water debug\nwater debug through\nwater debug off\nstream audit 3\n"
+        "water debug\nwater debug through\nwater debug off\nstream profile\n"
+        "stream audit 3\n"
         "stream audit at 15 110 -252 4\nstream wait\nstream wait 45\n"
         "save\nload\nmap\n"
         "fluid inspect\nfluid inspect 1 72 -4\n"
         "fluid set 1 72 -4 127\nfluid step 25\n"
         "block inspect Coral Limestone\nblock set 17 81 -9 Glass\n"
         "block gallery -8 81 14\n"
+        "cell inspect address 0 3 1032 10\n"
         "flora inspect Silver Birch\nflora sample 12 -9\n"
         "flora gallery -20 80 30\nflora near 48\n"
         "teleport 1.5 72.0 -4.25 3.14 -0.4\n"
@@ -88,6 +90,7 @@ static void TestCommandStream(void)
     assert(!control.waterDebugThrough);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_WATER_DEBUG);
     assert(!control.waterDebugEnabled);
+    assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_STREAM_PROFILE);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_STREAM_AUDIT);
     assert(control.streamAuditRadius == 3);
     assert(control.streamAuditUsePlayerPosition);
@@ -123,6 +126,11 @@ static void TestCommandStream(void)
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_BLOCK_GALLERY);
     assert(control.blockGalleryX == -8 && control.blockGalleryY == 81 &&
            control.blockGalleryZ == 14);
+    assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+    assert(control.cellInspectByAddress);
+    assert(control.cellInspectFace == 0);
+    assert(control.cellInspectX == 3 && control.cellInspectZ == 1032 &&
+           control.cellInspectY == 10);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_FLORA_INSPECT);
     assert(strcmp(control.floraQuery, "silver birch") == 0);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_FLORA_SAMPLE);
@@ -223,6 +231,71 @@ static void TestBlockCommands(void)
     assert(DebugControlParseText(
                &control, "block gallery 1000001 2 3") ==
            DEBUG_CONTROL_COMMAND_INVALID);
+}
+
+static void TestCellInspectAddressBounds(void)
+{
+    DebugControl control;
+    DebugControlInit(&control, true);
+
+    /* Valid addresses: face is a SurfaceFace ordinal (0-5), U/V are face-block
+     * coordinates (0-4095) and RADIAL keeps the block-coordinate range. */
+    assert(DebugControlParseText(
+               &control, "cell inspect address 4 4093 1032 10") ==
+           DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+    assert(control.cellInspectByAddress);
+    assert(control.cellInspectFace == 4);
+    assert(control.cellInspectX == 4093 && control.cellInspectZ == 1032 &&
+           control.cellInspectY == 10);
+    assert(DebugControlParseText(
+               &control, "cell inspect address 0 0 0 -1000000") ==
+           DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+    assert(control.cellInspectFace == 0 && control.cellInspectX == 0 &&
+           control.cellInspectY == -1000000 && control.cellInspectZ == 0);
+
+    /* Out-of-range addresses must not parse as CELL_INSPECT at all, and must
+     * not overwrite the last accepted target. These three used to be written
+     * unconditionally and rejected later by the surface contract, which made an
+     * invalid DSL line look like a runtime failure instead of a parse failure. */
+    control.cellInspectByAddress = false;
+    control.cellInspectFace = -1;
+    control.cellInspectX = -1;
+    control.cellInspectY = -1;
+    control.cellInspectZ = -1;
+    const char *invalid[] = {
+        "cell inspect address 99 5000 5000 3",
+        "cell inspect address 0 9999 0 0",
+        "cell inspect address 0 0 4096 0",
+        "cell inspect address 6 0 0 0",
+        "cell inspect address -1 0 0 0",
+        "cell inspect address 0 -1 0 0",
+        "cell inspect address 0 0 0 1000001",
+        "cell inspect address 0 0 0 -1000001"
+    };
+    for (unsigned index = 0;
+         index < sizeof(invalid) / sizeof(invalid[0]); index++) {
+        DebugControlCommand command =
+            DebugControlParseText(&control, invalid[index]);
+        assert(command != DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+        assert(!control.cellInspectByAddress);
+        assert(control.cellInspectFace == -1);
+        assert(control.cellInspectX == -1 && control.cellInspectY == -1 &&
+               control.cellInspectZ == -1);
+    }
+
+    /* A trailing token is not a valid address either. */
+    assert(DebugControlParseText(
+               &control, "cell inspect address 0 3 1032 10 extra") !=
+           DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+
+    /* The non-address form keeps its own range check and clears the flag. */
+    assert(DebugControlParseText(&control, "cell inspect 1 -2 3") ==
+           DEBUG_CONTROL_COMMAND_CELL_INSPECT);
+    assert(!control.cellInspectByAddress);
+    assert(control.cellInspectX == 1 && control.cellInspectY == -2 &&
+           control.cellInspectZ == 3);
+    assert(DebugControlParseText(&control, "cell inspect 1000001 0 0") !=
+           DEBUG_CONTROL_COMMAND_CELL_INSPECT);
 }
 
 static void TestSurfacePoseCommand(void)
@@ -912,6 +985,7 @@ int main(void)
     TestLongReply();
     TestCommandStream();
     TestBlockCommands();
+    TestCellInspectAddressBounds();
     TestSurfacePoseCommand();
     TestFloraCommands();
     TestTerrainMapCommands();

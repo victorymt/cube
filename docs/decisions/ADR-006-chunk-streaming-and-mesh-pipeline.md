@@ -109,3 +109,11 @@ chunk, so a later section job cannot lose the exact/LOD ownership record.
 A stone slab leaves the side of an adjacent full block visible above its top.
 
 The scene profiler records process peak RSS, generation cancellations, and queue-full events after warmup. Its stationary window also records the longest consecutive run of queue-full frames.
+
+The budget verdicts that read streaming counters use that same window: `syncPass`
+compares windowed synchronous rebuilds, and `queuePass` fails only on a sustained
+queue-full state (consecutive sampling frames at or beyond the stability window).
+Queue-full event counters are incremented at a rejected submission, never at a
+point that merely observes a saturated queue, so an idle observation cannot
+accumulate towards the verdict. Lifetime peaks stay in the report as context;
+they are bounded by the fixed job arrays and therefore decide nothing.

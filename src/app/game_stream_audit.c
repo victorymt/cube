@@ -518,21 +518,30 @@ void GameStreamAuditStart(GameRuntime *game)
 
 bool GameStreamProfileStart(GameRuntime *game)
 {
-    if (game->perfMode || !PerfStartSceneSample("scene-perf.keyvalue", WorldGetSeed(),
-                                                ChunksRenderDistance())) return false;
+    /* The dispatcher only marks the command failed; the matching
+     * DEBUG_CONTROL error line is emitted here, next to the success reply, so
+     * a stdio client never waits for a reply that no branch sends. */
+    if (game->perfMode ||
+        !PerfStartSceneSample("scene-perf.keyvalue", WorldGetSeed(),
+                              ChunksRenderDistance())) {
+        DebugControlReply(&game->debugControl,
+                          "DEBUG_CONTROL stream profile error "
+                          "reason=stream_profile_unavailable\n");
+        return false;
+    }
     ClearWindowState(FLAG_VSYNC_HINT);
     SetTargetFPS(0);
-    game->streamAudit.profiling = true;
+    game->streamProfiling = true;
     DebugControlReply(&game->debugControl, "DEBUG_CONTROL stream profile ok report=scene-perf.keyvalue\n");
     return true;
 }
 
 void GameStreamAuditFrame(GameRuntime *game)
 {
-    if (game && game->streamAudit.profiling && PerfReportWritten()) {
+    if (game && game->streamProfiling && PerfReportWritten()) {
         SetWindowState(FLAG_VSYNC_HINT);
         SetTargetFPS(60);
-        game->streamAudit.profiling = false;
+        game->streamProfiling = false;
     }
     if (!game) return;
     GameStreamWaitFrame(game);

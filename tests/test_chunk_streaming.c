@@ -871,6 +871,10 @@ static void TestFullQueueLeavesDirtyChunkForLater(void)
     ChunkStreamingStats stats = ChunksGetStreamingStats();
     assert(stats.meshSubmitted == 0);
     assert(stats.syncRebuilds == 0);
+    /* Finding no free slot is an observation, not a refusal: nothing was turned
+     * down, the chunk simply stays dirty for the next frame. Counting it made
+     * the event counter grow with the frame rate. */
+    assert(stats.meshQueueFullEvents == 0);
     assert(ChunksTestChunkDirty(0));
     ChunkDiagnostics diagnostics = { 0 };
     ChunksCaptureDiagnostics(&diagnostics);
@@ -981,6 +985,13 @@ static void TestFullGenerationQueueDoesNotFallBackToMainThread(void)
     ChunksTestResetScheduler();
     ChunksTestFillGenerationQueue();
 
+    /* Seeding the full queue is a fixture: it publishes the blocked reason but
+     * is not a refused submission, so it must not move the event counter. A
+     * counter that also grew on the fixture could not be compared with
+     * `meshQueueFullEvents`, which only counts refusals. */
+    ChunkStreamingStats seeded = ChunksGetStreamingStats();
+    assert(seeded.generationQueueFullEvents == 0);
+
     UpdateChunks(&(ChunkStreamingRequest){
         .position = { 0.5f, 80.0f, 0.5f },
         .effectiveRenderDistance = MIN_RENDER_DISTANCE_CHUNKS
@@ -991,6 +1002,9 @@ static void TestFullGenerationQueueDoesNotFallBackToMainThread(void)
     assert(stats.generationCompleted == 0);
     assert(stats.generationQueuePeak == MAX_CHUNK_GEN_JOBS);
     assert(GetActiveChunkCount() == 0);
+    /* Every chunk this frame tried to submit was refused, and each refusal
+     * counted exactly once. */
+    assert(stats.generationQueueFullEvents > 0);
 
     ChunkDiagnostics diagnostics = { 0 };
     ChunksCaptureDiagnostics(&diagnostics);

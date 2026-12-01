@@ -12,7 +12,7 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. `surface debug home` and `surface debug cube` both activate Home cube-grid; `surface debug home` no longer creates a legacy baseline.
 
-Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84).
+Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84). Every section a decoration stage materializes is now also resolved, so a crown that reaches above the ground shell no longer leaves a section that streaming calls ready and never bases.
 
 ## Open blockers
 
@@ -28,6 +28,8 @@ Homeworld has switched to cube-grid/1 using cube base 9 plus the historical laye
 The [M5.4 baseline](docs/performance/homeworld-cga-2026-11-30/medians.tsv) records 21 captures before the separate vegetation change. The seam and corner CPU frame p95 medians exceeded the 16.7 ms budget at 23.908 and 25.218 ms. Both views saturated the 625-column pool and exceeded the settling budget.
 
 The [draw breakdown after ground cover](docs/performance/homeworld-draw-2026-11-30/README.md) identifies repeated section bounds in the main and shadow passes as the first optimization target. The same-revision control draw p95 was 16.240 ms at the seam and 17.679 ms at the corner against the 8 ms budget.
+
+The scene profiler's queue and synchronous-rebuild budgets read the sampling window, not process lifetime: `queue_capacity_target` fails only on a sustained queue-full state and `sync_rebuild_target` compares `sample_sync_rebuilds`. Lifetime queue peaks stay in the report as context. Reports from before this change recorded those budgets with a peak-versus-array-size comparison that could not fail, so their `pass` is not the same statement.
 
 ## Verified
 

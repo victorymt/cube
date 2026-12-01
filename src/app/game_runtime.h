@@ -172,6 +172,10 @@ typedef struct GameRuntime {
   int chunkWorkerCount;
 
   bool perfMode;
+  /* A `stream profile` sample is in flight: VSync is off and the perf
+   * collector is filling its window. Kept outside GameStreamAuditState
+   * because GameStreamAuditStart() replaces that struct as a whole. */
+  bool streamProfiling;
   bool debugControlEnabled;
   bool manualInputEnabled;
   bool debugStdinEnabled;

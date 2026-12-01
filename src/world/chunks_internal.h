@@ -203,6 +203,11 @@ void UpdateQueuePeaksLocked(void);
 ChunkLodStats ChunksGetLodStatsLocked(void);
 void ChunkDiagnosticsRecordReason(const char *reason);
 void ChunkDiagnosticsRecordReasonLocked(const char *reason);
+/* Publish the last scheduler event without touching the queue-full counters. Use
+ * this for observations and test fixtures; the counting entry points mean "a
+ * submission was refused". */
+void ChunkDiagnosticsNoteReason(const char *reason);
+void ChunkDiagnosticsNoteReasonLocked(const char *reason);
 void ChunkDiagnosticsRecordReasonAtLocked(const char *reason, int cx,
                                           int sectionY, int cz,
                                           bool hasSection);

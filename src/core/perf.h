@@ -44,6 +44,10 @@ typedef struct PerfFrameDiagnostics {
 } PerfFrameDiagnostics;
 
 void PerfConfigure(bool enabled, const char *reportPath, const char *baselinePath);
+/* Read-only window shape, so external probes time the same frames the collector
+ * measures instead of hardcoding the defaults (the test build shrinks them). */
+int PerfWarmupFrames(void);
+int PerfSampleFrames(void);
 /* Counters and nonblocking GPU queries, without enabling the perf route. */
 void PerfEnableDiagnostics(void);
 PerfFrameDiagnostics PerfGetFrameDiagnostics(void);

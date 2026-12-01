@@ -829,7 +829,20 @@ wall-clock timestamp, and locations use chunk/section indices, not blocks.
 
 `stream profile` starts an uncapped stationary measurement at the current scene camera. The first 120 frames warm up the scene. The following 600 frames feed `scene-perf.keyvalue` in the run directory. Use `wait until perf.report_written` before reading the report. A value of -1 for `first_settled_frame` means the queues and workers never stayed idle for 30 consecutive frames in the window. Run each sample in a fresh process for an independent peak RSS.
 
+Sampling clears the window's VSync hint and frame-rate cap; both are restored as soon as the report is written, so a scene must wait for `perf.report_written` before asserting `render.vsync`. While a sample is running, `stream audit` and `stream wait` are rejected with `stream_operation_in_progress` instead of starting. A second `stream profile` also fails — either because the sample is still running or because a report was already written — and replies:
+
+```text
+DEBUG_CONTROL stream profile ok report=scene-perf.keyvalue
+DEBUG_CONTROL stream profile error reason=stream_profile_unavailable
+```
+
+A successful start is followed by the usual `DEBUG_SCRIPT complete`; the error reply also fails the current block with `DEBUG_SCRIPT error ... code=callback`.
+
 The report selects frames whose draw wall time reaches or exceeds that run's unrounded nearest-rank `cpu_draw_p95_ms`, including ties. Compare `slow_draw_complete_frames` to `slow_draw_frames` before using the breakdown. The complete frames contribute to `slow_draw_wall_mean_ms` and to each stage's `slow_draw_<stage>_wall_mean_ms` and `slow_draw_<stage>_main_cpu_mean_ms`. The eight wall means add up to the draw mean within report rounding. Main CPU measures time scheduled on the game thread. GPU queries have a separate sample window around the world pass.
+
+A selected frame whose stage markers are missing or out of order is dropped rather than averaged into the breakdown. `slow_draw_dropped_frames` counts those drops and splits into `slow_draw_dropped_missing_start` (no draw start marker) and `slow_draw_dropped_incomplete_stage` (a stage interval was missing or negative), so `slow_draw_frames - slow_draw_complete_frames == slow_draw_dropped_frames`. A run with no slow frames and a run whose instrumentation broke both print `complete=0`; the drop counters are what separates them.
+
+The queue and synchronous-rebuild budgets are window-shaped like the `sample_*` fields: `sync_rebuild_target` compares `sample_sync_rebuilds`, and `queue_capacity_target` fails only on a sustained queue-full state (`sample_queue_full_longest_streak_frames` reaching the stability window), never on a single refused submission and never on a momentary saturation that refused nothing. The lifetime `sync_rebuilds` and the queue peaks remain in the report as context.
 
 | Stage | Interval ends after |
 |---|---|
@@ -998,6 +1011,7 @@ rendered surface cached while only the camera and marker state are unchanged.
 ### Streaming
 
 ```text
+stream profile
 stream wait [FRAMES]
 stream audit [RADIUS]
 stream audit at X Y Z [RADIUS]
@@ -1178,7 +1192,7 @@ structure fields.
 spaces, hyphens, underscores, and letter case are equivalent. It reports the
 resolved ID and name, face textures, render shape, collision, translucency,
 material response, and Stage 05 membership. `block set` resolves the target through the active `SurfaceContract`; physical cube cells record a volume-preserving cube edit in the shared undo history, while the legacy map backend keeps the ordinary persistent `SetBlock` path. It requires the target cell to be loaded, reads the result back through the contract, and reports the submitted coordinate plus its canonical spherical cell.
-The address form reads the exact surface cell on the active body. Use `wait until cell.known` when streaming is still in progress.
+The address form reads the exact surface cell on the active body. Use `wait until cell.known` when streaming is still in progress. It accepts only a valid address: `FACE` is `0`-`5`, `U` and `V` are `0`-`4095`, and `RADIAL` shares the block-coordinate range of `cell inspect X Y Z`. An out-of-range address does not parse, so the DSL reports an unknown command instead of reaching the surface contract; a valid address that the active body rejects replies `DEBUG_CONTROL cell inspect error reason=invalid_address` and fails the block.
 `cell inspect` resolves the target through the active `SurfaceContract` and
 reports block plus authoritative water volume, submerged state and plant flood
 tolerance. `undo` and `redo` apply the ordinary volume-aware edit history. It is
@@ -2030,6 +2044,21 @@ exit 0
 * `command rejected: not_playing` or `not_in_surface_world`: issue `start` and
   wait for `game.screen == "playing"` before the command; surface-only commands
   cannot run in space or from the menu.
+* `command rejected: stream_operation_in_progress`: a `stream audit` or
+  `stream wait` was issued while another one, or a `stream profile` sample, still
+  owns the streaming pipeline. Wait for the running operation to reply, or for
+  `stream.audit_complete` to become true, before starting another.
+* `DEBUG_CONTROL cell inspect error reason=invalid_address`: the parsed address is
+  in range but the active body or world state rejects it; check that the address
+  form is correct for the current surface world.
+* `DEBUG_CONTROL stream profile error reason=stream_profile_unavailable`: a
+  sample is already running, a report already exists for this process, or the
+  process was started with `--perf`. Run each sample in a fresh process.
+* `unknown debug command`: either the name is misspelled, or a numeric argument
+  is outside the range the parser accepts. The parser deliberately rejects
+  out-of-range arguments instead of forwarding them, so a bad `cell inspect
+  address FACE U V RADIAL` (face `0`-`5`, U/V `0`-`4095`) and a bad `block set`
+  coordinate both surface here rather than as a runtime error.
 * `use the DSL exit statement instead of quit`: replace `quit` with `exit N`.
 * `code=syntax` at EOF or a brace: send the complete `repeat` block, including
   its closing `}`, in one stdin sequence. Keep `exit` last at top level.

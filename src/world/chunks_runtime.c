@@ -820,7 +820,10 @@ void RebuildDirtyChunkMeshes(Vector3 focusPosition)
         if (availableSlots < submissionLimit) {
             submissionLimit = availableSlots;
             if (availableSlots == 0) {
-                ChunkDiagnosticsRecordReason("mesh_queue_full");
+                /* Observation, not a refusal: this frame simply found no free
+                 * slot and will try again next frame. Counting it here made
+                 * `mesh_queue_full` grow with the frame rate. */
+                ChunkDiagnosticsNoteReason("mesh_queue_full");
             }
         }
     }
@@ -888,7 +891,11 @@ bool ChunksRebuildDirtySectionMesh(Chunk *chunk, ChunkSection *section)
     if (genWorkerThreadsStarted == 0u) {
         ChunkDiagnosticsRecordReason("mesh_workers_unavailable");
     } else if (queueSaturated) {
-        ChunkDiagnosticsRecordReason("mesh_queue_full");
+        /* A policy fallback, not a refusal: no submission was attempted, the
+         * work is done synchronously instead and counted in `syncRebuilds`.
+         * SubmitMeshJob() is what increments `meshQueueFullEvents`, and only
+         * when it actually has to turn a request down. */
+        ChunkDiagnosticsNoteReason("mesh_queue_full");
     }
     double startedMs = ChunkNowMs();
     RebuildChunkSectionMeshSync(chunk, section);
@@ -1254,7 +1261,7 @@ void ChunksTestFillGenerationQueue(void)
         chunkGenJobs[i].queued = ChunkTaskQueuePush(
             &generationTaskQueue, 0, i, chunkGenJobs[i].queueSequence);
     }
-    ChunkDiagnosticsRecordReasonLocked("generation_queue_full");
+    ChunkDiagnosticsNoteReasonLocked("generation_queue_full");
     UpdateQueuePeaksLocked();
     pthread_mutex_unlock(&genMutex);
 }

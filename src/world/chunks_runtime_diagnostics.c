@@ -6,10 +6,17 @@
 
 static ChunkDiagnosticsEvent chunkDiagnosticsLastEvent = { .reason = "none" };
 
-void ChunkDiagnosticsRecordReasonLocked(const char *reason)
+/* Publishing "what the scheduler last did" and counting "how often a submission
+ * was refused" are different jobs, and the `*QueueFullEvents` counters mean only
+ * the second one. `ChunkDiagnosticsRecordReason*` does both: every call site that
+ * passes a `*_queue_full` reason to it really did turn a submission down, so the
+ * two queues stay comparable. A call site that only publishes state -- a
+ * saturated observation, a test fixture -- must use ChunkDiagnosticsNoteReason*
+ * instead. Mixing the two is how `mesh_queue_full` became a counter that grew
+ * once per observed frame while `generation_queue_full` counted refusals, and why
+ * the queue budget in perf.c could not be compared across the two queues. */
+void ChunkDiagnosticsNoteReasonLocked(const char *reason)
 {
-    if (reason && !strcmp(reason, "generation_queue_full")) streamingStats.generationQueueFullEvents++;
-    if (reason && !strcmp(reason, "mesh_queue_full")) streamingStats.meshQueueFullEvents++;
     uint64_t sequence = chunkDiagnosticsLastEvent.sequence + 1u;
     chunkDiagnosticsLastEvent = (ChunkDiagnosticsEvent){
         .sequence = sequence ? sequence : 1u,
@@ -18,6 +25,20 @@ void ChunkDiagnosticsRecordReasonLocked(const char *reason)
     snprintf(chunkDiagnosticsLastEvent.reason,
              sizeof(chunkDiagnosticsLastEvent.reason), "%s",
              reason ? reason : "unknown");
+}
+
+void ChunkDiagnosticsNoteReason(const char *reason)
+{
+    pthread_mutex_lock(&genMutex);
+    ChunkDiagnosticsNoteReasonLocked(reason);
+    pthread_mutex_unlock(&genMutex);
+}
+
+void ChunkDiagnosticsRecordReasonLocked(const char *reason)
+{
+    if (reason && !strcmp(reason, "generation_queue_full")) streamingStats.generationQueueFullEvents++;
+    if (reason && !strcmp(reason, "mesh_queue_full")) streamingStats.meshQueueFullEvents++;
+    ChunkDiagnosticsNoteReasonLocked(reason);
 }
 
 void ChunkDiagnosticsRecordReasonAtLocked(const char *reason, int cx,

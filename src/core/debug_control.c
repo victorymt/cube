@@ -240,14 +240,28 @@ static DebugControlCommand DebugControlParseBlock(DebugControl *control,
         return DEBUG_CONTROL_COMMAND_BLOCK_GALLERY;
     }
 
-    int face;
-    if (sscanf(line, "cell inspect address %d %d %d %d %c", &face, &x, &z,
-               &y, &trailing) == 4) {
+    /* `cell inspect address FACE U V RADIAL`: FACE is a SurfaceFace ordinal and
+     * U/V are face-block coordinates. The bounds are spelled out here because
+     * core may not include world headers; they mirror SURFACE_FACE_COUNT (6)
+     * and SURFACE_FACE_BLOCKS (4096) in src/world/surface_types.h. RADIAL keeps
+     * the same range as the `cell inspect X Y Z` block coordinates below. An
+     * out-of-range address must not parse: the previous unconditional write let
+     * an invalid command reach the surface contract and fail there instead of
+     * in the parser. */
+    int face = 0;
+    int u = 0;
+    int v = 0;
+    int radial = 0;
+    if (sscanf(line, "cell inspect address %d %d %d %d %c", &face, &u, &v,
+               &radial, &trailing) == 4 &&
+        face >= 0 && face < 6 &&
+        u >= 0 && u < 4096 && v >= 0 && v < 4096 &&
+        radial >= -1000000 && radial <= 1000000) {
         control->cellInspectByAddress = true;
         control->cellInspectFace = face;
-        control->cellInspectX = x;
-        control->cellInspectY = y;
-        control->cellInspectZ = z;
+        control->cellInspectX = u;
+        control->cellInspectY = radial;
+        control->cellInspectZ = v;
         return DEBUG_CONTROL_COMMAND_CELL_INSPECT;
     }
     if (sscanf(line, "cell inspect %d %d %d %c", &x, &y, &z,

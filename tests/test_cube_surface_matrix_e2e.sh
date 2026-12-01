@@ -172,9 +172,30 @@ for index in "${!cases[@]}"; do
         "$current_png" "$report" >> "$summary"
 done
 
-echo "cube surface matrix passed: $case_count cases"
+# The visual matrix also verifies both walls of one naturally generated room.
+# This runs before the pass line on purpose: it used to run after `passed` had
+# already been printed, so a seam regression could not change the outcome the
+# operator saw. The timeout matches the matrix run above rather than the
+# runner's 180 s default, because the scene waits for a full streaming settle.
+seam_run_dir="$runtime_dir/cga"
+seam_summary="$runtime_dir/seam-summary.tsv"
+# A failing scene exits non-zero under `set -e`, which is what makes this step
+# able to fail the matrix at all. Keep the invocation bare so the runner reads
+# its scene argument from the end of the line.
+scripts/run-scene.sh --binary "$game_binary" --timeout "$timeout_seconds" \
+    --run-dir "$seam_run_dir" cube_cga_seam
+if ! grep -qx 'ok=true' "$seam_run_dir/manifest.txt"; then
+    echo "cube surface matrix failed: cube_cga_seam run did not report ok=true; artifacts: $seam_run_dir" >&2
+    grep -E '^(status|ok|failure)=' "$seam_run_dir/manifest.txt" >&2 || true
+    exit 1
+fi
+printf 'scene\tcase_id\ttimeout_seconds\tstatus\tok\trun_dir\n' > "$seam_summary"
+printf 'cube_cga_seam\tcube_cga_seam\t%s\t%s\t%s\t%s\n' \
+    "$timeout_seconds" \
+    "$(sed -n 's/^status=//p' "$seam_run_dir/manifest.txt")" \
+    true "$seam_run_dir" >> "$seam_summary"
+
+echo "cube surface matrix passed: $case_count cases + cube_cga_seam"
 echo "matrix artifacts: $runtime_dir"
 echo "matrix summary: $summary"
-
-# The visual matrix also verifies both walls of one naturally generated room.
-scripts/run-scene.sh --binary "$game_binary" --run-dir "$runtime_dir/cga" cube_cga_seam
+echo "seam summary: $seam_summary"

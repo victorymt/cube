@@ -99,12 +99,27 @@ const char *GameDebugDslCommandBlocked(
     case DEBUG_CONTROL_COMMAND_SURFACE_POSE:
         return game->screen == SCREEN_PLAYING ? NULL : "not_playing";
     case DEBUG_CONTROL_COMMAND_STREAM_PROFILE:
+        if (game->screen != SCREEN_PLAYING || !WorldIsSurfaceActive()) {
+            return "not_in_surface_world";
+        }
+        /* A second profile while the first one is still sampling is a command
+         * failure with its own DEBUG_CONTROL reply, not a gate rejection: that
+         * reply is the only way a client learns the running sample. Starting one
+         * while an audit or wait owns the streaming pipeline stays blocked. */
+        if (game->streamAudit.active || game->streamAudit.wait.active) {
+            return "stream_operation_in_progress";
+        }
+        return NULL;
     case DEBUG_CONTROL_COMMAND_STREAM_AUDIT:
     case DEBUG_CONTROL_COMMAND_STREAM_WAIT:
         if (game->screen != SCREEN_PLAYING || !WorldIsSurfaceActive()) {
             return "not_in_surface_world";
         }
-        if (game->streamAudit.active || game->streamAudit.wait.active) {
+        /* `streamProfiling` is deliberately part of this rejection: an audit
+         * started mid-sample used to overwrite the profiling flag (when the flag
+         * lived in GameStreamAuditState) and the VSync restore never ran. */
+        if (game->streamAudit.active || game->streamAudit.wait.active ||
+            game->streamProfiling) {
             return "stream_operation_in_progress";
         }
         return NULL;
