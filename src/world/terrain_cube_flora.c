@@ -111,6 +111,12 @@ static bool CubeShouldPlaceTree(const TerrainCubeContext *context,
             SurfaceAddress neighbor;
             if (!SurfaceCellOffset(root, du, dv, root.radial, &neighbor))
                 continue;
+            /* Every neighbor below is sampled in full, and only a hash hit can
+             * ever be a tree (CubeTreeCandidateAt requires hash % biomeDivisor,
+             * and every biome divisor is one of the lanes PotentialRoot tests).
+             * Rejecting the other ~95% here is what keeps one section job from
+             * taking thousands of column samples. */
+            if (!PotentialRoot(neighbor, seed)) continue;
             FloraTaxonId neighborTaxon = FLORA_TAXON_COUNT;
             if (SurfaceAddressEqual(root, neighbor) ||
                 !CubeTreeCandidateAt(context, neighbor, seed,
@@ -276,7 +282,7 @@ bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
         } else if (height >= 4 && !surface->landform.hasWater) {
             BlockType substrate;
             if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;
-            cover = TerrainHomeGroundCover(surface, substrate, CubeFloraHash(root, 1327u, seed), seed);
+            cover = TerrainHomeGroundCover(surface, substrate, CubeFloraHash(root, 1327u, seed));
         }
         if (cover != BLOCK_AIR && !ChunkSetLocalBlock(staging, u, y, v, cover)) return false;
     }

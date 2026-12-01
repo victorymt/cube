@@ -47,27 +47,55 @@ bool TerrainCubePrepareJob(TerrainCubeContext *context,
     return true;
 }
 
+/* Fills one section with its procedural base terrain and marks it resolved.
+ *
+ * A section object can already exist while it is not yet resolved: the tree and
+ * cover stages create sections through ChunkGetSection(..., true) and write
+ * single blocks into them. Refusing that case left such a section permanently
+ * unresolved, and every later request then reported it ready because the object
+ * existed. Those sections also held the only tree blocks above the ground shell,
+ * so the base merge fills air cells only and never overwrites them. */
 static bool GenerateCubeSectionBase(const TerrainCubeContext *context,
                                     Chunk *staging, int sectionY)
 {
     if (!staging || staging->loaded || !staging->cubeGrid || !staging->spherical ||
-        ChunkTerrainSectionIsResolved(staging, sectionY) ||
-        ChunkGetSectionConst(staging, sectionY)) return false;
+        ChunkTerrainSectionIsResolved(staging, sectionY)) return false;
     unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
     if (!TerrainCubeGenerateSection(context, staging->cubeKey, sectionY, blocks)) return false;
-    bool any = false;
-    for (int u = 0; u < CHUNK_SIZE && !any; u++)
-        for (int y = 0; y < SURFACE_SECTION_HEIGHT && !any; y++)
-            for (int v = 0; v < CHUNK_SIZE; v++)
-                if (blocks[u][y][v] != BLOCK_AIR) { any = true; break; }
+    ChunkSection *section = ChunkGetSection(staging, sectionY, false);
+    bool any = section != NULL;
+    for (int u = 0; u < CHUNK_SIZE; u++)
+        for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
+            for (int v = 0; v < CHUNK_SIZE; v++) {
+                if (blocks[u][y][v] == BLOCK_AIR) continue;
+                any = true;
+                if (!section) {
+                    section = ChunkGetSection(staging, sectionY, true);
+                    if (!section) return false;
+                }
+                /* Blocks already written into this section by the decoration
+                 * stages win: the base only fills what is still air. */
+                if (section->blocks[u][y][v] == BLOCK_AIR)
+                    section->blocks[u][y][v] = blocks[u][y][v];
+            }
     if (any) {
-        ChunkSection *section = ChunkGetSection(staging, sectionY, true);
-        if (!section) return false;
-        memcpy(section->blocks, blocks, sizeof(blocks));
         section->dirty = true;
-        section->dirtyStamp = 1;
+        if (!section->dirtyStamp) section->dirtyStamp = 1;
     }
     return ChunkMarkTerrainSectionResolved(staging, sectionY);
+}
+
+/* Every section the decoration stages materialized must end up resolved, or the
+ * streaming layer reports it ready forever and never bases it. */
+static bool ResolveDecoratedSections(const TerrainCubeContext *context,
+                                     Chunk *staging)
+{
+    for (int i = 0; i < staging->sectionCount; i++) {
+        int sectionY = staging->sections[i]->sectionY;
+        if (ChunkTerrainSectionIsResolved(staging, sectionY)) continue;
+        if (!GenerateCubeSectionBase(context, staging, sectionY)) return false;
+    }
+    return true;
 }
 
 typedef struct StructureTarget {
@@ -78,6 +106,12 @@ typedef struct StructureTarget {
 static bool WriteStructureBlock(void *data, SurfaceAddress cell, BlockType block)
 {
     StructureTarget *target = data;
+    /* A structure op that leaves this chunk is not this chunk's to write. The
+     * previous implementation checked this before writing; without it a wrong
+     * unfold base would silently land the block in a neighbouring chunk. */
+    SurfaceCubeChunkKey cellKey;
+    if (!SurfaceCubeChunkAt(cell, &cellKey) ||
+        !SurfaceCubeChunkKeyEqual(cellKey, target->staging->cubeKey)) return true;
     int section = SurfaceSectionYFromBlockY(cell.radial);
     if (!ChunkTerrainSectionIsResolved(target->staging, section) &&
         !GenerateCubeSectionBase(target->context, target->staging, section)) return false;
@@ -101,7 +135,8 @@ bool TerrainCubeGenerateChunkSection(const TerrainCubeContext *context,
     if (!GenerateCubeSectionBase(context, staging, sectionY) ||
         !TerrainCubeGenerateHomeCover(context, staging, sectionY) ||
         !TerrainCubeGenerateHomeTrees(context, staging, sectionY)) return false;
-    return GenerateCubeStructures(context, staging, sectionY);
+    if (!GenerateCubeStructures(context, staging, sectionY)) return false;
+    return ResolveDecoratedSections(context, staging);
 }
 
 bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
@@ -140,5 +175,6 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
             return false;
     if (!TerrainCubeGenerateHomeCover(context, staging, INT_MIN) ||
         !TerrainCubeGenerateHomeTrees(context, staging, INT_MIN)) return false;
-    return GenerateCubeStructures(context, staging, INT_MIN);
+    if (!GenerateCubeStructures(context, staging, INT_MIN)) return false;
+    return ResolveDecoratedSections(context, staging);
 }

@@ -108,6 +108,115 @@ typedef struct SiteTarget {
     void *data;
 } SiteTarget;
 
+/* A chunk at a seam and a courtyard of 101 cells share their sites: one
+ * courtyard site is planned once by every chunk it reaches and once more per
+ * height section, which made the section path 3.65 times the whole-column cost.
+ * Planning is a pure function of the immutable context plus the site, so its
+ * result is cached per worker thread. Only the feature list is cached; expansion
+ * is cheap and stays per visit. */
+enum {
+    SITE_PLAN_CACHE_ENTRIES = 192,
+    SITE_PLAN_CACHE_FEATURES = 8 /* larger plans are simply not cached */
+};
+
+typedef struct SitePlanEntry {
+    uint64_t generation;
+    uint32_t seed;
+    int kind;
+    int bodyId;
+    int face;
+    int u, v;
+    bool valid;
+    bool courtyard;
+    bool ruins;
+    bool failed;
+    size_t featureCount;
+    CgaFeature features[SITE_PLAN_CACHE_FEATURES];
+} SitePlanEntry;
+
+static _Thread_local SitePlanEntry sitePlanCache[SITE_PLAN_CACHE_ENTRIES];
+static _Thread_local unsigned sitePlanCacheNext;
+
+static SitePlanEntry *SitePlanCacheFind(const TerrainCubeContext *context,
+                                        SurfaceAddress root, bool courtyard,
+                                        bool ruins)
+{
+    uint64_t generation = TerrainCubeContextGeneration(context);
+    int bodyId = root.bodyId;
+    int face = root.face;
+    const WorldSurfaceSnapshot *snapshot = TerrainCubeContextSnapshot(context);
+    uint32_t seed = snapshot->context.seed;
+    int kind = (int)snapshot->context.kind;
+    for (int i = 0; i < SITE_PLAN_CACHE_ENTRIES; i++) {
+        SitePlanEntry *entry = &sitePlanCache[i];
+        if (!entry->valid || entry->generation != generation ||
+            entry->seed != seed || entry->kind != kind ||
+            entry->bodyId != bodyId || entry->face != face ||
+            entry->u != root.u || entry->v != root.v ||
+            entry->courtyard != courtyard || entry->ruins != ruins) continue;
+        return entry;
+    }
+    return NULL;
+}
+
+static SitePlanEntry *SitePlanCacheTake(const TerrainCubeContext *context,
+                                        SurfaceAddress root, bool courtyard,
+                                        bool ruins)
+{
+    SitePlanEntry *entry = &sitePlanCache[
+        sitePlanCacheNext++ % SITE_PLAN_CACHE_ENTRIES];
+    const WorldSurfaceSnapshot *snapshot = TerrainCubeContextSnapshot(context);
+    *entry = (SitePlanEntry){
+        .generation = TerrainCubeContextGeneration(context),
+        .seed = snapshot->context.seed,
+        .kind = (int)snapshot->context.kind,
+        .bodyId = root.bodyId,
+        .face = root.face,
+        .u = root.u,
+        .v = root.v,
+        .courtyard = courtyard,
+        .ruins = ruins,
+        .valid = true
+    };
+    return entry;
+}
+
+/* Plans one site, reusing a cached result when this worker already planned it.
+ * Returns false only when the terrain sample itself failed. */
+static bool PlanSite(CgaWorkspace *workspace, const TerrainCubeContext *context,
+                     SurfaceAddress root, bool courtyard, bool ruins,
+                     SiteTerrain *site)
+{
+    SitePlanEntry *cached = SitePlanCacheFind(context, root, courtyard, ruins);
+    if (cached) {
+        if (cached->failed) return false;
+        workspace->featureCount = cached->featureCount;
+        workspace->opCount = 0;
+        workspace->overflow = false;
+        for (size_t i = 0; i < cached->featureCount; i++)
+            workspace->features[i] = cached->features[i];
+        return true;
+    }
+    site->failed = false;
+    bool planned = CgaPlanCubeSite(workspace, root,
+                                   TerrainCubeContextSnapshot(context)->context.seed,
+                                   courtyard, ruins, TerrainCubeContextMode(context),
+                                   SampleSite, site);
+    if (site->failed) {
+        SitePlanEntry *entry = SitePlanCacheTake(context, root, courtyard, ruins);
+        entry->failed = true;
+        return false;
+    }
+    if (!planned) return false;
+    if (workspace->featureCount <= SITE_PLAN_CACHE_FEATURES) {
+        SitePlanEntry *entry = SitePlanCacheTake(context, root, courtyard, ruins);
+        entry->featureCount = workspace->featureCount;
+        for (size_t i = 0; i < workspace->featureCount; i++)
+            entry->features[i] = workspace->features[i];
+    }
+    return true;
+}
+
 static bool VisitChart(const TerrainCubeContext *context, SiteChart chart,
                        const SiteTarget *target)
 {
@@ -136,11 +245,22 @@ static bool VisitChart(const TerrainCubeContext *context, SiteChart chart,
         if (root.u + reach < x0 || root.u - reach > x1 ||
             root.v + reach < z0 || root.v - reach > z1) continue;
         SiteTerrain site = {context, root, false};
-        if (!CgaPlanCubeSite(&workspace, root, TerrainCubeContextSnapshot(context)->context.seed,
-                             courtyard, !(i % 2 || j % 2), TerrainCubeContextMode(context),
-                             SampleSite, &site) || site.failed) return false;
+        /* A single site that cannot be planned or expanded is a localized
+         * degradation: keep the base terrain and omit just that site. Only a
+         * failed terrain sample invalidates the whole chunk. */
+        if (!PlanSite(&workspace, context, root, courtyard, !(i % 2 || j % 2), &site)) {
+            if (site.failed) return false;
+            continue;
+        }
         if (!workspace.featureCount) continue;
-        if (!CgaExpandFeature(&workspace, workspace.features[0])) return false;
+        /* Every feature that survived conflict resolution is built. Surface and
+         * underground grammars occupy disjoint height bands at one site, so a
+         * house and a mine shaft can both stand there; CgaSortOps keeps the
+         * overlapping writes deterministic. */
+        bool expanded = true;
+        for (size_t f = 0; f < workspace.featureCount && expanded; f++)
+            expanded = CgaExpandFeature(&workspace, workspace.features[f]);
+        if (!expanded) continue;
         CgaSortOps(&workspace);
         for (size_t k = 0; k < workspace.opCount; k++) {
             const CgaVoxelOp *op = &workspace.ops[k];

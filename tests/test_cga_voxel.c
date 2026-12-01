@@ -154,6 +154,43 @@ static void TestFeatureConflictResolution(void)
     assert(CgaTestResolveFeatureConflicts(features, count, &blocked) == 0);
 }
 
+/* A house on the surface and a mine shaft in the rock share a cube site's
+ * footprint. The map-space resolver still has to treat that as a conflict, but
+ * the cube planner must let both stand because their height bands are disjoint.
+ * Two buildings in the same band must still exclude each other. */
+static void TestThreeDimensionalConflictResolution(void)
+{
+    CgaFeature stacked[] = {
+        {10, CGA_HOUSE_GRAMMAR_VERSION, 1u, 0, 0,
+         {0, 64, 0, 17, 12, 13, CGA_ORIENTATION_0}},
+        {20, CGA_MINESHAFT_GRAMMAR_VERSION, 1u, 0, 0,
+         {0, 8, 0, 16, 4, 16, CGA_ORIENTATION_0}}
+    };
+    assert(CgaTestResolveFeatureConflicts(stacked, 2, NULL) == 1);
+    CgaFeature both[2];
+    memcpy(both, stacked, sizeof(both));
+    assert(CgaTestResolveFeatureConflicts3D(both, 2, NULL) == 2);
+    assert(both[0].grammarVersion == CGA_HOUSE_GRAMMAR_VERSION);
+    assert(both[1].grammarVersion == CGA_MINESHAFT_GRAMMAR_VERSION);
+
+    CgaFeature sameBand[] = {
+        {10, CGA_HOUSE_GRAMMAR_VERSION, 1u, 0, 0,
+         {0, 64, 0, 17, 12, 13, CGA_ORIENTATION_0}},
+        {20, CGA_CLASSICAL_COMPLEX_GRAMMAR_VERSION, 1u, 0, 0,
+         {0, 64, 0, 17, 12, 13, CGA_ORIENTATION_0}}
+    };
+    assert(CgaTestResolveFeatureConflicts3D(sameBand, 2, NULL) == 1);
+
+    /* Footprints that do not touch stay independent in both modes. */
+    CgaFeature apart[] = {
+        {10, CGA_HOUSE_GRAMMAR_VERSION, 1u, 0, 0,
+         {0, 64, 0, 17, 12, 13, CGA_ORIENTATION_0}},
+        {20, CGA_MINESHAFT_GRAMMAR_VERSION, 1u, 40, 40,
+         {40, 8, 40, 16, 4, 16, CGA_ORIENTATION_0}}
+    };
+    assert(CgaTestResolveFeatureConflicts3D(apart, 2, NULL) == 2);
+}
+
 
 static void TestOpsEvaluationOrder(void)
 {
@@ -274,6 +311,7 @@ int main(void)
     TestFeatureIdAndHouseExpansion();
     TestChunkOrderInvariant();
     TestFeatureConflictResolution();
+    TestThreeDimensionalConflictResolution();
     TestOpsEvaluationOrder();
     TestClassicalComplexExpansion();
     TestAllStructureGrammarsExpand();

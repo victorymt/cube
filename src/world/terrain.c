@@ -1754,7 +1754,7 @@ static bool HomeFloraSubstrate(BlockType block)
 }
 
 BlockType TerrainHomeGroundCover(const SurfaceTerrainSample *surface, BlockType substrate,
-                                 uint32_t hash, uint32_t seed)
+                                 uint32_t hash)
 {
     if (surface->biome == BIOME_DESERT || !HomeFloraSubstrate(substrate)) return BLOCK_AIR;
     unsigned divisor = 9u;
@@ -1774,8 +1774,7 @@ BlockType TerrainHomeGroundCover(const SurfaceTerrainSample *surface, BlockType 
     }
     FloraHabitat habitat = TerrainHomeFloraHabitat(surface, substrate);
     FloraTaxonId selected = FloraSelectTaxon(
-        &habitat, MixSeed(Hash2DBits(hash ^ 0x4d595df4u,
-                                      hash ^ 0x8f3f73b5u), seed), false);
+        &habitat, Hash2DBits(hash ^ 0x4d595df4u, hash ^ 0x8f3f73b5u), false);
     const FloraTaxon *taxon = FloraTaxonAt(selected);
     return taxon ? taxon->primaryBlock : BLOCK_AIR;
 }
@@ -1898,7 +1897,7 @@ void GenerateChunkTerrain(Chunk *chunk, int cx, int cz, TerrainMode mode)
                 BlockType ground = ChunkGetLocalBlock(chunk, lx, height, lz);
                 unsigned int h = HomeSurfaceHashAt(
                     worldX, worldZ, 1327u);
-                BlockType cover = TerrainHomeGroundCover(sample, ground, h, WorldGetSeed());
+                BlockType cover = TerrainHomeGroundCover(sample, ground, h);
                 if (cover != BLOCK_AIR) {
                     SetChunkLocalBlock(chunk, worldX, height + 1, worldZ,
                                        cover);

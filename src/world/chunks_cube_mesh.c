@@ -3,6 +3,8 @@
 #include "world/surface_pose.h"
 #include "world/surface_topology.h"
 
+#include <math.h>
+
 // The halo is sampled once on the main thread. Workers never follow pointers
 // into resident columns, so eviction cannot invalidate a mesh job's input.
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
@@ -123,7 +125,14 @@ void CurveCubeFloraInstances(FloraVisualInstance *instances, int count,
         if (!instances[index].cubeNative) {
             Vector3 local = instances[index].anchor;
             SurfaceCoordinates coords = {key.face, local.x, local.z, radial + local.y};
-            if (!SurfacePointFromCoordinates(coords, &planet)) continue;
+            if (!SurfacePointFromCoordinates(coords, &planet)) {
+                /* Without a conversion the anchor is still face-local while
+                 * every consumer treats it as an offset from this chunk, which
+                 * would animate the plant from the wrong place. A non-finite
+                 * anchor is the marker the wind path already skips. */
+                instances[index].anchor = (Vector3){NAN, NAN, NAN};
+                continue;
+            }
             instances[index].rootAddress = (SurfaceAddress){key.bodyId, key.face,
                 (int)floorf(local.x), (int)floorf(local.z), (int)floor(coords.radial)};
             instances[index].cubeNative = true;

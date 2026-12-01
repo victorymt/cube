@@ -96,6 +96,17 @@ static bool ScopeOverlapsXZ(CgaScope left, CgaScope right)
            right.minZ < left.minZ + left.sizeZ;
 }
 
+/* Cube sites are three-dimensional: all grammars at one site share the same
+ * origin, so a house standing on the surface and a mine shaft carved eight
+ * blocks down occupy disjoint space even though their footprints coincide. XZ
+ * overlap alone made one of them win arbitrarily. */
+static bool ScopeOverlaps3D(CgaScope left, CgaScope right)
+{
+    return ScopeOverlapsXZ(left, right) &&
+           left.minY < right.minY + right.sizeY &&
+           right.minY < left.minY + left.sizeY;
+}
+
 static int CompareFeatures(const void *a, const void *b)
 {
     const CgaFeature *left = a;
@@ -107,7 +118,8 @@ static int CompareFeatures(const void *a, const void *b)
 }
 
 static size_t ResolveFeatureConflicts(CgaFeature *features, size_t count,
-                                      const CgaContext *context)
+                                      const CgaContext *context,
+                                      bool threeDimensional)
 {
     if (!features) return 0;
     qsort(features, count, sizeof(*features), CompareFeatures);
@@ -120,7 +132,9 @@ static size_t ResolveFeatureConflicts(CgaFeature *features, size_t count,
         }
         bool conflict = false;
         for (size_t j = 0; j < accepted; j++) {
-            if (ScopeOverlapsXZ(candidate.scope, features[j].scope)) {
+            if (threeDimensional
+                    ? ScopeOverlaps3D(candidate.scope, features[j].scope)
+                    : ScopeOverlapsXZ(candidate.scope, features[j].scope)) {
                 conflict = true;
                 break;
             }
@@ -351,8 +365,13 @@ static bool ExpandMineshaft(CgaWorkspace *workspace, CgaFeature feature)
              feature.scope.orientation == CGA_ORIENTATION_270 ? 1 : -1;
     int dz = feature.scope.orientation == CGA_ORIENTATION_0 ||
              feature.scope.orientation == CGA_ORIENTATION_90 ? 1 : -1;
-    int startX = feature.anchorX * 64;
-    int startZ = feature.anchorZ * 64;
+    /* The shaft starts at the scope corner that its direction grows away from.
+     * Deriving it from the scope rather than from the anchor keeps the tunnel
+     * aligned when a planner places a site at a translated origin. */
+    int startX = dx > 0 ? feature.scope.minX
+                        : feature.scope.minX + feature.scope.sizeX - 1;
+    int startZ = dz > 0 ? feature.scope.minZ
+                        : feature.scope.minZ + feature.scope.sizeZ - 1;
     int length = feature.scope.sizeX > feature.scope.sizeZ
         ? feature.scope.sizeX : feature.scope.sizeZ;
     int y = feature.scope.minY;
@@ -409,8 +428,11 @@ static bool ExpandDesertTemple(CgaWorkspace *workspace, CgaFeature feature)
         !CgaScopeValid(feature.scope)) return false;
     if (!ReserveOps(workspace, 7)) return false;
     CgaScope s = feature.scope;
-    int x = feature.anchorX * 128;
-    int z = feature.anchorZ * 128;
+    /* The shrine is centred in its scope. Deriving the centre from the scope
+     * rather than from the anchor keeps it centred when the planner translates
+     * a site origin. */
+    int x = s.minX + (s.sizeX - 1) / 2;
+    int z = s.minZ + (s.sizeZ - 1) / 2;
     int base = s.minY + 4;
     if (!AppendWorldBox(workspace, CGA_OP_FILL, CGA_STAGE_BASE, 0, feature,
                         x - 2, base + 1, z - 2, 5, 3, 5,
@@ -1265,7 +1287,7 @@ static bool PlanMineshaftOnly(CgaWorkspace *workspace, int cx, int cz,
     }
     workspace->featureCount = ResolveFeatureConflicts(workspace->features,
                                                       workspace->featureCount,
-                                                      context);
+                                                      context, false);
     return true;
 }
 #endif
@@ -1335,7 +1357,7 @@ bool CgaPlanCubeSite(CgaWorkspace *workspace, SurfaceAddress root,
     }
 #undef SITE_HASH
     workspace->featureCount = ResolveFeatureConflicts(workspace->features,
-                                                       workspace->featureCount, NULL);
+                                                       workspace->featureCount, NULL, true);
     return true;
 }
 
@@ -1500,7 +1522,7 @@ bool CgaPlanStructureFeatures(CgaWorkspace *workspace, int cx, int cz,
     }
     workspace->featureCount = ResolveFeatureConflicts(workspace->features,
                                                       workspace->featureCount,
-                                                      context);
+                                                      context, false);
     return true;
 }
 
@@ -1619,7 +1641,13 @@ size_t CgaTestPlanHouseFeaturesWithContext(CgaFeature *out, size_t capacity,
 size_t CgaTestResolveFeatureConflicts(CgaFeature *features, size_t count,
                                       const CgaContext *context)
 {
-    return ResolveFeatureConflicts(features, count, context);
+    return ResolveFeatureConflicts(features, count, context, false);
+}
+
+size_t CgaTestResolveFeatureConflicts3D(CgaFeature *features, size_t count,
+                                        const CgaContext *context)
+{
+    return ResolveFeatureConflicts(features, count, context, true);
 }
 
 bool CgaTestExpandHouse(CgaWorkspace *workspace, CgaFeature feature)

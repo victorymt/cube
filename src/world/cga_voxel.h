@@ -89,8 +89,13 @@ typedef struct CgaContext {
     bool (*regionClear)(void *userData, CgaScope region, uint64_t excludedFeature);
 } CgaContext;
 
-/* Planning sampling is supplied by the active terrain backend. Coordinates are
- * offsets from the anchor in the cube site planner. */
+/* Planning sampling is supplied by the active terrain backend.
+ *
+ * Two callers use this callback with different coordinate conventions:
+ * `CgaPlanCubeSite` passes X/Z as offsets from the site anchor on the cube face
+ * (and only X/Z are relative -- every scope it builds carries an absolute radial
+ * Y), while the map-space planners pass world map coordinates directly. A new
+ * backend must read the convention from its planner, not from this comment. */
 typedef struct CgaTerrainSample {
     int height;
     Biome biome;
@@ -116,6 +121,11 @@ bool CgaPlanHouseFeatures(CgaWorkspace *workspace, int cx, int cz,
                           TerrainMode mode, const CgaContext *context);
 bool CgaPlanStructureFeatures(CgaWorkspace *workspace, int cx, int cz,
                               TerrainMode mode, const CgaContext *context);
+/* Plans every grammar that fits one canonical cube site. All grammars share the
+ * same local origin, so the scopes overlap in XZ by construction; conflict
+ * resolution is three-dimensional here because surface buildings and underground
+ * shafts occupy disjoint height bands and may coexist. Grammar versions sharing
+ * a height band still exclude each other. */
 bool CgaPlanCubeSite(CgaWorkspace *workspace, SurfaceAddress root,
                      uint32_t seed, bool allowComplex, bool allowRuins,
                      TerrainMode mode, CgaTerrainSampleFn sample, void *data);
@@ -148,6 +158,8 @@ size_t CgaTestPlanHouseFeaturesWithContext(CgaFeature *out, size_t capacity,
                                            const CgaContext *context);
 size_t CgaTestResolveFeatureConflicts(CgaFeature *features, size_t count,
                                       const CgaContext *context);
+size_t CgaTestResolveFeatureConflicts3D(CgaFeature *features, size_t count,
+                                        const CgaContext *context);
 bool CgaTestExpandHouse(CgaWorkspace *workspace, CgaFeature feature);
 bool CgaTestEvaluateWorkspace(Chunk *chunk, int cx, int cz,
                               CgaWorkspace *workspace);

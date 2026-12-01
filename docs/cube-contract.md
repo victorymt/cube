@@ -29,6 +29,7 @@
 - V30 的 `CUBADDR2` 编辑块保存 `WorldBlockAddress + WorldCell`；它不使用旧的 map-space spherical trailer 来表达 surface identity。
 - canonical player state 保存为 `SurfacePose`；非表面维度保留局部 Cartesian fallback。
 - 普通消费者不得读取 `SurfaceTopologyKind` 来路由行为；identity、cell、pose、chunk、sample、neighbour、region 和 coverage 都走 `SurfaceContract`。
+- cube 站点的结构冲突裁决按三维 scope 判定：同一站点内所有语法共用局部原点，XZ 上必然重叠，因此只比较高度带。地表建筑与地下井道/地牢/神庙的高度带不相交时可以共存于同一站点；同一高度带内的语法仍互斥。地图空间的旧规划路径仍按二维重叠裁决。
 
 ## 2. 身份契约（I 表）
 

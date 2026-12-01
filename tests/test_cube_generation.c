@@ -192,6 +192,49 @@ static TerrainCubeContext *Context(void)
     return ContextWithMode(TERRAIN_FLAT);
 }
 
+/* Column and section generation both run decoration stages that materialize
+ * sections through ChunkGetSection(..., true) without basing them. Before this
+ * was fixed those sections stayed unresolved forever, and every streaming
+ * request answered `ready` because the section object existed, so the base
+ * terrain was never generated for them either. */
+static void TestEveryMaterializedSectionIsResolved(void)
+{
+    const uint32_t seeds[] = {1234u, 1448040515u, 20u};
+    for (unsigned seedIndex = 0;
+         seedIndex < sizeof(seeds) / sizeof(seeds[0]); seedIndex++) {
+        TerrainCubeContext *context =
+            SeededContext(TERRAIN_VARIED, seeds[seedIndex]);
+        for (int face = 0; face < SURFACE_FACE_COUNT; face++) {
+            for (int u = 0; u < 64; u += 13) {
+                for (int v = 0; v < 64; v += 13) {
+                    SurfaceCubeChunkKey key = {0, (SurfaceFace)face, u, v};
+                    Chunk *chunk = calloc(1, sizeof(*chunk));
+                    assert(chunk);
+                    assert(TerrainCubeGenerateChunk(context, key, chunk));
+                    assert(chunk->sectionCount > 0);
+                    for (int i = 0; i < chunk->sectionCount; i++)
+                        assert(ChunkTerrainSectionIsResolved(
+                            chunk, chunk->sections[i]->sectionY));
+                    int middle = chunk->sections[chunk->sectionCount / 2]->sectionY;
+                    ChunkClearBlockStorage(chunk);
+                    free(chunk);
+
+                    Chunk *section = calloc(1, sizeof(*section));
+                    assert(section);
+                    section->spherical = section->cubeGrid = true;
+                    section->cubeKey = key;
+                    assert(TerrainCubeGenerateChunkSection(context, section, middle));
+                    assert(section->resolvedTerrainSectionCount == 1);
+                    assert(ChunkTerrainSectionIsResolved(section, middle));
+                    ChunkClearBlockStorage(section);
+                    free(section);
+                }
+            }
+        }
+        TerrainCubeContextRelease(context);
+    }
+}
+
 static void TestGeneratedHomeCover(void)
 {
     TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
@@ -1768,6 +1811,7 @@ int main(void)
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
     TestGeneratedHomeCover();
+    TestEveryMaterializedSectionIsResolved();
     TestCubeHomeTreeDecision();
     TestCrossFaceCubeTreeGeneration();
     TestCubeMeshIdentity();
