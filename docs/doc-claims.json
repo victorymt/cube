@@ -1476,6 +1476,12 @@
         "make test-one TEST=test_player_collision",
         "make test-one TEST=test_tornado"
       ]
+    },
+    "docs/performance/homeworld-seam-2026-12-01/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [],
+      "verifiedAt": null
     }
   }
 }
