@@ -1,4 +1,5 @@
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 #include "world/chunks.h"
 #include "world/terrain_cube_structures.h"
 #include "world/surface_topology.h"
@@ -129,14 +130,24 @@ static bool GenerateCubeStructures(const TerrainCubeContext *context,
                                      WriteStructureBlock, &target);
 }
 
+/* A section job runs four stages over the same chunk. Each of the base, cover
+ * and structure stages samples that chunk's 1024 columns, and the sample is a
+ * pure function of the immutable context plus the cell, so priming the block
+ * once turns the repeats into array reads. Trees still sample neighbours; those
+ * lookups miss the block and are computed directly. */
 bool TerrainCubeGenerateChunkSection(const TerrainCubeContext *context,
                                      Chunk *staging, int sectionY)
 {
-    if (!GenerateCubeSectionBase(context, staging, sectionY) ||
-        !TerrainCubeGenerateHomeCover(context, staging, sectionY) ||
-        !TerrainCubeGenerateHomeTrees(context, staging, sectionY)) return false;
-    if (!GenerateCubeStructures(context, staging, sectionY)) return false;
-    return ResolveDecoratedSections(context, staging);
+    bool primed = staging &&
+        TerrainCubeColumnsPrime(context, staging->cubeKey);
+    bool ok = primed &&
+        GenerateCubeSectionBase(context, staging, sectionY) &&
+        TerrainCubeGenerateHomeCover(context, staging, sectionY) &&
+        TerrainCubeGenerateHomeTrees(context, staging, sectionY) &&
+        GenerateCubeStructures(context, staging, sectionY) &&
+        ResolveDecoratedSections(context, staging);
+    TerrainCubeColumnsDrop();
+    return ok;
 }
 
 bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
@@ -152,14 +163,21 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
     staging->cubeWorldGeneration = TerrainCubeContextGeneration(context);
     staging->surfaceAddress = (SurfaceAddress){key.bodyId, key.face,
         key.u*CHUNK_SIZE, key.v*CHUNK_SIZE, 0};
+    /* Sample the chunk's columns once and let every later stage read them: the
+     * coverage sweep below, each base section, cover, and any section the
+     * decoration stages materialize. Without this the same 1024 columns are
+     * sampled once per stage and once per section. */
+    if (!TerrainCubeColumnsPrime(context, key)) return false;
     enum {FIRST = TERRAIN_CUBE_MIN_RADIAL / SURFACE_SECTION_HEIGHT,
           LAST = SURFACE_GENERATION_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT};
     bool required[LAST - FIRST] = {false};
     for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
         TerrainCubeColumn column;
         SurfaceAddress cell = {key.bodyId, key.face, key.u*CHUNK_SIZE + u, key.v*CHUNK_SIZE + v, 0};
-        if (!TerrainCubeSampleColumn(context, cell, &column))
+        if (!TerrainCubeSampleColumn(context, cell, &column)) {
+            TerrainCubeColumnsDrop();
             return false;
+        }
         float surfaces[] = {column.terrain.elevation, column.terrain.seaLevel,
             column.terrain.landform.hasWater ? column.terrain.landform.waterLevel : column.terrain.elevation};
         for (unsigned i = 0; i < sizeof(surfaces)/sizeof(surfaces[0]); i++) {
@@ -169,12 +187,15 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
                 if (sectionY >= FIRST && sectionY < LAST) required[sectionY - FIRST] = true;
         }
     }
-    for (int sectionY = FIRST; sectionY < LAST; sectionY++)
-        if (required[sectionY - FIRST] &&
-            !GenerateCubeSectionBase(context, staging, sectionY))
-            return false;
-    if (!TerrainCubeGenerateHomeCover(context, staging, INT_MIN) ||
-        !TerrainCubeGenerateHomeTrees(context, staging, INT_MIN)) return false;
-    if (!GenerateCubeStructures(context, staging, INT_MIN)) return false;
-    return ResolveDecoratedSections(context, staging);
+    bool ok = true;
+    for (int sectionY = FIRST; sectionY < LAST && ok; sectionY++)
+        if (required[sectionY - FIRST])
+            ok = GenerateCubeSectionBase(context, staging, sectionY);
+    ok = ok &&
+        TerrainCubeGenerateHomeCover(context, staging, INT_MIN) &&
+        TerrainCubeGenerateHomeTrees(context, staging, INT_MIN) &&
+        GenerateCubeStructures(context, staging, INT_MIN) &&
+        ResolveDecoratedSections(context, staging);
+    TerrainCubeColumnsDrop();
+    return ok;
 }

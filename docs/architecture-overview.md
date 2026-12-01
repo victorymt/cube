@@ -57,6 +57,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 - 每个 `.c` 编译成一个对象和一个 `.d` 依赖文件，头部改动按真实依赖传播。
 - 测试专用开关按目标设置。例如流体用例通过 `VOXELCRAFT_FLUID_TESTING` 限制编辑表容量，正式构建不提供这个入口。
+- 每个测试只链接自己声明的源码闭包，不是整个 `world` 归档。测试直接调用的函数若依赖别的模块（如地址校验在 `surface_topology.c`），要显式加进该测试的闭包，缺了只会在链接期报错。
 - 可执行文件由七个归档经 `-Wl,--start-group ... --end-group` 链接而成，跨组件调用不需要暴露私有头。
 - `BUILD_ROOT` 决定产物根目录，`BUILD_VARIANT`（`normal`/`sanitize`/`coverage`/`ci`）区分标志集，变体之间不共享对象。
 - `build/<variant>/.build-config` 记录有效编译配置的指纹，命令行覆盖了 `CFLAGS` 之类的变量才会触发全量重建。

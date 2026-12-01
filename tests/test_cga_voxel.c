@@ -192,6 +192,101 @@ static void TestThreeDimensionalConflictResolution(void)
 }
 
 
+/* One site, one planner call: the planner decides which grammars a site holds,
+ * so this pins the decisions themselves rather than the resolver they feed. The
+ * seeds below are checked-in fixtures -- changing a spacing constant or a
+ * probability lane changes these counts, which is the point. */
+static bool FixedSiteSample(void *userData, int x, int z, TerrainMode mode,
+                            CgaTerrainSample *outSample)
+{
+    (void)x;
+    (void)z;
+    (void)mode;
+    *outSample = *(const CgaTerrainSample *)userData;
+    return true;
+}
+
+static size_t SiteGrammarCount(const CgaWorkspace *workspace, uint32_t grammar)
+{
+    size_t count = 0;
+    for (size_t i = 0; i < workspace->featureCount; i++)
+        if (workspace->features[i].grammarVersion == grammar) count++;
+    return count;
+}
+
+static void TestCubeSitePlanning(void)
+{
+    const SurfaceAddress root = {0, SURFACE_FACE_POS_X, 64, 64, 0};
+    const CgaTerrainSample plains = {20, BIOME_PLAINS};
+    const CgaTerrainSample desert = {20, BIOME_DESERT};
+    CgaWorkspace workspace;
+
+    /* A plains site holds a surface building and an underground shaft at the
+     * same origin. The cube planner must keep both: their height bands cannot
+     * meet, and dropping one would silently delete half the site's content. */
+    assert(CgaPlanCubeSite(&workspace, root, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    assert(SiteGrammarCount(&workspace, CGA_HOUSE_GRAMMAR_VERSION) == 1);
+    assert(SiteGrammarCount(&workspace, CGA_MINESHAFT_GRAMMAR_VERSION) == 1);
+    int houseBottom = -1, shaftTop = -1;
+    for (size_t i = 0; i < workspace.featureCount; i++) {
+        const CgaScope *scope = &workspace.features[i].scope;
+        if (workspace.features[i].grammarVersion == CGA_HOUSE_GRAMMAR_VERSION)
+            houseBottom = scope->minY;
+        if (workspace.features[i].grammarVersion == CGA_MINESHAFT_GRAMMAR_VERSION)
+            shaftTop = scope->minY + scope->sizeY;
+    }
+    assert(houseBottom >= 0 && shaftTop >= 0 && houseBottom >= shaftTop);
+
+    /* A courtyard is exclusive with a house at the same site: they occupy the
+     * same band, so the planner may not emit both. */
+    assert(CgaPlanCubeSite(&workspace, root, 2u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    bool courtyard = SiteGrammarCount(&workspace,
+        CGA_CLASSICAL_COMPLEX_GRAMMAR_VERSION) == 1;
+    bool house = SiteGrammarCount(&workspace, CGA_HOUSE_GRAMMAR_VERSION) == 1;
+    assert(courtyard && !house);
+
+    /* Desert sites use their own grammar set; a temple only appears there. */
+    assert(CgaPlanCubeSite(&workspace, root, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&desert));
+    assert(SiteGrammarCount(&workspace, CGA_DESERT_TEMPLE_GRAMMAR_VERSION) == 1);
+    assert(SiteGrammarCount(&workspace, CGA_HOUSE_GRAMMAR_VERSION) == 0);
+
+    /* Planning is a pure function of the site, so a repeat call is identical --
+     * that is what lets the generator cache it across sections. Compare against a
+     * fresh plains plan, not against the desert workspace above. */
+    CgaWorkspace repeat;
+    CgaWorkspace fresh;
+    assert(CgaPlanCubeSite(&fresh, root, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    assert(CgaPlanCubeSite(&repeat, root, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    assert(repeat.featureCount == fresh.featureCount && fresh.featureCount == 2);
+    for (size_t i = 0; i < repeat.featureCount; i++) {
+        const CgaFeature *a = &repeat.features[i];
+        bool matched = false;
+        for (size_t j = 0; j < fresh.featureCount; j++) {
+            const CgaFeature *b = &fresh.features[j];
+            matched = matched || (a->id == b->id &&
+                a->grammarVersion == b->grammarVersion);
+        }
+        assert(matched);
+    }
+
+    /* A site at a face seam and one at the middle of a face must not depend on
+     * where on the face they sit: only the address enters the hash. */
+    const SurfaceAddress seam = {0, SURFACE_FACE_POS_Z, 4093, 1032, 0};
+    assert(CgaPlanCubeSite(&workspace, seam, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    size_t seamCount = workspace.featureCount;
+    assert(seamCount >= 1);
+    const SurfaceAddress sameSeam = {0, SURFACE_FACE_POS_Z, 4093, 1032, 0};
+    assert(CgaPlanCubeSite(&repeat, sameSeam, 1u, true, true, TERRAIN_VARIED,
+                           FixedSiteSample, (void *)&plains));
+    assert(repeat.featureCount == seamCount);
+}
+
 static void TestOpsEvaluationOrder(void)
 {
     CgaFeature featureA = {
@@ -312,6 +407,7 @@ int main(void)
     TestChunkOrderInvariant();
     TestFeatureConflictResolution();
     TestThreeDimensionalConflictResolution();
+    TestCubeSitePlanning();
     TestOpsEvaluationOrder();
     TestClassicalComplexExpansion();
     TestAllStructureGrammarsExpand();

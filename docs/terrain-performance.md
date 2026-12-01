@@ -141,3 +141,20 @@ median and 54.629 ms p95; fleet variants were 54.629 ms and 55.143 ms, and the
 greedy CPU ratio remained 96.9%.
 
 The chunk atlas test checks a full block beside a slab as well as beside an opaque cube. The mesh benchmark measures the resulting face counts.
+
+The 2026-12-01 cube-site planner test closure adds `surface_topology.c` to the
+`test_cga_voxel` entry so the planner test can validate face addresses. The
+benchmark's own source closure is unchanged; re-running `make -s
+benchmark-chunks` reported the unchanged invariants (`mesh_snapshot_bytes=8192`,
+`solid_vertices_per_chunk=2187.8`, `solid_vertex_reduction_percent=68.5`,
+`sync_rebuilds=0`) with a 54.237 ms median, 96.9% greedy CPU ratio and 96261.0
+mesh CPU bytes per chunk.
+
+Section generation now samples a chunk's columns once per job instead of once
+per stage: the base template, the ground-cover pass and the section-coverage
+sweep used to each walk the same 1024 columns. Measured through
+`TerrainCubeGenerateChunkSection` on 49 chunks of a seed-1234 world, the section
+path fell from 12.88 to 9.82 ms per chunk and from 3.20 to 2.44 ms per section
+job; the whole-column path fell from 10.16 to 6.09 ms per chunk. Blocks are
+unchanged: 9,495 sections across three seeds, six faces, a seam and a pole
+compare byte-for-byte against the column job that generated them.

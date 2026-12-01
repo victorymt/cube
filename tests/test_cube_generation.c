@@ -235,6 +235,50 @@ static void TestEveryMaterializedSectionIsResolved(void)
     }
 }
 
+/* A section job primes the chunk's columns once and lets every stage read them
+ * instead of sampling the same 1024 columns per stage. The optimization is only
+ * sound if a slab still matches the column job that generated it, so compare the
+ * two block for block -- across faces, seams, a pole and several seeds. Block
+ * equality is what "the same landscape, generated two ways" means here. */
+static void TestSectionMatchesColumnGeneration(void)
+{
+    const uint32_t seeds[] = {1234u, 3u, 36u};
+    /* Chunks on each face, at the +U seam, at a corner and at the pole. */
+    const struct { int face, u, v; } chunks[] = {
+        {0, 3, 64}, {0, 255, 255}, {1, 100, 200}, {2, 2048 / CHUNK_SIZE, 2048 / CHUNK_SIZE},
+        {2, 0, 0}, {3, 254, 3}, {4, 96, 160}, {5, 255, 0}
+    };
+    for (unsigned seedIndex = 0;
+         seedIndex < sizeof(seeds) / sizeof(seeds[0]); seedIndex++) {
+        TerrainCubeContext *context =
+            SeededContext(TERRAIN_VARIED, seeds[seedIndex]);
+        for (unsigned i = 0; i < sizeof(chunks) / sizeof(chunks[0]); i++) {
+            SurfaceCubeChunkKey key = {0, (SurfaceFace)chunks[i].face,
+                                       chunks[i].u, chunks[i].v};
+            Chunk *column = calloc(1, sizeof(*column));
+            assert(column && TerrainCubeGenerateChunk(context, key, column));
+            for (int s = 0; s < column->sectionCount; s++) {
+                int sectionY = column->sections[s]->sectionY;
+                Chunk *section = calloc(1, sizeof(*section));
+                assert(section);
+                section->spherical = section->cubeGrid = true;
+                section->cubeKey = key;
+                assert(TerrainCubeGenerateChunkSection(context, section, sectionY));
+                const ChunkSection *fromColumn = ChunkGetSectionConst(column, sectionY);
+                const ChunkSection *fromSection = ChunkGetSectionConst(section, sectionY);
+                assert(fromColumn && fromSection);
+                assert(memcmp(fromColumn->blocks, fromSection->blocks,
+                              sizeof(fromColumn->blocks)) == 0);
+                ChunkClearBlockStorage(section);
+                free(section);
+            }
+            ChunkClearBlockStorage(column);
+            free(column);
+        }
+        TerrainCubeContextRelease(context);
+    }
+}
+
 static void TestGeneratedHomeCover(void)
 {
     TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
@@ -1812,6 +1856,7 @@ int main(void)
     TestCubeCellOffsetMatchesTopology();
     TestGeneratedHomeCover();
     TestEveryMaterializedSectionIsResolved();
+    TestSectionMatchesColumnGeneration();
     TestCubeHomeTreeDecision();
     TestCrossFaceCubeTreeGeneration();
     TestCubeMeshIdentity();

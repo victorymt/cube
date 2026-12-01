@@ -1,4 +1,5 @@
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 
 #include "world/planet_landform_strategy.h"
 #include "world/terrain_geology_internal.h"
@@ -135,9 +136,106 @@ uint64_t TerrainCubeContextGeneration(const TerrainCubeContext *context)
 TerrainMode TerrainCubeContextMode(const TerrainCubeContext *context)
 { return context ? context->mode : TERRAIN_VARIED; }
 
+/* The primed block described in terrain_cube_internal.h. Heap-allocated on
+ * first use so an idle thread carries a pointer, not 320 KB of static TLS. */
+typedef struct TerrainCubeColumnBlock {
+    const TerrainCubeContext *context;
+    uint64_t generation;
+    TerrainMode mode;
+    uint32_t seed;
+    SurfaceCubeChunkKey key;
+    TerrainCubeColumn columns[CHUNK_SIZE * CHUNK_SIZE];
+} TerrainCubeColumnBlock;
+
+static _Thread_local TerrainCubeColumnBlock *primedColumns;
+
+static bool PrimedBlockMatches(const TerrainCubeContext *context,
+                               SurfaceCubeChunkKey key)
+{
+    const TerrainCubeColumnBlock *block = primedColumns;
+    if (!block || block->context != context ||
+        block->generation != context->generation ||
+        block->mode != context->mode ||
+        block->seed != context->snapshot.context.seed) return false;
+    return SurfaceCubeChunkKeyEqual(block->key, key);
+}
+
+/* The block must belong to this exact context. Two contexts at the same
+ * generation and the same chunk key are otherwise indistinguishable, and a
+ * lookup that skipped the context would answer one world's column with
+ * another's -- which is silent, deterministic-looking corruption. */
+static bool PrimedBlockSlot(const TerrainCubeContext *context,
+                            SurfaceAddress address, uint64_t *outSlot)
+{
+    SurfaceCubeChunkKey key;
+    if (!SurfaceCubeChunkAt(address, &key) ||
+        !primedColumns->context || primedColumns->context != context ||
+        !PrimedBlockMatches(context, key)) return false;
+    *outSlot = (uint64_t)(address.u % CHUNK_SIZE) * CHUNK_SIZE +
+               (uint64_t)(address.v % CHUNK_SIZE);
+    return true;
+}
+
+void TerrainCubeColumnsDrop(void)
+{
+    free(primedColumns);
+    primedColumns = NULL;
+}
+
+bool TerrainCubeColumnsPrime(const TerrainCubeContext *context,
+                             SurfaceCubeChunkKey key)
+{
+    if (!context || !SurfaceCubeChunkKeyIsValid(key) ||
+        key.bodyId != context->snapshot.context.bodyId) return false;
+    if (PrimedBlockMatches(context, key)) return true;
+    /* Build the complete block before installing it. A partially filled block
+     * would answer a lookup with a column that was never sampled. */
+    TerrainCubeColumnBlock *block = malloc(sizeof(*block));
+    if (!block) return false;
+    *block = (TerrainCubeColumnBlock){
+        .context = context,
+        .generation = context->generation,
+        .mode = context->mode,
+        .seed = context->snapshot.context.seed,
+        .key = key
+    };
+    TerrainCubeColumnsDrop();
+    primedColumns = block;
+    /* Prime under a sentinel key so a nested sample never reads a slot that is
+     * still being filled; the real key is installed at the end. */
+    SurfaceCubeChunkKey sentinel = key;
+    sentinel.u = -1;
+    primedColumns->key = sentinel;
+    for (int u = 0; u < CHUNK_SIZE; u++) {
+        for (int v = 0; v < CHUNK_SIZE; v++) {
+            SurfaceAddress address = {key.bodyId, key.face,
+                key.u * CHUNK_SIZE + u, key.v * CHUNK_SIZE + v, 0};
+            TerrainCubeColumn *column =
+                &primedColumns->columns[u * CHUNK_SIZE + v];
+            if (!TerrainCubeSampleColumn(context, address, column)) {
+                TerrainCubeColumnsDrop();
+                return false;
+            }
+        }
+    }
+    primedColumns->key = key;
+    return true;
+}
+
 bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
                               SurfaceAddress address, TerrainCubeColumn *out)
 {
+    /* A primed block turns the job's repeated sweeps into array reads. Lookups
+     * outside the primed chunk fall through and are never stored: the block only
+     * ever holds complete, sampled chunks. */
+    if (context && out && primedColumns) {
+        uint64_t slot;
+        if (PrimedBlockSlot(context, address, &slot)) {
+            *out = primedColumns->columns[slot];
+            return true;
+        }
+    }
+
     if (!context || !out || !SurfaceAddressIsValid(address) ||
         address.bodyId != context->snapshot.context.bodyId) return false;
     address.radial = 0;

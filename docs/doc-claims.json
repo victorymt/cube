@@ -134,8 +134,8 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
+        "date": "2026-12-01"
       }
     },
     "docs/decisions/README.md": {
@@ -574,8 +574,8 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
+        "date": "2026-12-01"
       }
     },
     "docs/performance/flat-rotation-baseline.md": {
@@ -1143,8 +1143,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
+        "date": "2026-12-01"
       }
     },
     "docs/architecture/28-camera-refactor-implementation-2026-11-13.md": {
