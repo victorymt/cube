@@ -1,4 +1,5 @@
 #include "world/surface_coverage.h"
+#include "core/config.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -64,9 +65,77 @@ static void TestBounds(void)
     }
 }
 
+/* A chunk's footprint memoizes the center direction and corner angle that
+ * SurfaceCubeChunkBounds derives. The memo is one entry per thread, so a lookup
+ * that reused it across different keys -- or across faces -- would return another
+ * chunk's bounds. Walking keys in an order that keeps evicting it is the point:
+ * the answer must not depend on what was asked before. */
+static void TestBoundsMemo(void)
+{
+    /* Recompute the bounds from the public primitives, without the memo. */
+    SurfaceCubeChunkKey keys[64];
+    SurfaceVector expectedCenter[64];
+    double expectedRadius[64];
+    int count = 0;
+    int sectionYs[4] = {-128, -1, 0, 23};
+    for (int i = 0; i < 16; i++) {
+        for (int s = 0; s < 4; s++) {
+            if (count == 64) break;
+            SurfaceCubeChunkKey key = {9, (SurfaceFace)(i % 6),
+                (unsigned)(i * 37) % 256u, (unsigned)(i * 91) % 256u};
+            int sectionY = sectionYs[s];
+            SurfaceVector center, direction;
+            double radius, angle = 0;
+            const int size = SURFACE_FACE_BLOCKS / SURFACE_FACE_CHUNKS;
+            double u = key.u * size, v = key.v * size;
+            assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face,
+                u + size * .5, v + size * .5, 0}, &direction));
+            direction = SurfaceVectorNormalize(direction);
+            for (int c = 0; c < 4; c++) {
+                SurfaceVector corner;
+                assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face,
+                    u + ((c & 1) ? size : 0), v + ((c & 2) ? size : 0), 0}, &corner));
+                SurfaceVector n = SurfaceVectorNormalize(corner);
+                double a = atan2(SurfaceVectorLength(SurfaceVectorCross(direction, n)),
+                                 SurfaceVectorDot(direction, n));
+                if (a > angle) angle = a;
+            }
+            double low = SURFACE_RADIUS_BLOCKS + sectionY * SURFACE_SECTION_HEIGHT;
+            double high = low + SURFACE_SECTION_HEIGHT;
+            double middle = low * .5 + high * .5;
+            radius = fmax(hypot(low * sin(angle), low * cos(angle) - middle),
+                          hypot(high * sin(angle), high * cos(angle) - middle)) + 1e-7;
+            center = SurfaceVectorScale(direction, middle);
+            keys[count] = key;
+            expectedCenter[count] = center;
+            expectedRadius[count] = radius;
+            count++;
+        }
+    }
+    assert(count == 64);
+    /* Forward, backward, and a stride that misses the previous key every time. */
+    for (int pass = 0; pass < 3; pass++) {
+        for (int n = 0; n < count; n++) {
+            int i = pass == 0 ? n : pass == 1 ? count - 1 - n : (n * 7) % count;
+            SurfaceCubeChunkKey key = keys[i];
+            int sectionY = (i % 4) == 0 ? -128 : (i % 4) == 1 ? -1 : (i % 4) == 2 ? 0 : 23;
+            SurfaceVector center; double radius;
+            assert(SurfaceCubeChunkBounds(key, sectionY * SURFACE_SECTION_HEIGHT,
+                sectionY * SURFACE_SECTION_HEIGHT + SURFACE_SECTION_HEIGHT,
+                &center, &radius));
+            /* expectedCenter already holds the unit direction scaled to this
+             * section's middle radius, so both must agree to the double rounding
+             * the independent recomputation above carries. */
+            assert(fabs(radius - expectedRadius[i]) < 1e-6);
+            assert(SurfaceVectorLength(SurfaceVectorSubtract(center,
+                expectedCenter[i])) < 1e-6);
+        }
+    }
+}
+
 int main(void)
 {
-    TestCoverage(); TestBounds();
+    TestCoverage(); TestBounds(); TestBoundsMemo();
     puts("surface physical coverage tests passed");
     return 0;
 }

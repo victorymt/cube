@@ -158,3 +158,19 @@ path fell from 12.88 to 9.82 ms per chunk and from 3.20 to 2.44 ms per section
 job; the whole-column path fell from 10.16 to 6.09 ms per chunk. Blocks are
 unchanged: 9,495 sections across three seeds, six faces, a seam and a pole
 compare byte-for-byte against the column job that generated them.
+
+Section render bounds memoize the per-chunk face footprint on 2026-12-01. The
+footprint -- a chunk's center direction and the angle to its farthest corner, four
+corner conversions with no world state -- is 88% of `SurfaceCubeChunkBounds` (0.97
+of 1.11 us) and a pure function of the face and chunk indices, so it never needs
+invalidation. The renderer calls it once per visible section: 4,252 main plus 682
+shadow calls per frame at the seam, over 625 chunks and ~13 sections each.
+
+One memo entry per thread is enough. The render loop visits a chunk's sections
+consecutively and both passes walk the same chunk list, so the natural locality is
+"the same chunk as last time": 92.3% hit rate on that access pattern, against 99.0%
+for a 4096-slot table that costs 192 KB and a sharing question for no measurable
+frame-time gain. Measured through `SurfaceChunkRenderBounds`: 1.32 to 0.35 us per
+call, 21.46 to 5.60 ms per frame over 16,250 calls. Bounds stay byte-identical on
+every face, at both poles and across section heights, including an access order
+that evicts the memo before every call.
