@@ -223,10 +223,21 @@ if PROBE_BODY_ID=3 run_driver run zz_verified --scene "$scratch/two.dsl" \
 else
     fail "PROBE_BODY_ID=3 was rejected"
 fi
+# The reject side alone cannot tell "> UINT32_MAX" from ">= UINT32_MAX", so the
+# largest legal value is pinned as accepted.
+if PROBE_BODY_ID=4294967295 run_driver run zz_verified --scene "$scratch/two.dsl" \
+        >"$scratch/bodymax.out" 2>&1; then
+    grep -q 'resolved chunk body=4294967295' "$scratch/bodymax.out" ||
+        fail "the largest legal body id did not reach the resolved chunk"
+else
+    fail "PROBE_BODY_ID=4294967295 was rejected, so the upper bound is off by one"
+fi
 # strtoul accepts a sign and wraps on overflow, so a value that is not a plain
 # decimal body id must be refused rather than silently becoming one -- 4294967296
 # would truncate to 0, the assumed default this variable exists to correct.
-for bad_body in nine -1 4294967296; do
+# " -1" is the case a first-character sign check misses: strtoul skips leading
+# whitespace, and on a 32-bit unsigned long it returns ULONG_MAX without ERANGE.
+for bad_body in nine -1 +1 ' -1' 4294967296; do
     if PROBE_BODY_ID=$bad_body run_driver run zz_verified --scene "$scratch/two.dsl" \
             >"$scratch/bodybad.out" 2>&1; then
         fail "PROBE_BODY_ID=$bad_body was accepted"

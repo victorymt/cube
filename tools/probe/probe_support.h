@@ -34,7 +34,6 @@
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
 
-#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdarg.h>
@@ -280,15 +279,22 @@ static inline void ProbeResolveBodyId(ProbeContext *probe)
 {
     const char *requested = getenv("PROBE_BODY_ID");
     if (requested != NULL && requested[0] != '\0') {
-        char *endptr = NULL;
-        errno = 0;
-        unsigned long parsed = strtoul(requested, &endptr, 10);
-        /* strtoul accepts a leading sign, wraps on overflow and returns ULONG_MAX
-         * there, and a value above UINT32_MAX would truncate -- 4294967296 becomes
-         * 0, which is exactly the assumed default this variable exists to correct.
-         * So reject anything that is not a plain decimal body id. */
-        if (endptr == requested || *endptr != '\0' || requested[0] == '-' ||
-            requested[0] == '+' || errno == ERANGE || parsed > UINT32_MAX) {
+        /* A body id is an unsigned 32-bit decimal. Scan for digits instead of
+         * trusting strtoul: strtoul skips leading whitespace and accepts a sign, so
+         * " -1" would pass a first-character sign check and, on a target where
+         * unsigned long is 32 bits, come back as ULONG_MAX without ERANGE and be
+         * accepted as 4294967295. src/core/debug_control.c parses `world seed` the
+         * same way for the same reason. */
+        int digitsOnly = requested[0] != '\0';
+        for (const char *c = requested; *c != '\0'; c++) {
+            if (*c < '0' || *c > '9') {
+                digitsOnly = 0;
+                break;
+            }
+        }
+        unsigned long long parsed = 0ull;
+        if (digitsOnly) parsed = strtoull(requested, NULL, 10);
+        if (!digitsOnly || parsed > (unsigned long long)UINT32_MAX) {
             ProbeFail("PROBE_BODY_ID=%s is not a body id (want a decimal value in "
                       "0..%u)", requested, UINT32_MAX);
         }
