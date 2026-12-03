@@ -343,6 +343,30 @@ else
         fail "a tab-separated broken address failed for an unrelated reason"
 fi
 
+# A scanf whitespace directive matches zero characters too, so `surfaceaddress` is the
+# same address command to the engine. Pinning it keeps the documented zero-whitespace
+# allowance from being narrowed to "at least one" without a test objecting.
+printf 'surfaceaddress 0 3\n' >"$scratch/joined.dsl"
+if run_driver run zz_verified --scene "$scratch/joined.dsl" \
+        >"$scratch/joined.out" 2>&1; then
+    fail "a zero-whitespace broken address was skipped instead of refused"
+else
+    grep -q 'the parser rejects' "$scratch/joined.out" ||
+        fail "a zero-whitespace broken address failed for an unrelated reason"
+fi
+
+# Leading whitespace is trimmed with isspace too, not with the space-and-tab subset the
+# indented case happens to exercise: a form feed in front of a broken address must not
+# turn it into an ordinary line.
+printf '\fsurface address 0 3\n' >"$scratch/leadspace.dsl"
+if run_driver run zz_verified --scene "$scratch/leadspace.dsl" \
+        >"$scratch/leadspace.out" 2>&1; then
+    fail "a form-feed-prefixed broken address was skipped instead of refused"
+else
+    grep -q 'the parser rejects' "$scratch/leadspace.out" ||
+        fail "a form-feed-prefixed broken address failed for an unrelated reason"
+fi
+
 # \f is whitespace to the interpreter, so it is trimmed before the optional
 # semicolon is dropped; a hand-listed whitespace set left the semicolon in place.
 printf 'surface address 0 3 1032 4 0 -1.1;\f\n' >"$scratch/formfeed.dsl"
