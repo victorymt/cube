@@ -145,7 +145,7 @@ at that resolution, and the stage means are the better signal.
 
 `first_settled_frame=-1` in all three runs, unchanged from the baseline. At capture
 the coverage counters read `pending=0` and `submitted=0` but
-`target_lod_missing_sections=1424` with `saturated=true`: the 625-slot pool is full,
+`target_lod_missing_sections=1425` with `saturated=true`: the 625-slot pool is full,
 so missing LOD sections can never drain and the pipeline never holds idle for the 30
 frames the settle gate requires. This is a capacity-policy question — the plan
 forbids enlarging the 625 slots to make the gate pass — not a measurement defect.
