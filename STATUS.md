@@ -33,6 +33,7 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-03: Throwaway probes now go through `tools/probe/probe.sh`, which compiles with the project's own flags and resolves the scene DSL's `surface address` through the engine before a probe measures anything. `ProbeRequireChunk` rejects a hand-derived location that disagrees with the scene and names both chunks, and a probe run without a scene refuses instead of guessing. `make test-probe-tool` pins the four location paths, and disabling the mismatch check makes it fail. The driver exists because a probe that derived the camera's chunk by dividing map coordinates reported 3.5 sections per column where the live counters said 6.8, and the derived figure displaced the counted one. `make test` reported `142 passed, 0 failed` with the new script target in place.
 - 2026-11-29: The hydrology plugin returns a queryable sample after changing cube faces within one tile. At (127, 2047), five first snapshots after load returned the saved cell in under 0.01 ms on the development machine; the previous search took about 92 ms.
 - 2026-11-29: `make test-scene-reachability` confirms every repository scene is reachable through top-level commands or invoked function chains; an uncalled function body cannot make a scene reachable. Documentation fixtures reject fragment anchors found only in inline code while retaining real HTML anchors, and cover code spans and links across paragraph, list-item, quote, heading, and table boundaries.
 

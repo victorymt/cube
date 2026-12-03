@@ -66,4 +66,5 @@ __pycache__/
 /.agents/
 /.codex/
 /.review-head/
+/.probes/
 node_modules/

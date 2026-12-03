@@ -114,7 +114,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 - 固定相机的 `stream profile` 由主循环标记背景、世界准备、阴影、主场景、其余绘制、交换及帧末统计的边界。`core/perf` 在同一批慢帧上分别汇总墙钟和主线程 CPU 耗时。字段口径见 [调试 DSL](debug-dsl.md)。
 - 文档门禁把文档当代码验收：登记表、tier、陈旧检测与运行时名字探针，见 [ADR-004](decisions/ADR-004-documentation-truth-gate.md) 与 [文档规则](documentation-rules.md)。
 
-场景脚本在隔离目录里跑，避免覆盖玩家存档与设置，入口是 `scripts/run-scene.sh`。主世界的河流、湖泊、干河道与阶地由 `make test-landform-home-e2e` 在图形会话中验证。太空与下界共用的写入约束由 `test_dimension_edits` 验证：持久化容量耗尽时，内存区块也不得接受新位置。
+场景脚本在隔离目录里跑，避免覆盖玩家存档与设置，入口是 `scripts/run-scene.sh`。临时 C 探针统一走 `tools/probe/probe.sh`：它沿用项目的编译链接参数，并从场景 DSL 取 `surface address` 由引擎解析后打印，探针自行推导的位置若与场景不符会被拦下，避免拿错位置的采样当成结论。主世界的河流、湖泊、干河道与阶地由 `make test-landform-home-e2e` 在图形会话中验证。太空与下界共用的写入约束由 `test_dimension_edits` 验证：持久化容量耗尽时，内存区块也不得接受新位置。
 
 ## 演化中的已知张力
 

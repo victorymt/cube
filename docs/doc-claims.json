@@ -45,8 +45,8 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "date": "2026-12-03"
       }
     },
     "STATUS.md": {
@@ -63,8 +63,8 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "7ccb23d78ed75761377b137fc7dce4e8546c73ef",
-        "date": "2026-12-01"
+        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "date": "2026-12-03"
       }
     },
     "assets/LICENSES.md": {
@@ -134,8 +134,8 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
-        "date": "2026-12-01"
+        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "date": "2026-12-03"
       }
     },
     "docs/decisions/README.md": {
@@ -161,8 +161,8 @@
         "make test-clean-root"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "date": "2026-12-03"
       }
     },
     "docs/decisions/ADR-002-plugin-abi-and-services.md": {
@@ -1143,8 +1143,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
-        "date": "2026-12-01"
+        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "date": "2026-12-03"
       }
     },
     "docs/architecture/28-camera-refactor-implementation-2026-11-13.md": {

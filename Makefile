@@ -63,7 +63,7 @@ SANITIZE_CFLAGS ?= -std=c99 -Wall -Wextra -Werror -O1 -g -pthread -fsanitize=add
 COVERAGE_CFLAGS ?= -std=c99 -Wall -Wextra -O0 -g -pthread --coverage
 CI_CFLAGS ?= -std=c99 -Wall -Wextra -Werror -O2 -pthread
 
-.PHONY: all voxelcraft run modules components component-core component-world component-space component-ecology component-gameplay component-presentation component-app plugins test test-one test-headers test-modules test-plugins test-werror test-benchmark-invariants test-public-header-seams test-scene-reachability test-declarations test-architecture test-build-prerequisites test-test-manifest test-simulation-replay test-ci test-clean-root test-sanitize test-coverage test-e2e test-debug-graphics-e2e test-polar-e2e test-debug-stdin-protocol test-debug-cli test-atmosphere-e2e test-landform-planets-e2e test-water-section-e2e test-flat-baseline-e2e test-debug-fields-e2e test-cube-tree-generation-e2e test-player-strafe-direction-e2e test-cube-decorative-collision-e2e test-long-run test-declarations-backlog benchmark-chunks release-linux release-check clean FORCE
+.PHONY: all voxelcraft run modules components component-core component-world component-space component-ecology component-gameplay component-presentation component-app plugins test test-one test-headers test-modules test-plugins test-werror test-benchmark-invariants test-public-header-seams test-scene-reachability test-probe-tool test-declarations test-architecture test-build-prerequisites test-test-manifest test-simulation-replay test-ci test-clean-root test-sanitize test-coverage test-e2e test-debug-graphics-e2e test-polar-e2e test-debug-stdin-protocol test-debug-cli test-atmosphere-e2e test-landform-planets-e2e test-water-section-e2e test-flat-baseline-e2e test-debug-fields-e2e test-cube-tree-generation-e2e test-player-strafe-direction-e2e test-cube-decorative-collision-e2e test-long-run test-declarations-backlog benchmark-chunks release-linux release-check clean FORCE
 
 # The vendored raylib is a prerequisite rather than a checked precondition: the
 # build either produces it or fails while producing it. There is no state in
@@ -191,6 +191,12 @@ test-build-prerequisites:
 # compiles until it does not. This checks the arity, not the placement.
 test-test-manifest:
 	@sh tests/test_test_manifest.sh
+
+# The probe driver exists so a probe cannot measure a location nobody asked about.
+# That guard is a shell script plus a header, so it is only as good as this test:
+# if it silently stops rejecting, probes go back to reporting the wrong chunk.
+test-probe-tool:
+	@sh tests/test_probe_tool.sh
 
 test-declarations-backlog:
 	@sh tests/test_declarations.sh --strict || true

@@ -1,0 +1,180 @@
+#!/bin/sh
+# The probe driver's whole point is that a probe cannot measure the wrong place
+# without being stopped. That guard is a shell script and a header, so it needs a
+# test: if location verification quietly stops rejecting, probes go back to
+# reporting numbers for a chunk nobody asked about -- which happened, and cost
+# three rounds of correcting a published figure.
+#
+# Scope: the driver's command surface and its four location paths. It does not
+# judge what a probe measures.
+#
+# Requires a built tree, because probes link the same module archives the game
+# links. Run `make` first; the test says so rather than building it implicitly.
+set -eu
+
+cd "$(dirname -- "$0")/.."
+
+driver="tools/probe/probe.sh"
+scene="docs/performance/homeworld-draw-2026-11-30/seam.dsl"
+scratch=".probes-test"
+failures=0
+
+fail() {
+    printf 'test_probe_tool: %s\n' "$*" >&2
+    failures=$((failures + 1))
+}
+
+if ! test -r build/normal/.build-config || ! test -d build/normal/modules; then
+    printf 'test_probe_tool: the project is not built.\n' >&2
+    printf 'test_probe_tool: run `make` first; probes link the module archives.\n' >&2
+    exit 2
+fi
+
+if ! test -r "$scene"; then
+    printf 'test_probe_tool: missing scene fixture %s\n' "$scene" >&2
+    exit 2
+fi
+
+# The driver writes under .probes/. This test owns only the zz_ names it creates,
+# so cleanup removes those and never a developer's own probes.
+cleanup() {
+    rm -f .probes/zz_verified.c .probes/zz_derived_wrong.c .probes/zz_no_location.c
+    rm -f .probes/bin/zz_verified .probes/bin/zz_derived_wrong .probes/bin/zz_no_location
+    rm -rf "$scratch"
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$scratch"
+run_driver() {
+    sh "$driver" "$@"
+}
+
+# A probe that resolves the scene address correctly must pass.
+mkdir -p .probes
+cat >.probes/zz_verified.c <<'EOF'
+#include "probe_support.h"
+int main(void)
+{
+    ProbeContext probe;
+    ProbeOpen(&probe);
+    SurfaceCubeChunkKey chunk;
+    ProbeChunkOf(&probe, &chunk);
+    printf("PROBE verified u=%d v=%d\n", chunk.u, chunk.v);
+    return ProbeClose(&probe);
+}
+EOF
+
+# A probe that derives the chunk the way the bad one did must be rejected, and the
+# rejection must name both chunks so the fix is obvious.
+cat >.probes/zz_derived_wrong.c <<'EOF'
+#include "probe_support.h"
+int main(void)
+{
+    ProbeContext probe;
+    ProbeOpen(&probe);
+    SurfaceCubeChunkKey chunk;
+    ProbeChunkOf(&probe, &chunk);
+    SurfaceCubeChunkKey wrong = {0, SURFACE_FACE_POS_X, 2045 / 16, 880 / 16};
+    ProbeRequireChunk(&probe, &wrong, "map coordinates divided by CHUNK_SIZE");
+    return ProbeClose(&probe);
+}
+EOF
+
+# A probe with no location at all, for the explicit opt-out path.
+cat >.probes/zz_no_location.c <<'EOF'
+#include "probe_support.h"
+int main(void)
+{
+    ProbeContext probe;
+    ProbeOpen(&probe);
+    printf("PROBE no_location\n");
+    return ProbeClose(&probe);
+}
+EOF
+
+# --- correct location: exits 0 and reports the scene's chunk -------------------
+if run_driver run zz_verified --scene "$scene" >"$scratch/verified.out" 2>&1; then
+    grep -q 'PROBE verified u=64 v=0' "$scratch/verified.out" ||
+        fail "verified probe did not report the scene chunk (u=64 v=0)"
+    grep -q 'finished verified' "$scratch/verified.out" ||
+        fail "verified probe did not report a verified finish"
+else
+    fail "verified probe exited non-zero"
+    sed -n '1,20p' "$scratch/verified.out" >&2
+fi
+
+# --- wrong derivation: exits non-zero, names both chunks ----------------------
+if run_driver run zz_derived_wrong --scene "$scene" >"$scratch/wrong.out" 2>&1; then
+    fail "a probe deriving the wrong chunk was allowed to pass"
+else
+    grep -q 'PROBE FAIL' "$scratch/wrong.out" ||
+        fail "wrong derivation failed without a PROBE FAIL line"
+    grep -q 'face=0 u=127 v=55' "$scratch/wrong.out" ||
+        fail "wrong derivation did not report the chunk it derived"
+    grep -q 'face=3 u=64 v=0' "$scratch/wrong.out" ||
+        fail "wrong derivation did not report the scene's chunk"
+fi
+
+# --- no scene: refused --------------------------------------------------------
+if run_driver run zz_verified >"$scratch/noscene.out" 2>&1; then
+    fail "a probe ran without a scene address"
+else
+    grep -q 'refusing to run without a scene address' "$scratch/noscene.out" ||
+        fail "the no-scene refusal did not say why it refused"
+fi
+
+# --- explicit opt-out: allowed, and marked unverified -------------------------
+if PROBE_ALLOW_UNVERIFIED=1 run_driver run zz_no_location \
+        >"$scratch/optout.out" 2>&1; then
+    grep -q 'UNVERIFIED' "$scratch/optout.out" ||
+        fail "the opt-out path did not mark its output unverified"
+else
+    fail "the opt-out path refused a probe that studies no location"
+    sed -n '1,20p' "$scratch/optout.out" >&2
+fi
+
+# --- opt-out does not grant a location ---------------------------------------
+if PROBE_ALLOW_UNVERIFIED=1 run_driver run zz_verified \
+        >"$scratch/optout2.out" 2>&1; then
+    fail "PROBE_ALLOW_UNVERIFIED let a probe resolve a chunk it was not given"
+fi
+
+# --- the report feeds the probe the real camera ------------------------------
+# A hand-copied camera constant is another way probes drift; the driver must pass
+# the values the run actually used.
+report_dir=$(mktemp -d)
+mkdir -p "$report_dir/screenshots"
+cat >"$report_dir/screenshots/report.txt" <<'EOF'
+player.position=11.500000,-22.250000,33.750000
+camera.position=11.500000,-20.250000,33.750000
+EOF
+if run_driver run zz_verified --scene "$scene" --run-dir "$report_dir" \
+        >"$scratch/report.out" 2>&1; then
+    grep -q 'player   11.500, -22.250, 33.750' "$scratch/report.out" ||
+        fail "the driver did not pass the run's player position to the probe"
+    grep -q 'camera   11.500, -20.250, 33.750' "$scratch/report.out" ||
+        fail "the driver did not pass the run's camera position to the probe"
+else
+    fail "the driver failed on a run dir with a report"
+fi
+rm -rf "$report_dir"
+
+# --- build stays clean under the project's flags -----------------------------
+if ! run_driver build zz_verified >"$scratch/build.out" 2>&1; then
+    fail "building a probe failed"
+    sed -n '1,20p' "$scratch/build.out" >&2
+elif grep -q 'warning:' "$scratch/build.out"; then
+    fail "probe support header produces a warning under the project's flags"
+    grep 'warning:' "$scratch/build.out" >&2
+fi
+
+# --- a probe name cannot escape its directory --------------------------------
+if run_driver new ../zz_escape >"$scratch/escape.out" 2>&1; then
+    fail "a probe name containing a path was accepted"
+fi
+
+if ((failures > 0)); then
+    printf 'test_probe_tool: %d failure(s)\n' "$failures" >&2
+    exit 1
+fi
+printf 'test_probe_tool: probe driver location guards hold\n'

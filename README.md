@@ -312,6 +312,8 @@ make test-sanitize
 make check-docs
 # Focused input-log and cross-system deterministic replay checks:
 make test-simulation-replay
+# The probe driver's location guards (tools/probe/README.md):
+make test-probe-tool
 ```
 
 `make test` builds and runs every test binary with a per-test timeout and a
