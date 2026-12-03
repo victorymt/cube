@@ -34,6 +34,7 @@
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdarg.h>
@@ -203,12 +204,15 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
         if (!isfinite(altitude) || !isfinite(yaw) || !isfinite(pitch)) {
             ProbeFail("scene declares a non-finite altitude/yaw/pitch: %s", text);
         }
-        /* The engine takes the radial as floor(sampled elevation + altitude) and
-         * gives up when that does not fit an int, so an altitude this large is an
-         * address the run never reaches. */
-        if (altitude <= (double)INT_MIN || altitude >= (double)INT_MAX) {
-            ProbeFail("scene declares altitude %g, outside the int radial the engine "
-                      "can reach: %s", altitude, text);
+        /* The engine tests floor(sampled elevation + altitude) against
+         * [INT_MIN, INT_MAX] inclusive and gives up when it does not fit. The
+         * elevation is unknown here, so this checks the altitude alone as a proxy:
+         * it catches the absurd values, and it is deliberately the closed interval
+         * so it does not reject an altitude the engine would accept with a
+         * non-negative elevation. */
+        if (altitude < (double)INT_MIN || altitude > (double)INT_MAX) {
+            ProbeFail("scene declares altitude %g, beyond any int radial even before "
+                      "the terrain elevation is added: %s", altitude, text);
         }
         if (fabs(pitch) > 1.57079632679489661923) {
             ProbeFail("scene declares pitch %g, outside [-pi/2, pi/2]: %s", pitch,
@@ -277,9 +281,16 @@ static inline void ProbeResolveBodyId(ProbeContext *probe)
     const char *requested = getenv("PROBE_BODY_ID");
     if (requested != NULL && requested[0] != '\0') {
         char *endptr = NULL;
+        errno = 0;
         unsigned long parsed = strtoul(requested, &endptr, 10);
-        if (endptr == requested || *endptr != '\0') {
-            ProbeFail("PROBE_BODY_ID=%s is not a body id", requested);
+        /* strtoul accepts a leading sign, wraps on overflow and returns ULONG_MAX
+         * there, and a value above UINT32_MAX would truncate -- 4294967296 becomes
+         * 0, which is exactly the assumed default this variable exists to correct.
+         * So reject anything that is not a plain decimal body id. */
+        if (endptr == requested || *endptr != '\0' || requested[0] == '-' ||
+            requested[0] == '+' || errno == ERANGE || parsed > UINT32_MAX) {
+            ProbeFail("PROBE_BODY_ID=%s is not a body id (want a decimal value in "
+                      "0..%u)", requested, UINT32_MAX);
         }
         probe->bodyId = (uint32_t)parsed;
         probe->bodyIdAssumed = 0;

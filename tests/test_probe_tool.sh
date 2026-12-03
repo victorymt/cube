@@ -223,13 +223,18 @@ if PROBE_BODY_ID=3 run_driver run zz_verified --scene "$scratch/two.dsl" \
 else
     fail "PROBE_BODY_ID=3 was rejected"
 fi
-if PROBE_BODY_ID=nine run_driver run zz_verified --scene "$scratch/two.dsl" \
-        >"$scratch/bodybad.out" 2>&1; then
-    fail "a non-numeric PROBE_BODY_ID was accepted"
-else
-    grep -q 'is not a body id' "$scratch/bodybad.out" ||
-        fail "a non-numeric PROBE_BODY_ID failed for an unrelated reason"
-fi
+# strtoul accepts a sign and wraps on overflow, so a value that is not a plain
+# decimal body id must be refused rather than silently becoming one -- 4294967296
+# would truncate to 0, the assumed default this variable exists to correct.
+for bad_body in nine -1 4294967296; do
+    if PROBE_BODY_ID=$bad_body run_driver run zz_verified --scene "$scratch/two.dsl" \
+            >"$scratch/bodybad.out" 2>&1; then
+        fail "PROBE_BODY_ID=$bad_body was accepted"
+    else
+        grep -q 'is not a body id' "$scratch/bodybad.out" ||
+            fail "PROBE_BODY_ID=$bad_body failed for an unrelated reason"
+    fi
+done
 
 # --- addresses the engine would reject are rejected here -----------------------
 # Each entry is "<fragment the rejection must contain>|<address line>". The fragment
@@ -259,6 +264,19 @@ while IFS= read -r reject_case; do
             fail "address rejected by the wrong guard, wanted '$expect': $bad"
     fi
 done <"$rejects_file"
+
+# The altitude bound is the closed int range, matching the engine, so an altitude
+# exactly at INT_MAX must still parse. Pinning it separates the closed interval from
+# an open one, which no other case can tell apart.
+cat >"$scratch/edge.dsl" <<'EOF'
+surface address 0 3 1032 2147483647 0 0
+EOF
+if run_driver run zz_verified --scene "$scratch/edge.dsl" >"$scratch/edge.out" 2>&1; then
+    grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/edge.out" ||
+        fail "an altitude at INT_MAX did not resolve the chunk"
+else
+    fail "an altitude at INT_MAX was rejected, so the bound is not the engine's"
+fi
 
 # A scene with more addresses than the parser holds must be refused, not truncated.
 : >"$scratch/many.dsl"
