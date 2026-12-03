@@ -305,6 +305,46 @@ else
         fail "a malformed trailing address failed for an unrelated reason"
 fi
 
+# Statement syntax the engine accepts must be accepted here: surrounding whitespace
+# is not significant and a trailing semicolon is optional on every statement.
+cat >"$scratch/indented.dsl" <<'EOF'
+   surface address 0 3 1032 4 0 -1.1;
+EOF
+if run_driver run zz_verified --scene "$scratch/indented.dsl" \
+        >"$scratch/indented.out" 2>&1; then
+    grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/indented.out" ||
+        fail "an indented, semicolon-terminated address did not resolve"
+else
+    fail "an indented, semicolon-terminated address was rejected"
+fi
+
+# Command recognition is case-insensitive in the interpreter, so a wrongly cased
+# address is a broken command there, not an ordinary line here.
+cat >"$scratch/cased.dsl" <<'EOF'
+Surface Address 0 3
+EOF
+if run_driver run zz_verified --scene "$scratch/cased.dsl" \
+        >"$scratch/cased.out" 2>&1; then
+    fail "a wrongly cased broken address was skipped instead of refused"
+else
+    grep -q 'the parser rejects' "$scratch/cased.out" ||
+        fail "a wrongly cased broken address failed for an unrelated reason"
+fi
+
+# Interpolation is expanded by the interpreter before parsing, and a probe has no
+# variables to expand it with, so the refusal must say that rather than blame the
+# parser.
+cat >"$scratch/interp.dsl" <<'EOF'
+surface address 0 ${u} 1032 4 0 -1.1
+EOF
+if run_driver run zz_verified --scene "$scratch/interp.dsl" \
+        >"$scratch/interp.out" 2>&1; then
+    fail "an interpolated address was used as if it were a literal one"
+else
+    grep -q 'interpolation' "$scratch/interp.out" ||
+        fail "an interpolated address was not refused for being interpolated"
+fi
+
 # A scene with more addresses than the parser holds must be refused, not truncated.
 : >"$scratch/many.dsl"
 many=0

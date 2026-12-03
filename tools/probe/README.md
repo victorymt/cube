@@ -47,8 +47,19 @@ it does not read. `test-dsl-authority` fails if any command literal appears in a
 
 The syntax reads oddly enough to be worth stating anyway: `surface address FACE U V
 ALTITUDE YAW PITCH` — six fields, no body id, and the fifth is blocks above the
-sampled terrain, not an absolute radial. A line the parser rejects is not an address,
-so a scene whose only address is malformed refuses for want of one.
+sampled terrain, not an absolute radial.
+
+Before a line reaches the parser it is prepared the way the documented statement
+syntax allows: surrounding whitespace is not significant and a trailing semicolon is
+optional on every statement, so an indented address inside a `repeat` block reads the
+same as a bare one. Command recognition is case-insensitive, matching the interpreter.
+
+Two kinds of line are refused rather than guessed at. A line that names the command
+but does not parse is a broken scene — the engine fails the run on it — so skipping it
+would let a malformed last address fall back to an earlier one and report a location
+the run never reached. A line using `${...}` is expanded by the interpreter before
+parsing, and a probe has no variables to expand it with, so it says so instead of
+blaming the parser.
 
 `ProbeOpen` also prints the run's real player and camera positions, so a probe never
 carries a hand-copied camera constant. A probe that resolves a location some other

@@ -167,6 +167,55 @@ static inline int ProbeReportValue(const char *path, const char *key, char *out,
  * Whichever is used is printed with the total count. */
 #define PROBE_MAX_ADDRESSES 16
 
+/* Prepare one scene line the way the interpreter does before dispatch, following
+ * the documented statement syntax (docs/debug-dsl.md): surrounding whitespace is not
+ * significant, a trailing semicolon is optional on every statement, and blank lines
+ * and `#` comments are skipped. This is statement syntax, not command syntax -- the
+ * fields are still the parser's business.
+ *
+ * Returns 0 for a line that is not a statement, 1 for a prepared statement. A `${`
+ * interpolation is reported through `*outInterpolated` instead of being parsed: the
+ * engine expands it first, and a probe has no variables to expand it with, so such a
+ * line cannot be used as this probe's location. */
+static inline int ProbePrepareStatement(const char *line, char *out,
+                                        size_t capacity, int *outInterpolated,
+                                        int *outLooksLikeAddress)
+{
+    if (out == NULL || capacity == 0) return 0;
+    if (outInterpolated) *outInterpolated = 0;
+    if (outLooksLikeAddress) *outLooksLikeAddress = 0;
+    const char *text = line;
+    while (*text == ' ' || *text == '\t') text++;
+    if (*text == '\0' || *text == '#' || *text == '\n' || *text == '\r') return 0;
+    snprintf(out, capacity, "%s", text);
+    char *end = ProbeTrim(out);
+    /* One trailing semicolon is optional syntax, not part of the command. */
+    size_t length = strlen(end);
+    if (length > 0 && end[length - 1] == ';') {
+        end[length - 1] = '\0';
+        ProbeTrim(end);
+    }
+    if (end[0] == '\0') return 0;
+    /* Command recognition is case-insensitive in the interpreter, so the prefix test
+     * that decides "this line meant to be an address" must be too. */
+    if (outLooksLikeAddress) {
+        static const char prefix[] = "surface address";
+        size_t prefixLength = sizeof(prefix) - 1u;
+        int matches = 1;
+        for (size_t i = 0; i < prefixLength; i++) {
+            char c = end[i];
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (c != prefix[i]) {
+                matches = 0;
+                break;
+            }
+        }
+        *outLooksLikeAddress = matches;
+    }
+    if (outInterpolated && strstr(end, "${") != NULL) *outInterpolated = 1;
+    return 1;
+}
+
 static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
 {
     if (path == NULL || path[0] == '\0' || probe == NULL) return 0;
@@ -185,8 +234,20 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
     DebugControlInit(&control, false);
 
     char line[PROBE_MAX_VALUE * 4];
+    char statement[PROBE_MAX_VALUE * 4];
     while (fgets(line, (int)sizeof(line), file) != NULL) {
-        int recognised = DebugControlParseText(&control, line) ==
+        int interpolated = 0;
+        int looksLikeAddress = 0;
+        if (!ProbePrepareStatement(line, statement, sizeof(statement),
+                                   &interpolated, &looksLikeAddress)) {
+            continue;
+        }
+        if (looksLikeAddress && interpolated) {
+            ProbeFail("scene's `surface address` uses ${...} interpolation, which "
+                      "this probe cannot evaluate, so it cannot serve as the probe's "
+                      "location: %s", statement);
+        }
+        int recognised = DebugControlParseText(&control, statement) ==
             DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS;
         if (!recognised) {
             /* A line that names the command but does not parse is a broken scene,
@@ -194,10 +255,9 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
              * let a scene whose last address is malformed silently fall back to an
              * earlier address, and the probe would report a location the run never
              * reached. Only the prefix is compared here, never a field. */
-            char *trimmed = ProbeTrim(line);
-            if (strncmp(trimmed, "surface address", 15) == 0) {
+            if (looksLikeAddress) {
                 ProbeFail("scene has a `surface address` line the parser rejects: %s",
-                          trimmed);
+                          statement);
             }
             continue;
         }
