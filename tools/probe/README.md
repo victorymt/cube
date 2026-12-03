@@ -68,7 +68,9 @@ world's terrain. It does not affect the chunk: `SurfaceCubeChunkAt` maps a cell 
 its chunk from face, u and v alone.
 
 Addresses the engine would reject are rejected here too: u/v outside the face,
-non-finite altitude/yaw/pitch, and `|pitch|` beyond pi/2.
+non-finite altitude/yaw/pitch, `|pitch|` beyond pi/2, and an altitude too large to
+become an int radial. A scene with more than 16 addresses is refused rather than
+truncated.
 
 Running without `--scene` is an error, not a warning. A probe that genuinely
 studies no location — a pure-function microbenchmark, say — sets
@@ -95,11 +97,18 @@ from the 2026-11-30 record lives there.
 chunk's face, not just u and v, because a wrong face is the bug that got through
 once), a wrong derivation rejected with both chunks named, a scene that is never
 resolved rejected at close, a missing scene refused, the opt-out marked unverified,
-the last-address rule and its override, and four addresses the engine would reject.
+the last-address rule and its override, both variables' parse failures, and every
+address shape the engine rejects.
 
-Every guard is mutation-checked in review: neutralising the chunk comparison,
-removing the close check, taking the first address instead of the last, swapping the
-face/u/v fields back, or dropping the finite-value check each turn the test red.
+Each rejection asserts the *reason*, not merely a non-zero exit: an exit code alone
+would also be produced by a parser that failed to read the scene at all, so it would
+pass with the guard removed. For the same reason the out-of-range index cases name
+the index message rather than any failure.
+
+Every guard is mutation-checked: neutralising the chunk comparison, removing the
+close check, taking the first address instead of the last, swapping the face/u/v
+fields back, narrowing the finiteness check to one field, dropping the altitude
+range check, or removing the negative-index check each turn the test red.
 
 ## Limits
 

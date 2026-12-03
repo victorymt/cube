@@ -199,35 +199,81 @@ if PROBE_ADDRESS_INDEX=0 run_driver run zz_verified --scene "$scratch/two.dsl" \
         >"$scratch/two0.out" 2>&1; then
     grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/two0.out" ||
         fail "PROBE_ADDRESS_INDEX=0 did not select the first address"
+    grep -q 'address 1 of 2' "$scratch/two0.out" ||
+        fail "PROBE_ADDRESS_INDEX=0 did not report the address it used"
 else
     fail "PROBE_ADDRESS_INDEX=0 was rejected"
 fi
-if PROBE_ADDRESS_INDEX=9 run_driver run zz_verified --scene "$scratch/two.dsl" \
-        >"$scratch/two9.out" 2>&1; then
-    fail "an out-of-range PROBE_ADDRESS_INDEX was accepted"
+for bad_index in 9 -1 abc; do
+    if PROBE_ADDRESS_INDEX=$bad_index run_driver run zz_verified \
+            --scene "$scratch/two.dsl" >"$scratch/idx.out" 2>&1; then
+        fail "PROBE_ADDRESS_INDEX=$bad_index was accepted"
+    else
+        grep -q 'is not an index into' "$scratch/idx.out" ||
+            fail "PROBE_ADDRESS_INDEX=$bad_index failed for an unrelated reason"
+    fi
+done
+
+# Finding 5: the body id is an assumption the driver reports, so both the override
+# and its parse failure need coverage.
+if PROBE_BODY_ID=3 run_driver run zz_verified --scene "$scratch/two.dsl" \
+        >"$scratch/body.out" 2>&1; then
+    grep -q 'resolved chunk body=3' "$scratch/body.out" ||
+        fail "PROBE_BODY_ID did not reach the resolved chunk"
+else
+    fail "PROBE_BODY_ID=3 was rejected"
+fi
+if PROBE_BODY_ID=nine run_driver run zz_verified --scene "$scratch/two.dsl" \
+        >"$scratch/bodybad.out" 2>&1; then
+    fail "a non-numeric PROBE_BODY_ID was accepted"
+else
+    grep -q 'is not a body id' "$scratch/bodybad.out" ||
+        fail "a non-numeric PROBE_BODY_ID failed for an unrelated reason"
 fi
 
 # --- addresses the engine would reject are rejected here -----------------------
-# One per line: u out of range, non-finite pitch input, |pitch| > pi/2, short line.
+# Each entry is "<fragment the rejection must contain>|<address line>". The fragment
+# matters: a generic PROBE FAIL would also appear if the scene failed to parse at
+# all, which would let all four pass while the guards were gone.
 rejects_file="$scratch/rejects.txt"
 cat >"$rejects_file" <<'EOF'
-surface address 0 9999 1032 4 0 -1.1
-surface address 0 3 1032 nan 0 0
-surface address 0 3 1032 4 0 -2
-surface address 0 3
+outside 0..|surface address 0 9999 1032 4 0 -1.1
+non-finite|surface address 0 3 1032 nan 0 0
+non-finite|surface address 0 3 1032 4 nan 0
+non-finite|surface address 0 3 1032 4 0 nan
+outside [-pi/2, pi/2]|surface address 0 3 1032 4 0 -2
+int radial|surface address 0 3 1032 1e12 0 0
+malformed|surface address 0 3
 EOF
 reject_index=0
-while IFS= read -r bad; do
+while IFS= read -r reject_case; do
     reject_index=$((reject_index + 1))
+    expect=${reject_case%%|*}
+    bad=${reject_case#*|}
     printf '%s\n' "$bad" >"$scratch/bad$reject_index.dsl"
     if run_driver run zz_verified --scene "$scratch/bad$reject_index.dsl" \
             >"$scratch/bad$reject_index.out" 2>&1; then
         fail "a scene address the engine rejects was accepted: $bad"
     else
-        grep -q 'PROBE FAIL' "$scratch/bad$reject_index.out" ||
-            fail "malformed address failed without a PROBE FAIL line: $bad"
+        grep -qF -- "$expect" "$scratch/bad$reject_index.out" ||
+            fail "address rejected by the wrong guard, wanted '$expect': $bad"
     fi
 done <"$rejects_file"
+
+# A scene with more addresses than the parser holds must be refused, not truncated.
+: >"$scratch/many.dsl"
+many=0
+while [ "$many" -lt 17 ]; do
+    many=$((many + 1))
+    printf 'surface address 0 3 1032 4 0 -1.1\n' >>"$scratch/many.dsl"
+done
+if run_driver run zz_verified --scene "$scratch/many.dsl" \
+        >"$scratch/many.out" 2>&1; then
+    fail "a scene with more addresses than the parser holds was accepted"
+else
+    grep -q 'more than' "$scratch/many.out" ||
+        fail "a 17-address scene failed for an unrelated reason"
+fi
 
 # --- build stays clean under the project's flags -----------------------------
 if ! run_driver build zz_verified >"$scratch/build.out" 2>&1; then

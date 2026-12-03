@@ -34,6 +34,7 @@
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -201,6 +202,13 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
         /* The engine rejects an address it cannot turn into a finite pose. */
         if (!isfinite(altitude) || !isfinite(yaw) || !isfinite(pitch)) {
             ProbeFail("scene declares a non-finite altitude/yaw/pitch: %s", text);
+        }
+        /* The engine takes the radial as floor(sampled elevation + altitude) and
+         * gives up when that does not fit an int, so an altitude this large is an
+         * address the run never reaches. */
+        if (altitude <= (double)INT_MIN || altitude >= (double)INT_MAX) {
+            ProbeFail("scene declares altitude %g, outside the int radial the engine "
+                      "can reach: %s", altitude, text);
         }
         if (fabs(pitch) > 1.57079632679489661923) {
             ProbeFail("scene declares pitch %g, outside [-pi/2, pi/2]: %s", pitch,
