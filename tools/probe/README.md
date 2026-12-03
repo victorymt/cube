@@ -52,7 +52,15 @@ sampled terrain, not an absolute radial.
 Before a line reaches the parser it is prepared the way the documented statement
 syntax allows: surrounding whitespace is not significant and a trailing semicolon is
 optional on every statement, so an indented address inside a `repeat` block reads the
-same as a bare one. Command recognition is case-insensitive, matching the interpreter.
+same as a bare one.
+
+Whitespace means what the interpreter means by it, which is `isspace` — a hand-listed
+subset of space, tab and newlines made `...;\f` keep its semicolon and fail to parse.
+Recognising that a line means to be an address is likewise matched to the parser's
+format string: case-insensitive, any amount of whitespace between the two words, and a
+word boundary after. That precision is load-bearing rather than pedantic, because the
+two mistakes point opposite ways — too strict and a malformed last address is skipped,
+silently falling back to an earlier one; too loose and ordinary lines get refused.
 
 Two kinds of line are refused rather than guessed at. A line that names the command
 but does not parse is a broken scene — the engine fails the run on it — so skipping it

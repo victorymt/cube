@@ -35,6 +35,7 @@
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
 
+#include <ctype.h>
 #include <limits.h>
 #include <math.h>
 #include <stdarg.h>
@@ -118,17 +119,47 @@ static inline void ProbeEnv(const char *name, char *out, size_t capacity)
 }
 
 /* Trim leading space and any trailing whitespace/newline. */
+/* The interpreter trims with isspace, so \v and \f are whitespace too. Using a
+ * hand-listed subset here made `... -1.1;\f` keep its semicolon and fail to parse. */
 static inline char *ProbeTrim(char *text)
 {
     if (text == NULL) return NULL;
-    while (*text == ' ' || *text == '\t') text++;
+    while (isspace((unsigned char)*text)) text++;
     size_t length = strlen(text);
-    while (length > 0) {
-        char last = text[length - 1];
-        if (last != ' ' && last != '\t' && last != '\r' && last != '\n') break;
+    while (length > 0 && isspace((unsigned char)text[length - 1])) {
         text[--length] = '\0';
     }
     return text;
+}
+
+/* Whether a prepared line names the `surface address` command, matching the way the
+ * parser's format string does: case-insensitively, with any amount of whitespace --
+ * including none, which is what a scanf whitespace directive matches -- between the
+ * two words, and a word boundary after the second. Getting this wrong is not cosmetic:
+ * a line the engine reads as an address command but this does not recognise is skipped
+ * as an ordinary line, so a malformed last address would fall back to an earlier one
+ * and the chunk reported would be a place the run never reached. */
+static inline int ProbeNamesAddress(const char *text)
+{
+    if (text == NULL) return 0;
+    static const char first[] = "surface";
+    static const char second[] = "address";
+    const char *cursor = text;
+    for (size_t i = 0; first[i] != '\0'; i++) {
+        char c = *cursor++;
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != first[i]) return 0;
+    }
+    while (isspace((unsigned char)*cursor)) cursor++;
+    for (size_t i = 0; second[i] != '\0'; i++) {
+        char c = *cursor++;
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != second[i]) return 0;
+    }
+    char next = *cursor;
+    if (next == '_' || (next >= '0' && next <= '9') ||
+        (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z')) return 0;
+    return 1;
 }
 
 /* Read KEY=VALUE out of a run report, into out. Returns 1 when present. */
@@ -181,7 +212,7 @@ static inline int ProbePrepareStatement(const char *line, char *out,
                                         size_t capacity, int *outInterpolated,
                                         int *outLooksLikeAddress)
 {
-    if (out == NULL || capacity == 0) return 0;
+    if (line == NULL || out == NULL || capacity == 0) return 0;
     if (outInterpolated) *outInterpolated = 0;
     if (outLooksLikeAddress) *outLooksLikeAddress = 0;
     const char *text = line;
@@ -196,22 +227,7 @@ static inline int ProbePrepareStatement(const char *line, char *out,
         ProbeTrim(end);
     }
     if (end[0] == '\0') return 0;
-    /* Command recognition is case-insensitive in the interpreter, so the prefix test
-     * that decides "this line meant to be an address" must be too. */
-    if (outLooksLikeAddress) {
-        static const char prefix[] = "surface address";
-        size_t prefixLength = sizeof(prefix) - 1u;
-        int matches = 1;
-        for (size_t i = 0; i < prefixLength; i++) {
-            char c = end[i];
-            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
-            if (c != prefix[i]) {
-                matches = 0;
-                break;
-            }
-        }
-        *outLooksLikeAddress = matches;
-    }
+    if (outLooksLikeAddress) *outLooksLikeAddress = ProbeNamesAddress(end);
     if (outInterpolated && strstr(end, "${") != NULL) *outInterpolated = 1;
     return 1;
 }

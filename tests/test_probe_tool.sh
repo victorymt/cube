@@ -331,6 +331,29 @@ else
         fail "a wrongly cased broken address failed for an unrelated reason"
 fi
 
+# The parser's format string lets its whitespace directive match any run, including a
+# tab, so a tab-separated address is still an address command to the engine. Missing
+# that would skip the line and fall back to an earlier address.
+printf 'surface\taddress 0 3\n' >"$scratch/tabbed.dsl"
+if run_driver run zz_verified --scene "$scratch/tabbed.dsl" \
+        >"$scratch/tabbed.out" 2>&1; then
+    fail "a tab-separated broken address was skipped instead of refused"
+else
+    grep -q 'the parser rejects' "$scratch/tabbed.out" ||
+        fail "a tab-separated broken address failed for an unrelated reason"
+fi
+
+# \f is whitespace to the interpreter, so it is trimmed before the optional
+# semicolon is dropped; a hand-listed whitespace set left the semicolon in place.
+printf 'surface address 0 3 1032 4 0 -1.1;\f\n' >"$scratch/formfeed.dsl"
+if run_driver run zz_verified --scene "$scratch/formfeed.dsl" \
+        >"$scratch/formfeed.out" 2>&1; then
+    grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/formfeed.out" ||
+        fail "a form-feed-terminated address did not resolve"
+else
+    fail "a form-feed-terminated address was rejected"
+fi
+
 # Interpolation is expanded by the interpreter before parsing, and a probe has no
 # variables to expand it with, so the refusal must say that rather than blame the
 # parser.
