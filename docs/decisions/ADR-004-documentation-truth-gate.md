@@ -31,6 +31,7 @@
 ## 后果
 - 加文档是加数据：`scripts/check-docs-truth.mjs` 的 `makeTargets` 会核验 `recipes` 里的 make 目标真实存在，`pins` 的正则会核验被引用的常量还在源码里，`anchors` 路径消失会报 `missing anchor`。
 - 孤儿文档会失败：既没有从 `indexes` 链过来、也没有 `entryPoint` 说明谁读它的文档报 `orphan document`。
+- 可达性遍历只把链接目标当文档读，目录链接除外：`[记录](performance/)` 是读者能跟的散文，不是可读的文档。遍历原先对目标直接读文件，遇到目录抛 `EISDIR`，整个门禁崩成一段堆栈，既没报文档问题也没给出裁决；现在非普通文件直接跳过。
 - 两层扫描范围必须一致：`docs-check.config.json` 的 `include` 与登记表的 `roots` 不同时直接报错，避免一份文档只过一层检查而读起来像通过。
 - 代价：`pins` 是字面正则，只能抓常量变化，抓不到语义变化；`verifiedAt` 记录的是“有人跑过 `recipes`”，`make docs-record` 无法验证这句话是否属实，这是为了让门禁可满足而接受的取舍。
 - 代价：`docs-probe` 需要真实帧循环，没有 `WAYLAND_DISPLAY` 与 `XDG_RUNTIME_DIR` 时打印 `skipped` 并退出 0，只有 `--require-display` 才把它变成失败；探测范围只覆盖 flat homeworld 游玩时可达的名字，planet 或特定切换后才成立的字段不在断言范围内。

@@ -51,7 +51,7 @@
 - 代价是 raylib 的编译不走外层 jobserver，串行约 30 秒，每个 build root 一次；`make clean` 会连它一起删掉，下次重新下载并编译。
 - 代价是构建机器必须装齐 Wayland、X11 与 GL 的开发包，包含 GLFW 的 X11 后端会无条件 include 的扩展头。缺包由 `make raylib-check` 按名字报出，它遍历 `RAYLIB_PKG_CONFIG_DEPS` 与 `RAYLIB_REQUIRED_PROGRAMS`，并打印对应发行版的安装命令。
 - 仓库仍容忍的一点：`raylib-check` 只确认这些包能被 pkg-config 解析、程序能在 PATH 里找到，不校验系统 raylib 的版本；版本由内置路径保证，系统包装的是哪一版无关紧要。
-- 验证方式：`make test-clean-root` 在空 `BUILD_ROOT` 上重编 raylib 并跑 `make test`；`make test-build-prerequisites` 检查 README、CI 与 `mk/deps.mk` 的包清单一致；`make prerequisites` 打印本机缺失项。
+- 验证方式：`make test-clean-root` 在空 `BUILD_ROOT` 上重编 raylib 并跑 `make test`；`make test-build-prerequisites` 检查 README、CI 与 `mk/deps.mk` 的包清单一致；`make prerequisites` 打印本机缺失项；`make test` 里新增的 `test-dsl-authority` 与 `test-perf-compare` 因此也在这条干净重建路径上被测到，vendored raylib 的重建不必再单独验证它们。
 - 导出给下游的单一构建事实：`$(BUILD_DIR)/.build-config` 记录 CC、CFLAGS、LDFLAGS、LDLIBS 与 `RAYLIB_CFLAGS`/`RAYLIB_LIBS`。除递归 make 外，`tools/probe/probe.sh` 也读它来编译临时探针，因此探针链接的 raylib 与游戏是同一个产物；新增构建变量时不必再维护第二份编译命令行。
 
 ## 证据

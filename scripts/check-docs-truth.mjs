@@ -354,6 +354,10 @@ function run(root, recording = false) {
     reachable.add(file)
     const absolute = join(root, file)
     if (!existsSync(absolute)) continue
+    // A link may name a directory (`[the records](performance/)`), which is prose
+    // a reader can follow but not a document to read. Reading it threw EISDIR and
+    // took the whole gate down, reporting a stack trace instead of a doc problem.
+    if (!statSync(absolute).isFile()) continue
     for (const target of linkTargets(file, readFileSync(absolute, 'utf8'))) {
       queue.push(normalize(target))
     }
