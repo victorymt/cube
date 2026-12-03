@@ -60,7 +60,8 @@ int main(void)
     ProbeOpen(&probe);
     SurfaceCubeChunkKey chunk;
     ProbeChunkOf(&probe, &chunk);
-    printf("PROBE verified u=%d v=%d\n", chunk.u, chunk.v);
+    printf("PROBE verified face=%d u=%d v=%d\n", (int)chunk.face,
+           chunk.u, chunk.v);
     return ProbeClose(&probe);
 }
 EOF
@@ -108,8 +109,8 @@ EOF
 
 # --- correct location: exits 0 and reports the scene's chunk -------------------
 if run_driver run zz_verified --scene "$scene" >"$scratch/verified.out" 2>&1; then
-    grep -q 'PROBE verified u=0 v=64' "$scratch/verified.out" ||
-        fail "verified probe did not report the scene chunk (u=0 v=64)"
+    grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/verified.out" ||
+        fail "verified probe did not report the scene chunk (face=0 u=0 v=64)"
     grep -q 'finished verified' "$scratch/verified.out" ||
         fail "verified probe did not report a verified finish"
 else
@@ -180,6 +181,53 @@ else
     fail "the driver failed on a run dir with a report"
 fi
 rm -rf "$report_dir"
+
+# --- a scene with several addresses: the engine ends at the last ---------------
+cat >"$scratch/two.dsl" <<'EOF'
+surface address 0 3 1032 4 0 -1.1
+surface address 0 2434 5 3 0 -1.2
+EOF
+if run_driver run zz_verified --scene "$scratch/two.dsl" >"$scratch/two.out" 2>&1; then
+    grep -q 'address 2 of 2' "$scratch/two.out" ||
+        fail "a two-address scene did not report which address it used"
+    grep -q 'PROBE verified face=0 u=152 v=0' "$scratch/two.out" ||
+        fail "a two-address scene did not use the last address"
+else
+    fail "a two-address scene was rejected"
+fi
+if PROBE_ADDRESS_INDEX=0 run_driver run zz_verified --scene "$scratch/two.dsl" \
+        >"$scratch/two0.out" 2>&1; then
+    grep -q 'PROBE verified face=0 u=0 v=64' "$scratch/two0.out" ||
+        fail "PROBE_ADDRESS_INDEX=0 did not select the first address"
+else
+    fail "PROBE_ADDRESS_INDEX=0 was rejected"
+fi
+if PROBE_ADDRESS_INDEX=9 run_driver run zz_verified --scene "$scratch/two.dsl" \
+        >"$scratch/two9.out" 2>&1; then
+    fail "an out-of-range PROBE_ADDRESS_INDEX was accepted"
+fi
+
+# --- addresses the engine would reject are rejected here -----------------------
+# One per line: u out of range, non-finite pitch input, |pitch| > pi/2, short line.
+rejects_file="$scratch/rejects.txt"
+cat >"$rejects_file" <<'EOF'
+surface address 0 9999 1032 4 0 -1.1
+surface address 0 3 1032 nan 0 0
+surface address 0 3 1032 4 0 -2
+surface address 0 3
+EOF
+reject_index=0
+while IFS= read -r bad; do
+    reject_index=$((reject_index + 1))
+    printf '%s\n' "$bad" >"$scratch/bad$reject_index.dsl"
+    if run_driver run zz_verified --scene "$scratch/bad$reject_index.dsl" \
+            >"$scratch/bad$reject_index.out" 2>&1; then
+        fail "a scene address the engine rejects was accepted: $bad"
+    else
+        grep -q 'PROBE FAIL' "$scratch/bad$reject_index.out" ||
+            fail "malformed address failed without a PROBE FAIL line: $bad"
+    fi
+done <"$rejects_file"
 
 # --- build stays clean under the project's flags -----------------------------
 if ! run_driver build zz_verified >"$scratch/build.out" 2>&1; then

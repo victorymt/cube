@@ -34,6 +34,7 @@
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,11 @@ typedef struct ProbeContext {
      * surface's -- and the fifth number is an altitude above the sampled terrain
      * elevation, not an absolute radial. */
     int hasAddress;
+    /* A scene is a program: it may move the camera more than once, and the engine
+     * ends at the last address. Declared count and chosen index are kept so the
+     * choice is visible rather than silent. */
+    int addressCount;
+    int addressIndex;
     int addressFace;
     int addressU;
     int addressV;
@@ -64,6 +70,12 @@ typedef struct ProbeContext {
     float playerX, playerY, playerZ;
     int hasCameraPosition;
     float cameraX, cameraY, cameraZ;
+    /* The body id cannot be resolved in a probe process: it has no world, so
+     * WorldCurrentSurfaceId() reads the zeroed default. Homeworld is body 0, so 0
+     * is right there and wrong for a planet scene, which is why it is printed as
+     * assumed and can be overridden with PROBE_BODY_ID. */
+    uint32_t bodyId;
+    int bodyIdAssumed;
     /* Set once the scene's address has been resolved to a chunk. */
     int hasChunk;
     SurfaceCubeChunkKey chunk;
@@ -138,21 +150,34 @@ static inline int ProbeReportValue(const char *path, const char *key, char *out,
     return found;
 }
 
-/* Parse the scene's `surface address FACE U V ALTITUDE YAW PITCH`.
+/* Parse every `surface address FACE U V ALTITUDE YAW PITCH` in the scene.
  *
- * The field order here is the engine's (docs/debug-dsl.md, and the sscanf in
- * src/core/debug_control.c), not an intuitive one: the first number is the face,
- * there is no body id, and the fifth is blocks above the sampled terrain, not an
- * absolute radius. Reading it as (body, face, u, v, radial) silently moves the
- * address to another face, which is the exact failure this header exists to
- * prevent -- it happened once while writing this file. */
+ * The field order is the engine's (docs/debug-dsl.md, and the sscanf in
+ * src/core/debug_control.c): the first number is the face, there is no body id,
+ * and the fifth is blocks above the sampled terrain rather than an absolute
+ * radius. Reading it as (body, face, u, v, radial) silently moves the address to
+ * another face, which is the exact failure this header exists to prevent -- it
+ * happened once while writing this file.
+ *
+ * A scene is a program and may set the camera more than once
+ * (tests/scenes/cube_tree_generation.dsl sets it three times). The engine ends at
+ * the last one, so that is the default here; PROBE_ADDRESS_INDEX picks another.
+ * Whichever is used is printed with the total count. */
+#define PROBE_MAX_ADDRESSES 16
+
 static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
 {
     if (path == NULL || path[0] == '\0' || probe == NULL) return 0;
     FILE *file = fopen(path, "r");
     if (file == NULL) return 0;
+
+    struct {
+        int face, u, v;
+        double altitude, yaw, pitch;
+    } found[PROBE_MAX_ADDRESSES];
+    int count = 0;
+
     char line[PROBE_MAX_VALUE * 3];
-    int found = 0;
     while (fgets(line, (int)sizeof(line), file) != NULL) {
         char *text = ProbeTrim(line);
         if (strncmp(text, "surface address ", 16) != 0) continue;
@@ -161,7 +186,7 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
         char trailing = '\0';
         int matched = sscanf(text + 16, "%d %d %d %lf %lf %lf %c",
                              &face, &u, &v, &altitude, &yaw, &pitch, &trailing);
-        /* Exactly 6 conversions: a seventh would mean unparsed trailing text. */
+        /* Exactly 6 conversions: a seventh means unparsed trailing text. */
         if (matched != 6) {
             ProbeFail("scene has a malformed `surface address` line: %s", text);
         }
@@ -173,17 +198,51 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
             ProbeFail("scene declares u=%d v=%d, outside 0..%d", u, v,
                       SURFACE_FACE_BLOCKS - 1);
         }
-        probe->addressFace = face;
-        probe->addressU = u;
-        probe->addressV = v;
-        probe->addressAltitude = altitude;
-        probe->addressYaw = yaw;
-        probe->addressPitch = pitch;
-        found = 1;
-        break;
+        /* The engine rejects an address it cannot turn into a finite pose. */
+        if (!isfinite(altitude) || !isfinite(yaw) || !isfinite(pitch)) {
+            ProbeFail("scene declares a non-finite altitude/yaw/pitch: %s", text);
+        }
+        if (fabs(pitch) > 1.57079632679489661923) {
+            ProbeFail("scene declares pitch %g, outside [-pi/2, pi/2]: %s", pitch,
+                      text);
+        }
+        if (count >= PROBE_MAX_ADDRESSES) {
+            ProbeFail("scene declares more than %d surface addresses",
+                      PROBE_MAX_ADDRESSES);
+        }
+        found[count].face = face;
+        found[count].u = u;
+        found[count].v = v;
+        found[count].altitude = altitude;
+        found[count].yaw = yaw;
+        found[count].pitch = pitch;
+        count++;
     }
     fclose(file);
-    return found;
+    if (count == 0) return 0;
+
+    int index = count - 1;
+    const char *requested = getenv("PROBE_ADDRESS_INDEX");
+    if (requested != NULL && requested[0] != '\0') {
+        char *endptr = NULL;
+        long parsed = strtol(requested, &endptr, 10);
+        if (endptr == requested || *endptr != '\0' || parsed < 0 ||
+            parsed >= count) {
+            ProbeFail("PROBE_ADDRESS_INDEX=%s is not an index into the scene's %d "
+                      "address(es)", requested, count);
+        }
+        index = (int)parsed;
+    }
+
+    probe->addressCount = count;
+    probe->addressIndex = index;
+    probe->addressFace = found[index].face;
+    probe->addressU = found[index].u;
+    probe->addressV = found[index].v;
+    probe->addressAltitude = found[index].altitude;
+    probe->addressYaw = found[index].yaw;
+    probe->addressPitch = found[index].pitch;
+    return 1;
 }
 
 static inline int ProbeParseVector(const char *path, const char *key,
@@ -200,6 +259,30 @@ static inline void ProbeDescribeAddress(const ProbeContext *probe, char *out,
     snprintf(out, capacity, "face=%d u=%d v=%d altitude=%.3f yaw=%.3f pitch=%.3f",
              probe->addressFace, probe->addressU, probe->addressV,
              probe->addressAltitude, probe->addressYaw, probe->addressPitch);
+}
+
+/* A probe process has no world, so WorldCurrentSurfaceId() reads the zeroed
+ * default. That is body 0, which is Homeworld and wrong for a planet scene, so the
+ * value is reported as assumed and PROBE_BODY_ID overrides it. */
+static inline void ProbeResolveBodyId(ProbeContext *probe)
+{
+    const char *requested = getenv("PROBE_BODY_ID");
+    if (requested != NULL && requested[0] != '\0') {
+        char *endptr = NULL;
+        unsigned long parsed = strtoul(requested, &endptr, 10);
+        if (endptr == requested || *endptr != '\0') {
+            ProbeFail("PROBE_BODY_ID=%s is not a body id", requested);
+        }
+        probe->bodyId = (uint32_t)parsed;
+        probe->bodyIdAssumed = 0;
+        ProbeNote("probe: body     %u (from PROBE_BODY_ID)", probe->bodyId);
+        return;
+    }
+    probe->bodyId = WorldCurrentSurfaceId();
+    probe->bodyIdAssumed = 1;
+    ProbeNote("probe: body     %u (assumed: a probe has no world, so this is the "
+              "default surface; set PROBE_BODY_ID for a planet scene)",
+              probe->bodyId);
 }
 
 static inline void ProbeOpen(ProbeContext *probe)
@@ -228,13 +311,21 @@ static inline void ProbeOpen(ProbeContext *probe)
         ProbeNote("probe: report   <none>");
     }
 
+    ProbeResolveBodyId(probe);
+
     if (probe->scenePath[0] != '\0') {
         probe->hasAddress = ProbeParseAddress(probe->scenePath, probe);
         ProbeNote("probe: scene    %s", probe->scenePath);
         if (probe->hasAddress) {
             char described[PROBE_MAX_VALUE];
             ProbeDescribeAddress(probe, described, sizeof(described));
-            ProbeNote("probe: declared %s", described);
+            if (probe->addressCount > 1) {
+                ProbeNote("probe: declared %s  [address %d of %d; the engine ends "
+                          "at the last, PROBE_ADDRESS_INDEX overrides]",
+                          described, probe->addressIndex + 1, probe->addressCount);
+            } else {
+                ProbeNote("probe: declared %s", described);
+            }
         } else {
             ProbeNote("probe: declared <scene has no surface address statement>");
         }
@@ -244,9 +335,9 @@ static inline void ProbeOpen(ProbeContext *probe)
 
     if (!optedOut && (probe->scenePath[0] == '\0' || !probe->hasAddress)) {
         ProbeFail("refusing to run without a scene address.\n"
-                  "  Pass --scene <file.dsl> declaring `surface address BODY FACE U V\n"
-                  "  RADIAL`, so the location under study is resolved by the engine and\n"
-                  "  printed. If this probe genuinely studies no address, set\n"
+                  "  Pass --scene <file.dsl> declaring `surface address FACE U V\n"
+                  "  ALTITUDE YAW PITCH`, so the location under study is resolved by the\n"
+                  "  engine and printed. If this probe genuinely studies no address, set\n"
                   "  PROBE_ALLOW_UNVERIFIED=1 and the output will be marked unverified.");
     }
     probe->verified = !optedOut && probe->hasAddress;
@@ -271,7 +362,7 @@ static inline void ProbeChunkOf(ProbeContext *probe, SurfaceCubeChunkKey *out)
         ProbeFail("ProbeChunkOf needs a verified scene address; see ProbeOpen");
     }
     probe->address = (SurfaceAddress){
-        WorldCurrentSurfaceId(), (SurfaceFace)probe->addressFace,
+        probe->bodyId, (SurfaceFace)probe->addressFace,
         probe->addressU, probe->addressV, 0
     };
     if (!SurfaceAddressIsValid(probe->address)) {
@@ -335,9 +426,11 @@ static inline int ProbeClose(const ProbeContext *probe)
      * verified -- which is the bypass this header exists to close. */
     if (!probe->hasChunk) {
         ProbeFail("probe never resolved the scene address it was given.\n"
-                  "  Call ProbeChunkOf (or ProbeRequireChunk) so the location is the\n"
-                  "  engine's, not one derived in this file. If this probe studies no\n"
-                  "  location, drop --scene and set PROBE_ALLOW_UNVERIFIED=1.");
+                  "  Call ProbeChunkOf so the location is the engine's, not one\n"
+                  "  derived in this file. ProbeRequireChunk checks a derived chunk\n"
+                  "  against that one and cannot stand in for it. If this probe\n"
+                  "  studies no location, drop --scene and set\n"
+                  "  PROBE_ALLOW_UNVERIFIED=1.");
     }
     ProbeNote("probe: finished verified against %s", probe->scenePath);
     return 0;

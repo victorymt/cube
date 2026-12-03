@@ -49,6 +49,27 @@ way passes it through `ProbeRequireChunk`, which exits non-zero and names both c
 when they disagree, and `ProbeClose` rejects a probe that took a scene but never
 resolved it.
 
+A scene is a program and may set the camera more than once
+(`tests/scenes/cube_tree_generation.dsl` sets it three times). The engine ends at
+the last address, so that is the default; `PROBE_ADDRESS_INDEX=n` selects another,
+and the chosen index is always printed with the total count.
+
+Two values cannot be resolved in a probe process, and both are reported rather than
+guessed silently:
+
+| Variable | Why it is needed |
+|---|---|
+| `PROBE_BODY_ID` | A probe has no world, so `WorldCurrentSurfaceId()` reads the zeroed default. That is body 0, which is Homeworld and wrong for a planet scene. |
+| `PROBE_ADDRESS_INDEX` | Which of the scene's addresses to study; defaults to the last. |
+
+The altitude is parsed and printed but not applied to a radial, because the engine
+takes the radial as `floor(sampled elevation + altitude)` and that needs the live
+world's terrain. It does not affect the chunk: `SurfaceCubeChunkAt` maps a cell to
+its chunk from face, u and v alone.
+
+Addresses the engine would reject are rejected here too: u/v outside the face,
+non-finite altitude/yaw/pitch, and `|pitch|` beyond pi/2.
+
 Running without `--scene` is an error, not a warning. A probe that genuinely
 studies no location — a pure-function microbenchmark, say — sets
 `PROBE_ALLOW_UNVERIFIED=1`, and the output is marked `UNVERIFIED` so it cannot be
@@ -70,11 +91,15 @@ from the 2026-11-30 record lives there.
 
 ## Test
 
-`make test-probe-tool` checks five location paths: correct resolution passes, a
-wrong derivation is rejected with both chunks named, a scene that is never resolved
-is rejected at close, a missing scene refuses, and the opt-out runs but marks itself
-unverified. Both guards were checked by mutation — neutralising the mismatch
-comparison or removing the close check turns the test red.
+`make test-probe-tool` covers the whole surface: correct resolution (asserting the
+chunk's face, not just u and v, because a wrong face is the bug that got through
+once), a wrong derivation rejected with both chunks named, a scene that is never
+resolved rejected at close, a missing scene refused, the opt-out marked unverified,
+the last-address rule and its override, and four addresses the engine would reject.
+
+Every guard is mutation-checked in review: neutralising the chunk comparison,
+removing the close check, taking the first address instead of the last, swapping the
+face/u/v fields back, or dropping the finite-value check each turn the test red.
 
 ## Limits
 
