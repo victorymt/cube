@@ -57,6 +57,20 @@ die() {
     exit 2
 }
 
+# "hardware" when a DRM render node is visible, "software" when /dev/dri exists but
+# holds no node, "software-no-dri" when it does not exist at all. Either way the last
+# two mean Mesa rasterizes on the CPU, so frame numbers from such a run cannot be
+# compared with a hardware baseline. The value travels with every run.
+detect_render_environment() {
+    if compgen -G '/dev/dri/renderD*' >/dev/null 2>&1; then
+        printf 'hardware'
+    elif [[ -d /dev/dri ]]; then
+        printf 'software'
+    else
+        printf 'software-no-dri'
+    fi
+}
+
 while (($#)); do
     case "$1" in
         --binary)
@@ -198,6 +212,16 @@ else
     mkdir -p "$run_dir"
 fi
 
+# Detect once, early, so a software-rendering run announces itself instead of
+# producing frame numbers that look like a regression.
+render_environment=$(detect_render_environment)
+if [[ "$render_environment" != "hardware" ]]; then
+    printf 'run-scene: warning: no DRM render node is visible (%s).\n' \
+        "$render_environment" >&2
+    printf 'run-scene: warning: this run rasterizes on the CPU, so its frame and draw\n' >&2
+    printf 'run-scene: warning: numbers are not a hardware measurement. See AGENTS.md.\n' >&2
+fi
+
 if [[ -e "$run_dir/assets" || -L "$run_dir/assets" ]]; then
     if ((force)); then
         rm -f "$run_dir/assets"
@@ -286,6 +310,7 @@ scene_path=$scene_path
 binary=$binary
 resolution=$resolution
 timeout_seconds=$timeout_seconds
+render_environment=$render_environment
 run_dir=$run_dir
 status=$status
 capture_count=$capture_count

@@ -102,7 +102,11 @@ suppresses the append entirely. On success it prints the run directory, the log
 and trace paths, and every capture report. On failure it prints the failure
 reason, the first DSL errors and the last log lines, and it always writes
 `manifest.txt` first: the manifest records `ok`, `failure`, `status`,
-`capture_count`, `report_count` and `expects_capture`. `expects_capture` is
+`capture_count`, `report_count`, `expects_capture` and `render_environment`.
+`render_environment` is `hardware` when a DRM render node is visible and
+`software` or `software-no-dri` otherwise; a run in the last two states rasterizes
+on the CPU, so its frame numbers cannot be compared with a hardware baseline and the
+script prints a warning before the game starts. `expects_capture` is
 true only when the scene contains a `screenshot` statement, so a benchmark or
 history replay that captures nothing is not a failure.
 

@@ -48,6 +48,7 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 | `capture_count` / `report_count` | 截图和报告数量 |
 | `expects_capture` | 场景里有 `screenshot` 语句才为 true |
 | `git_head` / `git_dirty` | 这次运行对应的提交；`git_dirty=true` 时结果不能当回归基线 |
+| `render_environment` | `hardware` 才代表走 GPU；`software` / `software-no-dri` 表示在 CPU 上软渲染，帧时间和硬件基线不可比，脚本会在开跑前打 warning |
 
 `expects_capture=0` 的场景（benchmark、history replay、诊断）不产生截图是正常的，不是失败。
 
