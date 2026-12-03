@@ -69,6 +69,10 @@ while (($#)); do
                 *=*) ;;
                 *) die "--budget wants NAME=VALUE, got: $2" ;;
             esac
+            case "${2#*=}" in
+                ''|.|-|+|*[!0-9.eE+-]*)
+                    die "--budget value is not a number: ${2#*=}" ;;
+            esac
             budgets+=("$2")
             shift 2
             ;;
@@ -303,6 +307,13 @@ if ((${#baseline_reports[@]} < 3 || ${#candidate_reports[@]} < 3)); then
     printf 'perf-compare: these verdicts are tentative; three runs per side is the floor\n'
 fi
 
+if ((fail_on_regression)) && ((comparisons == 0)); then
+    # A gate that compared nothing has not shown anything, so it must not report a
+    # pass: a mistyped --metric would otherwise look like a clean run.
+    printf 'perf-compare: no metric could be compared; refusing to report a pass\n' \
+        >&2
+    exit 2
+fi
 if ((fail_on_regression)) && ((regressions > 0)); then
     exit 1
 fi

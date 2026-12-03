@@ -45,7 +45,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     },
@@ -63,7 +63,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     },
@@ -134,7 +134,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "04c5a3e7288c065f3172e1c34db73ef05f8c0e04",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     },
@@ -161,7 +161,7 @@
         "make test-clean-root"
       ],
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     },
@@ -1134,7 +1134,8 @@
         "tests/test_werror.sh",
         "tests/test_scene_reachability.sh",
         "tests/test_benchmark_invariants.sh",
-        "Makefile"
+        "Makefile",
+        "tests/test_dsl_authority_selftest.sh"
       ],
       "recipes": [
         "make test",
@@ -1143,7 +1144,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     },
@@ -1495,7 +1496,7 @@
         "make test-perf-compare"
       ],
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
+        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
         "date": "2026-12-03"
       }
     }

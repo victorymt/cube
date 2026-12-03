@@ -314,8 +314,8 @@ make check-docs
 make test-simulation-replay
 # The probe driver's location guards (tools/probe/README.md):
 make test-probe-tool
-# Standing checks: one DSL parser, and perf deltas judged against their spread
-# (docs/performance-comparison.md)
+# Standing checks: one DSL parser (self-tested), and perf deltas judged against
+# their spread (docs/performance-comparison.md)
 make test-dsl-authority test-perf-compare
 ```
 

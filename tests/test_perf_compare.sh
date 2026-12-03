@@ -157,6 +157,27 @@ if "$tool" "$scratch/base" >"$scratch/onearg.out" 2>&1; then
     fail "the comparator ran with one directory"
 fi
 
+# --- a gate that compared nothing must not report a pass ---------------------
+# A mistyped --metric leaves every row not comparable; without this the gate would
+# exit 0 having judged nothing, which is the "looks judged" failure it exists to
+# prevent.
+if "$tool" "$scratch/base" "$scratch/better" --metric cpu_draw_p95_ms_typo \
+        --fail-on-regression >"$scratch/nothing.out" 2>&1; then
+    fail "a gate that compared no metric reported a pass"
+else
+    grep -q 'no metric could be compared' "$scratch/nothing.out" ||
+        fail "a gate that compared no metric failed for an unrelated reason"
+fi
+
+# --- a budget value that is not a number is a usage error --------------------
+if "$tool" "$scratch/base" "$scratch/better" --budget cpu_draw_p95_ms=abc \
+        >"$scratch/badbudget.out" 2>&1; then
+    fail "a non-numeric budget was accepted"
+else
+    grep -q 'not a number' "$scratch/badbudget.out" ||
+        fail "a non-numeric budget failed for an unrelated reason"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf 'test_perf_compare: %d failure(s)\n' "$failures" >&2
     exit 1

@@ -1,84 +1,153 @@
 #!/bin/sh
-# DSL command parsing belongs to the DSL parser and nowhere else.
+# DSL command decoding belongs to the DSL parser and nowhere else.
 #
-# A probe added in tools/probe parsed `surface address` with its own
-# sscanf("surface address %d %d %d %lf %lf %lf") and got the field order wrong:
-# the engine's statement is FACE U V ALTITUDE YAW PITCH, the probe read it as
-# body/face/u/v/radial, and it resolved the seam scene to another cube face. Its
-# own test enshrined the wrong values, so it kept reporting success. Nothing
-# pointed at the duplicate parser, because a second parser is not an error in C.
+# A probe added in tools/probe decoded `surface address` itself and got the field
+# order wrong: the engine's statement is FACE U V ALTITUDE YAW PITCH and the probe
+# read body/face/u/v/radial, resolving the seam scene to another cube face. Its own
+# test encoded the wrong values, so it kept reporting success.
 #
-# This check makes it one. `sscanf(line, "<command> ...")` is the shape every DSL
-# command takes, so the format string is a reliable signal: a command literal that
-# appears in an sscanf format outside the parser means someone is re-decoding a
-# statement the parser already owns, and their field order is a guess until proven
-# otherwise.
+# Two earlier versions of this check were written and both passed on shapes they were
+# meant to catch, so the shapes are listed here rather than left to memory:
 #
-# What it allows: anything that merely mentions a command -- comments, error and
-# reply strings, tests asserting on output. Only sscanf format strings are checked.
+#   1. command in the format string, one line   sscanf(t, "surface address %d", ...)
+#   2. command split from the parse call        strncmp(t, "surface address ", 16)
+#                                               sscanf(t + 16, "%d", ...)
+#   3. call formatted like the parser itself    sscanf(
+#                                                 t,
+#                                                 "surface address %d", ...)
 #
-# Not covered: a hand-rolled tokenizer that splits the line itself instead of
-# calling sscanf. That is a second shape of the same defect and would need its own
-# rule.
+# The first version only handled 1. The second handled 1 and 2 and missed 3. This one
+# reassembles whole statements before looking, so the three are one case, and
+# tests/test_dsl_authority_selftest.sh holds all three as fixtures.
+#
+# What counts as decoding: a command literal inside a `scanf`-family format string
+# (`sscanf`, `fscanf`, `vsscanf`, `vfscanf`), including when the call wraps. Comments,
+# reply strings and tests asserting on output never contain one, so they stay legal.
+#
+# Not covered, and deliberately: a decoder that compares the command prefix with
+# `strncmp` and then parses only the remainder. That shape is textually identical to
+# the runtime-field dispatch in src/app/game_debug*.c, which compares field names like
+# `world.seed` against input; a rule broad enough to catch the first flags several
+# hundred legitimate lines. Detecting it needs dataflow, not a grep. The check used to
+# claim that coverage and reported a pass on exactly that shape, which is worse than
+# saying it cannot.
+#
+# Also not covered: a tokenizer that walks characters without any scanf call.
 set -eu
 
 cd "$(dirname -- "$0")/.."
 
-parser="src/core/debug_control.c"
-failures=0
+python3 - "$@" <<'PY'
+import re
+import sys
+from pathlib import Path
 
-fail() {
-    printf 'test_dsl_authority: %s\n' "$*" >&2
-    failures=$((failures + 1))
-}
+parser = Path("src/core/debug_control.c")
+roots = ["src", "tools", "tests", "docs"]
+decoders = ("sscanf", "fscanf", "vsscanf", "vfscanf")
+# A statement can wrap; the parser's own calls reach three lines. The window bounds
+# how far a decoder call may run before the terminator, so a runaway file cannot
+# swallow the rest of itself.
+MAX_STATEMENT_LINES = 12
+failures = 0
 
-test -r "$parser" || {
-    printf 'test_dsl_authority: missing %s\n' "$parser" >&2
-    exit 2
-}
 
-# The command names the parser decodes, taken from the parser itself so this check
-# cannot drift from it: every sscanf format whose first token is a bare word is a
-# command. The `<` in the sort keeps the list stable.
-commands_file=$(mktemp)
-trap 'rm -f "$commands_file"' EXIT
-sed -n 's/.*sscanf([^"]*, *"\([a-z][a-z_]*\) .*/\1/p' "$parser" |
-    sort -u >"$commands_file"
-command_count=$(grep -c . "$commands_file" || true)
-if [ "$command_count" -lt 10 ]; then
-    printf 'test_dsl_authority: read only %s command(s) from %s\n' \
-        "$command_count" "$parser" >&2
-    printf 'test_dsl_authority: the extraction pattern no longer matches the parser\n' >&2
-    exit 2
-fi
-printf 'test_dsl_authority: %s DSL command name(s) taken from %s\n' \
-    "$command_count" "$parser"
+def fail(message):
+    global failures
+    print(f"test_dsl_authority: {message}", file=sys.stderr)
+    failures += 1
 
-# Every other C source, including the probe tooling, must not re-parse them.
-findings=0
-while IFS= read -r command; do
-    hits=$(grep -rn --include=*.c --include=*.h -F "sscanf" src tools 2>/dev/null |
-        grep -v "^$parser:" |
-        grep -F "\"$command " || true)
-    if [ -n "$hits" ]; then
-        printf 'test_dsl_authority: %s re-parses the "%s" command outside %s:\n' \
-            "a second parser" "$command" "$parser" >&2
-        printf '%s\n' "$hits" | sed 's/^/    /' >&2
-        findings=$((findings + 1))
-    fi
-done <"$commands_file"
 
-if [ "$findings" -gt 0 ]; then
-    printf 'test_dsl_authority: %s command(s) parsed outside the parser\n' \
-        "$findings" >&2
-    printf 'test_dsl_authority: call the parser, or add the command to it. A second\n' >&2
-    printf 'test_dsl_authority: decoder guesses the field order and its tests then\n' >&2
-    printf 'test_dsl_authority: encode the guess instead of the engine.\n' >&2
-    failures=$((failures + findings))
-fi
+def die(message):
+    print(f"test_dsl_authority: {message}", file=sys.stderr)
+    sys.exit(2)
 
-if [ "$failures" -gt 0 ]; then
-    printf 'test_dsl_authority: %d failure(s)\n' "$failures" >&2
-    exit 1
-fi
-printf 'test_dsl_authority: every DSL command is parsed in one place\n'
+
+for root in roots:
+    if not Path(root).is_dir():
+        die(f"scan root is missing: {root}")
+if not parser.is_file():
+    die(f"missing parser {parser}")
+
+parser_lines = parser.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def statements(lines):
+    """Yield (first_line_number, joined_text) for each C statement.
+
+    A statement starts at a line that names a decoder call and runs to the line that
+    closes it with a semicolon. That is deliberately loose: it only has to keep a
+    call and its arguments together, not to parse C.
+    """
+    index = 0
+    total = len(lines)
+    while index < total:
+        line = lines[index]
+        if not any(re.search(rf"\b{name}\s*\(", line) for name in decoders):
+            index += 1
+            continue
+        start = index
+        buffer = [line]
+        # Count parentheses so a nested call does not end the statement early.
+        depth = line.count("(") - line.count(")")
+        while depth > 0 and index + 1 < total and index - start < MAX_STATEMENT_LINES:
+            index += 1
+            buffer.append(lines[index])
+            depth += lines[index].count("(") - lines[index].count(")")
+        yield start + 1, " ".join(buffer)
+        index += 1
+
+
+# Command names, taken from the parser so the list cannot drift from it: the first
+# word of the first string literal in each parse call.
+commands = set()
+for _, statement in statements(parser_lines):
+    literal = re.search(r'"([A-Za-z][A-Za-z0-9_]*)', statement)
+    if literal:
+        commands.add(literal.group(1))
+if len(commands) < 10:
+    die(f"read only {len(commands)} command(s) from {parser}; "
+        "the extraction no longer matches the parser, so this check would pass on "
+        "anything")
+print(f"test_dsl_authority: {len(commands)} DSL command name(s) taken from {parser}")
+
+command_literals = tuple(f'"{name}' for name in sorted(commands))
+
+sources = []
+for root in roots:
+    for suffix in ("*.c", "*.h"):
+        sources.extend(Path(root).rglob(suffix))
+sources = sorted({path for path in sources if path != parser})
+if not sources:
+    die(f"found no C sources under: {', '.join(roots)}")
+
+for path in sources:
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        die(f"cannot read {path}: {error}")
+    for line_number, statement in statements(lines):
+        if not any(literal in statement for literal in command_literals):
+            continue
+        # A literal that only appears in a comment is not decoding anything.
+        without_comment = statement.split("//")[0]
+        if not any(literal in without_comment for literal in command_literals):
+            continue
+        matched = next(literal for literal in command_literals
+                       if literal in without_comment)
+        name = matched[1:]
+        excerpt = " ".join(statement.split())[:160]
+        fail(f'the "{name}" command is decoded outside {parser}: '
+             f"{path}:{line_number}: {excerpt}")
+
+if failures:
+    print(f"test_dsl_authority: {failures} command(s) decoded outside the parser",
+          file=sys.stderr)
+    print("test_dsl_authority: call the parser instead -- DebugControlParseText "
+          "works without a game -- or add the command to it. A second decoder "
+          "guesses the field order, and its tests then encode the guess.",
+          file=sys.stderr)
+    sys.exit(1)
+
+print("test_dsl_authority: every DSL command is decoded in one place")
+PY

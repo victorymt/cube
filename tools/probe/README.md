@@ -37,11 +37,18 @@ ProbeChunkOf(&probe, &chunk);   /* resolves the scene's `surface address` */
 return ProbeClose(&probe);
 ```
 
-The address syntax is the engine's, and it reads oddly enough to be worth stating
-twice: `surface address FACE U V ALTITUDE YAW PITCH` — six fields, no body id, and
-the fifth is blocks above the sampled terrain, not an absolute radial.
-`ProbeOpen` prints the parsed fields and the chunk they resolve to, so a misread
-field order is visible rather than silent.
+The address is not parsed here at all: each scene line goes to
+`DebugControlParseText`, the same parser the game uses, which works without a game
+because `DebugControlInit` only assigns fields. The first version of this driver
+decoded `surface address` itself, guessed the field order, and resolved the seam
+scene to another cube face — so the driver now has no way to be wrong about a syntax
+it does not read. `test-dsl-authority` fails if any command literal appears in a
+`scanf` format outside `src/core/debug_control.c`.
+
+The syntax reads oddly enough to be worth stating anyway: `surface address FACE U V
+ALTITUDE YAW PITCH` — six fields, no body id, and the fifth is blocks above the
+sampled terrain, not an absolute radial. A line the parser rejects is not an address,
+so a scene whose only address is malformed refuses for want of one.
 
 `ProbeOpen` also prints the run's real player and camera positions, so a probe never
 carries a hand-copied camera constant. A probe that resolves a location some other

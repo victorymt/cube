@@ -197,6 +197,7 @@ test-test-manifest:
 # reporting success, so this is a standing check rather than a review habit.
 test-dsl-authority:
 	@sh tests/test_dsl_authority.sh
+	@sh tests/test_dsl_authority_selftest.sh
 
 # The comparator decides whether a measured delta is real. A wrong verdict would be
 # worse than no tool, because a number that looks judged gets trusted.

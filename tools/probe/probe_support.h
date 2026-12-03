@@ -29,6 +29,7 @@
 #define PROBE_SUPPORT_H
 
 #include "core/config.h"
+#include "core/debug_control.h"
 #include "world/surface_types.h"
 #include "world/surface_cube.h"
 #include "world/surface_topology.h"
@@ -151,14 +152,14 @@ static inline int ProbeReportValue(const char *path, const char *key, char *out,
     return found;
 }
 
-/* Parse every `surface address FACE U V ALTITUDE YAW PITCH` in the scene.
+/* Parse every `surface address FACE U V ALTITUDE YAW PITCH` in the scene by
+ * handing each line to the DSL parser.
  *
- * The field order is the engine's (docs/debug-dsl.md, and the sscanf in
- * src/core/debug_control.c): the first number is the face, there is no body id,
- * and the fifth is blocks above the sampled terrain rather than an absolute
- * radius. Reading it as (body, face, u, v, radial) silently moves the address to
- * another face, which is the exact failure this header exists to prevent -- it
- * happened once while writing this file.
+ * This deliberately does not decode the statement here. An earlier version did,
+ * guessed the field order, and resolved the seam scene to the wrong cube face --
+ * the exact mistrust of a second decoder that this driver exists to prevent. The
+ * parser is reachable without a game: DebugControlInit only assigns fields, and
+ * DebugControlParseText fills the struct and returns which command it recognised.
  *
  * A scene is a program and may set the camera more than once
  * (tests/scenes/cube_tree_generation.dsl sets it three times). The engine ends at
@@ -170,7 +171,9 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
 {
     if (path == NULL || path[0] == '\0' || probe == NULL) return 0;
     FILE *file = fopen(path, "r");
-    if (file == NULL) return 0;
+    if (file == NULL) {
+        ProbeFail("cannot open scene %s", path);
+    }
 
     struct {
         int face, u, v;
@@ -178,55 +181,57 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
     } found[PROBE_MAX_ADDRESSES];
     int count = 0;
 
-    char line[PROBE_MAX_VALUE * 3];
+    DebugControl control;
+    DebugControlInit(&control, false);
+
+    char line[PROBE_MAX_VALUE * 4];
     while (fgets(line, (int)sizeof(line), file) != NULL) {
-        char *text = ProbeTrim(line);
-        if (strncmp(text, "surface address ", 16) != 0) continue;
-        int face = 0, u = 0, v = 0;
-        double altitude = 0.0, yaw = 0.0, pitch = 0.0;
-        char trailing = '\0';
-        int matched = sscanf(text + 16, "%d %d %d %lf %lf %lf %c",
-                             &face, &u, &v, &altitude, &yaw, &pitch, &trailing);
-        /* Exactly 6 conversions: a seventh means unparsed trailing text. */
-        if (matched != 6) {
-            ProbeFail("scene has a malformed `surface address` line: %s", text);
+        /* Trailing text would otherwise be accepted by the parser as part of a
+         * longer statement; a scene line must parse as this command alone. */
+        if (DebugControlParseText(&control, line) !=
+                DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS) {
+            continue;
         }
-        if (face < 0 || face >= SURFACE_FACE_COUNT) {
-            ProbeFail("scene declares face %d, outside 0..%d", face,
-                      SURFACE_FACE_COUNT - 1);
+        if (control.surfaceAddressFace < 0 ||
+            control.surfaceAddressFace >= SURFACE_FACE_COUNT) {
+            ProbeFail("scene declares face %d, outside 0..%d",
+                      control.surfaceAddressFace, SURFACE_FACE_COUNT - 1);
         }
-        if (u < 0 || u >= SURFACE_FACE_BLOCKS || v < 0 || v >= SURFACE_FACE_BLOCKS) {
-            ProbeFail("scene declares u=%d v=%d, outside 0..%d", u, v,
+        if (control.surfaceAddressU < 0 ||
+            control.surfaceAddressU >= SURFACE_FACE_BLOCKS ||
+            control.surfaceAddressV < 0 ||
+            control.surfaceAddressV >= SURFACE_FACE_BLOCKS) {
+            ProbeFail("scene declares u=%d v=%d, outside 0..%d",
+                      control.surfaceAddressU, control.surfaceAddressV,
                       SURFACE_FACE_BLOCKS - 1);
         }
-        /* The engine rejects an address it cannot turn into a finite pose. */
-        if (!isfinite(altitude) || !isfinite(yaw) || !isfinite(pitch)) {
-            ProbeFail("scene declares a non-finite altitude/yaw/pitch: %s", text);
+        /* The engine refuses an address it cannot turn into a finite pose, or whose
+         * radial would not fit an int once the terrain elevation is added. */
+        if (!isfinite(control.surfaceAddressAltitude) ||
+            !isfinite(control.surfaceAddressYaw) ||
+            !isfinite(control.surfaceAddressPitch)) {
+            ProbeFail("scene declares a non-finite altitude/yaw/pitch");
         }
-        /* The engine tests floor(sampled elevation + altitude) against
-         * [INT_MIN, INT_MAX] inclusive and gives up when it does not fit. The
-         * elevation is unknown here, so this checks the altitude alone as a proxy:
-         * it catches the absurd values, and it is deliberately the closed interval
-         * so it does not reject an altitude the engine would accept with a
-         * non-negative elevation. */
-        if (altitude < (double)INT_MIN || altitude > (double)INT_MAX) {
+        if (fabs(control.surfaceAddressPitch) > 1.57079632679489661923) {
+            ProbeFail("scene declares pitch %g, outside [-pi/2, pi/2]",
+                      control.surfaceAddressPitch);
+        }
+        if (control.surfaceAddressAltitude < (double)INT_MIN ||
+            control.surfaceAddressAltitude > (double)INT_MAX) {
             ProbeFail("scene declares altitude %g, beyond any int radial even before "
-                      "the terrain elevation is added: %s", altitude, text);
-        }
-        if (fabs(pitch) > 1.57079632679489661923) {
-            ProbeFail("scene declares pitch %g, outside [-pi/2, pi/2]: %s", pitch,
-                      text);
+                      "the terrain elevation is added",
+                      control.surfaceAddressAltitude);
         }
         if (count >= PROBE_MAX_ADDRESSES) {
             ProbeFail("scene declares more than %d surface addresses",
                       PROBE_MAX_ADDRESSES);
         }
-        found[count].face = face;
-        found[count].u = u;
-        found[count].v = v;
-        found[count].altitude = altitude;
-        found[count].yaw = yaw;
-        found[count].pitch = pitch;
+        found[count].face = control.surfaceAddressFace;
+        found[count].u = control.surfaceAddressU;
+        found[count].v = control.surfaceAddressV;
+        found[count].altitude = control.surfaceAddressAltitude;
+        found[count].yaw = control.surfaceAddressYaw;
+        found[count].pitch = control.surfaceAddressPitch;
         count++;
     }
     fclose(file);
@@ -235,10 +240,16 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
     int index = count - 1;
     const char *requested = getenv("PROBE_ADDRESS_INDEX");
     if (requested != NULL && requested[0] != '\0') {
-        char *endptr = NULL;
-        long parsed = strtol(requested, &endptr, 10);
-        if (endptr == requested || *endptr != '\0' || parsed < 0 ||
-            parsed >= count) {
+        int digitsOnly = requested[0] != '\0';
+        for (const char *c = requested; *c != '\0'; c++) {
+            if (*c < '0' || *c > '9') {
+                digitsOnly = 0;
+                break;
+            }
+        }
+        unsigned long long parsed = 0ull;
+        if (digitsOnly) parsed = strtoull(requested, NULL, 10);
+        if (!digitsOnly || parsed >= (unsigned long long)count) {
             ProbeFail("PROBE_ADDRESS_INDEX=%s is not an index into the scene's %d "
                       "address(es)", requested, count);
         }

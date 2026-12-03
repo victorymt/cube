@@ -252,6 +252,9 @@ done
 # matters: a generic PROBE FAIL would also appear if the scene failed to parse at
 # all, which would let all four pass while the guards were gone.
 rejects_file="$scratch/rejects.txt"
+# A line the parser rejects is not a declared address at all, so the last case
+# refuses for want of one instead of naming a syntax error the parser cannot
+# distinguish from a line that was never meant to be an address.
 cat >"$rejects_file" <<'EOF'
 outside 0..|surface address 0 9999 1032 4 0 -1.1
 non-finite|surface address 0 3 1032 nan 0 0
@@ -259,7 +262,7 @@ non-finite|surface address 0 3 1032 4 nan 0
 non-finite|surface address 0 3 1032 4 0 nan
 outside [-pi/2, pi/2]|surface address 0 3 1032 4 0 -2
 int radial|surface address 0 3 1032 1e12 0 0
-malformed|surface address 0 3
+refusing to run without a scene address|surface address 0 3
 EOF
 reject_index=0
 while IFS= read -r reject_case; do

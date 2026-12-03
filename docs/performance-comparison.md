@@ -72,6 +72,10 @@ is inside, and calling it a pass would repeat the mistake the tool exists to sto
 
 ## Limits
 
+A gate that could compare nothing refuses to report a pass: a mistyped `--metric`
+leaves every row not comparable, and exiting 0 there would look like a clean run.
+For the same reason `--budget` requires a number.
+
 The tool compares two sets of reports. It does not decide which scene to run, how
 many runs are enough for a given effect size, or whether the metric being measured
 is the right one. `make test-perf-compare` covers the verdicts themselves; a run

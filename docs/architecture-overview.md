@@ -109,7 +109,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 - `core/debug_control.*` 定义命令面与 `DEBUG_CONTROL ready` 行，命令组由 `DebugControlCommandGroups()` 生成，文档与运行时靠它对齐。
 - 启动页的确定性点击探针由 `ui click X Y` 经 `app` 注入；指针、命中与绘制诊断通过 DSL 运行时字段读取，不依赖桌面级点击工具。
-- `core/debug_dsl.*` 是解析器与执行器，不含游戏知识；`app` 通过 `DebugDslCallbacks` 注入变量解析与命令执行。语法、命令目录与运行时字段见 [Debug DSL](debug-dsl.md)。
+- `core/debug_dsl.*` 是解析器与执行器，不含游戏知识；`app` 通过 `DebugDslCallbacks` 注入变量解析与命令执行。语法、命令目录与运行时字段见 [Debug DSL](debug-dsl.md)。 命令名只允许 `core/debug_control` 解码：`test-dsl-authority` 从该文件的 `sscanf` 里取出命令名，任何别的文件在 `scanf` 格式串里再写一次就失败；它自己由 `test_dsl_authority_selftest.sh` 用夹具验证。
 - 截图与同名键值报告由 `app` 写盘（`F10` 或 DSL `screenshot`），性能路线由 `--perf` 驱动并对照基线判定回归，见 [地形性能](terrain-performance.md)。
 - 固定相机的 `stream profile` 由主循环标记背景、世界准备、阴影、主场景、其余绘制、交换及帧末统计的边界。`core/perf` 在同一批慢帧上分别汇总墙钟和主线程 CPU 耗时。字段口径见 [调试 DSL](debug-dsl.md)。
 - 两次测量是否真的不同，由 `scripts/perf-compare.sh` 判定：差值不超过基线自身波动就不算结论，预算只剩噪声带宽内的余量也不算达标。规则与命令见 [性能比较](performance-comparison.md)。
