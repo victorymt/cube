@@ -252,9 +252,8 @@ done
 # matters: a generic PROBE FAIL would also appear if the scene failed to parse at
 # all, which would let all four pass while the guards were gone.
 rejects_file="$scratch/rejects.txt"
-# A line the parser rejects is not a declared address at all, so the last case
-# refuses for want of one instead of naming a syntax error the parser cannot
-# distinguish from a line that was never meant to be an address.
+# A line that names the command but does not parse is a broken scene, so it fails
+# rather than being skipped as if the scene had declared no address.
 cat >"$rejects_file" <<'EOF'
 outside 0..|surface address 0 9999 1032 4 0 -1.1
 non-finite|surface address 0 3 1032 nan 0 0
@@ -262,7 +261,7 @@ non-finite|surface address 0 3 1032 4 nan 0
 non-finite|surface address 0 3 1032 4 0 nan
 outside [-pi/2, pi/2]|surface address 0 3 1032 4 0 -2
 int radial|surface address 0 3 1032 1e12 0 0
-refusing to run without a scene address|surface address 0 3
+the parser rejects|surface address 0 3
 EOF
 reject_index=0
 while IFS= read -r reject_case; do
@@ -290,6 +289,20 @@ if run_driver run zz_verified --scene "$scratch/edge.dsl" >"$scratch/edge.out" 2
         fail "an altitude at INT_MAX did not resolve the chunk"
 else
     fail "an altitude at INT_MAX was rejected, so the bound is not the engine's"
+fi
+
+# A malformed address after a valid one must fail, not silently fall back: the engine
+# fails the run on the bad line, so the probe would otherwise report the chunk of an
+# earlier address the run never ended at.
+cat >"$scratch/stale.dsl" <<'EOF'
+surface address 0 3 1032 4 0 -1.1
+surface address 0 2434 5 3 0
+EOF
+if run_driver run zz_verified --scene "$scratch/stale.dsl" >"$scratch/stale.out" 2>&1; then
+    fail "a malformed address after a valid one was skipped instead of refused"
+else
+    grep -q 'the parser rejects' "$scratch/stale.out" ||
+        fail "a malformed trailing address failed for an unrelated reason"
 fi
 
 # A scene with more addresses than the parser holds must be refused, not truncated.

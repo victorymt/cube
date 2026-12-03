@@ -17,8 +17,8 @@
 #                                                 "surface address %d", ...)
 #
 # The first version only handled 1. The second handled 1 and 2 and missed 3. This one
-# reassembles whole statements before looking, so the three are one case, and
-# tests/test_dsl_authority_selftest.sh holds all three as fixtures.
+# reassembles whole statements, so 1 and 3 are one path and both have fixtures in
+# tests/test_dsl_authority_selftest.sh. Shape 2 is not covered: see the note below.
 #
 # What counts as decoding: a command literal inside a `scanf`-family format string
 # (`sscanf`, `fscanf`, `vsscanf`, `vfscanf`), including when the call wraps. Comments,
@@ -98,13 +98,23 @@ def statements(lines):
         index += 1
 
 
-# Command names, taken from the parser so the list cannot drift from it: the first
-# word of the first string literal in each parse call.
+# Command names, taken from the parser so the list cannot drift from it. Two sources:
+# the first word of the first string literal in a parse call, and the first word of a
+# literal compared against the line itself. The second is needed because a sizeable
+# group of commands is decoded only that way -- `fly on`, `pause`, `screenshot`,
+# `status`, `stream profile`, `quit` and others -- and those names never appear in a
+# scanf format. Comparing against `line` is what separates a command from a parsed
+# value like `strcmp(value, "temperate")`.
 commands = set()
 for _, statement in statements(parser_lines):
     literal = re.search(r'"([A-Za-z][A-Za-z0-9_]*)', statement)
     if literal:
         commands.add(literal.group(1))
+for line in parser_lines:
+    for match in re.finditer(
+            r'\b(?:strcmp|strncmp|strcasecmp|strncasecmp)\s*\(\s*line\s*,\s*"'
+            r'([A-Za-z][A-Za-z0-9_]*)', line):
+        commands.add(match.group(1))
 if len(commands) < 10:
     die(f"read only {len(commands)} command(s) from {parser}; "
         "the extraction no longer matches the parser, so this check would pass on "

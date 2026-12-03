@@ -186,10 +186,19 @@ static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
 
     char line[PROBE_MAX_VALUE * 4];
     while (fgets(line, (int)sizeof(line), file) != NULL) {
-        /* Trailing text would otherwise be accepted by the parser as part of a
-         * longer statement; a scene line must parse as this command alone. */
-        if (DebugControlParseText(&control, line) !=
-                DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS) {
+        int recognised = DebugControlParseText(&control, line) ==
+            DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS;
+        if (!recognised) {
+            /* A line that names the command but does not parse is a broken scene,
+             * not an absent one: the engine fails the run on it. Skipping it would
+             * let a scene whose last address is malformed silently fall back to an
+             * earlier address, and the probe would report a location the run never
+             * reached. Only the prefix is compared here, never a field. */
+            char *trimmed = ProbeTrim(line);
+            if (strncmp(trimmed, "surface address", 15) == 0) {
+                ProbeFail("scene has a `surface address` line the parser rejects: %s",
+                          trimmed);
+            }
             continue;
         }
         if (control.surfaceAddressFace < 0 ||

@@ -55,6 +55,7 @@ static int Parse(const char *line)
     if (sscanf(line, "hotel eight %d %c", &a, &t) == 2) return 8;
     if (sscanf(line, "india nine %d %c", &a, &t) == 2) return 9;
     if (sscanf(line, "juliet ten %d %c", &a, &t) == 2) return 10;
+    if (strcmp(line, "kilo eleven") == 0) return 11;
     return 0;
 }
 EOF
@@ -121,6 +122,23 @@ EOF
 case_status=$(gate_in "$wrapped")
 [ "$case_status" = "1" ] ||
     fail "the gate accepted a decoder whose format string is on the next line (exit $case_status)"
+
+# --- a command the parser decodes by comparison, not by scanf, is still covered --
+# `kilo eleven` never appears in a scanf format, so it is only a command if the gate
+# reads the parser's compare calls too. Without that it is unprotected.
+strcmpcmd="$scratch/strcmpcmd"
+write_parser "$strcmpcmd"
+cat >"$strcmpcmd/src/app/dup.c" <<'EOF'
+static int Decode(const char *line, char *out)
+{
+    return sscanf(line, "kilo eleven %7s", out);
+}
+EOF
+case_status=$(gate_in "$strcmpcmd")
+[ "$case_status" = "1" ] ||
+    fail "the gate accepted a decoder for a command the parser decodes by comparison (exit $case_status)"
+grep -q '"kilo"' "$strcmpcmd/out.txt" 2>/dev/null ||
+    fail "the gate rejected the compare-decoded command without naming it"
 
 # --- a missing scan root is an error, not a pass ------------------------------
 # The fixture keeps a real source file, or an empty scan would be refused by the
