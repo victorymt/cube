@@ -98,7 +98,7 @@ cmd_run() {
     scene=""
     run_dir=""
     passthrough=""
-    while (($#)); do
+    while [ "$#" -gt 0 ]; do
         case "$1" in
             --scene) scene=${2:-}; shift 2 || die "--scene needs a path" ;;
             --run-dir) run_dir=${2:-}; shift 2 || die "--run-dir needs a path" ;;
@@ -151,7 +151,7 @@ cmd_list() {
         found=1
         printf '%s\n' "$(basename "$src" .c)"
     done
-    if ((found == 0)); then
+    if [ "$found" -eq 0 ]; then
         printf 'probe: no probes yet (create one with: probe.sh new <name>)\n'
     fi
 }

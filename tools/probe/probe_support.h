@@ -28,9 +28,11 @@
 #ifndef PROBE_SUPPORT_H
 #define PROBE_SUPPORT_H
 
+#include "core/config.h"
 #include "world/surface_types.h"
 #include "world/surface_cube.h"
 #include "world/surface_topology.h"
+#include "world/world_environment.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -44,8 +46,18 @@ typedef struct ProbeContext {
     /* Paths taken from the environment, or empty when absent. */
     char scenePath[PROBE_MAX_PATH];
     char reportPath[PROBE_MAX_PATH];
-    /* The `surface address` statement from the scene, when the scene has one. */
+    /* The `surface address` statement from the scene, when the scene has one.
+     * Syntax is `surface address FACE U V ALTITUDE YAW PITCH`; see
+     * docs/debug-dsl.md. There is no body id in the statement -- it is the active
+     * surface's -- and the fifth number is an altitude above the sampled terrain
+     * elevation, not an absolute radial. */
     int hasAddress;
+    int addressFace;
+    int addressU;
+    int addressV;
+    double addressAltitude;
+    double addressYaw;
+    double addressPitch;
     SurfaceAddress address;
     /* Values read from the run report, when a report was supplied. */
     int hasPlayerPosition;
@@ -126,10 +138,17 @@ static inline int ProbeReportValue(const char *path, const char *key, char *out,
     return found;
 }
 
-/* Parse the scene's `surface address BODY FACE U V RADIAL [HEADING]`. */
-static inline int ProbeParseAddress(const char *path, SurfaceAddress *out)
+/* Parse the scene's `surface address FACE U V ALTITUDE YAW PITCH`.
+ *
+ * The field order here is the engine's (docs/debug-dsl.md, and the sscanf in
+ * src/core/debug_control.c), not an intuitive one: the first number is the face,
+ * there is no body id, and the fifth is blocks above the sampled terrain, not an
+ * absolute radius. Reading it as (body, face, u, v, radial) silently moves the
+ * address to another face, which is the exact failure this header exists to
+ * prevent -- it happened once while writing this file. */
+static inline int ProbeParseAddress(const char *path, ProbeContext *probe)
 {
-    if (path == NULL || path[0] == '\0' || out == NULL) return 0;
+    if (path == NULL || path[0] == '\0' || probe == NULL) return 0;
     FILE *file = fopen(path, "r");
     if (file == NULL) return 0;
     char line[PROBE_MAX_VALUE * 3];
@@ -137,19 +156,29 @@ static inline int ProbeParseAddress(const char *path, SurfaceAddress *out)
     while (fgets(line, (int)sizeof(line), file) != NULL) {
         char *text = ProbeTrim(line);
         if (strncmp(text, "surface address ", 16) != 0) continue;
-        int body = 0, face = 0, u = 0, v = 0, radial = 0;
-        int matched = sscanf(text + 16, "%d %d %d %d %d",
-                             &body, &face, &u, &v, &radial);
-        if (matched < 5) continue;
+        int face = 0, u = 0, v = 0;
+        double altitude = 0.0, yaw = 0.0, pitch = 0.0;
+        char trailing = '\0';
+        int matched = sscanf(text + 16, "%d %d %d %lf %lf %lf %c",
+                             &face, &u, &v, &altitude, &yaw, &pitch, &trailing);
+        /* Exactly 6 conversions: a seventh would mean unparsed trailing text. */
+        if (matched != 6) {
+            ProbeFail("scene has a malformed `surface address` line: %s", text);
+        }
         if (face < 0 || face >= SURFACE_FACE_COUNT) {
             ProbeFail("scene declares face %d, outside 0..%d", face,
                       SURFACE_FACE_COUNT - 1);
         }
-        out->bodyId = (uint32_t)body;
-        out->face = (SurfaceFace)face;
-        out->u = u;
-        out->v = v;
-        out->radial = radial;
+        if (u < 0 || u >= SURFACE_FACE_BLOCKS || v < 0 || v >= SURFACE_FACE_BLOCKS) {
+            ProbeFail("scene declares u=%d v=%d, outside 0..%d", u, v,
+                      SURFACE_FACE_BLOCKS - 1);
+        }
+        probe->addressFace = face;
+        probe->addressU = u;
+        probe->addressV = v;
+        probe->addressAltitude = altitude;
+        probe->addressYaw = yaw;
+        probe->addressPitch = pitch;
         found = 1;
         break;
     }
@@ -165,12 +194,12 @@ static inline int ProbeParseVector(const char *path, const char *key,
     return sscanf(value, "%f,%f,%f", x, y, z) == 3 ? 1 : 0;
 }
 
-static inline void ProbeDescribeAddress(const SurfaceAddress *address, char *out,
+static inline void ProbeDescribeAddress(const ProbeContext *probe, char *out,
                                  size_t capacity)
 {
-    snprintf(out, capacity, "body=%u face=%d u=%d v=%d radial=%d",
-             address->bodyId, (int)address->face, address->u, address->v,
-             address->radial);
+    snprintf(out, capacity, "face=%d u=%d v=%d altitude=%.3f yaw=%.3f pitch=%.3f",
+             probe->addressFace, probe->addressU, probe->addressV,
+             probe->addressAltitude, probe->addressYaw, probe->addressPitch);
 }
 
 static inline void ProbeOpen(ProbeContext *probe)
@@ -200,11 +229,11 @@ static inline void ProbeOpen(ProbeContext *probe)
     }
 
     if (probe->scenePath[0] != '\0') {
-        probe->hasAddress = ProbeParseAddress(probe->scenePath, &probe->address);
+        probe->hasAddress = ProbeParseAddress(probe->scenePath, probe);
         ProbeNote("probe: scene    %s", probe->scenePath);
         if (probe->hasAddress) {
             char described[PROBE_MAX_VALUE];
-            ProbeDescribeAddress(&probe->address, described, sizeof(described));
+            ProbeDescribeAddress(probe, described, sizeof(described));
             ProbeNote("probe: declared %s", described);
         } else {
             ProbeNote("probe: declared <scene has no surface address statement>");
@@ -227,25 +256,38 @@ static inline void ProbeOpen(ProbeContext *probe)
 }
 
 /* Resolve the scene's declared address to the chunk that contains it and print
- * it. Probes must sample around the returned chunk rather than deriving one. */
+ * it. Probes must sample around the returned chunk rather than deriving one.
+ *
+ * The radial is not resolved to the engine's exact value: the engine takes it as
+ * `floor(sampled elevation + altitude)`, and that needs the live world's terrain.
+ * It does not matter here, because `SurfaceCubeChunkAt` maps a cell to its chunk
+ * from face, u and v alone (src/world/surface_cube.c), so the chunk below is the
+ * one the engine would use at any radial. The altitude is printed so a probe that
+ * does care can see it was not applied. */
 static inline void ProbeChunkOf(ProbeContext *probe, SurfaceCubeChunkKey *out)
 {
     if (probe == NULL || out == NULL) ProbeFail("ProbeChunkOf: null argument");
     if (!probe->hasAddress || !probe->verified) {
         ProbeFail("ProbeChunkOf needs a verified scene address; see ProbeOpen");
     }
+    probe->address = (SurfaceAddress){
+        WorldCurrentSurfaceId(), (SurfaceFace)probe->addressFace,
+        probe->addressU, probe->addressV, 0
+    };
     if (!SurfaceAddressIsValid(probe->address)) {
         char described[PROBE_MAX_VALUE];
-        ProbeDescribeAddress(&probe->address, described, sizeof(described));
-        ProbeFail("scene address is not valid: %s", described);
+        ProbeDescribeAddress(probe, described, sizeof(described));
+        ProbeFail("scene address is invalid for this surface: %s", described);
     }
     if (!SurfaceCubeChunkAt(probe->address, out)) {
         ProbeFail("SurfaceCubeChunkAt failed for the scene address");
     }
     probe->hasChunk = 1;
     probe->chunk = *out;
-    ProbeNote("probe: resolved chunk body=%u face=%d u=%d v=%d (from %s)",
-              out->bodyId, (int)out->face, out->u, out->v, probe->scenePath);
+    ProbeNote("probe: resolved chunk body=%u face=%d u=%d v=%d "
+              "(face/u/v from the scene; altitude %.3f not applied to a radial)",
+              out->bodyId, (int)out->face, out->u, out->v,
+              probe->addressAltitude);
 }
 
 /* Check a hand-derived chunk against the scene's. Use this instead of guessing. */
@@ -287,6 +329,15 @@ static inline int ProbeClose(const ProbeContext *probe)
     if (!probe->verified) {
         ProbeNote("probe: finished UNVERIFIED");
         return 0;
+    }
+    /* A scene is not a location. Without this, a probe could take the scene, skip
+     * ProbeChunkOf entirely, sample a hand-derived chunk, and still exit 0 marked
+     * verified -- which is the bypass this header exists to close. */
+    if (!probe->hasChunk) {
+        ProbeFail("probe never resolved the scene address it was given.\n"
+                  "  Call ProbeChunkOf (or ProbeRequireChunk) so the location is the\n"
+                  "  engine's, not one derived in this file. If this probe studies no\n"
+                  "  location, drop --scene and set PROBE_ALLOW_UNVERIFIED=1.");
     }
     ProbeNote("probe: finished verified against %s", probe->scenePath);
     return 0;

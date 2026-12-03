@@ -38,8 +38,9 @@ fi
 # The driver writes under .probes/. This test owns only the zz_ names it creates,
 # so cleanup removes those and never a developer's own probes.
 cleanup() {
-    rm -f .probes/zz_verified.c .probes/zz_derived_wrong.c .probes/zz_no_location.c
-    rm -f .probes/bin/zz_verified .probes/bin/zz_derived_wrong .probes/bin/zz_no_location
+    for name in zz_verified zz_derived_wrong zz_never_resolves zz_no_location; do
+        rm -f ".probes/$name.c" ".probes/bin/$name"
+    done
     rm -rf "$scratch"
 }
 trap cleanup EXIT INT TERM
@@ -80,6 +81,19 @@ int main(void)
 }
 EOF
 
+# A probe that is given a scene but never resolves it, so it can sample a
+# hand-derived chunk while still looking verified. ProbeClose must reject it.
+cat >.probes/zz_never_resolves.c <<'EOF'
+#include "probe_support.h"
+int main(void)
+{
+    ProbeContext probe;
+    ProbeOpen(&probe);
+    printf("PROBE never_resolves\n");
+    return ProbeClose(&probe);
+}
+EOF
+
 # A probe with no location at all, for the explicit opt-out path.
 cat >.probes/zz_no_location.c <<'EOF'
 #include "probe_support.h"
@@ -94,8 +108,8 @@ EOF
 
 # --- correct location: exits 0 and reports the scene's chunk -------------------
 if run_driver run zz_verified --scene "$scene" >"$scratch/verified.out" 2>&1; then
-    grep -q 'PROBE verified u=64 v=0' "$scratch/verified.out" ||
-        fail "verified probe did not report the scene chunk (u=64 v=0)"
+    grep -q 'PROBE verified u=0 v=64' "$scratch/verified.out" ||
+        fail "verified probe did not report the scene chunk (u=0 v=64)"
     grep -q 'finished verified' "$scratch/verified.out" ||
         fail "verified probe did not report a verified finish"
 else
@@ -111,7 +125,7 @@ else
         fail "wrong derivation failed without a PROBE FAIL line"
     grep -q 'face=0 u=127 v=55' "$scratch/wrong.out" ||
         fail "wrong derivation did not report the chunk it derived"
-    grep -q 'face=3 u=64 v=0' "$scratch/wrong.out" ||
+    grep -q 'face=0 u=0 v=64' "$scratch/wrong.out" ||
         fail "wrong derivation did not report the scene's chunk"
 fi
 
@@ -121,6 +135,14 @@ if run_driver run zz_verified >"$scratch/noscene.out" 2>&1; then
 else
     grep -q 'refusing to run without a scene address' "$scratch/noscene.out" ||
         fail "the no-scene refusal did not say why it refused"
+fi
+
+# --- scene given but never resolved: rejected ---------------------------------
+if run_driver run zz_never_resolves --scene "$scene" >"$scratch/never.out" 2>&1; then
+    fail "a probe took a scene, never resolved it, and still exited 0"
+else
+    grep -q 'never resolved the scene address' "$scratch/never.out" ||
+        fail "the unresolved-scene rejection did not say what to call"
 fi
 
 # --- explicit opt-out: allowed, and marked unverified -------------------------
@@ -173,7 +195,7 @@ if run_driver new ../zz_escape >"$scratch/escape.out" 2>&1; then
     fail "a probe name containing a path was accepted"
 fi
 
-if ((failures > 0)); then
+if [ "$failures" -gt 0 ]; then
     printf 'test_probe_tool: %d failure(s)\n' "$failures" >&2
     exit 1
 fi

@@ -19,14 +19,14 @@ project's.
 ## Why location verification is not optional
 
 Probes in this repo measured the wrong thing repeatedly, and the numbers were
-believed. One divided map coordinates by 16 to find the camera's chunk, landed on
-face 0 instead of the scene's face 3, reported 3.5 sections per column where the
-live counters said 6.8, and the bad figure displaced the counted one for three
-rounds of correction.
+believed. One divided map coordinates by 16 to find the camera's chunk and reported
+3.5 sections per column where the live counters said 6.8; the bad figure displaced
+the counted one for three rounds of correction. Another read the scene's address in
+the wrong shape and sampled a different cube face.
 
-Nothing in that probe had to say where it thought it was, so nothing could catch
-it. Every probe built on `probe_support.h` now states its location and lets the
-engine resolve it:
+Nothing in those probes had to say where they thought they were, so nothing could
+catch it. Every probe built on `probe_support.h` now states its location and lets
+the engine resolve it:
 
 ```c
 ProbeContext probe;
@@ -37,10 +37,17 @@ ProbeChunkOf(&probe, &chunk);   /* resolves the scene's `surface address` */
 return ProbeClose(&probe);
 ```
 
-`ProbeOpen` prints the scene's declared address and the run's real player and
-camera positions, so a probe never carries a hand-copied camera constant. A probe
-that resolves a location some other way passes it through `ProbeRequireChunk`,
-which exits non-zero and names both chunks when they disagree.
+The address syntax is the engine's, and it reads oddly enough to be worth stating
+twice: `surface address FACE U V ALTITUDE YAW PITCH` — six fields, no body id, and
+the fifth is blocks above the sampled terrain, not an absolute radial.
+`ProbeOpen` prints the parsed fields and the chunk they resolve to, so a misread
+field order is visible rather than silent.
+
+`ProbeOpen` also prints the run's real player and camera positions, so a probe never
+carries a hand-copied camera constant. A probe that resolves a location some other
+way passes it through `ProbeRequireChunk`, which exits non-zero and names both chunks
+when they disagree, and `ProbeClose` rejects a probe that took a scene but never
+resolved it.
 
 Running without `--scene` is an error, not a warning. A probe that genuinely
 studies no location — a pure-function microbenchmark, say — sets
@@ -63,10 +70,11 @@ from the 2026-11-30 record lives there.
 
 ## Test
 
-`make test-probe-tool` checks the driver's four location paths: correct
-resolution passes, a wrong derivation is rejected with both chunks named, a
-missing scene refuses, and the opt-out runs but marks itself unverified. The guard
-is verified by mutation — disabling the mismatch check makes the test fail.
+`make test-probe-tool` checks five location paths: correct resolution passes, a
+wrong derivation is rejected with both chunks named, a scene that is never resolved
+is rejected at close, a missing scene refuses, and the opt-out runs but marks itself
+unverified. Both guards were checked by mutation — neutralising the mismatch
+comparison or removing the close check turns the test red.
 
 ## Limits
 

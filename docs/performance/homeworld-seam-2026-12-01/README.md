@@ -110,9 +110,11 @@ rather than the four geometry operations inside it.
 
 ## Corrections to the first version of this record
 
-The record was written before it was checked. Checking it took three passes, and the
+The record was written before it was checked. Checking it took four passes, and the
 first two corrections were themselves wrong, which is worth recording because the
 mistake was the same each time: trusting a derived number over a directly counted one.
+A review of the probe driver built to stop that mistake found the driver reading the
+scene's address in the wrong field order, which is what settled the last pass.
 
 What the first version got wrong: it reported the column test as having skipped zero
 sections everywhere, and cited counters "byte-identical to the run without it". That
@@ -123,18 +125,29 @@ The shadow pass is the half that skipped nothing.
 
 What the first version got right, and the first correction wrongly retracted: columns
 really do average 6.8 sections, and the span sphere really is about 4.3 times the
-radius of one section. The retraction said 3.52 sections and 1.9 to 2.4 times, based on a probe that divided
-map coordinates by 16 and so never sampled the seam at all. The tall figure is the one
-to trust, and it rests on direct counts rather than probes: `main_candidate_sections` of
-4,258 over `chunks.active_chunks` of 625, with zero admission and zero distance culls
-ahead of it, is 6.81 sections per column, and the shadow counters independently give
-1,365 over the 197 columns that survive its distance cull, which is 6.93.
+radius of one section. The retraction said 3.52 sections and 1.9 to 2.4 times, based on
+a probe that divided map coordinates by 16 and so never sampled the seam at all. The
+tall figure is the one to trust, and it rests on direct counts: `main_candidate_sections`
+of 4,258 over `chunks.active_chunks` of 625, with zero admission and zero distance
+culls ahead of it, is 6.81 sections per column, and the shadow counters independently
+give 1,365 over the 197 columns that survive its distance cull, which is 6.93.
 
-Regenerating chunks outside the streaming pipeline did not settle this and should not
-be used for it: the same seed and face gave 6.72 through one location method and 4.21
-through another, so fresh generation does not reliably reproduce a live chunk's section
-count. The reason is not established here and is not needed — the span radius is
-computed from the live 6.81, and that number is counted, not modelled.
+A probe at the correctly located chunk agrees with the counts. The scene's address is
+`surface address 0 3 1032 4 0 -1.1`, which by the syntax in `docs/debug-dsl.md` and the
+`sscanf` in `src/core/debug_control.c` means face 0, u 3, v 1032, altitude 4, yaw 0,
+pitch -1.1 — the first field is the face, there is no body id, and the fifth is blocks
+above the sampled terrain rather than an absolute radial. That address resolves to
+chunk face 0, u 0, v 64, and regenerating the 25×25 neighbourhood around that chunk
+gives 6.72 sections per column against the counted 6.81.
+
+Two earlier probes disagreed because they sampled two other places, not because
+generation differs from the live world: one read the address as (body, face, u, v,
+radial) and sampled chunk face 3, u 64, v 0, giving 4.21, and the first one divided
+map coordinates by 16 and sampled face +X, chunk (127, 55), giving 3.52. Reading a
+six-field statement whose fields are face/u/v/altitude/yaw/pitch as a different shape
+is how a probe reports a confident number about a place nobody asked about; it is also
+how the probe driver added in `tools/probe/` got the same field order wrong on its
+first pass, which a review caught.
 
 The third correction is the one above: the "0.76 ms should have been visible" argument
 was asserted from a single group of runs. Three baseline processes span 0.150 ms on
