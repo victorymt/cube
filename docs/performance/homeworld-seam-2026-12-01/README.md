@@ -51,14 +51,35 @@ Enumerating 4,258 candidate sections to draw 245 of them is the structural cost.
 Two attempts to cut it failed and were reverted:
 
 - **Column-first frustum culling.** One span sphere per column would let a rejected
-  column skip all of its sections. Measured over the real camera with the repo's own
-  frustum test, the model predicted 66% of sections skipped; in the live scene it
-  skipped **zero**. A cube column spans 112 radial blocks (about 6.8 sections), so
-  its span sphere has a 57-block radius against 13.4 for one section — 4.3 times
-  larger. A sphere that big intersects almost any view cone, so the rejection it was
-  meant to produce does not happen. The counters came back byte-identical to the run
-  without it (`main_candidate_sections=4258`, `main_drawn_sections=245`,
-  `main_solid_triangles=101608`), which is how the null result was caught.
+  column skip all of its sections. The main-pass half works: `main_candidate_sections`
+  fell from 4,258 to 3,082, so 1,176 section tests (27.6%) were skipped before reaching
+  the per-section transform, bounds and frustum work. The shadow-pass half does not:
+  its span test rejected **zero** columns, visible as `shadow_candidate_sections`
+  staying at exactly 1,365 with `shadow_frustum_culled_sections` at 137. The reason is
+  arithmetic: the shadow pass keeps only columns within its `shadowChunkRadius` of 7
+  chunks, about 112 blocks, and its visibility test accepts anything within
+  `WORLD_SHADOW_SPAN`/2 of the shadow target plus the sphere radius, which here is
+  64 + 57 = 121 blocks. Every column that reaches the test is already inside it, so a
+  column-level test there cannot reject anything by construction, and the pass still
+  pays a span-bounds computation per column to learn that.
+
+  Why only 27.6% and not more: the columns are tall. `main_candidate_sections` of
+  4,258 over `chunks.active_chunks` of 625 is 6.81 sections per column, and section
+  level culling rejects 87.7% of sections. Folding 6.81 sections into one sphere grows
+  its radius from 13.4 to about 57 blocks, 4.3 times, because this chunk covers 109
+  radial blocks. A sphere that large clears the view cone for most columns even when
+  most of its sections are off screen, so the column test can only reach a fraction of
+  the section-level reject rate.
+
+  The combined change was reverted because the two halves cancelled in the stage
+  means: `world_main` 5.324 against a 5.608 baseline, `shadow` 4.928 against 4.667.
+  Those deltas, 0.284 ms better and 0.261 ms worse, are about 1.5 times the baseline's
+  own run-to-run range (0.181 and 0.279 ms over three runs), so they are suggestive
+  and not established. What the counters do establish is the direction: the main pass
+  dropped 1,176 section tests and the shadow pass dropped none. Retrying the column
+  test in the main pass alone, with three fresh processes, is the cheap open thread.
+  Draw p95 itself did not move — 10.436 and 10.577 with the change against 10.436,
+  10.586 and 10.560 without — so even a confirmed 0.28 ms leaves the 2.56 ms gap.
 - **Caching the section transform.** Its rotation is radial-independent and identical
   for every section of a chunk within one frame (verified: 15,066 comparisons, zero
   differences), but the rotation also depends on the camera, which moves every frame.
@@ -66,11 +87,59 @@ Two attempts to cut it failed and were reverted:
   work that remains is the patch frame and anchor — 0.135 and 0.087 of the 0.312 us
   call. That is too small to close a 2.56 ms gap.
 
-The realistic next step is to stop enumerating sections that cannot contribute: a
-column's visible section range is a property of its geometry and the view direction,
-so a per-column range computed once could replace 6.8 per-section transform and
-frustum tests with one range test. That is a different optimization from the span
-sphere and needs its own measurement.
+## What the two experiments establish for the next attempt
+
+The column test's main-pass half is the cheapest open thread, and it is unmeasured in
+isolation: the combined run gave back in the shadow pass what it won in the main pass.
+Running it in the main pass alone against three fresh processes would settle whether
+column-first rejection is worth keeping there. The record does not claim it is — a
+confirmed 0.28 ms still leaves 2.28 ms of the draw gap.
+
+The transform cache is not worth another attempt on this evidence. The cacheable
+rotation is per-frame, and what remains per section is 0.222 of a 0.312 us call.
+Against a 2.56 ms draw gap that is a rounding error, and proving it costs a full
+three-run measurement.
+
+Before either, the numbers say where the remaining 10.560 ms of draw goes and none of
+it is a single hot function: transform 1.490, draw distance 1.448, bounds 1.256 and
+coverage admission 0.655 in the main pass, with the stage record putting the shadow
+pass between 4.52 and 5.00. The unsettled question is whether the 4,258-to-245 ratio
+is the real target at all, or whether the draw stage is bound by something the
+geometry probe does not wrap. Answering that needs a probe that walks the draw stage
+rather than the four geometry operations inside it.
+
+## Corrections to the first version of this record
+
+The record was written before it was checked. Checking it took three passes, and the
+first two corrections were themselves wrong, which is worth recording because the
+mistake was the same each time: trusting a derived number over a directly counted one.
+
+What the first version got wrong: it reported the column test as having skipped zero
+sections everywhere, and cited counters "byte-identical to the run without it". That
+observation came from the second run, after an edit folded the span-rejected sections
+into the candidate total, which erased the evidence. The first run holds the real
+number: `main_candidate_sections=3082` against 4,258, so 1,176 sections were skipped.
+The shadow pass is the half that skipped nothing.
+
+What the first version got right, and the first correction wrongly retracted: columns
+really do average 6.8 sections, and the span sphere really is about 4.3 times the
+radius of one section. The retraction said 3.52 sections and 1.9 to 2.4 times, based on a probe that divided
+map coordinates by 16 and so never sampled the seam at all. The tall figure is the one
+to trust, and it rests on direct counts rather than probes: `main_candidate_sections` of
+4,258 over `chunks.active_chunks` of 625, with zero admission and zero distance culls
+ahead of it, is 6.81 sections per column, and the shadow counters independently give
+1,365 over the 197 columns that survive its distance cull, which is 6.93.
+
+Regenerating chunks outside the streaming pipeline did not settle this and should not
+be used for it: the same seed and face gave 6.72 through one location method and 4.21
+through another, so fresh generation does not reliably reproduce a live chunk's section
+count. The reason is not established here and is not needed — the span radius is
+computed from the live 6.81, and that number is counted, not modelled.
+
+The third correction is the one above: the "0.76 ms should have been visible" argument
+was asserted from a single group of runs. Three baseline processes span 0.150 ms on
+draw p95 and the two runs with the change span 0.141, so that claim was never testable
+at that resolution, and the stage means are the better signal.
 
 ## First settled frame
 
