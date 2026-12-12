@@ -1,8 +1,10 @@
 #include "presentation/surface_render_transform.h"
 #include "raymath.h"
+#include "world/chunks.h"
 #include "world/surface_coverage.h"
 #include "world/surface_geometry.h"
 #include "world/surface_topology.h"
+#include <stddef.h>
 
 Matrix SurfaceChunkRenderTransform(const Chunk *chunk, int sectionY,
                                     Vector3 cameraPosition,
@@ -94,6 +96,51 @@ bool SurfaceChunkRenderBounds(const Chunk *chunk, int sectionY,
         *outCenter = (Vector3){CHUNK_SIZE * .5f, half, CHUNK_SIZE * .5f};
         *outRadius = sqrtf(half * half * 3);
     }
+    return true;
+}
+
+bool SurfaceRenderItemPrepare(SurfaceRenderItem *item, uint64_t frame,
+                              const Chunk *chunk, const ChunkSection *section,
+                              Vector3 camera, int originX, int originZ)
+{
+    /* No chunk mutation is allowed between shadow and main submission.
+     * The caller assigns one slot per column and section index per frame. */
+    if (frame && item->frame == frame) return item->valid;
+    int y = section->sectionY;
+    SurfaceAddress anchor = { chunk->cubeKey.bodyId, chunk->cubeKey.face,
+        chunk->cubeKey.u * CHUNK_SIZE, chunk->cubeKey.v * CHUNK_SIZE,
+        y * SURFACE_SECTION_HEIGHT };
+    bool reuse = item->valid && chunk->cubeGrid && chunk->spherical &&
+        item->generation == chunk->generation && item->sectionY == y &&
+        item->originX == originX && item->originZ == originZ &&
+        item->camera.x == camera.x && item->camera.z == camera.z &&
+        SurfaceAddressEqual(item->anchor, anchor);
+    item->frame = frame;
+    if (!reuse) {
+        item->valid = SurfaceChunkRenderBounds(chunk, y, &item->center, &item->radius);
+        if (!item->valid) return false;
+        item->transform = SurfaceChunkRenderTransform(chunk, y, camera, originX, originZ);
+        item->center = Vector3Transform(item->center, item->transform);
+        item->camera = camera;
+        item->originX = originX;
+        item->originZ = originZ;
+        item->generation = chunk->generation;
+        item->sectionY = y;
+        item->anchor = anchor;
+        if (!chunk->cubeGrid || !chunk->spherical) item->anchor.face = SURFACE_FACE_COUNT;
+    }
+    item->solid = ChunksSectionSolidModel(chunk, section);
+    item->water = ChunksSectionWaterModel(chunk, section);
+    item->ready = ChunkSectionLodReady(section, chunk->targetLod);
+    bool exact = chunk->activeLod == CHUNK_LOD_EXACT;
+    item->solidStamp = item->solid == &section->model ?
+        section->exactModelStamp : section->lodModelStamp;
+    item->waterStamp = item->water == &section->waterModel ?
+        section->exactModelStamp : section->lodModelStamp;
+    item->floraStamp = exact ? section->exactModelStamp : section->lodFloraModelStamp;
+    item->flora = exact ? (section->hasFloraModel ? &section->floraModel : NULL) :
+        (section->hasLodFloraModel && section->lodFloraModelLevel == chunk->activeLod
+            ? &section->lodFloraModel : NULL);
     return true;
 }
 

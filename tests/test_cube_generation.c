@@ -1673,6 +1673,50 @@ static void TestCubeRenderTransformMatchesMeshFrame(void)
     }
 }
 
+static void TestSurfaceRenderItem(void)
+{
+    Chunk chunk = {.spherical = true, .cubeGrid = true, .generation = 1,
+        .cubeKey = {0, SURFACE_FACE_POS_X, 0, 64}};
+    ChunkSection section = {.sectionY = 5, .hasModel = true,
+        .hasWaterModel = true, .hasFloraModel = true, .exactModelStamp = 7};
+    Vector3 camera = {2, 84, 4};
+    SurfaceRenderItem item = {0};
+    for (int frame = 1; frame <= 9; ++frame) {
+        switch (frame) {
+        case 2: section.exactModelStamp++; section.hasFloraModel = false; break;
+        case 3: camera.x += 8; break;
+        case 4: chunk.generation++; chunk.cubeKey.face = SURFACE_FACE_POS_Y; break;
+        case 5: section.sectionY = -1; break;
+        case 6:
+            chunk.activeLod = chunk.targetLod = CHUNK_LOD_HALF;
+            section.hasLodModel = section.hasLodFloraModel = true;
+            section.lodModelLevel = section.lodFloraModelLevel = CHUNK_LOD_HALF;
+            section.lodModelStamp = 11;
+            break;
+        case 7: chunk.cubeGrid = false; chunk.spherical = false; break;
+        case 8: chunk.cubeGrid = true; chunk.spherical = true; break;
+        case 9: chunk.cubeKey.u = 255; break;
+        }
+        Matrix transform = SurfaceChunkRenderTransform(&chunk, section.sectionY, camera, 0, 0);
+        Vector3 center;
+        float radius;
+        assert(SurfaceChunkRenderBounds(&chunk, section.sectionY, &center, &radius));
+        center = Vector3Transform(center, transform);
+        for (int pass = 0; pass < 2; ++pass) {
+            assert(SurfaceRenderItemPrepare(&item, frame, &chunk, &section, camera, 0, 0));
+            assert(memcmp(&item.transform, &transform, sizeof(transform)) == 0);
+            assert(Vector3Distance(item.center, center) == 0 && item.radius == radius);
+            assert(item.ready == ChunkSectionLodReady(&section, chunk.targetLod));
+            assert(item.solid == ChunksSectionSolidModel(&chunk, &section));
+            assert(item.water == &section.waterModel && item.waterStamp == section.exactModelStamp);
+            assert(item.solidStamp == (item.solid == &section.model ?
+                section.exactModelStamp : section.lodModelStamp));
+            assert(item.flora == (frame == 1 ? &section.floraModel :
+                frame >= 6 ? &section.lodFloraModel : NULL));
+        }
+    }
+}
+
 static void TestCubeRenderTransform(void)
 {
     for (int face = 0; face < 6; face++) {
@@ -1870,6 +1914,7 @@ int main(void)
     TestVariedCubeSectionsStayInSlab();
     TestCubeRenderTransformMatchesMeshFrame();
     TestCubeRenderTransform();
+    TestSurfaceRenderItem();
     TestCubeCellSelectionGeometry();
     TestPhysicalCoverage();
     TestCubeLodUsesPhysicalCoverageDistance();

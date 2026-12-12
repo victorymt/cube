@@ -33,6 +33,8 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: [Shared render item measurements](docs/performance/frame-items-2026-12-13/medians.tsv) improved the CPU frame and draw p95 medians at the seam, corner and pole. Main and shadow counts matched the baseline on corresponding passes. The corner remains over the frame, update and draw budgets. Neither saturated view settled during sampling.
+
 - 2026-12-13: [Surface review baselines](docs/performance/surfaces-2026-12-13/medians.tsv) cover three fresh processes per route. `stream profile` works during space flight. `stream wait` and `stream audit` remain surface-only. `test_game_debug_gate` and the space launch replay passed. The corner and seam still exceed the CPU frame, draw and settling budgets.
 
 - 2026-12-12: The ten routes in `scripts/review-surfaces.py` produced eleven reviewed 1280x720 Medium captures under Hyprland. Unloading the chunk pool now invalidates the cube admission list and diagnostic observation. The planet and space reports both showed inactive cube coverage. The full test command was interrupted twice with exit 143. Its second run passed every registered test before `test_volcano_history_cache`. That final test passed separately, as did the architecture gate and all 383 documentation probe fields.

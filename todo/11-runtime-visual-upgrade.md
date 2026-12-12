@@ -39,7 +39,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U1 | Align the game regression route and README with cube-grid, fix water presentation and count canonical chunks by backend | The game script passes through the catalog, boundary movement, underwater scene, marker reload and polar checks. Unit tests distinguish cube faces and bodies. | Complete |
 | U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition. Each has a reproducible DSL route and retained artifact | Complete |
 | U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Complete |
-| U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage; screenshots show no missing or newly visible sections at seam, corner and pole; three-run measurements are compared with the frozen baseline | Planned |
+| U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage. Screenshots show no missing or newly visible sections at seam, corner and pole. Three-run measurements are compared with the frozen baseline | Complete |
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Planned |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Planned |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Planned |
@@ -113,6 +113,38 @@ settle. These baselines do not close G4.
 
 Forest and snow update p95 reached 16.372 (0.173) and 16.485 (0.181) ms
 respectively. Investigate simulation costs separately from section rendering.
+
+### U4 frame reuse
+
+The main and shadow passes share each section's projected geometry and
+selected model references, with independent camera and light culling.
+Each column has sixteen cache entries. Additional sections use local scratch
+and remain drawable. A new frame reselects models after uploads. Stationary
+cube geometry is reusable only for the same anchor, slot generation, camera
+XZ and map origin. `test_cube_generation` compares the results against the
+uncached path across height, position, face, storage, edit and LOD changes.
+
+The [three-process medians](../docs/performance/frame-items-2026-12-13/medians.tsv)
+and [captures](../docs/performance/frame-items-2026-12-13/samples.tsv)
+use the U3 host, settings and DSL. Compare each site separately with
+`scripts/perf-compare.sh .review/u3-edges/seam .review/u4-edges/seam`,
+substituting `corner` or `pole` on both sides. All three frame and draw
+improvements exceeded their own baseline ranges. The pole update regressed
+from 5.115 (0.020) to 5.149 (0.042) ms. The corner still exceeds the
+frame, update and draw budgets. Settling did not improve.
+
+| Camera | Frame p95 ms (range width) | Draw p95 ms (range width) | Main visible/drawn | Shadow visible/drawn on update frames |
+|---|---:|---:|---:|---:|
+| Seam | 14.183 (0.104) | 6.798 (0.106) | 525/308 | 1228/573 |
+| Corner | 17.651 (0.143) | 8.517 (0.105) | 1722/1105 | 1422/680 |
+| Pole | 8.369 (0.049) | 3.355 (0.021) | 304/219 | 371/289 |
+
+Main counts and shadow counts on update frames matched the baseline. No
+visible section lacked its target LOD in any of the nine captures. See the
+paired screenshots in `.review/u4-edges/comparison.jpg`.
+`make test-cube-surface-matrix-e2e` passed all 31 cases plus `cube_cga_seam`
+on Hyprland. The reports and images are in `/tmp/voxelcraft-cube-matrix.O7pgvt`.
+`make -j6 test` completed with 142 passes, zero failures and a clean architecture check.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

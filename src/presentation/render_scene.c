@@ -21,6 +21,25 @@ static bool worldWaterDebugEnabled;
 static bool worldWaterDebugThrough;
 static WorldWaterRenderDebugInfo worldWaterDebugSnapshot;
 static ChunkRenderCoverageStats worldFrameRenderCoverage;
+/* Cache the common vertical span. Extra sections use caller scratch and
+ * remain fully drawable without allocating a world-height array. */
+#define CACHED_SECTIONS_PER_COLUMN 16
+static SurfaceRenderItem surfaceItems[MAX_ACTIVE_CHUNKS][CACHED_SECTIONS_PER_COLUMN];
+static uint64_t surfaceFrame;
+
+static const SurfaceRenderItem *FrameItem(
+    int slot, int index, const Chunk *chunk, Vector3 camera, int originX,
+    int originZ, SurfaceRenderItem *scratch)
+{
+    SurfaceRenderItem *item;
+    if (index < CACHED_SECTIONS_PER_COLUMN) item = &surfaceItems[slot][index];
+    else {
+        *scratch = (SurfaceRenderItem){0};
+        item = scratch;
+    }
+    return SurfaceRenderItemPrepare(item, surfaceFrame, chunk, chunk->sections[index],
+                                    camera, originX, originZ) ? item : NULL;
+}
 static int ModelTriangleCount(const Model *model);
 
 static void AddModelTriangles(uint64_t *total, const Model *model)
@@ -69,6 +88,10 @@ void WorldRenderFramePrepare(const Camera3D *camera,
                              int effectiveRenderDistance,
                              bool drawSurfaceChunks)
 {
+    if (++surfaceFrame == 0) {
+        memset(surfaceItems, 0, sizeof(surfaceItems));
+        surfaceFrame = 1;
+    }
     surfaceTransparentCount = 0;
     worldWaterDebugSnapshot = (WorldWaterRenderDebugInfo){
         .enabled = worldWaterDebugEnabled,
@@ -141,36 +164,32 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
         }
         for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
              sectionIndex++) {
-            const ChunkSection *section = chunk->sections[sectionIndex];
             worldFrameRenderCoverage.mainCandidateSections++;
-            int sectionY = section->sectionY;
-            Matrix transform = SurfaceChunkRenderTransform(
-                chunk, sectionY, camera->position, mapOriginX, mapOriginZ);
-            Vector3 center;
-            float radius;
-            if (!SurfaceChunkRenderBounds(chunk, sectionY, &center, &radius)) continue;
-            center = Vector3Transform(center, transform);
-            bool frustumVisible = SphereInFrustum(camera, center, radius);
+              SurfaceRenderItem scratch;
+              const SurfaceRenderItem *item = FrameItem(i, sectionIndex, chunk,
+                  camera->position, mapOriginX, mapOriginZ, &scratch);
+              if (!item) continue;
+              bool frustumVisible = SphereInFrustum(camera, item->center, item->radius);
             PerfRecordWorldCandidate(true, frustumVisible);
             if (!frustumVisible) {
                 worldFrameRenderCoverage.mainFrustumCulledSections++;
                 continue;
             }
             worldFrameRenderCoverage.mainVisibleSections++;
-            if (!ChunkSectionLodReady(section, chunk->targetLod))
+              if (!item->ready)
                 worldFrameRenderCoverage.mainTargetLodMissingSections++;
             bool submitted = false;
-            const Model *waterModel = ChunksSectionWaterModel(chunk, section);
+              const Model *waterModel = item->water;
             if (waterModel &&
                 EnsureSurfaceTransparentCapacity(surfaceTransparentCount + 1)) {
                 if (TransparentRenderItemAppendTransformed(
                     surfaceTransparentItems, surfaceTransparentCapacity,
                     &surfaceTransparentCount,
-                    waterModel, transform, center,
+                      waterModel, item->transform, item->center,
                     camera->position, TRANSPARENT_RENDER_SURFACE,
                     chunk->cx, chunk->cz, stableOrder)) {
                     surfaceTransparentItems[surfaceTransparentCount - 1].sectionY =
-                        sectionY;
+                          item->sectionY;
                     worldFrameRenderCoverage.mainWaterDraws++;
                     AddModelTriangles(&worldFrameRenderCoverage.mainWaterTriangles,
                                       waterModel);
@@ -178,7 +197,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
                 }
             }
             stableOrder++;
-            const Model *solidModel = ChunksSectionSolidModel(chunk, section);
+              const Model *solidModel = item->solid;
             if (solidModel) {
                 PerfRecordDrawCall(PERF_DRAW_SOLID);
                 worldFrameRenderCoverage.mainSolidDraws++;
@@ -186,27 +205,16 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
                                   solidModel);
                 submitted = true;
                 WorldRendererDrawModelTransformed(
-                    solidModel, transform, tint, false);
+                      solidModel, item->transform, tint, false);
             }
-            if (chunk->activeLod == CHUNK_LOD_EXACT &&
-                section->hasFloraModel) {
+              if (item->flora) {
                 PerfRecordDrawCall(PERF_DRAW_FLORA);
                 worldFrameRenderCoverage.mainFloraDraws++;
                 AddModelTriangles(&worldFrameRenderCoverage.mainFloraTriangles,
-                                  &section->floraModel);
+                                    item->flora);
                 submitted = true;
                 WorldRendererDrawModelTransformedTwoSided(
-                    &section->floraModel, transform, tint);
-            } else if (chunk->activeLod != CHUNK_LOD_EXACT &&
-                       section->hasLodFloraModel &&
-                       section->lodFloraModelLevel == chunk->activeLod) {
-                PerfRecordDrawCall(PERF_DRAW_FLORA);
-                worldFrameRenderCoverage.mainFloraDraws++;
-                AddModelTriangles(&worldFrameRenderCoverage.mainFloraTriangles,
-                                  &section->lodFloraModel);
-                submitted = true;
-                WorldRendererDrawModelTransformedTwoSided(
-                    &section->lodFloraModel, transform, tint);
+                      item->flora, item->transform, tint);
             }
             if (submitted) worldFrameRenderCoverage.mainDrawnSections++;
         }
@@ -215,6 +223,8 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 
 void WorldRenderFrameShutdown(void)
 {
+    memset(surfaceItems, 0, sizeof(surfaceItems));
+    surfaceFrame = 0;
     free(surfaceTransparentItems);
     surfaceTransparentItems = NULL;
     surfaceTransparentCount = 0;
@@ -435,51 +445,36 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
             }
             for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
                  sectionIndex++) {
-                const ChunkSection *section = chunk->sections[sectionIndex];
                 worldFrameRenderCoverage.shadowCandidateSections++;
-                Matrix transform = SurfaceChunkRenderTransform(
-                    chunk, section->sectionY, camera->position, mapOriginX, mapOriginZ);
-                Vector3 center;
-                float radius;
-                if (!SurfaceChunkRenderBounds(chunk, section->sectionY, &center, &radius)) continue;
-                center = Vector3Transform(center, transform);
-                if (!WorldRendererShadowSphereVisible(center, radius)) {
+                SurfaceRenderItem scratch;
+                const SurfaceRenderItem *item = FrameItem(i, sectionIndex, chunk,
+                    camera->position, mapOriginX, mapOriginZ, &scratch);
+                if (!item) continue;
+                if (!WorldRendererShadowSphereVisible(item->center, item->radius)) {
                     worldFrameRenderCoverage.shadowFrustumCulledSections++;
                     continue;
                 }
                 worldFrameRenderCoverage.shadowVisibleSections++;
-                if (!ChunkSectionLodReady(section, chunk->targetLod))
+                if (!item->ready)
                     worldFrameRenderCoverage.shadowTargetLodMissingSections++;
                 bool submitted = false;
-                const Model *solidModel = ChunksSectionSolidModel(
-                    chunk, section);
+                const Model *solidModel = item->solid;
                 if (solidModel) {
                     WorldRendererDrawShadowModelTransformed(
-                        solidModel, transform);
+                        solidModel, item->transform);
                     worldFrameRenderCoverage.shadowSolidDraws++;
                     AddModelTriangles(
                         &worldFrameRenderCoverage.shadowSolidTriangles,
                         solidModel);
                     submitted = true;
                 }
-                if (chunk->activeLod == CHUNK_LOD_EXACT &&
-                    section->hasFloraModel) {
+                if (item->flora) {
                     WorldRendererDrawShadowModelTransformedTwoSided(
-                        &section->floraModel, transform);
+                        item->flora, item->transform);
                     worldFrameRenderCoverage.shadowFloraDraws++;
                     AddModelTriangles(
                         &worldFrameRenderCoverage.shadowFloraTriangles,
-                        &section->floraModel);
-                    submitted = true;
-                } else if (chunk->activeLod != CHUNK_LOD_EXACT &&
-                           section->hasLodFloraModel &&
-                           section->lodFloraModelLevel == chunk->activeLod) {
-                    WorldRendererDrawShadowModelTransformedTwoSided(
-                        &section->lodFloraModel, transform);
-                    worldFrameRenderCoverage.shadowFloraDraws++;
-                    AddModelTriangles(
-                        &worldFrameRenderCoverage.shadowFloraTriangles,
-                        &section->lodFloraModel);
+                        item->flora);
                     submitted = true;
                 }
                 if (submitted) worldFrameRenderCoverage.shadowDrawnSections++;
