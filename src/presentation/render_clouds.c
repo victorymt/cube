@@ -1,4 +1,5 @@
 #include "presentation/render.h"
+#include "presentation/world_lighting.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
 #include "presentation/weather_optics.h"
@@ -722,6 +723,11 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
 
         Color cloudTint = WeatherCloudLayerColor(
             &renderWeather, layer->genus, tint);
+        if (lighting) {
+            cloudTint = WorldLightingAtmosphereTint(cloudTint, lighting->exposure);
+            cloudTint = ColorLerp(cloudTint, lighting->fogColor,
+                0.12f * presentationOpacity);
+        }
         cloudTint.a = tint.a;
         PerfRecordDrawCall(PERF_DRAW_CLOUD);
         DrawModelEx(cloudModel, center, (Vector3){ 0.0f, 1.0f, 0.0f }, 0.0f,

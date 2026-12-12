@@ -42,7 +42,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage. Screenshots show no missing or newly visible sections at seam, corner and pole. Three-run measurements are compared with the frozen baseline | Complete |
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Complete |
-| U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Planned |
+| U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Complete |
 | U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Planned |
 
 ## Execution order
@@ -184,6 +184,37 @@ byte-identical rollback. Both fresh-process V30 replays and the graphics
 startup failure cases passed on Hyprland. The first full run passed 142
 binaries but exceeded the game.c architecture limit during this refactor.
 Moving window and input lifetime to game_session.c restored the check.
+
+### U7 atmosphere and materials
+
+Surface sky, horizon fog, cloud tint and fallback tint share display-space
+exposure. The horizon follows the smoothed immersion amount. Reflections
+use that horizon once and fade below the surface. Rain darkens upward-facing
+surfaces more than walls and leaves emissive light alone. This film models
+rain exposure, without a persistent shoreline moisture simulation.
+
+The [five-site medians and ranges](../docs/performance/atmosphere-2026-12-13/medians.tsv)
+and [15 runs](../docs/performance/atmosphere-2026-12-13/samples.tsv) use the U3
+host and settings. Each site in `.review/u7-cost` contains the output from
+`scripts/perf-compare.sh`. Clear and rain compare against U3, including the
+intervening rendering and streaming changes. Edge sites compare against U5.
+
+| Site | CPU frame p95 ms (range width) | GPU p95 ms (range width) |
+|---|---:|---:|
+| Clear | 6.760 (0.044) | 1.029 (0.005) |
+| Rain | 6.906 (0.030) | 1.755 (0.029) |
+| Seam | 9.951 (0.075) | 0.447 (0.001) |
+| Corner | 13.675 (0.044) | 2.024 (0.079) |
+| Pole | 7.436 (0.058) | 0.529 (0.000) |
+
+The comparison flags GPU increases for clear, rain and pole. Corner changes
+in frame, draw and GPU times were within baseline variation. All five draw
+medians remained below 8 ms. The eleven stills under `.review/u7-visual`
+include wet and clear shores, forest and snow-night HUDs, submerged rock,
+planet and launch. See `compare.jpg` there. Atmosphere and 600-frame polar
+replays passed. `test_world_lighting` checks partial immersion and exposure,
+`test_world_renderer` checks no-context fallback, and `test_environment_presentation`
+checks weather transitions. Shader failure was not forced on the desktop.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

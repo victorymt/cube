@@ -114,10 +114,36 @@ static void TestFallbacks(void)
                 physical.directStrength * fallback.directLightScale));
 }
 
+static void TestContinuousSkyAndFog(void)
+{
+    Color sky = { 160, 190, 220, 255 };
+    WorldLightingState light = PhysicalLighting();
+    light.fogColor = sky;
+    EnvironmentPresentationInput input = ClearInput();
+    EnvironmentPresentationState view = EnvironmentPresentationEvaluate(&input);
+    view.exposure = 1.0f;
+    view.underwaterAmount = 0.5f;
+    WorldLightingState mixed = WorldLightingCompose(light, &view);
+    Color top = WorldLightingSkyTop(sky, mixed);
+    assert(mixed.fogColor.r > 43 && mixed.fogColor.r < sky.r);
+    assert(top.b > 30 && top.b < sky.b);
+    view.underwaterAmount = 1.0f;
+    WorldLightingState wet = WorldLightingCompose(light, &view);
+    assert(wet.fogColor.g == 132 && wet.fogColor.b == 151);
+    view.underwaterAmount = 0.0f;
+    view.exposure = 0.65f;
+    WorldLightingState dry = WorldLightingCompose(light, &view);
+    assert(dry.fogColor.r == WorldLightingSkyTop(sky, dry).r);
+    assert(dry.fogColor.r < sky.r);
+    assert(WorldLightingAtmosphereTint((Color){255, 0, 0, 37}, 2).a == 37);
+    assert(WorldLightingAtmosphereTint(sky, NAN).r == sky.r);
+}
+
 int main(void)
 {
     TestClearAndStormComposition();
     TestUnderwaterFogPalette();
+    TestContinuousSkyAndFog();
     TestNetherComposition();
     TestFallbacks();
     puts("world lighting tests passed");

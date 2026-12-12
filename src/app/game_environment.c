@@ -246,18 +246,7 @@ static float GameSampleFrameWater(GameRuntime *game, GameFrameView *frame)
         frame->underwater = cameraWater.volume > 0u &&
                             game->camera.position.y < cameraWater.surfaceY;
     }
-    float underwaterDepth =
-        frame->underwater ? frame->playerWater.eyeDepth : 0.0f;
-    if (frame->underwater) {
-        float deep = Clamp(
-            underwaterDepth / UNDERWATER_DEEP_REFERENCE_DEPTH, 0.0f, 1.0f);
-        frame->skyHorizon =
-            WorldLightingUnderwaterFogColor(underwaterDepth);
-        frame->skyTop = ColorLerp(frame->skyHorizon,
-                                  (Color){ 3, 18, 30, 255 },
-                                  0.28f + deep * 0.42f);
-    }
-    return underwaterDepth;
+    return frame->underwater ? frame->playerWater.eyeDepth : 0.0f;
 }
 
 static void GameBuildFrameEnvironmentSample(GameRuntime *game,
@@ -356,6 +345,13 @@ static void GamePresentFrameEnvironment(GameRuntime *game,
         &game->camera, game->dayTime, frame->daylight, sunset,
         &frame->planetLight, &frame->weatherVisual, frame->skyHorizon,
         frame->inNether, &frame->environmentPresentation);
+    if (frame->environmentPresentation.scene == ENVIRONMENT_SCENE_HOME ||
+        frame->environmentPresentation.scene == ENVIRONMENT_SCENE_PLANET) {
+        frame->skyHorizon = frame->worldLighting.fogColor;
+        frame->skyTop = WorldLightingSkyTop(frame->skyTop, frame->worldLighting);
+        frame->worldTint = WorldLightingAtmosphereTint(
+            frame->worldTint, frame->worldLighting.exposure);
+    }
     PerfSetMetadata(WorldGetSeed(), frame->effectiveRenderDistance);
     PerfMarkUpdateComplete();
 }
