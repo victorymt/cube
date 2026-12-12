@@ -25,6 +25,22 @@ runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-graphics-e2e-runtime.XXXXXX"
 ln -s "$(pwd)/assets" "$runtime_dir/assets"
 trace_path="$runtime_dir/trace.jsonl"
 
+# Fail after the window is created, first during plugin loading and then
+# during trace opening. Both paths must exit promptly with the original error.
+check_start_failure() {
+    local expected=$1 message=$2 status=0
+    shift 2
+    (cd "$runtime_dir" && timeout 30 "$game_binary" --debug-stdin "$@") \
+        >"$runtime_dir/start-$expected.log" 2>&1 || status=$?
+    if [[ $status != "$expected" ]] || ! grep -qF "$message" "$runtime_dir/start-$expected.log"; then
+        cat "$runtime_dir/start-$expected.log" >&2
+        echo "startup failure expected $expected, got $status" >&2
+        exit 1
+    fi
+}
+check_start_failure 2 'Failed to load plugins' --plugin-dir "$runtime_dir/missing"
+check_start_failure 1 'Failed to open debug trace' --debug-trace "$runtime_dir"
+
 coproc GAME_PROCESS {
     cd "$runtime_dir"
     env -u LIBGL_ALWAYS_SOFTWARE \

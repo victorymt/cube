@@ -41,7 +41,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Complete |
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage. Screenshots show no missing or newly visible sections at seam, corner and pole. Three-run measurements are compared with the frozen baseline | Complete |
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
-| U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Planned |
+| U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Complete |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Planned |
 | U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Planned |
 
@@ -172,6 +172,18 @@ A separate trial in `.review/u5-edges` filled a ten-job upload batch. The
 seam settled at frame 459 (1), but upload reached 0.482 (0.047) ms against
 0.317 (0.030) ms in U4. This exceeded the regression limit. The trial patch
 is retained with its captures. The shipped limit remains four submissions.
+
+### U6 session boundaries
+
+[ADR-003](../docs/decisions/ADR-003-save-format-and-transactions.md) records
+startup failure handling, reset, surface handoff, transaction and shutdown
+order. The V30 topology replay caught inverse-projection drift from x=4 to
+4.000011. A matching forward projection now preserves the original local
+coordinate. The replay passed including the late trailer failure and
+byte-identical rollback. Both fresh-process V30 replays and the graphics
+startup failure cases passed on Hyprland. The first full run passed 142
+binaries but exceeded the game.c architecture limit during this refactor.
+Moving window and input lifetime to game_session.c restored the check.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

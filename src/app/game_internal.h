@@ -137,4 +137,7 @@ struct ShipHudState;
 float GameBuildShipHud(GameRuntime *game, struct ShipHudState *shipHud,
                        char *systemName, size_t systemNameSize);
 
+bool GameOpenSession(GameRuntime *game, int screenWidth, int screenHeight);
+void GameCloseDebugInput(GameRuntime *game);
+
 #endif

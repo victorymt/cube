@@ -3,7 +3,7 @@
 A Minecraft-style voxel sandbox built with raylib. Procedural chunks stream
 around the player on spherical surfaces, with block edits
 preserved in world saves. Chunks are rendered as cached visible-face meshes and
-rebuilt only when nearby terrain changes. Block textures are generated at
+rebuilt when terrain changes or a new detail level is needed. Block textures are generated at
 startup as a small pixel-art atlas.
 
 ## Current status

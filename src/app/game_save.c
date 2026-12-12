@@ -570,6 +570,21 @@ static bool GameLoadResolvePlayerPose(LoadedGameSave *data)
         (float)SurfacePoseAltitude(&data->surfacePose),
         map.y - (float)context.originZ
     };
+    // Reproject the saved local point in the restored frame. If it produces
+    // the saved physical point exactly, preserve its original block boundary
+    // instead of introducing rounding from the inverse map projection.
+    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
+        (float)context.originX + localPosition.x,
+        (float)context.originZ + localPosition.z);
+    SurfacePose localPose;
+    if (SurfacePoseFromGeographic(context.bodyId, projection.longitude,
+            projection.latitude, localPosition.y, data->player.yaw,
+            data->player.pitch, &localPose) &&
+        localPose.position.x == data->surfacePose.position.x &&
+        localPose.position.y == data->surfacePose.position.y &&
+        localPose.position.z == data->surfacePose.position.z) {
+        data->player.position = localPosition;
+    }
     data->player.velocity = (Vector3){
         (float)SurfaceVectorDot(data->surfacePose.velocity, basis.right),
         (float)SurfaceVectorDot(data->surfacePose.velocity, basis.up),

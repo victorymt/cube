@@ -16,6 +16,8 @@ Homeworld varied terrain generates trees, shallow shoreline plants and biome-spe
 
 Cube admission and drawing share a bounded full-key index. After a column completes a detail transition, only its selected model set remains resident. The U5 measurements are in the [runtime upgrade plan](todo/11-runtime-visual-upgrade.md#u5-residency). Stream settling remains over budget.
 
+Window startup, simulation, presentation and shutdown have separate lifecycle owners. V30 preserves exact local cell boundaries when the stored physical point agrees. See [ADR-003](docs/decisions/ADR-003-save-format-and-transactions.md).
+
 ## Open blockers
 
 | Blocker | Symptom | Owning record |

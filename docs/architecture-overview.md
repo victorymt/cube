@@ -66,6 +66,8 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 ## 一个帧的执行顺序
 
+`GameOpenSession` 在 `src/app/game_session.c` 中管理窗口创建和插件、跟踪的失败清理。`GameStart` 在会话成功后依次启动工作线程、模拟与呈现。退出时先停止生态线程并完成必要的存档，再关闭区块线程和释放 GPU 资源。完整顺序见 [ADR-003](decisions/ADR-003-save-format-and-transactions.md)。
+
 `GameRun` 的主循环在 `src/app/game.c`。每次迭代先取帧时长与调试命令（`GameDispatchDebugCommand`），再调用 `GameUpdateFrame`。顺序本身就是契约：模拟不能看到本帧还没准备好的区块，渲染不能看到半上传的网格。
 
 1. 应用待生效的 worker 重配置，性能路线按帧号驱动玩家。

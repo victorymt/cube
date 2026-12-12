@@ -166,6 +166,15 @@ static RenderResourceSnapshot CurrentRenderResourceSnapshot(void)
     snapshot.worldLightingTextureBytes = WorldRendererTextureBytes();
     return snapshot;
 }
+static void GameResetEnvironment(void)
+{
+    WeatherInit();
+    GameInstallWeatherSurfaceLightProvider();
+    WeatherSetHydrologyFeedbackProvider(GameHydrologyFeedbackAt, NULL);
+    RadiationRuntimeGlobalReset(NULL);
+    HydrologyRuntimeGlobalReset(NULL);
+}
+
 static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
 {
     DrainChunkGen();
@@ -198,11 +207,7 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     EntitiesClear();
     ParticlesClear();
     GameEffectsReset();
-    WeatherInit();
-    GameInstallWeatherSurfaceLightProvider();
-    WeatherSetHydrologyFeedbackProvider(GameHydrologyFeedbackAt, NULL);
-    RadiationRuntimeGlobalReset(NULL);
-    HydrologyRuntimeGlobalReset(NULL);
+    GameResetEnvironment();
     SimulationClockReset(&game->simulationClock, 0.0);
     game->simulationTick = 0u;
 
@@ -1273,7 +1278,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     return true;
 }
 
-static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
+static void GameInstallWorldServices(void)
 {
     const WorldExtensionHooks worldExtensionHooks = {
         .overlayBlockAt = GameGeologyBlockAt,
@@ -1295,28 +1300,10 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
     WorldInstallExtensionHooks(&worldExtensionHooks);
     GameInstallWorldEcologyHooks();
     TerrainInstallPlanetChunkDecorator(PlanetPoiApplyToChunk);
-    if (game->debugControlEnabled || game->debugTraceEnabled) {
-        SetTraceLogLevel(LOG_WARNING);
-    }
-    unsigned windowFlags = FLAG_MSAA_4X_HINT;
-    if (!game->perfMode) windowFlags |= FLAG_VSYNC_HINT;
-    SetConfigFlags(windowFlags);
-    InitWindow(screenWidth, screenHeight, "Voxelcraft - raylib");
-    if (!IsWindowReady()) {
-        fprintf(stderr, "Failed to create a raylib window. "
-                        "Run from a graphical desktop session.\n");
-        return false;
-    }
-    if (!GamePluginsStart(game)) {
-        CloseWindow();
-        return false;
-    }
-    if (!GameDebugTraceStart(game)) {
-        GamePluginsShutdown(game);
-        CloseWindow();
-        return false;
-    }
+}
 
+static void GameStartWorkers(GameRuntime *game)
+{
     PerfConfigure(game->perfMode, game->perfReportPath,
                   game->perfBaselinePath);
     if (game->debugTraceFrames) PerfEnableDiagnostics();
@@ -1324,11 +1311,6 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
     if (!EcologyPopulationStartWorker()) {
         fprintf(stderr, "Warning: ecology worker unavailable; using synchronous updates.\n");
     }
-    SetExitKey(KEY_NULL);
-    // Normal play follows the compositor clock. DSL runs retain their fixed
-    // 60 Hz frame schedule, while performance runs remain uncapped.
-    SetTargetFPS(!game->perfMode && game->debugControlEnabled ? 60 : 0);
-    EnableCursor();
     ChunksConfigureWorkerCount(game->chunkWorkerCount);
     WorldSetCubeRuntimeEnabled(true);
     GameSyncWorldSurfaceSnapshot(WorldGetSeed());
@@ -1336,19 +1318,12 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
         fprintf(stderr, "Warning: failed to start chunk worker pool; "
                         "generating synchronously.\n");
     }
-    ParticlesInit();
-    GameEffectsReset();
-    AudioInit();
-    AudioSetVolumes(game->settings.masterVolume,
-                    game->settings.ambientVolume,
-                    game->settings.musicVolume);
-    AudioSetMusicEnabled(game->settings.musicEnabled);
-    WeatherInit();
-    GameInstallWeatherSurfaceLightProvider();
+}
+
+static void GameStartSimulation(GameRuntime *game)
+{
+    GameResetEnvironment();
     GameSyncHomeDaylight(game);
-    WeatherSetHydrologyFeedbackProvider(GameHydrologyFeedbackAt, NULL);
-    RadiationRuntimeGlobalReset(NULL);
-    HydrologyRuntimeGlobalReset(NULL);
     // Performance runs measure a fixed streaming/render route. Persistent
     // weather edits would keep invalidating meshes after that route ends.
     WeatherImpactInit(game->settings.weatherDamageEnabled && !game->perfMode);
@@ -1363,27 +1338,49 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
         GraphicsQualityProfileFor(
             game->settings.graphicsQuality).precipitationScale);
     AlbumInit();
-    AlbumUiInit();
     SpaceInit();
     NetherInit();
     EntitiesInit();
+}
+
+static void GameStartPresentation(GameRuntime *game)
+{
+    ParticlesInit();
+    GameEffectsReset();
+    AudioInit();
+    AudioSetVolumes(game->settings.masterVolume,
+                    game->settings.ambientVolume,
+                    game->settings.musicVolume);
+    AudioSetMusicEnabled(game->settings.musicEnabled);
+    AlbumUiInit();
     ChunksSetBlockAtlas(LoadBlockAtlas());
     WorldRendererInit(game->settings.graphicsQuality);
     SetCloudModel(LoadCloudModel());
     ShipLoadModel();
     UiFontInit();
+}
 
-    if (game->perfMode) {
-        ChunksResetStreamingStats();
-        BeginNewWorld(game, TERRAIN_VARIED, DEFAULT_WORLD_SEED);
-        game->screen = SCREEN_PLAYING;
-        game->autoSaveEnabled = false;
-        game->showHelp = false;
-        DisableCursor();
-        PerfSetMetadata(
-            WorldGetSeed(), CameraRenderDistanceForHeight(
-                game->player.position.y + EYE_HEIGHT));
-    }
+static void GameStartProfileWorld(GameRuntime *game)
+{
+    ChunksResetStreamingStats();
+    BeginNewWorld(game, TERRAIN_VARIED, DEFAULT_WORLD_SEED);
+    game->screen = SCREEN_PLAYING;
+    game->autoSaveEnabled = false;
+    game->showHelp = false;
+    DisableCursor();
+    PerfSetMetadata(
+        WorldGetSeed(), CameraRenderDistanceForHeight(
+            game->player.position.y + EYE_HEIGHT));
+}
+
+static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
+{
+    GameInstallWorldServices();
+    if (!GameOpenSession(game, screenWidth, screenHeight)) return false;
+    GameStartWorkers(game);
+    GameStartSimulation(game);
+    GameStartPresentation(game);
+    if (game->perfMode) GameStartProfileWorld(game);
 
     DebugControlReply(
         &game->debugControl,
@@ -1393,7 +1390,7 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
     return true;
 }
 
-static int GameStop(GameRuntime *game)
+static void GameStopSimulationAndSave(GameRuntime *game)
 {
     EcologyPopulationCancelWorker();
     EcologyPopulationStopWorker();
@@ -1410,6 +1407,10 @@ static int GameStop(GameRuntime *game)
         }
     }
     if (!game->debugControlEnabled) GameSettingsSave(&game->settings);
+}
+
+static void GameReleaseWorldAndPresentation(GameRuntime *game)
+{
     ChunksShutdownGenThread();
     WorldRenderFrameShutdown();
     UnloadAllChunks();
@@ -1428,15 +1429,19 @@ static int GameStop(GameRuntime *game)
     AlbumUiCleanup();
     GamePluginsShutdown(game);
     HydrologyRuntimeGlobalFree();
+}
+
+static int GameStop(GameRuntime *game)
+{
+    GameStopSimulationAndSave(game);
+    GameReleaseWorldAndPresentation(game);
     bool perfPassed = PerfReportPassed();
     PerfShutdown();
     CloseWindow();
     WorldCleanup();
     GameDebugTraceStop(game);
     DebugControlReply(&game->debugControl, "DEBUG_CONTROL stopped\n");
-    GameDebugScriptStop(game);
-    DebugDslEnvironmentDestroy(game->debugDslEnvironment);
-    game->debugDslEnvironment = NULL;
+    GameCloseDebugInput(game);
     if (game->processExitRequested) return game->processExitCode;
     return game->perfMode && !perfPassed ? 2 : 0;
 }
@@ -1451,18 +1456,9 @@ int GameRun(int argc, char **argv)
     GameRuntimeInit(&game, argc, argv);
     if (!GameRuntimeOptionsValid(&game, argc, argv)) return 2;
     if (!GamePluginsArgumentsValid(&game)) return 2;
-    if (!GameDebugScriptLoad(&game)) {
-        GameDebugScriptStop(&game);
-        DebugDslEnvironmentDestroy(game.debugDslEnvironment);
-        game.debugDslEnvironment = NULL;
-        return game.processExitCode != 0 ? game.processExitCode : 1;
-    }
-    if (!GameStart(&game, game.screenWidth, game.screenHeight)) {
-        GamePluginsShutdown(&game);
-        GameDebugTraceStop(&game);
-        GameDebugScriptStop(&game);
-        DebugDslEnvironmentDestroy(game.debugDslEnvironment);
-        game.debugDslEnvironment = NULL;
+    if (!GameDebugScriptLoad(&game) ||
+        !GameStart(&game, game.screenWidth, game.screenHeight)) {
+        GameCloseDebugInput(&game);
         return game.processExitCode != 0 ? game.processExitCode : 1;
     }
 

@@ -74,3 +74,15 @@ Player 的位置在 save boundary 通过 `WorldFrameSaveId()` 和 `WorldFrameTra
 - `tests/test_save_format.c`：V29 与更早 magic 被拒绝，V30 TOPOL002 头通过
 - `tests/test_cube_v30_reload_e2e.sh`、`tests/test_v30_cell_reload_e2e.sh`：fresh-process cube 与完整 cell/undo 回放
 - `docs/cube-contract.md`：版本矩阵里的 V30 契约
+
+## 运行时生命周期（2026-12-13）
+
+| 边界 | 责任与顺序 |
+|---|---|
+| 启动 | `GameOpenSession` 创建窗口并依次启动插件和跟踪。插件主机自行回收未完成的激活。跟踪失败时关闭跟踪、插件和窗口。`GameRun` 负责释放脚本输入和 DSL 环境。只有成功的会话才能启动工作线程、模拟与绘制。 |
+| 新世界 | `BeginNewWorld` 排空区块作业、卸载区块、重置种子和地表策略，再发布快照。`GameResetEnvironment` 重建天气、辐射和水文状态。放置玩家后提交首批流送请求。 |
+| 切换地表 | `game_world_transition.c` 排空生成任务后释放地表和太空区块，清理旧流体句柄。`GameSyncWorldSurfaceSnapshot` 通过地表描述创建契约，成功换入后由世界层释放旧契约。 |
+| 载入 | 预检文件头后保存检查点，按段读取 V30。后段失败时由相同的读取路径恢复检查点。局部位置正向投影与存档物理位置完全一致时保留原浮点值，避免逆投影把玩家移到方块边界另一侧。其余情况使用物理姿态恢复。 |
+| 退出 | 先取消并停止生态线程，完成需要的落地和保存，再停止区块线程。释放帧缓存、区块和渲染资源后关闭窗口。`WorldCleanup` 释放当前契约和编辑索引，最后关闭跟踪和脚本。 |
+
+各段已有各自的读写函数和错误信息。保留 V30 的字段顺序与整份存档的回滚范围。`make test-surface-topology-e2e` 对比回滚前后的存档字节和编辑记录，`make test-debug-graphics-e2e` 覆盖插件目录缺失、跟踪文件打开失败以及正常启动退出。
