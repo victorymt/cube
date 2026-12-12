@@ -12,6 +12,8 @@ Current state: see [STATUS.md](../STATUS.md).
 
 Dated snapshots and plans, kept for their planning evidence, not for current state: [progress report 2026-10-20](../docs/project-progress-2026-10-20.md), [historical cube activation plan](../docs/cube-activation-plan.md), [coupling review](../docs/architecture/21-coupling-review-2026-10-24.md).
 
+The runtime, architecture and visual quality upgrade stages are tracked in [todo/11](11-runtime-visual-upgrade.md).
+
 ## Scope inventory
 
 Which areas have implementation behind them, and where each is recorded. This is an index into the records, not current state; what is open today lives in [STATUS.md](../STATUS.md).

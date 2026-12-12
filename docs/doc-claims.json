@@ -286,6 +286,21 @@
         "make check-docs"
       ]
     },
+    "todo/11-runtime-visual-upgrade.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "todo/00-roadmap.md",
+        "docs/cube-migration-execution-plan.md",
+        "STATUS.md",
+        "src/presentation",
+        "src/world/chunks_cube.c",
+        "tests"
+      ],
+      "recipes": [
+        "make check-docs"
+      ]
+    },
     ".dsh/skills/voxelcraft/SKILL.md": {
       "tier": "skill",
       "trackCode": false,
