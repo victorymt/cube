@@ -907,40 +907,37 @@ void ClearSectionFloraRuntime(ChunkSection *section)
     section->floraTargetScaleCount = 0;
 }
 
+static void ReleaseSectionModel(Model *model, bool *present)
+{
+    if (*present) UnloadModel(*model);
+    *model = (Model){ 0 };
+    *present = false;
+}
+
+void ChunkReleaseExactModels(ChunkSection *section)
+{
+    ReleaseSectionModel(&section->model, &section->hasModel);
+    ReleaseSectionModel(&section->waterModel, &section->hasWaterModel);
+    ReleaseSectionModel(&section->floraModel, &section->hasFloraModel);
+    ClearSectionFloraRuntime(section);
+    section->exactModelReady = false;
+    section->exactModelStamp = 0;
+}
+
+void ChunkReleaseCoarseModels(ChunkSection *section)
+{
+    ReleaseSectionModel(&section->lodModel, &section->hasLodModel);
+    ReleaseSectionModel(&section->lodWaterModel, &section->hasLodWaterModel);
+    ReleaseSectionModel(&section->lodFloraModel, &section->hasLodFloraModel);
+    section->lodModelReady = section->lodFloraModelReady = false;
+    section->lodModelStamp = section->lodFloraModelStamp = 0;
+}
+
 static void UnloadChunkSectionModels(ChunkSection *section)
 {
     if (!section) return;
-    if (section->hasModel) {
-        UnloadModel(section->model);
-        section->model = (Model){ 0 };
-        section->hasModel = false;
-    }
-    if (section->hasLodModel) {
-        UnloadModel(section->lodModel);
-        section->lodModel = (Model){ 0 };
-        section->hasLodModel = false;
-    }
-    if (section->hasWaterModel) {
-        UnloadModel(section->waterModel);
-        section->waterModel = (Model){ 0 };
-        section->hasWaterModel = false;
-    }
-    if (section->hasLodWaterModel) {
-        UnloadModel(section->lodWaterModel);
-        section->lodWaterModel = (Model){ 0 };
-        section->hasLodWaterModel = false;
-    }
-    if (section->hasFloraModel) {
-        UnloadModel(section->floraModel);
-        section->floraModel = (Model){ 0 };
-        section->hasFloraModel = false;
-    }
-    if (section->hasLodFloraModel) {
-        UnloadModel(section->lodFloraModel);
-        section->lodFloraModel = (Model){ 0 };
-        section->hasLodFloraModel = false;
-    }
-    ClearSectionFloraRuntime(section);
+    ChunkReleaseExactModels(section);
+    ChunkReleaseCoarseModels(section);
 }
 
 void FreeChunkSectionStorage(ChunkSection *section)

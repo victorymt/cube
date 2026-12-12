@@ -166,6 +166,11 @@ CubeChunkRequestResult ChunksRequestCubeSection(TerrainCubeContext *context,
 static CubeCoverageStatus lastCubeCoverage;
 static CubeCoverageObservation lastCubeCoverageObservation;
 static SurfaceCubeCoverageCandidate lastCubeCoverageAdmission[MAX_ACTIVE_CHUNKS];
+typedef struct AdmissionIndex {
+    unsigned entries[CHUNK_INDEX_CAPACITY]; // candidate position plus one, zero is vacant
+} AdmissionIndex;
+_Static_assert(CHUNK_INDEX_CAPACITY > MAX_ACTIVE_CHUNKS, "admission needs a vacant slot");
+static AdmissionIndex lastAdmissionIndex;
 static uint64_t lastCubeCoverageWorldGeneration;
 static bool lastCubeCoverageValid;
 
@@ -177,18 +182,22 @@ void ChunksResetCubeCoverage(void)
 
 typedef struct CubeCoveragePlan {
     Chunk *releases[MAX_ACTIVE_CHUNKS];
-    bool requests[MAX_ACTIVE_CHUNKS];
+    Chunk *residents[MAX_ACTIVE_CHUNKS];
+    AdmissionIndex index;
     unsigned releaseCount;
     unsigned duplicates;
     unsigned stale;
 } CubeCoveragePlan;
 
-static int CandidateIndexForKey(const SurfaceCubeCoverageCandidate *candidates,
-                                unsigned count, SurfaceCubeChunkKey key)
+static unsigned AdmissionSlot(const AdmissionIndex *index,
+                              const SurfaceCubeCoverageCandidate *candidates,
+                              SurfaceCubeChunkKey key)
 {
-    for (unsigned i = 0; i < count; i++)
-        if (SurfaceCubeChunkKeyEqual(candidates[i].key, key)) return (int)i;
-    return -1;
+    unsigned slot = SurfaceCubeChunkKeyHash(key) % CHUNK_INDEX_CAPACITY;
+    while (index->entries[slot] &&
+           !SurfaceCubeChunkKeyEqual(candidates[index->entries[slot] - 1].key, key))
+        slot = (slot + 1) % CHUNK_INDEX_CAPACITY;
+    return slot;
 }
 
 static bool BuildCubeCoveragePlan(TerrainCubeContext *context,
@@ -200,32 +209,31 @@ static bool BuildCubeCoveragePlan(TerrainCubeContext *context,
     *plan = (CubeCoveragePlan){ 0 };
     for (unsigned i = 0; i < admitted; i++) {
         if (!ContextMatches(context, candidates[i].key)) return false;
-        for (unsigned previous = 0; previous < i; previous++)
-            if (SurfaceCubeChunkKeyEqual(candidates[previous].key,
-                                         candidates[i].key)) return false;
+        unsigned slot = AdmissionSlot(&plan->index, candidates, candidates[i].key);
+        if (plan->index.entries[slot]) return false;
+        plan->index.entries[slot] = i + 1;
     }
 
-    Chunk *residentForCandidate[MAX_ACTIVE_CHUNKS] = { 0 };
     uint64_t generation = WorldCurrentGeneration();
     for (int slot = 0; slot < MAX_ACTIVE_CHUNKS; slot++) {
         Chunk *chunk = &chunks[slot];
         if (!chunk->cubeGrid || (!chunk->loaded && !chunk->generating)) continue;
-        int candidate = CandidateIndexForKey(candidates, admitted, chunk->cubeKey);
+        unsigned entry = AdmissionSlot(&plan->index, candidates, chunk->cubeKey);
+        int candidate = (int)plan->index.entries[entry] - 1;
         if (candidate < 0) {
             plan->releases[plan->releaseCount++] = chunk;
         } else if (chunk->cubeWorldGeneration != generation) {
             plan->stale++;
             plan->releases[plan->releaseCount++] = chunk;
-        } else if (residentForCandidate[candidate]) {
+        } else if (plan->residents[candidate]) {
             plan->duplicates++;
             plan->releases[plan->releaseCount++] = chunk;
         } else {
-            residentForCandidate[candidate] = chunk;
+            plan->residents[candidate] = chunk;
         }
     }
     for (unsigned i = 0; i < admitted; i++) {
-        if (residentForCandidate[i]) plan->duplicates++;
-        else plan->requests[i] = true;
+        if (plan->residents[i]) plan->duplicates++;
     }
     return true;
 }
@@ -263,8 +271,8 @@ bool ChunksCubeCoverageContains(SurfaceCubeChunkKey key)
     if (!lastCubeCoverageValid || !SurfaceCubeChunkKeyIsValid(key) ||
         lastCubeCoverageWorldGeneration != WorldCurrentGeneration() ||
         key.bodyId != lastCubeCoverageObservation.bodyId) return false;
-    return CandidateIndexForKey(lastCubeCoverageAdmission,
-                                lastCubeCoverageObservation.admitted, key) >= 0;
+    unsigned slot = AdmissionSlot(&lastAdmissionIndex, lastCubeCoverageAdmission, key);
+    return lastAdmissionIndex.entries[slot] != 0;
 }
 
 bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
@@ -294,11 +302,14 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
     // A current-generation resident absorbs its request; stale or missing
     // columns consume the caller's submission budget in candidate order.
     for (unsigned i = 0; i < coverage.admitted; i++) {
-        if (plan.requests[i] && status.submitted < budget) {
+        if (!plan.residents[i] && status.submitted < budget) {
             CubeChunkRequestResult result = ChunksRequestCubeColumn(context, candidates[i].key, false);
-            if (result != CUBE_CHUNK_UNAVAILABLE) status.submitted++;
+            if (result != CUBE_CHUNK_UNAVAILABLE) {
+                status.submitted++;
+                plan.residents[i] = Resident(candidates[i].key);
+            }
         }
-        Chunk *chunk = Resident(candidates[i].key);
+        Chunk *chunk = plan.residents[i];
         if (chunk && chunk->loaded) status.ready++;
         else if (chunk && chunk->generating) status.pending++;
         else status.missing++;
@@ -308,7 +319,7 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
     int sectionY = SurfaceSectionYFromBlockY(cell.radial);
     for (unsigned i = 0; i < coverage.admitted && status.submitted < budget; i++) {
         if (candidates[i].minimumDistance > 2.0 * CHUNK_SIZE) continue;
-        Chunk *chunk = Resident(candidates[i].key);
+        Chunk *chunk = plan.residents[i];
         if (!chunk || !chunk->loaded) continue;
         for (int offset = -1; offset <= 1 && status.submitted < budget; offset++) {
             int y = sectionY + offset;
@@ -320,6 +331,7 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
                 status.submitted++;
         }
     }
+    lastAdmissionIndex = plan.index;
     lastCubeCoverage = status;
     lastCubeCoverageObservation = (CubeCoverageObservation){
         .sequence = lastCubeCoverageObservation.sequence == UINT64_MAX

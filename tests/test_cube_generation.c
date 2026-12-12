@@ -1351,6 +1351,16 @@ static void TestPhysicalCoverage(void)
     assert(observation.sequence > observationBefore.sequence &&
            observation.saturated &&
            observation.admitted == MAX_ACTIVE_CHUNKS);
+    bool buckets[CHUNK_INDEX_CAPACITY] = { 0 };
+    bool collision = false;
+    for (unsigned i = 0; i < observation.admitted; i++) {
+        SurfaceCubeChunkKey key = saturatedCandidates[i].key;
+        unsigned slot = SurfaceCubeChunkKeyHash(key) % CHUNK_INDEX_CAPACITY;
+        collision |= buckets[slot];
+        buckets[slot] = true;
+        assert(ChunksCubeCoverageContains(key));
+    }
+    assert(collision);
     SurfaceCubeChunkKey outsideKey = saturatedCandidates[MAX_ACTIVE_CHUNKS].key;
     assert(!ChunksCubeCoverageContains(outsideKey));
     chunks[0] = (Chunk){.loaded = true, .spherical = true, .cubeGrid = true,
@@ -1899,6 +1909,37 @@ static void TestCubeCellSelectionGeometry(void)
         camera, 0, 0, NULL));
 }
 
+static void TestCubeModelResidency(void)
+{
+    ChunkSection a = { .dirtyStamp = 7, .exactModelReady = true, .exactModelStamp = 7,
+        .lodModelLevel = CHUNK_LOD_HALF, .lodModelReady = true, .lodModelStamp = 7,
+        .lodFloraModelReady = true, .lodFloraModelStamp = 7 };
+    ChunkSection b = a;
+    ChunkSection *sections[] = { &a, &b };
+    Chunk column = { .loaded = true, .cubeGrid = true, .sections = sections,
+        .sectionCount = 2, .activeLod = CHUNK_LOD_EXACT, .targetLod = CHUNK_LOD_HALF };
+    b.lodModelStamp--;
+    ChunkRefreshActiveLod(&column);
+    assert(column.activeLod == CHUNK_LOD_EXACT && a.exactModelReady && a.lodModelReady);
+    column.targetLod = CHUNK_LOD_EXACT;
+    ChunkRefreshActiveLod(&column);
+    assert(!a.lodModelReady && !a.lodFloraModelReady && !b.lodModelReady);
+    a.floraTargetScales = calloc(1, sizeof(float));
+    a.waterVolumes = calloc(1, sizeof(*a.waterVolumes));
+    assert(a.waterVolumes && a.floraTargetScales);
+    a.waterVolumes[0] = 81;
+    column.targetLod = CHUNK_LOD_QUARTER;
+    a.lodModelLevel = b.lodModelLevel = CHUNK_LOD_QUARTER;
+    a.lodModelReady = b.lodModelReady = true;
+    a.lodModelStamp = b.lodModelStamp = 7;
+    ChunkRefreshActiveLod(&column);
+    assert(column.activeLod == CHUNK_LOD_QUARTER && !a.exactModelReady && !b.exactModelReady);
+    assert(!a.floraTargetScales && a.waterVolumes[0] == 81);
+    column.targetLod = CHUNK_LOD_EXACT;
+    assert(ChunkTargetLodMissingSections(&column) == 2);
+    free(a.waterVolumes);
+}
+
 int main(void)
 {
     TestGeneratedSeamDungeon();
@@ -1917,6 +1958,7 @@ int main(void)
     TestSurfaceRenderItem();
     TestCubeCellSelectionGeometry();
     TestPhysicalCoverage();
+    TestCubeModelResidency();
     TestCubeLodUsesPhysicalCoverageDistance();
     TestCubeCoverageFollowsDistantFocus();
     TestCubeMeshHalo();

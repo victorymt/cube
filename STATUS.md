@@ -14,6 +14,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84). Every section a decoration stage materializes is now also resolved, so a crown that reaches above the ground shell no longer leaves a section that streaming calls ready and never bases.
 
+Cube admission and drawing share a bounded full-key index. After a column completes a detail transition, only its selected model set remains resident. The U5 measurements are in the [runtime upgrade plan](todo/11-runtime-visual-upgrade.md#u5-residency). Stream settling remains over budget.
+
 ## Open blockers
 
 | Blocker | Symptom | Owning record |

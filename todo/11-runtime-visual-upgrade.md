@@ -40,7 +40,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition. Each has a reproducible DSL route and retained artifact | Complete |
 | U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Complete |
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage. Screenshots show no missing or newly visible sections at seam, corner and pole. Three-run measurements are compared with the frozen baseline | Complete |
-| U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Planned |
+| U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Planned |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Planned |
 | U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Planned |
@@ -145,6 +145,33 @@ paired screenshots in `.review/u4-edges/comparison.jpg`.
 `make test-cube-surface-matrix-e2e` passed all 31 cases plus `cube_cga_seam`
 on Hyprland. The reports and images are in `/tmp/voxelcraft-cube-matrix.O7pgvt`.
 `make -j6 test` completed with 142 passes, zero failures and a clean architecture check.
+
+### U5 residency
+
+The [residency decision](../docs/decisions/ADR-006-chunk-streaming-and-mesh-pipeline.md)
+keeps collision and edits independent of mesh lifetime. A bounded index now
+serves both admission and draw membership. See the [medians and ranges](../docs/performance/residency-2026-12-13/medians.tsv)
+and [captures](../docs/performance/residency-2026-12-13/samples.tsv).
+The U4 host and settings were unchanged. The NVIDIA device was visible at
+P8, 270 MHz and 6.08 W before the experiment. GPU clocks are variable.
+
+| Site | CPU frame p95 ms (range width) | Upload p95 ms (range width) | First settled frame |
+|---|---:|---:|---:|
+| Seam | 10.012 (0.034) | 0.322 (0.069) | None in three runs |
+| Corner | 13.720 (0.152) | 0.448 (0.012) | None in three runs |
+| Pole | 7.496 (0.043) | 0.095 (0.001) | 522 (0) |
+
+Run `scripts/perf-compare.sh .review/u4-edges/seam .review/u5-final/seam`
+for each site. CPU frame, update and draw improved at all three. Corner
+upload increased by 0.008 ms, beyond the baseline range but within 5%.
+Seam GPU timing increased by 0.025 ms. The pole GPU baseline had no spread.
+The main-pass visible and drawn counts matched U4. No final visible section
+was missing its target. V30 and cross-face fluid replays passed.
+
+A separate trial in `.review/u5-edges` filled a ten-job upload batch. The
+seam settled at frame 459 (1), but upload reached 0.482 (0.047) ms against
+0.317 (0.030) ms in U4. This exceeded the regression limit. The trial patch
+is retained with its captures. The shipped limit remains four submissions.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

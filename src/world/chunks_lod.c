@@ -116,6 +116,16 @@ void ChunkRefreshActiveLod(Chunk *chunk)
             return;
         }
     }
+    // A reversed transition can leave a partial second set even if active == target.
+    // Retire only GPU resources and exact flora animation, never the voxel storage.
+    if (chunk->cubeGrid) {
+        for (int i = 0; i < chunk->sectionCount; i++) {
+            ChunkSection *section = chunk->sections[i];
+            if (target == CHUNK_LOD_EXACT) {
+                if (section->lodModelReady) ChunkReleaseCoarseModels(section);
+            } else if (section->exactModelReady) ChunkReleaseExactModels(section);
+        }
+    }
     chunk->activeLod = target;
 }
 

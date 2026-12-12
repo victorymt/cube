@@ -122,3 +122,22 @@ Queue-full event counters are incremented at a rejected submission, never at a
 point that merely observes a saturated queue, so an idle observation cannot
 accumulate towards the verdict. Lifetime peaks stay in the report as context;
 they are bounded by the fixed job arrays and therefore decide nothing.
+
+### Cube residency and ownership (2026-12-13)
+
+The main thread builds one bounded admission index before eviction. A slot
+stores the ordered candidate index plus one. Linear probing compares the
+whole key, including body and face. The plan retains both generating and
+loaded slots. Only a successful update publishes the index and candidate
+list to diagnostics and rendering. The pool still has 625 columns.
+
+Within two chunk widths, collision requests cover the player's radial section
+and its two neighbours. Materialized voxels and water remain column-owned
+at all distances. Persistent cell edits survive column eviction. Render LOD
+uses physical distance with the existing one-column hysteresis. Initial
+selection is exact through distance 4, half through 8 and quarter beyond 8.
+Half and quarter share one coarse slot per section, including water and tree
+proxies. Exact models also own flora animation buffers. The main thread can
+hold both sets during a transition. Once every section has the requested
+revision, it releases the other set, including after a reversal. Returning
+requires new meshes. A stale worker result cannot restore an old set.

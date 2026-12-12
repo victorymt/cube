@@ -217,6 +217,8 @@ void ChunkDiagnosticsResetReasonLocked(void);
 void MarkGeneratedSectionAndNeighborsDirty(Chunk *chunk, int sectionY);
 ChunkLodLevel ChunkLodSanitize(ChunkLodLevel lod);
 bool ChunkSectionLodReady(const ChunkSection *section, ChunkLodLevel lod);
+void ChunkReleaseExactModels(ChunkSection *section);
+void ChunkReleaseCoarseModels(ChunkSection *section);
 void ChunkRefreshActiveLod(Chunk *chunk);
 bool MeshPendingLookupVisit(MeshPendingLookup *lookup, int slot, int y,
                             ChunkLodLevel lod, bool insert);
