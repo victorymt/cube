@@ -94,6 +94,11 @@ contract now returns opaque chunk handles and renamed cube-only coverage values
 not infer admission identity from `SurfaceChunkKey` or `SurfaceCubeChunkKey`;
 streaming and draw-distance integration move through the active contract.
 
+The last successful cube observation survives a rejected update. Unloading
+the chunk pool invalidates both the observation and its admission list. A
+planet or space capture must never inherit the previous Homeworld counters.
+The next successful update continues the sequence across the transition.
+
 M2 makes the cube mesh coordinate convention explicit: mesh vertices and
 frustum bounds are encoded in the section anchor's tangent frame, then the
 renderer transforms that frame into the camera-local reference frame. Legacy

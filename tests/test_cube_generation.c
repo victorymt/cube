@@ -1376,6 +1376,12 @@ static void TestPhysicalCoverage(void)
     AssertCoverageStatusEqual(&before, &observed);
     assert(observed.ready == before.ready);
     assert(ChunksCubeTargetLodReadyCount() <= observed.admitted);
+    UnloadAllChunks();
+    assert(!ChunksCubeCoverageIsActive());
+    assert(!ChunksLastCubeCoverage(&observed));
+    assert(!ChunksCubeCoverageObservation(&observation));
+    assert(!ChunksCubeCoverageAdmissionAt(0, &candidates[0]));
+    assert(!ChunksCubeCoverageContains(focusKey));
     TerrainCubeContextRelease(context);
     Reset();
     // A saturated observation must stay saturated for diagnostics; it never

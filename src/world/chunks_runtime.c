@@ -1055,6 +1055,7 @@ void ChunksTestResetScheduler(void)
     ChunkDiagnosticsResetReasonLocked();
     nextMeshQueueSequence = 0u;
     ChunksResetLodState();
+    ChunksResetCubeCoverage();
     streamingStats = (ChunkStreamingStats){ 0 };
     genWorkerThreadsConfigured = 1u;
     genWorkerThreadsStarted = 1u;

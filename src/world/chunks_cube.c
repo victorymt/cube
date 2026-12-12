@@ -168,7 +168,12 @@ static CubeCoverageObservation lastCubeCoverageObservation;
 static SurfaceCubeCoverageCandidate lastCubeCoverageAdmission[MAX_ACTIVE_CHUNKS];
 static uint64_t lastCubeCoverageWorldGeneration;
 static bool lastCubeCoverageValid;
-static bool cubeCoverageActive;
+
+void ChunksResetCubeCoverage(void)
+{
+    /* Keep the sequence monotonic across surface switches. */
+    lastCubeCoverageValid = false;
+}
 
 typedef struct CubeCoveragePlan {
     Chunk *releases[MAX_ACTIVE_CHUNKS];
@@ -234,7 +239,7 @@ bool ChunksLastCubeCoverage(CubeCoverageStatus *out)
 
 bool ChunksCubeCoverageIsActive(void)
 {
-    return cubeCoverageActive;
+    return lastCubeCoverageValid;
 }
 
 bool ChunksCubeCoverageObservation(CubeCoverageObservation *outObservation)
@@ -328,7 +333,6 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
            status.admitted * sizeof(*lastCubeCoverageAdmission));
     lastCubeCoverageWorldGeneration = WorldCurrentGeneration();
     lastCubeCoverageValid = true;
-    cubeCoverageActive = true;
     *out = status;
     return true;
 }

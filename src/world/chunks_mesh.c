@@ -223,6 +223,7 @@ void CountMeshFace(ChunkMeshEmitter *emitter)
 
 void UnloadAllChunks(void)
 {
+    ChunksResetCubeCoverage();
     for (int i = 0; i < MAX_ACTIVE_CHUNKS; i++) {
         ChunkIndexRemove(&chunks[i]);
         ChunkClearBlockStorage(&chunks[i]);

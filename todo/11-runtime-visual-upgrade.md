@@ -37,7 +37,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 |---|---|---|---|
 | U0 | Establish this plan and link it from the roadmap | `make check-docs` passes; plan is registered and indexed | Complete |
 | U1 | Align the game regression route and README with cube-grid, fix water presentation and count canonical chunks by backend | The game script passes through the catalog, boundary movement, underwater scene, marker reload and polar checks. Unit tests distinguish cube faces and bodies. | Complete |
-| U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition; each has a reproducible DSL route and retained artifact | Planned |
+| U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition. Each has a reproducible DSL route and retained artifact | Complete |
 | U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Planned |
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage; screenshots show no missing or newly visible sections at seam, corner and pole; three-run measurements are compared with the frozen baseline | Planned |
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Planned |
@@ -59,6 +59,26 @@ that fails a required gate records the raw artifacts and the failure before
 further tuning.
 
 ## Implementation notes
+
+Run `python3 scripts/review-surfaces.py .review/visual` with a fresh output
+directory. Each of the ten routes uses a new process at 1280x720 Medium.
+`--only forest` selects one route. The space route records both sides of a
+ship launch. The contact route verifies heat transfer from a desert vent
+into a finite water parcel before capturing the unpaused view. Evaporation
+and reload remain separate simulation checks. The two pairs of weather
+views share their respective camera positions. Retain the generated DSL,
+manifest, trace, log, PNG and matching text report together for each run.
+The initial planet and space reports in `.review/u2-first` and
+`.review/u2-space3` exposed stale Homeworld coverage after unload. The
+runner now checks this boundary on every capture.
+
+U2 retained eleven reviewed captures on Hyprland. The seven Homeworld views
+and the contact view are in `.review/u2-freeze`. The planet and launch views
+are in `.review/u2-launch`, with all visible sections ready before ascent.
+The combined sheet is `.review/u2-launch/final.jpg`. `make test` was
+interrupted twice (exit 143). The second run passed the first 141 registered
+tests. The remaining `test_volcano_history_cache` and `make test-architecture`
+passed separately. A single uninterrupted full run remains part of U8.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

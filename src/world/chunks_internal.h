@@ -222,6 +222,7 @@ bool MeshPendingLookupVisit(MeshPendingLookup *lookup, int slot, int y,
                             ChunkLodLevel lod, bool insert);
 void ChunksUpdateLodTargets(Vector3 focusPosition, bool coarseAllowed);
 void ChunksResetLodState(void);
+void ChunksResetCubeCoverage(void);
 void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section);
 int CancelDistantNegativeSectionJobs(int playerSectionY);
 int PruneDistantNegativeTerrainSections(int playerSectionY);
