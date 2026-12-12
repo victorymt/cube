@@ -99,7 +99,8 @@ const char *GameDebugDslCommandBlocked(
     case DEBUG_CONTROL_COMMAND_SURFACE_POSE:
         return game->screen == SCREEN_PLAYING ? NULL : "not_playing";
     case DEBUG_CONTROL_COMMAND_STREAM_PROFILE:
-        if (game->screen != SCREEN_PLAYING || !WorldIsSurfaceActive()) {
+        if (game->screen != SCREEN_PLAYING ||
+            (!WorldIsSurfaceActive() && !WorldIsSpaceActive())) {
             return "not_in_surface_world";
         }
         /* A second profile while the first one is still sampling is a command

@@ -38,7 +38,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U0 | Establish this plan and link it from the roadmap | `make check-docs` passes; plan is registered and indexed | Complete |
 | U1 | Align the game regression route and README with cube-grid, fix water presentation and count canonical chunks by backend | The game script passes through the catalog, boundary movement, underwater scene, marker reload and polar checks. Unit tests distinguish cube faces and bodies. | Complete |
 | U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition. Each has a reproducible DSL route and retained artifact | Complete |
-| U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Planned |
+| U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Complete |
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage; screenshots show no missing or newly visible sections at seam, corner and pole; three-run measurements are compared with the frozen baseline | Planned |
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Planned |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Planned |
@@ -79,6 +79,40 @@ The combined sheet is `.review/u2-launch/final.jpg`. `make test` was
 interrupted twice (exit 143). The second run passed the first 141 registered
 tests. The remaining `test_volcano_history_cache` and `make test-architecture`
 passed separately. A single uninterrupted full run remains part of U8.
+
+### U3 baseline
+
+The [individual captures](../docs/performance/surfaces-2026-12-13/samples.tsv)
+and [three-process medians and ranges](../docs/performance/surfaces-2026-12-13/medians.tsv)
+cover ten routes. Each site directory also contains the exact DSL and three
+raw collector reports. Reproduce with `python3 scripts/review-surfaces.py
+.review/profiles --profile` and `python3 scripts/summarize-surfaces.py
+.review/summary .review/profiles`. These runs used Hyprland, Ryzen 9 7845HX,
+1280x720 Medium and a Wayland NVIDIA GeForce RTX 5060 Laptop GPU. Both render
+nodes were visible. The running game opened renderD129 and nvidia0. One
+device sample during the suite showed P5 at 180 MHz and 8.26 W. The GPU
+timings differ substantially from the earlier record, so do not infer a GPU
+improvement across dates. Raw captures live in `.review/u3-edges` and
+`.review/u3-views`, except for space in `.review/u3-flight`. The first space
+runs hit the surface-only profile gate. Only the replacement runs include
+the gate fix. The camera faces open space with zero space chunk submissions.
+
+The timing window is 600 frames after 120 warmup frames. The screenshot
+reports the last view, which may follow a readiness wait. The contact image
+precedes sampling to preserve the transient. Medium skips alternating shadow
+updates. A zero shadow candidate count can indicate a skipped pass. Upload
+counts and peaks are lifetime values. Space has no applicable surface settle
+time. A missing settling median on a surface means at least one run did not
+settle. These baselines do not close G4.
+
+| Camera | Frame p95 ms (range width) | Draw p95 ms (range width) | First settled frame |
+|---|---:|---:|---:|
+| Seam | 17.360 (0.007) | 9.994 (0.031) | None in three runs |
+| Corner | 20.675 (0.251) | 11.628 (0.138) | None in three runs |
+| Pole | 9.755 (0.042) | 4.748 (0.034) | 522 (0) |
+
+Forest and snow update p95 reached 16.372 (0.173) and 16.485 (0.181) ms
+respectively. Investigate simulation costs separately from section rendering.
 
 Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
 

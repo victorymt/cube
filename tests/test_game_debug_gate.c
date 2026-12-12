@@ -11,7 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
+static bool inSpace;
 bool WorldIsSurfaceActive(void) { return false; }
+bool WorldIsSpaceActive(void) { return inSpace; }
 
 bool ShipIsDriving(void) { return false; }
 
@@ -35,6 +37,16 @@ int main(void)
     AssertUiCommandsAllowed(&game);
     assert(GameDebugDslCommandBlocked(
                &game, DEBUG_CONTROL_COMMAND_PAUSE) == NULL);
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_PROFILE));
+    inSpace = true;
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_PROFILE));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_WAIT));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_AUDIT));
+    game.streamAudit.active = true;
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_PROFILE));
+    game.streamAudit.active = false;
+    game.screen = SCREEN_START;
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_STREAM_PROFILE));
 
     puts("game debug gate tests passed");
     return 0;

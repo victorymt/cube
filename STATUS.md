@@ -2,7 +2,7 @@
 
 The single home for what is true right now. Every other document links here instead of restating it. One physical line per entry; a stale line is a bug.
 
-Updated 2026-12-12. See the [runtime and visual upgrade plan](todo/11-runtime-visual-upgrade.md) for the staged work.
+Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-visual-upgrade.md) for the staged work.
 
 ## Current work
 
@@ -32,6 +32,10 @@ The [draw breakdown after ground cover](docs/performance/homeworld-draw-2026-11-
 The scene profiler's queue and synchronous-rebuild budgets read the sampling window, not process lifetime: `queue_capacity_target` fails only on a sustained queue-full state and `sync_rebuild_target` compares `sample_sync_rebuilds`. Lifetime queue peaks stay in the report as context. Reports from before this change recorded those budgets with a peak-versus-array-size comparison that could not fail, so their `pass` is not the same statement.
 
 ## Verified
+
+- 2026-12-13: [Surface review baselines](docs/performance/surfaces-2026-12-13/medians.tsv) cover three fresh processes per route. `stream profile` works during space flight. `stream wait` and `stream audit` remain surface-only. `test_game_debug_gate` and the space launch replay passed. The corner and seam still exceed the CPU frame, draw and settling budgets.
+
+- 2026-12-12: The ten routes in `scripts/review-surfaces.py` produced eleven reviewed 1280x720 Medium captures under Hyprland. Unloading the chunk pool now invalidates the cube admission list and diagnostic observation. The planet and space reports both showed inactive cube coverage. The full test command was interrupted twice with exit 143. Its second run passed every registered test before `test_volcano_history_cache`. That final test passed separately, as did the architecture gate and all 383 documentation probe fields.
 
 - 2026-12-12: `bash tests/test_game_e2e.sh build/normal/voxelcraft` passed on Hyprland at 1920x1080. It checks the catalog, physical coverage after boundary movement, underwater fog and depth, longitude edit identity, saved navigation targets and both poles. `test_player_collision` and `test_chunk_streaming` passed, including a cube identity fixture with distinct faces, a repeated key and a foreign body. This run covers the game script only within the graphics matrix.
 

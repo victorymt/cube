@@ -833,6 +833,11 @@ wall-clock timestamp, and locations use chunk/section indices, not blocks.
 
 `stream profile` starts an uncapped stationary measurement at the current scene camera. The first 120 frames warm up the scene. The following 600 frames feed `scene-perf.keyvalue` in the run directory. Use `wait until perf.report_written` before reading the report. A value of -1 for `first_settled_frame` means the queues and workers never stayed idle for 30 consecutive frames in the window. Run each sample in a fresh process for an independent peak RSS.
 
+`stream profile` also accepts an active space flight. In space, use the frame
+timings and space draw counts. Surface queues, surface render distance and
+settling counters describe the surface pipeline only. `stream wait` and
+`stream audit` still require an active surface.
+
 Sampling clears the window's VSync hint and frame-rate cap; both are restored as soon as the report is written, so a scene must wait for `perf.report_written` before asserting `render.vsync`. While a sample is running, `stream audit` and `stream wait` are rejected with `stream_operation_in_progress` instead of starting. A second `stream profile` also fails — either because the sample is still running or because a report was already written — and replies:
 
 ```text
