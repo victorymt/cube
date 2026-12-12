@@ -35,8 +35,8 @@ execution plan](../docs/cube-migration-execution-plan.md).
 
 | Stage | Scope | Acceptance | State |
 |---|---|---|---|
-| U0 | Establish this plan and link it from the roadmap | `make check-docs` passes; plan is registered and indexed | In progress |
-| U1 | Repair the stale block catalog E2E expectation and update obsolete README topology claims | Targeted game E2E passes its catalog checks and continues through the route; README agrees with the runtime topology policy | Planned |
+| U0 | Establish this plan and link it from the roadmap | `make check-docs` passes; plan is registered and indexed | Complete |
+| U1 | Align the game regression route and README with cube-grid, fix water presentation and count canonical chunks by backend | The game script passes through the catalog, boundary movement, underwater scene, marker reload and polar checks. Unit tests distinguish cube faces and bodies. | Complete |
 | U2 | Freeze a compact set of deterministic visual review scenes | Scenes cover clear Homeworld, forest, wet weather, snow/night, volcano-water contact, cube seam/corner/pole and planet/space transition; each has a reproducible DSL route and retained artifact | Planned |
 | U3 | Record baseline visibility and residency costs | Reports distinguish requested, admitted, terrain-ready, visible, shadow-visible and uploaded work, plus queue pressure, settle time, frame p95 and draw p95 for the review scenes | Planned |
 | U4 | Build and evaluate a frame-level visible surface result shared by main and shadow rendering | Candidate implementation has deterministic unit coverage; screenshots show no missing or newly visible sections at seam, corner and pole; three-run measurements are compared with the frozen baseline | Planned |
@@ -57,6 +57,16 @@ after its required gates have current evidence.
 Every stage is committed separately after its acceptance checks pass. A stage
 that fails a required gate records the raw artifacts and the failure before
 further tuning.
+
+## Implementation notes
+
+Use the [performance comparison protocol](../docs/performance-comparison.md) for U3 and U4. Preserve the renderer, device, quality, resolution, seed, camera path, timing window and raw captures. Run each side three times, report median and spread, and classify changes with `scripts/perf-compare.sh`. The [migration plan](../docs/cube-migration-execution-plan.md) sets the budgets. Keep saturation visible and assess repeated-route memory growth independently of frame time.
+
+For U4, share section transforms, bounds, mesh revisions and material references for one frame after uploads. Keep camera and light culling independent so off-screen shadow casters survive. Compare both submission lists across camera turns, edits, slot reuse, surface switches and LOD changes. For U5, separate render residency from collision readiness and persistent edits. Test eviction, re-entry and reload before using distant proxies for trees, structures and terrain.
+
+For U6, trace new world, dimension change, load rollback and shutdown before moving state into session-owned contexts. Use the existing surface descriptors for creation, load and debug paths. Keep V30 transactional while assessing per-section codecs and corruption tests. Reuse DSL variables, condition waits and traces for replay. Add versioned fields or structured diagnostics only where a scene needs them.
+
+For U7, compare biome palettes, HUD legibility and shadow contrast across daylight, caves and storms. Check horizon fog, water reflection, wet shores and partial immersion against a shared light and exposure sample. Review both stills and moving transitions at face edges and poles, including shader fallback. Retain the main and shadow pass budgets when selecting detail levels.
 
 ## Deferred scope
 

@@ -16,6 +16,7 @@
 #include "space/planet_profile.h"
 #include "space/space_state.h"
 #include "world/chunks.h"
+#include "world/fluid.h"
 #include "world/terrain.h"
 #include "world/world_environment.h"
 #include "world/landform_runtime.h"
@@ -135,7 +136,7 @@ static bool EnvironmentNearWater(Vector3 position)
     for (int z = centerZ - 5; z <= centerZ + 5; z += 2) {
         for (int x = centerX - 5; x <= centerX + 5; x += 2) {
             for (int y = centerY - 2; y <= centerY + 1; y++) {
-                if (IsWaterBlock(GetBlockAt(x, y, z))) return true;
+                if (FluidGetVolumeAt(x, y, z) > 0u) return true;
             }
         }
     }
@@ -238,11 +239,13 @@ static void GameDeriveFrameSky(GameRuntime *game, GameFrameView *frame,
 static float GameSampleFrameWater(GameRuntime *game, GameFrameView *frame)
 {
     frame->playerWater = PlayerWaterStateAt(game->player.position);
-    frame->underwater =
-        frame->playerWater.eyesSubmerged &&
-        IsWaterBlock(GetBlockAt((int)floorf(game->camera.position.x),
-                                (int)floorf(game->camera.position.y),
-                                (int)floorf(game->camera.position.z)));
+    frame->underwater = false;
+    if (frame->playerWater.eyesSubmerged && WorldIsSurfaceActive()) {
+        /* A third-person camera can be above the water or in a dry cell. */
+        FluidSample cameraWater = FluidSampleAt(game->camera.position);
+        frame->underwater = cameraWater.volume > 0u &&
+                            game->camera.position.y < cameraWater.surfaceY;
+    }
     float underwaterDepth =
         frame->underwater ? frame->playerWater.eyeDepth : 0.0f;
     if (frame->underwater) {

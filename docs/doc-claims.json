@@ -37,7 +37,9 @@
         "Makefile",
         "mk/components.mk",
         "src/core/plugin.h",
-        "plugins/manifest.mk"
+        "plugins/manifest.mk",
+        "src/app/game.c",
+        "src/world/surface_topology_version.c"
       ],
       "recipes": [
         "make",

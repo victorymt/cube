@@ -1039,9 +1039,9 @@ If the local region is not settled by the timeout, the result is
 the rest of that block is not executed. `first_pending` identifies the first
 unsettled section, while `pending_stages` splits the count by missing section,
 generation wait, active generation, dirty mesh, and active mesh work. The wait
-actively requests its fixed starting 3-by-3-by-3 section window, can only run
-while playing in a surface world, and cannot overlap an audit.
-`stream audit` scans a radius
+actively requests its fixed starting 3-by-3-by-3 section window on legacy-map. Both backends require a playing surface world and reject overlapping waits and audits.
+`stream audit` uses legacy-map chunk coordinates. On cube-grid its lookup can report missing chunks even after a successful wait. Use `stream wait` with `stream.cube.*` and `render.coverage.*` to check physical coverage and drawing on the same observation.
+On legacy-map, `stream audit` scans a radius
 around the player (default 2, range 1-4), or an explicit block coordinate; its
 result includes issue counts and can report `stale_rerun_required` when chunks
 changed during the scan.

@@ -1,4 +1,5 @@
 #include "world/chunks_internal.h"
+#include "world/surface_cube.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -235,15 +236,18 @@ ChunkCanonicalIdentityStats ChunksGetCanonicalIdentityStats(void)
     uint32_t bodyId = WorldCurrentSurfaceId();
     for (int index = 0; index < MAX_ACTIVE_CHUNKS; index++) {
         const Chunk *chunk = &chunks[index];
-        if (!chunk->loaded || !chunk->spherical ||
-            chunk->surfaceKey.bodyId != bodyId) continue;
+        if (!chunk->loaded || !chunk->spherical) continue;
+        if ((chunk->cubeGrid ? chunk->cubeKey.bodyId : chunk->surfaceKey.bodyId)
+            != bodyId) continue;
         stats.loaded++;
         bool duplicate = false;
         for (int previous = 0; previous < index; previous++) {
             const Chunk *candidate = &chunks[previous];
-            if (candidate->loaded && candidate->spherical &&
-                SurfaceChunkKeyEqual(candidate->surfaceKey,
-                                     chunk->surfaceKey)) {
+            if (!candidate->loaded || !candidate->spherical ||
+                candidate->cubeGrid != chunk->cubeGrid) continue;
+            if (chunk->cubeGrid
+                    ? SurfaceCubeChunkKeyEqual(candidate->cubeKey, chunk->cubeKey)
+                    : SurfaceChunkKeyEqual(candidate->surfaceKey, chunk->surfaceKey)) {
                 duplicate = true;
                 break;
             }

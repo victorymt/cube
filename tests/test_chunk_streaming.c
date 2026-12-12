@@ -1750,6 +1750,24 @@ static void TestCanonicalChunkIdentityStatsDetectAliases(void)
     assert(stats.loaded == 3);
     assert(stats.unique == 2);
     assert(stats.duplicates == 1);
+
+    /* Legacy keys are unused on the cube. Equal UV on different faces
+     * must survive deduplication, and another body must be ignored. */
+    for (int i = 0; i < 4; i++) {
+        chunks[i].loaded = true;
+        chunks[i].spherical = true;
+        chunks[i].cubeGrid = true;
+        chunks[i].surfaceKey = chunks[0].surfaceKey;
+        chunks[i].cubeKey = (SurfaceCubeChunkKey){
+            .bodyId = WorldCurrentSurfaceId() + (i == 3),
+            .face = i == 1 ? SURFACE_FACE_NEG_X : SURFACE_FACE_POS_X,
+            .u = 23, .v = 7
+        };
+    }
+    stats = ChunksGetCanonicalIdentityStats();
+    assert(stats.loaded == 3);
+    assert(stats.unique == 2);
+    assert(stats.duplicates == 1);
 }
 
 static void ConfigureLoadedChunkSquare(int radius)

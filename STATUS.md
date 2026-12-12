@@ -2,7 +2,7 @@
 
 The single home for what is true right now. Every other document links here instead of restating it. One physical line per entry; a stale line is a bug.
 
-Updated 2026-11-30. Source of the statements below: the status sections previously duplicated in `README.md`, `todo/00-roadmap.md`, and `docs/surface-cube.md`.
+Updated 2026-12-12. See the [runtime and visual upgrade plan](todo/11-runtime-visual-upgrade.md) for the staged work.
 
 ## Current work
 
@@ -19,7 +19,7 @@ Homeworld varied terrain generates trees, shallow shoreline plants and biome-spe
 | Blocker | Symptom | Owning record |
 |---|---|---|
 | Polar ground coverage | Confirmed a structural limit of the legacy lat/long grid, not an enumeration bug; only the cube migration can fix it | [Cube contract capacity table](docs/cube-contract.md) |
-| Game E2E content-count drift | The full `test-game-e2e` route currently stops later at the existing `block.catalog_count == 412` fixture mismatch; not a coverage/LOD failure, but the assertion must be reconciled before the M6 final gate | [Test honesty record](docs/architecture/25-test-honesty-2026-10-25.md) |
+| Cube streaming diagnostics | The map-only `stream audit` can report false missing chunks on cube-grid. Use physical coverage and matching render observations for Homeworld. | [Streaming diagnostics](docs/debug-dsl.md#streaming) |
 
 ## Activation target
 
@@ -32,6 +32,8 @@ The [draw breakdown after ground cover](docs/performance/homeworld-draw-2026-11-
 The scene profiler's queue and synchronous-rebuild budgets read the sampling window, not process lifetime: `queue_capacity_target` fails only on a sustained queue-full state and `sync_rebuild_target` compares `sample_sync_rebuilds`. Lifetime queue peaks stay in the report as context. Reports from before this change recorded those budgets with a peak-versus-array-size comparison that could not fail, so their `pass` is not the same statement.
 
 ## Verified
+
+- 2026-12-12: `bash tests/test_game_e2e.sh build/normal/voxelcraft` passed on Hyprland at 1920x1080. It checks the catalog, physical coverage after boundary movement, underwater fog and depth, longitude edit identity, saved navigation targets and both poles. `test_player_collision` and `test_chunk_streaming` passed, including a cube identity fixture with distinct faces, a repeated key and a foreign body. This run covers the game script only within the graphics matrix.
 
 - 2026-12-03: A third review round on the probe driver found it approximating the DSL's line handling. Scene lines now go through the documented statement syntax before the parser sees them — leading whitespace and an optional trailing semicolon are accepted, and command recognition is case-insensitive as in the interpreter — so an address nested in a `repeat` block or written as `Surface Address` is treated the way the engine treats it. A line using `${...}` is refused with its own reason instead of being reported as a parse error, since the interpreter expands it first and a probe has no variables to expand it with. The gate's command list also gained the names the parser decodes by comparison rather than by scanf — `fly on`, `pause`, `screenshot`, `status`, `quit` and others — which had been unprotected; that is 35 names from 20. The line handling was then matched to the interpreter in both directions — `isspace` for trimming, and a case-insensitive match allowing any amount of whitespace between the two words — because being too strict loses the guard (a malformed address is skipped) while being too loose rejects scenes the engine runs.
 - 2026-12-03: A review of the two new gates found both weaker than documented. `test-dsl-authority` reported a pass on the live code it was written for — the probe split the command into a `strncmp` and the arguments into an `sscanf`, and the check only looked inside format strings — and it missed a call formatted the way the parser itself writes them, with the format on the next line. The probe now hands each scene line to `DebugControlParseText` instead of decoding anything, the gate reassembles statements before looking, and its own failure path is covered by fixtures in `test_dsl_authority_selftest.sh`. Coverage is stated as the `scanf`-family shape only: a prefix-compare decoder is textually indistinguishable from the runtime field dispatch in `app/game_debug*.c`, so claiming it would be a pass the check cannot earn. `perf-compare` gained two refusals — a non-numeric budget, and a gate that compared no metric, which had exited 0 having judged nothing.

@@ -174,7 +174,7 @@ wait_for_reply '^DEBUG_CONTROL render pick ok screen=640,360 viewport=.* hit=[01
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'assert render.pick.active && render.pick.screen == vec3(640,360,0) && render.pick.distance >= -1'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
-send_command 'assert block.catalog_count == 412 && block.natural_count == 92 && block.stage05_count == 26 && !block.gallery_active && block.gallery_placed == 0 && block.gallery_rows == 3 && flora.catalog_count == 13 && !flora.gallery_active && flora.gallery_placed == 0'
+send_command 'assert block.catalog_count == 418 && block.natural_count == 92 && block.stage05_count == 26 && !block.gallery_active && block.gallery_placed == 0 && block.gallery_rows == 3 && flora.catalog_count == 13 && !flora.gallery_active && flora.gallery_placed == 0'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'block inspect Andesite'
 wait_for_reply '^DEBUG_CONTROL block inspect ok id=111 name="Andesite" .*stage05=true$'
@@ -265,7 +265,7 @@ gallery_report_path=$(runtime_artifact_path "$gallery_report_path")
 [[ -s "$gallery_png_path" ]]
 [[ -s "$gallery_report_path" ]]
 grep -Fxq 'format.version=14' "$gallery_report_path"
-grep -Fxq 'block.catalog_count=412' "$gallery_report_path"
+grep -Fxq 'block.catalog_count=418' "$gallery_report_path"
 grep -Fxq 'block.natural_count=92' "$gallery_report_path"
 grep -Fxq 'block.stage05_count=26' "$gallery_report_path"
 grep -Fxq 'block.gallery_active=true' "$gallery_report_path"
@@ -345,7 +345,7 @@ wait_for_reply '^DEBUG_CONTROL weather clear ok$'
 
 # This chunk-boundary coordinate previously exposed unloaded surface chunks as
 # air. While streaming catches up, walking collision must hold the player in
-# place; after the audit settles, the same coordinate must be fully usable.
+# place. Check the physical coverage that backs the player after streaming.
 send_command 'teleport 1024 140 256 3.141593 -0.25'
 wait_for_reply '^DEBUG_CONTROL teleport ok position=1024.000000,140.000000,256.000000$'
 send_command 'input 1 0 0 0 120'
@@ -364,25 +364,17 @@ wait_for_reply '^DEBUG_CONTROL stream wait result='
 send_command 'assert radiation.active && radiation.region_x == hydrology.player_region_x && radiation.region_z == hydrology.player_region_z && radiation.step_count > 0 && hydrology.active && hydrology.region_x == hydrology.player_region_x && hydrology.region_z == hydrology.player_region_z && hydrology.step_count > 0'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 
-boundary_ready=false
-settle_deadline=$((SECONDS + settle_timeout))
-while ((SECONDS < settle_deadline)); do
-    send_command 'stream audit at 1024 140 256 1'
-    wait_for_reply '^DEBUG_CONTROL stream audit started focus=64,8,16 radius=1$'
-    wait_for_reply '^DEBUG_CONTROL stream audit result='
-    if [[ "$matched_line" == *'result=complete'* &&
-          "$matched_line" == *'chunks_missing=0'* &&
-          "$matched_line" == *'issues_total=0 '* ]]; then
-        boundary_ready=true
-        break
-    fi
-    sleep 0.5
-done
-
-if [[ "$boundary_ready" != true ]]; then
-    echo "chunk-boundary regression coordinate did not settle within ${settle_timeout}s" >&2
-    exit 1
-fi
+# The map audit looks up (cx, cz) without a cube face. Check all requested
+# columns and the matching render observation after movement finishes.
+send_command 'wait until player.input_frames == 0 timeout 180'
+wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
+send_command 'stream wait 1800'
+wait_for_reply '^DEBUG_CONTROL stream wait started timeout_frames=1800$'
+wait_for_reply '^DEBUG_CONTROL stream wait result=settled .*backend=cube-grid '
+send_command 'assert stream.cube.active && stream.cube.available && !stream.cube.saturated && stream.cube.requested > 0 && stream.cube.requested == stream.cube.admitted && stream.cube.ready == stream.cube.admitted && stream.cube.visual_ready'
+wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
+send_command 'assert stream.cube.observation_sequence == render.coverage.observation_sequence && render.coverage.main_target_lod_missing_sections == 0 && render.coverage.main_drawn_sections > 0'
+wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'status'
 wait_for_reply '^DEBUG_CONTROL status '
 [[ "$matched_line" == *'surface_ready=1 player_missing_surface_chunks=0'* ]]
@@ -508,11 +500,13 @@ grep -Fxq 'weather.tornado_active=true' "$report_path"
 grep -Fxq 'weather.tornado_forced=true' "$report_path"
 grep -Eq '^weather.tornado_phase=(forming|intensifying|mature|dissipating)$' "$report_path"
 grep -Eq '^weather.tornado_forced_frames=[1-9][0-9]*$' "$report_path"
-grep -Fxq 'environment.seabed_y=-3807' "$report_path"
-grep -Fxq 'environment.water_column_depth=3887' "$report_path"
+grep -Fxq 'coverage.cube.active=true' "$report_path"
+grep -Fxq 'environment.seabed_y=-765' "$report_path"
+grep -Fxq 'environment.water_column_depth=844' "$report_path"
 grep -Fxq 'environment.bathymetry_zone=abyssal_plain' "$report_path"
 grep -Fxq 'environment.seabed_material=sediment' "$report_path"
 grep -Fxq 'environment.underwater=true' "$report_path"
+grep -Fxq 'environment.near_water=true' "$report_path"
 grep -Fxq 'environment.feet_submerged=true' "$report_path"
 grep -Fxq 'environment.body_submerged=true' "$report_path"
 grep -Fxq 'environment.eyes_submerged=true' "$report_path"

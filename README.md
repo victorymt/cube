@@ -81,7 +81,8 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
   cube-sphere addresses for the player and every surface edit.
   Only V30 world saves are accepted; V29 and older require a new world.
   The header records independent Homeworld and planetary topology versions.
-  Both currently use legacy-map/1; cube-grid is defined but not enabled.
+  Homeworld uses cube-grid/1 and planets use legacy-map/1. Loading rejects a
+  V30 header that specifies legacy-map for Homeworld.
   The regional ecology payload has its own version (V7)
   and retains evicted regional history as well as cached records.
   New worlds use terrain generation version 11, which layers historical
@@ -90,7 +91,7 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
   version 6 retains its earlier generation path. Versions 2–5 use the existing
   version 6 generation path. These generator versions are independent of save
   compatibility: old-format files are never migrated. Cube-grid keeps its own
-  nominal generation version 9 and is still not the runtime default; see the
+  nominal generation version 9. See the
   [activation contract](docs/cube-contract.md).
   Rejected loads leave the file and live game intact; no files are deleted
 - Image imports use a 256-color block palette for better color matching. Block
