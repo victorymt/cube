@@ -1,0 +1,18 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/side/v6
+perf-compare: candidate 3 report(s) under .review/p1b/quiet/side
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               24.284     0.116        6.383    -17.901  improvement
+cpu_update_p95_ms              20.430     0.053        2.687    -17.743  improvement
+cpu_draw_p95_ms                 4.044     0.036        3.751     -0.293  improvement
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.892     0.046        2.099      0.207  regression
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.383  under budget
+cpu_update_p95_ms                   8        2.687  under budget
+cpu_draw_p95_ms                     8        3.751  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        2.099  under budget
+
+perf-compare: 5 metric(s) compared, 1 regression(s)

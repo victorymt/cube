@@ -900,6 +900,8 @@ void ClearSectionFloraRuntime(ChunkSection *section)
     section->floraTargetPresence = NULL;
     free(section->floraBaseVertices);
     section->floraBaseVertices = NULL;
+    free(section->floraWindRest);
+    section->floraWindRest = NULL;
     free(section->floraBaseColors);
     section->floraBaseColors = NULL;
     free(section->floraVisualInstances);

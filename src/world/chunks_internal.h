@@ -180,6 +180,8 @@ bool NegativeTerrainSectionOutsideWindow(int sectionY, int playerSectionY);
 int ChunkSectionLowerBound(const Chunk *chunk, int sectionY);
 int ResolvedTerrainSectionLowerBound(const Chunk *chunk, int sectionY);
 void ClearSectionFloraRuntime(ChunkSection *section);
+bool ApplyCubeFloraWind(Mesh *mesh, const Vector3 *rest,
+                        const FloraVisualInstance *instance, float sway, float angle);
 void InitializeFloraTargets(
     ChunkSection *section, const FloraVisualInstance *sourceInstances,
     int sourceInstanceCount);

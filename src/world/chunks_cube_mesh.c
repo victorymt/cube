@@ -143,5 +143,15 @@ void CurveCubeFloraInstances(FloraVisualInstance *instances, int count,
             (float)SurfaceVectorDot(offset, up),
             (float)SurfaceVectorDot(offset, north)
         };
+        /* A root can have no map alias. Preserve the local-anchor fallback
+         * without repeating the inverse projection every animation frame. */
+        Vector3 local = instances[index].anchor;
+        if (isfinite(local.x) && isfinite(local.z) &&
+            !SurfaceAddressCanonicalMapCell(instances[index].rootAddress,
+                                            &instances[index].windCell)) {
+            instances[index].windCell = (SurfaceMapCell){
+                .x = (int)floorf(local.x), .z = (int)floorf(local.z)
+            };
+        }
     }
 }

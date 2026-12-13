@@ -61,6 +61,8 @@ typedef struct ChunkSection {
     float *floraTargetWindAngle;
     float *floraTargetPresence;
     float *floraBaseVertices;
+    /* Fixed-growth cube plants store rest X, sway weight and rest Z instead. */
+    Vector3 *floraWindRest;
     unsigned char *floraBaseColors;
     FloraVisualInstance *floraVisualInstances;
     int floraTargetScaleCount;

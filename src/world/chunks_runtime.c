@@ -2,7 +2,6 @@
 #include "world/chunks_cube.h"
 #include "world/surface_coverage.h"
 #include "world/chunks_internal.h"
-#include "world/flora_taxa.h"
 #include "world/surface_topology.h"
 #include "world/surface_contract.h"
 
@@ -426,75 +425,6 @@ int CancelDistantNegativeSectionJobs(int playerSectionY)
     UpdateQueuePeaksLocked();
     pthread_mutex_unlock(&genMutex);
     return canceled;
-}
-
-void InitializeFloraTargets(
-    ChunkSection *section, const FloraVisualInstance *sourceInstances,
-    int sourceInstanceCount)
-{
-    ClearSectionFloraRuntime(section);
-    if (!section || !section->hasFloraModel || section->floraModel.meshCount <= 0) return;
-
-    Mesh *mesh = &section->floraModel.meshes[0];
-    if (mesh->vertexCount <= 0 || !mesh->vertices || !mesh->colors) return;
-    bool hasSourceInstances = sourceInstances && sourceInstanceCount > 0;
-    int count = hasSourceInstances ? sourceInstanceCount :
-                (mesh->vertexCount + 11) / 12;
-    section->floraTargetScales = malloc((size_t)count * sizeof(float));
-    section->floraTargetWind = malloc((size_t)count * sizeof(float));
-    section->floraTargetWindAngle = malloc((size_t)count * sizeof(float));
-    section->floraTargetPresence = malloc((size_t)count * sizeof(float));
-    section->floraBaseVertices = malloc(
-        (size_t)mesh->vertexCount * 3u * sizeof(float));
-    section->floraBaseColors = malloc((size_t)mesh->vertexCount * 4u);
-    section->floraVisualInstances = malloc(
-        (size_t)count * sizeof(FloraVisualInstance));
-    if (!section->floraTargetScales || !section->floraTargetWind ||
-        !section->floraTargetWindAngle || !section->floraTargetPresence ||
-        !section->floraBaseVertices ||
-        !section->floraBaseColors || !section->floraVisualInstances) {
-        ClearSectionFloraRuntime(section);
-        return;
-    }
-    memcpy(section->floraBaseVertices, mesh->vertices,
-           (size_t)mesh->vertexCount * 3u * sizeof(float));
-    memcpy(section->floraBaseColors, mesh->colors,
-           (size_t)mesh->vertexCount * 4u);
-    if (hasSourceInstances) {
-        memcpy(section->floraVisualInstances, sourceInstances,
-               (size_t)count * sizeof(FloraVisualInstance));
-    }
-    for (int index = 0; index < count; index++) {
-        if (!hasSourceInstances) {
-            int firstVertex = index * 12;
-            int vertexCount = mesh->vertexCount - firstVertex;
-            if (vertexCount > 12) vertexCount = 12;
-            float groundY = INFINITY;
-            for (int vertex = firstVertex;
-                 vertex < firstVertex + vertexCount; vertex++) {
-                groundY = fminf(groundY, mesh->vertices[vertex * 3 + 1]);
-            }
-            float firstX = mesh->vertices[firstVertex * 3];
-            float firstZ = mesh->vertices[firstVertex * 3 + 2];
-            section->floraVisualInstances[index] = (FloraVisualInstance){
-                .firstVertex = firstVertex,
-                .vertexCount = vertexCount,
-                .taxonId = FLORA_TAXON_COUNT,
-                .anchor = {
-                    floorf(firstX) + 0.5f,
-                    groundY,
-                    floorf(firstZ) + 0.5f
-                },
-                .height = 0.4f,
-                .windResponse = 1.0f
-            };
-        }
-        section->floraTargetScales[index] = 1.0f;
-        section->floraTargetWind[index] = 0.0f;
-        section->floraTargetWindAngle[index] = 0.0f;
-        section->floraTargetPresence[index] = 1.0f;
-    }
-    section->floraTargetScaleCount = count;
 }
 
 static bool UploadMeshJob(MeshJob *job)

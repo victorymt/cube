@@ -1,0 +1,18 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/g4/center
+perf-compare: candidate 3 report(s) under .review/p1b/quiet/center
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               31.247     0.161        6.253    -24.994  improvement
+cpu_update_p95_ms              28.417     0.149        3.604    -24.813  improvement
+cpu_draw_p95_ms                 3.182     0.061        2.894     -0.288  improvement
+upload_p95_ms                   0.070     0.003        0.114      0.044  regression
+gpu_frame_p95_ms                0.397     0.000        0.402      0.005  no baseline variation
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.253  under budget
+cpu_update_p95_ms                   8        3.604  under budget
+cpu_draw_p95_ms                     8        2.894  under budget
+upload_p95_ms                       2        0.114  under budget
+gpu_frame_p95_ms                 16.7        0.402  under budget
+
+perf-compare: 5 metric(s) compared, 1 regression(s)

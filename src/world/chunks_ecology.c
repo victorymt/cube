@@ -1,6 +1,112 @@
 #include "world/chunks_internal.h"
 
 #include "core/simulation_time.h"
+#include "world/flora_taxa.h"
+
+static void PrepareCubeFloraWind(Vector3 *rest, const Mesh *mesh,
+                                 const FloraVisualInstance *instance)
+{
+    int start = instance->firstVertex;
+    int count = instance->vertexCount;
+    if (start < 0 || start >= mesh->vertexCount || count <= 0 ||
+        count > mesh->vertexCount - start) return;
+    float top = -INFINITY;
+    for (int i = start; i < start + count; i++) {
+        const float *v = mesh->vertices + 3*i;
+        top = fmaxf(top, v[1]);
+        rest[i] = (Vector3){v[0], 0.0f, v[2]};
+    }
+    float localHeight = top - instance->anchor.y;
+    if (!(localHeight > 0.001f) || !isfinite(localHeight)) return;
+    float height = instance->height > 0.001f && isfinite(instance->height)
+        ? instance->height : localHeight;
+    for (int i = start; i < start + count; i++) {
+        float dy = mesh->vertices[3*i + 1] - instance->anchor.y;
+        rest[i].y = Clamp(dy / height, 0.0f, 1.0f);
+    }
+}
+
+void InitializeFloraTargets(
+    ChunkSection *section, const FloraVisualInstance *sourceInstances,
+    int sourceInstanceCount)
+{
+    ClearSectionFloraRuntime(section);
+    if (!section || !section->hasFloraModel || section->floraModel.meshCount <= 0) return;
+
+    Mesh *mesh = &section->floraModel.meshes[0];
+    if (mesh->vertexCount <= 0 || !mesh->vertices || !mesh->colors) return;
+    bool hasSourceInstances = sourceInstances && sourceInstanceCount > 0;
+    int count = hasSourceInstances ? sourceInstanceCount :
+                (mesh->vertexCount + 11) / 12;
+    bool windOnly = hasSourceInstances;
+    for (int i = 0; windOnly && i < count; i++) {
+        windOnly = sourceInstances[i].cubeNative && sourceInstances[i].rootAddress.bodyId == 0;
+    }
+    section->floraTargetWind = malloc((size_t)count * sizeof(float));
+    section->floraTargetWindAngle = malloc((size_t)count * sizeof(float));
+    if (windOnly) {
+        section->floraWindRest = malloc((size_t)mesh->vertexCount * sizeof(Vector3));
+        if (!section->floraWindRest) goto failed;
+    } else {
+        section->floraTargetScales = malloc((size_t)count * sizeof(float));
+        section->floraTargetPresence = malloc((size_t)count * sizeof(float));
+        section->floraBaseVertices = malloc(
+            (size_t)mesh->vertexCount * 3u * sizeof(float));
+        section->floraBaseColors = malloc((size_t)mesh->vertexCount * 4u);
+        if (!section->floraTargetScales || !section->floraTargetPresence ||
+            !section->floraBaseVertices || !section->floraBaseColors) goto failed;
+        memcpy(section->floraBaseVertices, mesh->vertices,
+               (size_t)mesh->vertexCount * 3u * sizeof(float));
+        memcpy(section->floraBaseColors, mesh->colors,
+               (size_t)mesh->vertexCount * 4u);
+    }
+    section->floraVisualInstances = malloc(
+        (size_t)count * sizeof(FloraVisualInstance));
+    if (!section->floraTargetWind || !section->floraTargetWindAngle ||
+        !section->floraVisualInstances) goto failed;
+    if (hasSourceInstances) {
+        memcpy(section->floraVisualInstances, sourceInstances,
+               (size_t)count * sizeof(FloraVisualInstance));
+    }
+    for (int index = 0; index < count; index++) {
+        if (!hasSourceInstances) {
+            int firstVertex = index * 12;
+            int vertexCount = mesh->vertexCount - firstVertex;
+            if (vertexCount > 12) vertexCount = 12;
+            float groundY = INFINITY;
+            for (int vertex = firstVertex;
+                 vertex < firstVertex + vertexCount; vertex++) {
+                groundY = fminf(groundY, mesh->vertices[vertex * 3 + 1]);
+            }
+            float firstX = mesh->vertices[firstVertex * 3];
+            float firstZ = mesh->vertices[firstVertex * 3 + 2];
+            section->floraVisualInstances[index] = (FloraVisualInstance){
+                .firstVertex = firstVertex,
+                .vertexCount = vertexCount,
+                .taxonId = FLORA_TAXON_COUNT,
+                .anchor = {
+                    floorf(firstX) + 0.5f,
+                    groundY,
+                    floorf(firstZ) + 0.5f
+                },
+                .height = 0.4f,
+                .windResponse = 1.0f
+            };
+        }
+        if (windOnly) {
+            PrepareCubeFloraWind(section->floraWindRest, mesh, &sourceInstances[index]);
+        } else {
+            section->floraTargetScales[index] = 1.0f;
+            section->floraTargetPresence[index] = 1.0f;
+        }
+        section->floraTargetWind[index] = 0.0f;
+        section->floraTargetWindAngle[index] = 0.0f;
+    }
+    section->floraTargetScaleCount = count;
+    return;
+failed:
+    ClearSectionFloraRuntime(section);
+}
 
 bool DeformFloraMeshInstance(
     float *vertices, const float *baseVertices, int vertexCount,
@@ -80,6 +186,31 @@ bool DeformFloraMeshInstance(
     return true;
 }
 
+bool ApplyCubeFloraWind(Mesh *mesh, const Vector3 *rest,
+                        const FloraVisualInstance *instance, float sway, float angle)
+{
+    if (!mesh || !mesh->vertices || !instance || !rest ||
+        !isfinite(sway) || !isfinite(angle)) return false;
+    int start = instance->firstVertex;
+    int count = instance->vertexCount;
+    if (start < 0 || start >= mesh->vertexCount || count <= 0 ||
+        count > mesh->vertexCount - start) return false;
+    float dx = cosf(angle) * sway;
+    float dz = sinf(angle) * sway;
+    bool changed = false;
+    for (int i = start; i < start + count; i++) {
+        float *v = mesh->vertices + 3*i;
+        float x = rest[i].x + dx * rest[i].y;
+        float z = rest[i].z + dz * rest[i].y;
+        if (fabsf(v[0] - x) >= 0.0001f || fabsf(v[2] - z) >= 0.0001f) {
+            changed = true;
+        }
+        v[0] = x;
+        v[2] = z;
+    }
+    return changed;
+}
+
 static void UpdateChunkSectionFloraScale(ChunkSection *section,
                                   float elapsed,
                                   float daylight, double simulationTime,
@@ -90,15 +221,17 @@ static void UpdateChunkSectionFloraScale(ChunkSection *section,
 
     Mesh *mesh = &section->floraModel.meshes[0];
     if (!mesh->vertices || mesh->vertexCount <= 0 ||
-        !section->floraTargetScales || !section->floraTargetWind ||
-        !section->floraTargetWindAngle || !section->floraTargetPresence ||
-        !section->floraBaseVertices ||
-        !section->floraBaseColors || !section->floraVisualInstances ||
-        !mesh->colors ||
+        !section->floraTargetWind || !section->floraTargetWindAngle ||
+        !section->floraVisualInstances ||
         section->floraTargetScaleCount <= 0) return;
+    if (!section->floraWindRest &&
+        (!section->floraTargetScales || !section->floraTargetPresence ||
+         !section->floraBaseVertices || !section->floraBaseColors ||
+         !mesh->colors)) return;
 
     float blend = fminf(elapsed * 1.8f, 1.0f);
     float colorBlend = fminf(elapsed * 2.2f, 1.0f);
+    float windPhase = (float)SimulationTimePeriodic(simulationTime) * 1.7f;
     float scaleSum = 0.0f;
     int scaleCount = 0;
     bool changed = false;
@@ -107,30 +240,24 @@ static void UpdateChunkSectionFloraScale(ChunkSection *section,
             &section->floraVisualInstances[group];
         if (!isfinite(instance->anchor.x) ||
             !isfinite(instance->anchor.z)) continue;
-        int cellX = (int)floorf(instance->anchor.x);
-        int cellZ = (int)floorf(instance->anchor.z);
-        if (instance->cubeNative) {
-            SurfaceMapCell mapCell;
-            if (SurfaceAddressCanonicalMapCell(
-                    instance->rootAddress, &mapCell)) {
-                cellX = mapCell.x;
-                cellZ = mapCell.z;
-            }
-        }
+        int cellX = instance->cubeNative ? instance->windCell.x :
+                    (int)floorf(instance->anchor.x);
+        int cellZ = instance->cubeNative ? instance->windCell.z :
+                    (int)floorf(instance->anchor.z);
 
         if (refreshTargets) {
-            WorldFloraVisualSample flora = {
-                .activity = 1.0f,
-                .capacity = 1.0f,
-                .growthScale = 1.0f,
-                .visualPresence = 1.0f
-            };
-            if (WorldCurrentSurfaceContext().kind == WORLD_SURFACE_PLANET) {
-                (void)WorldEcologyFloraVisualAt(
-                    cellX, cellZ, daylight, &flora);
+            if (!section->floraWindRest) {
+                WorldFloraVisualSample flora = {
+                    .activity = 1.0f, .capacity = 1.0f,
+                    .growthScale = 1.0f, .visualPresence = 1.0f
+                };
+                if (WorldCurrentSurfaceContext().kind == WORLD_SURFACE_PLANET) {
+                    (void)WorldEcologyFloraVisualAt(
+                        cellX, cellZ, daylight, &flora);
+                }
+                section->floraTargetScales[group] = flora.growthScale;
+                section->floraTargetPresence[group] = flora.visualPresence;
             }
-            section->floraTargetScales[group] = flora.growthScale;
-            section->floraTargetPresence[group] = flora.visualPresence;
             section->floraTargetWind[group] = WeatherFieldSampleAtWorldTime(
                 cellX, cellZ, simulationTime).wind;
             section->floraTargetWindAngle[group] = WeatherWindAngleAtWorldTime(
@@ -138,10 +265,14 @@ static void UpdateChunkSectionFloraScale(ChunkSection *section,
         }
 
         float phase = (float)(Hash3D(cellX, 0, cellZ) & 4095u) * 0.0015339808f;
-        float sway = sinf((float)SimulationTimePeriodic(simulationTime) *
-                              1.7f + phase) *
+        float sway = sinf(windPhase + phase) *
                          fmaxf(section->floraTargetWind[group], 0.0f) * 0.07f *
                          fmaxf(instance->windResponse, 0.0f);
+        if (section->floraWindRest) {
+            changed |= ApplyCubeFloraWind(mesh, section->floraWindRest, instance,
+                                         sway, section->floraTargetWindAngle[group]);
+            continue;
+        }
         float newScale = 1.0f;
         bool instanceChanged = false;
         if (!DeformFloraMeshInstance(
@@ -159,6 +290,7 @@ static void UpdateChunkSectionFloraScale(ChunkSection *section,
         UpdateMeshBuffer(*mesh, 0, mesh->vertices,
                          mesh->vertexCount * 3 * (int)sizeof(float), 0);
     }
+    if (section->floraWindRest) return;
     if (ApplyFloraMeshInstancePresenceColors(
             mesh->colors, section->floraBaseColors, mesh->vertexCount,
             section->floraTargetPresence, section->floraVisualInstances,

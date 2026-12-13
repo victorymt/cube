@@ -19,6 +19,8 @@ typedef struct FloraVisualInstance {
     float windResponse;
     bool cubeNative;
     SurfaceAddress rootAddress;
+    /* Resolved once when the cube mesh is projected into section space. */
+    SurfaceMapCell windCell;
 } FloraVisualInstance;
 
 typedef enum FloraStructureKind {

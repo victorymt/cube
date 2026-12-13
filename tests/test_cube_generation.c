@@ -330,6 +330,44 @@ static void TestGeneratedHomeCover(void)
     TerrainCubeContextRelease(context);
 }
 
+static void CheckCubeWind(Mesh mesh, const FloraVisualInstance *instances, int count)
+{
+    ChunkSection section = {
+        .hasFloraModel = true, .floraModel = {.meshCount = 1, .meshes = &mesh}
+    };
+    InitializeFloraTargets(&section, instances, count);
+    assert(section.floraWindRest && !section.floraBaseVertices &&
+           !section.floraBaseColors && section.floraTargetScaleCount == count);
+    size_t bytes = (size_t)mesh.vertexCount * 3 * sizeof(float);
+    float *base = malloc(bytes), *reference = malloc(bytes);
+    assert(base && reference);
+    memcpy(base, mesh.vertices, bytes);
+    memcpy(reference, base, bytes);
+    bool moved = false;
+    for (int frame = 0; frame < 4; frame++) {
+        float angle = frame * 1.3f;
+        float sway = frame == 3 ? 0.0f : 0.07f;
+        for (int i = 0; i < count; i++) {
+            float scale;
+            bool changed;
+            DeformFloraMeshInstance(reference, base, mesh.vertexCount, &instances[i],
+                                    1.0f, 0.03f, sway, angle, &scale, &changed);
+            bool applied = ApplyCubeFloraWind(&mesh, section.floraWindRest,
+                                              &instances[i], sway, angle);
+            assert(applied == changed);
+            moved |= applied;
+        }
+        for (int i = 0; i < mesh.vertexCount * 3; i++) {
+            assert(fabsf(mesh.vertices[i] - reference[i]) < 0.00001f);
+        }
+    }
+    assert(moved && !memcmp(base, mesh.vertices, bytes));
+    free(reference);
+    free(base);
+    ClearSectionFloraRuntime(&section);
+    assert(!section.floraWindRest);
+}
+
 static void TestCubeHomeTreeDecision(void)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
@@ -470,7 +508,15 @@ static void TestCubeHomeTreeDecision(void)
                instance->windResponse > 0.0f);
         assert(instance->cubeNative && SurfaceAddressIsValid(
             instance->rootAddress));
+        SurfaceMapCell expected;
+        if (!SurfaceAddressCanonicalMapCell(instance->rootAddress, &expected)) {
+            expected.x = (int)floorf(instance->anchor.x);
+            expected.z = (int)floorf(instance->anchor.z);
+        }
+        assert(instance->windCell.x == expected.x &&
+               instance->windCell.z == expected.z);
     }
+    CheckCubeWind(job->floraMesh, job->floraInstances, job->floraInstanceCount);
     static const int faces[6][3] = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0},
         {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
