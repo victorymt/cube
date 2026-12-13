@@ -1,0 +1,25 @@
+perf-compare: calibration only, visible vs hidden window modes
+perf-compare: baseline  3 report(s) under docs/performance/p4-2026-12-13/rain
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/rain
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.384     4.278        6.266     -0.118  within noise
+cpu_update_p95_ms               2.673     1.461        2.655     -0.018  within noise
+cpu_draw_p95_ms                 3.756     3.258        3.655     -0.101  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.933     0.802        3.770      1.837  regression
+gpu_samples                   600.000     0.000      600.000      0.000  no baseline variation
+instrumented_draw_calls    358941.000     9.000   358962.000     21.000  regression
+visible_chunks             354600.000     0.000   354600.000      0.000  no baseline variation
+estimated_mesh_bytes_peak 39936384.000     0.000 39936384.000      0.000  no baseline variation
+process_peak_rss_bytes   554606592.000 12247040.000 462794752.000 -91811840.000  improvement
+slow_draw_end_drawing_wall_mean_ms        0.255     0.224        0.038     -0.217  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.266  under budget
+cpu_update_p95_ms                   8        2.655  under budget
+cpu_draw_p95_ms                     8        3.655  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        3.770  under budget
+
+perf-compare: 11 metric(s) compared, 2 regression(s)

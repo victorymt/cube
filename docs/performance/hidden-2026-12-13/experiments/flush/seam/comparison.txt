@@ -1,0 +1,11 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/seam
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/experiments/flush/seam
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               10.483     0.765       10.471     -0.012  within noise
+cpu_update_p95_ms               6.281     0.572        6.235     -0.046  within noise
+cpu_draw_p95_ms                 4.755     0.087        4.694     -0.061  within noise
+upload_p95_ms                   0.236     0.020        0.244      0.008  within noise
+gpu_frame_p95_ms                4.199     0.677        3.971     -0.228  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)

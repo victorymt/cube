@@ -1,0 +1,11 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/center
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/experiments/flush/center
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.131     2.482        6.453      0.322  within noise
+cpu_update_p95_ms               3.974     0.378        4.028      0.054  within noise
+cpu_draw_p95_ms                 2.752     1.837        2.780      0.028  within noise
+upload_p95_ms                   0.069     0.001        0.069      0.000  within noise
+gpu_frame_p95_ms                2.366     1.477        2.240     -0.126  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)

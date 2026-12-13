@@ -1,0 +1,25 @@
+perf-compare: calibration only, visible vs hidden window modes
+perf-compare: baseline  3 report(s) under docs/performance/p4-2026-12-13/empty
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/empty
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.206     3.379        6.457      0.251  within noise
+cpu_update_p95_ms               3.195     1.362        3.240      0.045  within noise
+cpu_draw_p95_ms                 3.586     2.034        3.559     -0.027  within noise
+upload_p95_ms                   0.074     0.008        0.075      0.001  within noise
+gpu_frame_p95_ms                0.604     0.300        3.120      2.516  regression
+gpu_samples                   600.000     0.000      600.000      0.000  no baseline variation
+instrumented_draw_calls    273253.000 19068.000   271353.000  -1900.000  within noise
+visible_chunks             362400.000     0.000   362400.000      0.000  no baseline variation
+estimated_mesh_bytes_peak 39461760.000     0.000 39461760.000      0.000  no baseline variation
+process_peak_rss_bytes   559173632.000 2723840.000 480194560.000 -78979072.000  improvement
+slow_draw_end_drawing_wall_mean_ms        0.250     0.335        0.050     -0.200  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.457  under budget
+cpu_update_p95_ms                   8        3.240  under budget
+cpu_draw_p95_ms                     8        3.559  under budget
+upload_p95_ms                       2        0.075  under budget
+gpu_frame_p95_ms                 16.7        3.120  under budget
+
+perf-compare: 11 metric(s) compared, 1 regression(s)

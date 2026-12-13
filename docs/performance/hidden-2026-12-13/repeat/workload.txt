@@ -1,0 +1,12 @@
+perf-compare: calibration only, visible vs hidden window modes
+perf-compare: baseline  3 report(s) under docs/performance/p4-2026-12-13/repeat
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/repeat
+
+metric                       baseline    spread    candidate      delta  verdict
+mesh_submitted               6023.000    50.000     6060.000     37.000  within noise
+uploaded_meshes              5848.000    39.000     5874.000     26.000  within noise
+mesh_canceled                 167.000    19.000      186.000     19.000  within noise
+generation_submitted          248.000     0.000      248.000      0.000  no baseline variation
+mesh_snapshot_bytes      214515168.000 1780800.000 215832960.000 1317792.000  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)

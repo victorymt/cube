@@ -337,8 +337,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "199ccd02d3f0ebf834bce7254b545260adeb156e",
+        "date": "2026-12-13"
       }
     },
     ".dsh/skills/voxelcraft-docs/SKILL.md": {
@@ -565,6 +565,19 @@
         "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
         "date": "2026-11-13"
       }
+    },
+    "docs/performance/hidden-2026-12-13/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/hidden-2026-12-13/samples.tsv",
+        "docs/performance/hidden-2026-12-13/captures.tsv",
+        "docs/performance/hidden-2026-12-13/medians.tsv",
+        "docs/performance/hidden-2026-12-13/repeat/comparison.txt",
+        "docs/performance/hidden-2026-12-13/repeat/workload.txt",
+        "docs/performance/hidden-2026-12-13/experiments/flush/center/comparison.txt",
+        "docs/performance/hidden-2026-12-13/experiments/flush/seam/comparison.txt"
+      ]
     },
     "docs/performance/p4-2026-12-13/README.md": {
       "tier": "record",

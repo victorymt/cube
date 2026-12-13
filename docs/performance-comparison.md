@@ -14,6 +14,12 @@ presentation. Both `--fail-on-regression` and the game’s `--perf-baseline`
 require matching modes. Keep resolution, renderer, quality, workload and
 GPU timing coverage fixed. See [window isolation](debug-dsl.md#window-and-input-isolation).
 
+Use the [hidden hardware baseline](performance/hidden-2026-12-13/README.md)
+for unattended runs. Pass a single site directory on each side. The archive
+also contains separate experiments. All nine stationary GPU p95 medians
+exceeded the visible P4 ranges despite matching main-pass geometry. Keep
+presentation and foreground latency checks on the visible baseline.
+
 ## The rule
 
 `AGENTS.md` requires three runs and their spread for a performance claim, and says a
