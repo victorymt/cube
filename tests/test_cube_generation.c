@@ -2231,6 +2231,29 @@ static Mesh NatureFloor(uint32_t seed, ChunkLodLevel lod, BlockType ground)
     return job.mesh;
 }
 
+static void CheckNatureMotion(const Mesh *mesh, int start, int firstPhase)
+{
+    CheckPackedAttributes(mesh);
+    Vector2 uv[6];
+    AtlasUVs(TEX_WHITE, uv);
+    int bent = 0;
+    for (int i = start; i < mesh->vertexCount; i++) {
+        float u = mesh->texcoords[2*i];
+        float weight = mesh->texcoords2[2*i+1];
+        assert(mesh->texcoords[2*i+1] == uv[(i-start)%3].y);
+        if (u < 0) {
+            int phase = (int)-u;
+            assert(phase >= firstPhase && phase < firstPhase + 16);
+            assert(weight > 0 && weight <= .99f);
+            if (firstPhase == 1) assert(mesh->vertices[3*i+1] > 4.96f);
+            u = -u - phase;
+            bent++;
+        } else assert(weight == 0);
+        assert(u == uv[(i-start)%3].x);
+    }
+    assert(bent > 0);
+}
+
 static void TestNatureBatch(void)
 {
     assert(!HomeNatureLoad("assets/models/homeworld/missing.glb"));
@@ -2245,14 +2268,7 @@ static void TestNatureBatch(void)
         assert(batch.colors[4*i+3] == 255);
         assert(batch.texcoords2[2*i] >= .6f && batch.texcoords2[2*i] <= 1);
     }
-    int bent = 0;
-    for (int i = bare.vertexCount; i < batch.vertexCount; i++) {
-        float tag = batch.texcoords2[2*i+1];
-        if (tag >= 0) continue;
-        assert(tag <= -1 && tag > -17 && batch.vertices[3*i+1] > 4.96f);
-        bent++;
-    }
-    assert(bent > 0);
+    CheckNatureMotion(&batch, bare.vertexCount, 1);
     Mesh alternate = NatureFloor(2147483647, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(alternate.vertexCount > bare.vertexCount);
     assert(alternate.vertexCount != batch.vertexCount ||
@@ -2280,6 +2296,7 @@ static void TestNatureBatch(void)
         int added = AppendHomeNature(&shore, tide.cubeKey, 4, 1448040515, tide.blocks,
                            (const unsigned char *)tide.waterVolumes, &tide.boundary);
         assert((full && added > 0) || (!full && added == 0));
+        if (full) CheckNatureMotion(&shore, old, 17);
         for (int i = old; i < shore.vertexCount; i++)
             assert(shore.vertices[3*i+1] > 12.7f && shore.vertices[3*i+1] < 14.0f);
     }

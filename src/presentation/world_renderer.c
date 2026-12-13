@@ -72,16 +72,18 @@ typedef struct ShadowCameraBasis {
 static WorldRendererResources resources = { 0 };
 static RenderDebugMode worldRendererDebugMode = RENDER_DEBUG_MODE_FINAL;
 
-// Negative local-light coordinates belong to the Homeworld prop batch.
+// Negative U with positive V marks an animated prop. Greedy faces negate both.
 // Both passes operate in the same section frame before the model transform.
 #define NATURE_MOTION_GLSL \
     "uniform vec4 natureMotion;\n" \
-    "vec3 bendProp(vec3 p, float tag) {\n" \
-    "    if (tag >= 0.0) return p;\n" \
-    "    float weight = fract(-tag);\n" \
-    "    float offset = floor(-tag)*0.39269908;\n" \
+    "vec3 bendProp(vec3 p, inout vec2 uv, inout vec2 lighting) {\n" \
+    "    if (uv.x >= 0.0 || uv.y < 0.0) return p;\n" \
+    "    float phase = floor(-uv.x);\n" \
+    "    uv.x = fract(-uv.x);\n" \
+    "    float weight = lighting.y; lighting.y = 0.0;\n" \
+    "    float offset = phase*0.39269908;\n" \
     "    float t = natureMotion.z;\n" \
-    "    if (tag <= -17.0) {\n" \
+    "    if (phase >= 17.0) {\n" \
     "        p.xz += weight*(0.07+0.08*natureMotion.w)*vec2(sin(6.0*t+offset),0.48*cos(5.0*t+offset));\n" \
     "    } else {\n" \
     "        float gust = 0.12*sin(11.0*t+offset)+0.04*sin(23.0*t+offset);\n" \
@@ -108,12 +110,11 @@ static const char *worldVertexShader =
     "out vec4 fragLightPosition;\n"
     NATURE_MOTION_GLSL
     "void main() {\n"
-    "    vec3 pos = bendProp(vertexPosition, vertexTexCoord2.y);\n"
+    "    fragTexCoord = vertexTexCoord; fragLighting = vertexTexCoord2;\n"
+    "    vec3 pos = bendProp(vertexPosition, fragTexCoord, fragLighting);\n"
     "    vec4 world = matModel*vec4(pos, 1.0);\n"
     "    fragPosition = world.xyz;\n"
     "    fragNormal = normalize((matModel*vec4(vertexNormal, 0.0)).xyz);\n"
-    "    fragTexCoord = vertexTexCoord;\n"
-    "    fragLighting = vertexTexCoord2;\n"
     "    fragColor = vertexColor;\n"
     "    fragLightPosition = lightMatrix*world;\n"
     "    gl_Position = mvp*vec4(pos, 1.0);\n"
@@ -332,7 +333,8 @@ static const char *shadowVertexShader =
     "in vec2 vertexTexCoord2;\n"
     NATURE_MOTION_GLSL
     "void main() { fragTexCoord = vertexTexCoord;\n"
-    "    gl_Position = mvp*vec4(bendProp(vertexPosition, vertexTexCoord2.y),1.0); }\n";
+    "    vec2 lighting = vertexTexCoord2;\n"
+    "    gl_Position = mvp*vec4(bendProp(vertexPosition, fragTexCoord, lighting),1.0); }\n";
 
 static const char *shadowFragmentShader =
     "#version 330\n"

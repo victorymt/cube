@@ -207,10 +207,11 @@ static void EmitProp(Mesh *mesh, int start, const Placement *place)
             memcpy(mesh->colors + 4*v, &t->color, 4);
             memcpy(mesh->texcoords + 2*v, &uv[j], 2*sizeof(float));
             mesh->texcoords2[2*v] = Clamp(.78f + 1.3f*p.y, .64f, 1);
-            /* Local light is nonnegative. Reserve negative values for foliage.
-             * Integer bits select phase and medium, fraction is bend weight. */
+            /* Greedy faces negate both UVs. Only moving props negate U alone.
+             * White atlas U is an exact binary fraction, even after adding phase. */
             float weight = Clamp(p.y * place->bend, 0, .99f);
-            mesh->texcoords2[2*v+1] = weight > 0 ? -(place->phase + weight) : 0;
+            if (weight > 0) mesh->texcoords[2*v] = -(place->phase + uv[j].x);
+            mesh->texcoords2[2*v+1] = weight;
         }
     }
 }
