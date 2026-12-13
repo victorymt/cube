@@ -150,7 +150,7 @@ V30 persistence routes:
 
 - `make test-surface-topology-e2e` covers topology headers, V29 rejection,
   late-payload rollback and Homeworld/planet/space round trips.
-- `make test-cube-v30-reload-e2e` saves cube Homeworld through the debug entry,
-  then loads it in a fresh process without `surface debug cube`.
+- `make test-cube-v30-reload-e2e` saves a normal cube-grid Homeworld
+  and verifies the saved edits in a fresh process.
 - `make test-v30-cell-reload-e2e` exercises plant+water complete cells and
   volume-aware undo/redo before a fresh load.

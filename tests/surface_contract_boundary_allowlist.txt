@@ -1,5 +1,4 @@
-# Exact consumer files that may still name a concrete surface backend while
-# M2-M4 migrate the remaining legacy-only diagnostics, geology and picking paths.
+# Only application composition, save orchestration and explicit diagnostics.
 # Format: path|token. Keep each entry exact; module-wide exemptions are forbidden.
 src/app/game_coverage_evidence.c|world/chunks_cube.h
 src/app/game_debug_status.c|FindChunk
