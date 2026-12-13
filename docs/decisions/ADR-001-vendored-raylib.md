@@ -16,6 +16,8 @@
 
 项目自己下载、编译并静态链接一份 raylib，版本由 `Makefile` 的 `RAYLIB_VERSION` 固定为 6.0，不再从系统读取。
 
+母星自然装饰和风车共用内置 raylib 模型模块提供的 `cgltf`，发布包携带 `nature.glb` 和 `windmill.glb`。只有重新生成资产时才需要 Blender。
+
 `mk/raylib.mk` 从 codeload 取 tarball，解包到 `$(BUILD_ROOT)/raylib/raylib-$(RAYLIB_VERSION)`，用 `GLFW_LINUX_ENABLE_X11=TRUE` 与 `GLFW_LINUX_ENABLE_WAYLAND=TRUE` 同时打开两个后端，并以 `RAYLIB_LIBTYPE=STATIC`、`RAYLIB_BUILD_MODE=RELEASE` 编译。GLFW 在启动时自选后端，所以一份库服务两种会话。
 
 解包后会应用 `third_party/raylib-wayland-framebuffer-scale.patch`。Raylib 6.0 只在“Wayland 已启用且 X11 未启用”时关闭 `GLFW_SCALE_FRAMEBUFFER`；本项目同时编译双后端，因此原条件在 Hyprland 的缩放显示器上不会成立。补丁把条件改为只检查 `_GLFW_WAYLAND`，使 Raylib 的窗口、framebuffer 与 Wayland 指针坐标保持同一尺度，避免 UI 绘制矩形和真实鼠标命中区域按不同比例计算。补丁摘要保存在 raylib 源码目录的 stamp 中；补丁变化会强制重建静态库。

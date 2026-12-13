@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "core/diagnostics.h"
+#include "presentation/windmill.h"
 #include "world/chunks.h"
 #include "world/surface_coverage.h"
 
@@ -355,6 +356,7 @@ typedef struct ScreenshotDebugInfo {
     ScreenshotUiDebugInfo ui;
     ScreenshotStreamingDebugInfo streaming;
     ScreenshotEvolutionDebugInfo evolution;
+    WindmillView windmill;
     ScreenshotCoverageDebugInfo coverage;
 } ScreenshotDebugInfo;
 

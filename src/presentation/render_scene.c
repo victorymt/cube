@@ -1,3 +1,4 @@
+#include "presentation/windmill.h"
 #include "presentation/render.h"
 #include "presentation/micro_rock.h"
 #include "presentation/render_horizon.h"
@@ -94,6 +95,7 @@ void WorldRenderFramePrepare(const Camera3D *camera,
         memset(surfaceItems, 0, sizeof(surfaceItems));
         surfaceFrame = 1;
     }
+    WindmillPrepare(drawSurfaceChunks && !PlanetWorldIsActive(), SpaceElapsedSimulationTime());
     surfaceTransparentCount = 0;
     worldWaterDebugSnapshot = (WorldWaterRenderDebugInfo){
         .enabled = worldWaterDebugEnabled,
@@ -164,6 +166,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
             worldFrameRenderCoverage.mainDistanceCulledColumns++;
             continue;
         }
+        WindmillDraw(i, camera, false, tint, &worldFrameRenderCoverage);
         for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
              sectionIndex++) {
             worldFrameRenderCoverage.mainCandidateSections++;
@@ -227,6 +230,7 @@ void WorldRenderFrameShutdown(void)
 {
     memset(surfaceItems, 0, sizeof(surfaceItems));
     MicroRockShutdown();
+    WindmillShutdown();
     ResetSurfaceHorizon();
     surfaceFrame = 0;
     free(surfaceTransparentItems);
@@ -460,6 +464,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                 worldFrameRenderCoverage.shadowDistanceCulledColumns++;
                 continue;
             }
+            WindmillDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
             for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
                  sectionIndex++) {
                 worldFrameRenderCoverage.shadowCandidateSections++;

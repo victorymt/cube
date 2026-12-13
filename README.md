@@ -54,6 +54,10 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
   The shipped GLB is ready to use. Rebuild both files with
   `blender --background --factory-startup --python-exit-code 1 --python assets/models/homeworld/build_nature.py`
   and verify with `python3 assets/models/homeworld/check_nature.py`.
+- Homeworld cliffs can host a [windmill](docs/visual/pine-bay-windmill.jpg).
+  Edit [the Blender scene](assets/models/homeworld/windmill.blend) or regenerate it and the runtime GLB with
+  `blender --background --factory-startup --python-exit-code 1 --python assets/models/homeworld/build_windmill.py`.
+  Run `make test-one TEST=test_windmill` and `python3 tests/test_windmill_e2e.py` to check both parts and their motion.
 - Torch block with dynamic point lighting: place torches and nearby block
   faces brighten in a radius, effective at night and underground
 - Particle effects on block break/place

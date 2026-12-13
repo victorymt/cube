@@ -17,6 +17,8 @@ metadata:
 
 `render rock` 在现有 `render` 命令组内切换样品。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
 
+`render.windmill.*` 只写入截图报告。用 `weather force strong-wind 1 36000` 检查叶轮停转，用 `pause on` 核对模拟时钟冻结。
+
 ## 先决定你要加的是哪一类
 
 | 你要的 | 改哪里 |

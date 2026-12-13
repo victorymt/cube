@@ -1023,6 +1023,20 @@ the command reports `reason=save_failed` and stops the current DSL block.
 Capture report format version 14 embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
+
+The [Homeworld windmill replay](visual/pine-bay-windmill.dsl) uses ordinary surface, weather and pause commands. Run `python3 tests/test_windmill_e2e.py` from the project root after building the game. The following values are screenshot report fields only.
+
+| Report key | Meaning |
+| --- | --- |
+| `render.windmill.visible` | Mills submitted after main view culling. Terrain may occlude them. |
+| `render.windmill.shadows` | Mills submitted during this frame's shadow update. Cached shadow frames report zero. |
+| `render.windmill.site` | Nearest submitted mill's face, U, V and base radial coordinate. |
+| `render.windmill.hub` | Rotor pivot in the camera's local world frame. Keep the camera fixed for comparisons. |
+| `render.windmill.angle` | Rotor angle in radians, including the seed-dependent phase. Compare modulo one revolution. |
+| `render.windmill.speed` | Wind-driven speed in radians per simulation second. It falls to zero in calm air or a gale. Pausing holds simulation time. |
+
+When no mill is submitted to the main view, site, hub and angle are zero.
+
 `surface pose` places the player at a geographic longitude/latitude (radians),
 radial height and yaw/pitch on the active surface. It is intended for
 face-edge, pole and cube cross-process scenes where map-coordinate teleporting

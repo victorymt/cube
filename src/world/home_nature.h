@@ -8,6 +8,16 @@ typedef struct NatureTriangle {
     Color color;
 } NatureTriangle;
 
+typedef struct NaturePart {
+    NatureTriangle *triangles;
+    int count;
+    Vector3 pivot;
+} NaturePart;
+
+/* Two named rigid parts. Caller owns both triangle arrays on success. */
+#define HOME_WINDMILL_PATH "assets/models/homeworld/windmill.glb"
+bool HomeWindmillRead(const char *path, NaturePart *tower, NaturePart *rotor);
+
 /* Borrowed rock_0 geometry, valid until HomeNatureUnload. */
 const NatureTriangle *HomeNatureRockTriangles(int *count);
 

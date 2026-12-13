@@ -16,6 +16,8 @@ metadata:
 
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
+`test_windmill` 检查 GLB 轴心、选址和转速。运行 `python3 tests/test_windmill_e2e.py` 核对叶片与地面投影、暂停、强风停机和跨区返回。
+
 `test_micro_rock` 和 `test_micro_mesh` 分别验证样品几何和表面提取。运行 `python3 tests/test_micro_rock_e2e.py` 核对同一模拟帧内两条路径的覆盖、深度、法线与裂缝背景。
 
 相机和 world-query 边界应优先用 fake backend 测：`test_camera` 不链接 Player、ship、terrain 或 interaction 实现，避免测试通过只是因为同一条耦合链仍被链接。

@@ -15,18 +15,13 @@ static const char *const names[NATURE_KINDS] = {
     "stack", "shingle", "driftwood", "shell", "star", "kelp", "coral", "vine", "wetmoss"
 };
 
-typedef struct Prototype {
-    NatureTriangle *triangles;
-    int count;
-} Prototype;
-
 enum { MAX_VARIANTS = 8 };
-static Prototype library[NATURE_KINDS][MAX_VARIANTS];
+static NaturePart library[NATURE_KINDS][MAX_VARIANTS];
 static int variants[NATURE_KINDS];
 
 const NatureTriangle *HomeNatureRockTriangles(int *count)
 {
-    const Prototype *rock = &library[ROCK][0];
+    const NaturePart *rock = &library[ROCK][0];
     *count = rock->count;
     return rock->triangles;
 }
@@ -39,13 +34,13 @@ void HomeNatureUnload(void)
     memset(variants, 0, sizeof(variants));
 }
 
-static bool ReadPrototype(const cgltf_mesh *mesh, Prototype *out)
+static bool ReadNaturePart(const cgltf_mesh *mesh, NaturePart *out, int limit, float extent)
 {
     int count = 0;
     for (size_t i = 0; i < mesh->primitives_count; i++) {
         const cgltf_primitive *p = mesh->primitives + i;
         if (p->type != cgltf_primitive_type_triangles || !p->indices ||
-            p->indices->count % 3 || p->indices->count / 3 > (size_t)(512-count) ||
+            p->indices->count % 3 || p->indices->count / 3 > (size_t)(limit-count) ||
             !p->material || !p->material->has_pbr_metallic_roughness) return false;
         count += p->indices->count / 3;
     }
@@ -69,7 +64,7 @@ static bool ReadPrototype(const cgltf_mesh *mesh, Prototype *out)
                 size_t index = cgltf_accessor_read_index(p->indices, j+v);
                 float xyz[3];
                 if (index >= pos->count || !cgltf_accessor_read_float(pos, index, xyz, 3)) return false;
-                for (int a = 0; a < 3; a++) if (!(fabsf(xyz[a]) < 2)) return false;
+                for (int a = 0; a < 3; a++) if (!(fabsf(xyz[a]) < extent)) return false;
                 t->p[v] = (Vector3){xyz[0], xyz[1], xyz[2]};
             }
             t->normal = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(t->p[1], t->p[0]),
@@ -79,16 +74,56 @@ static bool ReadPrototype(const cgltf_mesh *mesh, Prototype *out)
     return true;
 }
 
+static cgltf_data *ReadSheet(const char *path)
+{
+    cgltf_options options = {.type = cgltf_file_type_glb};
+    cgltf_data *data = NULL;
+    if (!path || cgltf_parse_file(&options, path, &data) != cgltf_result_success) return NULL;
+    if (data->buffers_count != 1 || data->buffers[0].uri || !data->bin ||
+        cgltf_load_buffers(&options, data, path) != cgltf_result_success ||
+        cgltf_validate(data) != cgltf_result_success) {
+        cgltf_free(data);
+        return NULL;
+    }
+    return data;
+}
+
+bool HomeWindmillRead(const char *path, NaturePart *tower, NaturePart *rotor)
+{
+    NaturePart base = {0}, wheel = {0};
+    cgltf_data *data = ReadSheet(path);
+    if (!data) return false;
+    if (data->nodes_count != 2 || data->meshes_count != 2) goto failed;
+    for (int i = 0; i < 2; i++) {
+        const cgltf_node *node = data->nodes+i;
+        if (!node->mesh || !node->name || node->parent || node->has_rotation ||
+            node->has_matrix || node->has_scale) goto failed;
+        if (!strcmp(node->name, "tower")) {
+            if (node->has_translation || !ReadNaturePart(node->mesh, &base, 4096, 16)) goto failed;
+        } else if (!strcmp(node->name, "rotor")) {
+            if (!node->has_translation || !ReadNaturePart(node->mesh, &wheel, 2048, 8)) goto failed;
+            const float *p = node->translation;
+            if (!(fabsf(p[0]) < .01f && p[1] > 7 && p[1] < 10 && p[2] > 3 && p[2] < 4)) goto failed;
+            wheel.pivot = (Vector3){p[0], p[1], p[2]};
+        } else goto failed;
+    }
+    cgltf_free(data);
+    *tower = base;
+    *rotor = wheel;
+    return true;
+failed:
+    cgltf_free(data);
+    free(base.triangles);
+    free(wheel.triangles);
+    return false;
+}
+
 int HomeNatureLoad(const char *path)
 {
     HomeNatureUnload();
-    cgltf_options options = {.type = cgltf_file_type_glb};
-    cgltf_data *data = NULL;
-    if (!path || cgltf_parse_file(&options, path, &data) != cgltf_result_success) return 0;
+    cgltf_data *data = ReadSheet(path);
+    if (!data) return 0;
     int loaded = 0;
-    if (data->buffers_count != 1 || data->buffers[0].uri || !data->bin ||
-        cgltf_load_buffers(&options, data, path) != cgltf_result_success ||
-        cgltf_validate(data) != cgltf_result_success) goto failed;
     for (size_t m = 0; m < data->meshes_count; m++) {
         const cgltf_mesh *mesh = data->meshes + m;
         if (!mesh->name) goto failed;
@@ -97,7 +132,7 @@ int HomeNatureLoad(const char *path)
         int k = 0, variant = suffix[1]-'0';
         while (k < NATURE_KINDS && (strlen(names[k]) != (size_t)(suffix-mesh->name) ||
                strncmp(names[k], mesh->name, suffix-mesh->name))) k++;
-        if (k == NATURE_KINDS || !ReadPrototype(mesh, &library[k][variant])) goto failed;
+        if (k == NATURE_KINDS || !ReadNaturePart(mesh, &library[k][variant], 512, 2)) goto failed;
         variants[k]++;
         loaded++;
     }
@@ -114,7 +149,7 @@ failed:
 }
 
 typedef struct Placement {
-    const Prototype *model;
+    const NaturePart *model;
     Vector3 origin;
     float scale, cosine, sine;
     float bend, phase;
@@ -293,7 +328,7 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
             if (kind == LOG) occupied[x-dx][z-dz] = occupied[x+dx][z+dz] = true;
             occupied[x][z] = true;
             float yaw = angle * PI * .5f;
-            const Prototype *model = &library[kind][(h >> 16) % variants[kind]];
+            const NaturePart *model = &library[kind][(h >> 16) % variants[kind]];
             float scale = root ? .98f : .78f + .20f*(h >> 24)/255;
             float rim = kind == VINE ? .5f : 0;
             list[count++] = (Placement){model, {u+.5f+dx*rim, above-.012f, v+.5f+dz*rim},

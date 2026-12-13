@@ -1,3 +1,4 @@
+#include "presentation/windmill.h"
 #include "app/game_inventory.h"
 #include "world/home_nature.h"
 #include "presentation/inventory_ui.h"
@@ -1343,12 +1344,9 @@ static void GameStartSimulation(GameRuntime *game)
     LavaRuntimeReset();
     AshRuntimeReset();
     TornadoInit(game->settings.weatherDamageEnabled && !game->perfMode);
-    WeatherSetParticleScale(
-        GraphicsQualityProfileFor(
-            game->settings.graphicsQuality).precipitationScale);
-    TornadoSetParticleScale(
-        GraphicsQualityProfileFor(
-            game->settings.graphicsQuality).precipitationScale);
+    float precipitation = GraphicsQualityProfileFor(game->settings.graphicsQuality).precipitationScale;
+    WeatherSetParticleScale(precipitation);
+    TornadoSetParticleScale(precipitation);
     AlbumInit();
     SpaceInit();
     NetherInit();
@@ -1366,6 +1364,7 @@ static void GameStartPresentation(GameRuntime *game)
     AudioSetMusicEnabled(game->settings.musicEnabled);
     AlbumUiInit();
     ChunksSetBlockAtlas(LoadBlockAtlas());
+    WindmillInit();
     WorldRendererInit(game->settings.graphicsQuality);
     SetCloudModel(LoadCloudModel());
     ShipLoadModel();

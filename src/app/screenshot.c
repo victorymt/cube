@@ -752,6 +752,14 @@ static bool ScreenshotWriteDebugFields(
                 info->coverage.render.lod.activeChunks[CHUNK_LOD_HALF]);
     REPORT_LINE("render.coverage.active_quarter=%" PRIu64 "\n",
                 info->coverage.render.lod.activeChunks[CHUNK_LOD_QUARTER]);
+    const WindmillView *mill = &info->windmill;
+    REPORT_LINE("render.windmill.visible=%d\n", mill->visible);
+    REPORT_LINE("render.windmill.shadows=%d\n", mill->shadows);
+    REPORT_LINE("render.windmill.site=%d,%d,%d,%d\n", mill->nearest.face,
+                mill->nearest.u, mill->nearest.v, mill->nearest.radial);
+    REPORT_LINE("render.windmill.hub=%.4f,%.4f,%.4f\n", mill->hub.x, mill->hub.y, mill->hub.z);
+    REPORT_LINE("render.windmill.angle=%.7f\n", mill->angle);
+    REPORT_LINE("render.windmill.speed=%.7f\n", mill->speed);
     REPORT_LINE("render.coverage.main_admission_culled_columns=%" PRIu64 "\n",
                 info->coverage.render.mainAdmissionCulledColumns);
     REPORT_LINE("render.coverage.main_distance_culled_columns=%" PRIu64 "\n",
