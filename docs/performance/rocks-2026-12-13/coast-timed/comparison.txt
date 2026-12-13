@@ -1,0 +1,48 @@
+perf-compare: coast-timed v8 -> mesh16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/mesh16
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.003     0.000        0.008      0.005  no baseline variation
+
+perf-compare: 1 metric(s) compared, 0 regression(s)
+perf-compare: coast-timed v8 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.003     0.000        0.056      0.053  no baseline variation
+
+perf-compare: 1 metric(s) compared, 0 regression(s)
+perf-compare: coast-timed v8 -> mesh32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/mesh32
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.003     0.000        0.012      0.009  no baseline variation
+
+perf-compare: 1 metric(s) compared, 0 regression(s)
+perf-compare: coast-timed v8 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.003     0.000        0.107      0.104  no baseline variation
+
+perf-compare: 1 metric(s) compared, 0 regression(s)
+perf-compare: coast-timed mesh16 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/mesh16
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.008     0.000        0.056      0.048  no baseline variation
+
+perf-compare: 1 metric(s) compared, 0 regression(s)
+perf-compare: coast-timed mesh32 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/mesh32
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/coast-timed/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+rock_gpu_p95_ms                 0.012     0.001        0.107      0.095  regression
+
+perf-compare: 1 metric(s) compared, 1 regression(s)

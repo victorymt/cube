@@ -1,0 +1,15 @@
+resolution	view	common_hits	mask_delta	color_delta	normal_delta	depth_delta	steps_p95
+16	walk	13973	0	5	4	12	10
+16	front	78490	2	1	1	0	8
+16	grazing	78389	2	5	3	0	6
+16	inside	838942	2	11	11	0	12
+16	buried	41826	1	2	2	0	9
+16	far	4592	3	2	0	59	8
+16	overlap	446622	4	81	98	37	9
+32	walk	13594	4	24	21	12	18
+32	front	75996	6	0	0	0	15
+32	grazing	76354	2	19	11	1	11
+32	inside	836633	22	16	19	0	24
+32	buried	40357	5	28	28	1	18
+32	far	4477	0	4	3	50	14
+32	overlap	438219	12	109	123	127	16

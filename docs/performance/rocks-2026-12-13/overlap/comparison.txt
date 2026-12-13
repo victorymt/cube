@@ -1,0 +1,72 @@
+perf-compare: overlap v8 -> mesh16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/mesh16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.540     0.516        3.329     -0.211  within noise
+cpu_update_p95_ms               2.081     0.237        1.967     -0.114  within noise
+cpu_draw_p95_ms                 1.430     0.273        1.373     -0.057  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.051     0.591        1.092      0.041  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: overlap v8 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.540     0.516        3.026     -0.514  within noise
+cpu_update_p95_ms               2.081     0.237        1.850     -0.231  within noise
+cpu_draw_p95_ms                 1.430     0.273        1.182     -0.248  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.051     0.591        1.911      0.860  regression
+
+perf-compare: 5 metric(s) compared, 1 regression(s)
+perf-compare: overlap v8 -> mesh32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/mesh32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.540     0.516        3.297     -0.243  within noise
+cpu_update_p95_ms               2.081     0.237        1.970     -0.111  within noise
+cpu_draw_p95_ms                 1.430     0.273        1.330     -0.100  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.051     0.591        1.327      0.276  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: overlap v8 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.540     0.516        3.295     -0.245  within noise
+cpu_update_p95_ms               2.081     0.237        1.963     -0.118  within noise
+cpu_draw_p95_ms                 1.430     0.273        1.329     -0.101  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.051     0.591        2.897      1.846  regression
+
+perf-compare: 5 metric(s) compared, 1 regression(s)
+perf-compare: overlap mesh16 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/mesh16
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.329     0.461        3.026     -0.303  within noise
+cpu_update_p95_ms               1.967     0.236        1.850     -0.117  within noise
+cpu_draw_p95_ms                 1.373     0.195        1.182     -0.191  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.092     0.025        1.911      0.819  regression
+
+perf-compare: 5 metric(s) compared, 1 regression(s)
+perf-compare: overlap mesh32 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/overlap/mesh32
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/overlap/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.297     0.309        3.295     -0.002  within noise
+cpu_update_p95_ms               1.970     0.164        1.963     -0.007  within noise
+cpu_draw_p95_ms                 1.330     0.143        1.329     -0.001  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.327     0.420        2.897      1.570  regression
+
+perf-compare: 5 metric(s) compared, 1 regression(s)

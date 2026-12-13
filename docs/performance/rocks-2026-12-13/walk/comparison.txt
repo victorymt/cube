@@ -1,0 +1,72 @@
+perf-compare: walk v8 -> mesh16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/mesh16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.987     0.184        3.880     -0.107  within noise
+cpu_update_p95_ms               2.557     0.065        2.496     -0.061  within noise
+cpu_draw_p95_ms                 1.562     0.140        1.552     -0.010  within noise
+upload_p95_ms                   0.073     0.002        0.072     -0.001  within noise
+gpu_frame_p95_ms                1.895     0.008        1.891     -0.004  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: walk v8 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.987     0.184        3.974     -0.013  within noise
+cpu_update_p95_ms               2.557     0.065        2.532     -0.025  within noise
+cpu_draw_p95_ms                 1.562     0.140        1.564      0.002  within noise
+upload_p95_ms                   0.073     0.002        0.072     -0.001  within noise
+gpu_frame_p95_ms                1.895     0.008        1.898      0.003  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: walk v8 -> mesh32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/mesh32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.987     0.184        3.972     -0.015  within noise
+cpu_update_p95_ms               2.557     0.065        2.543     -0.014  within noise
+cpu_draw_p95_ms                 1.562     0.140        1.567      0.005  within noise
+upload_p95_ms                   0.073     0.002        0.072     -0.001  within noise
+gpu_frame_p95_ms                1.895     0.008        1.882     -0.013  improvement
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: walk v8 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/v8
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.987     0.184        3.955     -0.032  within noise
+cpu_update_p95_ms               2.557     0.065        2.509     -0.048  within noise
+cpu_draw_p95_ms                 1.562     0.140        1.563      0.001  within noise
+upload_p95_ms                   0.073     0.002        0.072     -0.001  within noise
+gpu_frame_p95_ms                1.895     0.008        1.896      0.001  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
+perf-compare: walk mesh16 -> dda16
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/mesh16
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/dda16
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.880     0.143        3.974      0.094  within noise
+cpu_update_p95_ms               2.496     0.026        2.532      0.036  regression
+cpu_draw_p95_ms                 1.552     0.021        1.564      0.012  within noise
+upload_p95_ms                   0.072     0.002        0.072      0.000  within noise
+gpu_frame_p95_ms                1.891     0.011        1.898      0.007  within noise
+
+perf-compare: 5 metric(s) compared, 1 regression(s)
+perf-compare: walk mesh32 -> dda32
+perf-compare: baseline  3 report(s) under docs/performance/rocks-2026-12-13/walk/mesh32
+perf-compare: candidate 3 report(s) under docs/performance/rocks-2026-12-13/walk/dda32
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.972     0.066        3.955     -0.017  within noise
+cpu_update_p95_ms               2.543     0.034        2.509     -0.034  within noise
+cpu_draw_p95_ms                 1.567     0.035        1.563     -0.004  within noise
+upload_p95_ms                   0.072     0.002        0.072      0.000  within noise
+gpu_frame_p95_ms                1.882     0.025        1.896      0.014  within noise
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
