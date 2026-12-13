@@ -1680,6 +1680,9 @@ static void TestNamedTaxonTreeShapes(void)
                     BlockType expected = primary ? taxon->primaryBlock :
                         (accent ? taxon->accentBlock : BLOCK_AIR);
                     assert(actual == expected);
+                    /* A low whorl used to block the walk through Pine Bay. */
+                    if (taxonId == FLORA_TAXON_SPRUCE && y < 43 && (x != 8 || z != 8))
+                        assert(actual == BLOCK_AIR);
                     if (!primary && !accent) continue;
                     ownedCount++;
                     if (x < minX) minX = x;

@@ -289,6 +289,9 @@ static void TestGeneratedHomeCover(void)
         uint8_t water;
     } fixtures[] = {
         {2092, 1700, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
+        {1872, 1760, 110, BLOCK_BRACKEN, 0},       /* Pine Bay understory */
+        {1872, 1766, 110, BLOCK_MOSS_CARPET, 0},   /* dry moss */
+        {1872, 1770, 110, BLOCK_HEATHER, 0},       /* flowering patch */
         {2434, 5, 84, BLOCK_LEAF_LITTER, 0},       /* forest */
         {1703, 2480, 112, BLOCK_BIG_BLUESTEM, 0},   /* dry ground in previous slab */
         {2026, 1700, 76, BLOCK_AIR, 255},          /* deep water */
@@ -335,6 +338,10 @@ static void TestCubeHomeTreeDecision(void)
     TerrainCubeContext *context = TerrainCubeContextCreate(
         &snapshot, TERRAIN_VARIED, WorldCurrentGeneration());
     assert(context);
+    TerrainCubeHomeTree spruce;
+    assert(TerrainCubeHomeTreeAt(context,
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1878, 1784, 0}, &spruce));
+    assert(spruce.taxonId == FLORA_TAXON_SPRUCE);
     SurfaceAddress origin = SurfaceAddressFromMapCoordinates(
         0, 172.5f, 293.5f, 0);
     SurfaceCubeChunkKey originKey;

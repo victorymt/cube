@@ -269,7 +269,9 @@ static bool EmitConifer(const HomeTreeShapeSpec *spec,
                        spec->primaryBlock, true)) return false;
     }
     int trunkTop = spec->baseY + trunkHeight - 1;
-    int crownBase = spec->baseY + (sparse ? 5 : 2);
+    /* Drooping branches and their leaf clusters reach two cells below
+     * the first whorl. Leave room for a player on the uphill side. */
+    int crownBase = spec->baseY + 5;
     int crownSpan = trunkTop - crownBase;
     int ringIndex = 0;
     for (int y = crownBase; y < trunkTop; y += 2) {

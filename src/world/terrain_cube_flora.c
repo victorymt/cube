@@ -30,16 +30,31 @@ static uint32_t CubeFloraHash(SurfaceAddress root, uint32_t salt,
     return MixHash(SurfaceCubeCellHash(root) ^ MixHash(seed + salt));
 }
 
-static unsigned HomeTreeDensityDivisor(Biome biome)
+/* Broad stands follow spherical coordinates, independent of the face and
+ * chunk that happens to be generating a branch or understory cell. */
+static bool WoodedStand(const TerrainCubeColumn *column, uint32_t seed)
 {
-    switch (biome) {
-    case BIOME_FOREST: return 47u;
-    case BIOME_PLAINS: return 131u;
-    case BIOME_MOUNTAIN: return 149u;
-    case BIOME_SNOW: return 67u;
-    case BIOME_SWAMP: return 211u;
-    default: return 0u;
+    const SurfaceTerrainSample *s = &column->terrain;
+    float limit;
+    switch (s->biome) {
+    case BIOME_FOREST: limit = .58f; break;
+    case BIOME_MOUNTAIN: limit = .43f; break;
+    case BIOME_PLAINS: limit = .32f; break;
+    default: return false;
     }
+    return TerrainDirectionalNoise(seed, column->direction, .013f, 967u) < limit;
+}
+
+static bool StandRoot(const TerrainCubeColumn *column, uint32_t seed, uint32_t hash)
+{
+    Biome biome = column->terrain.biome;
+    if (biome == BIOME_SWAMP) return hash % 211u == 0;
+    if (biome == BIOME_SNOW) return hash % 67u == 0;
+    if (biome == BIOME_DESERT) return false;
+    if (biome == BIOME_MOUNTAIN && hash % 149u == 0) return true;
+    if (biome == BIOME_PLAINS && hash % 131u == 0) return true;
+    if (biome == BIOME_FOREST && hash % 47u == 0) return true;
+    return (hash % 47u == 0 || hash % 67u == 0) && WoodedStand(column, seed);
 }
 
 static int HomeTreeCrownRadius(FloraTaxonId taxonId)
@@ -67,10 +82,8 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
     const SurfaceTerrainSample *surface = &column.terrain;
     if (surface->landform.hasWater ||
         surface->landform.kind == LANDFORM_DRY_CHANNEL) return false;
-    unsigned divisor = HomeTreeDensityDivisor(surface->biome);
-    if (divisor == 0u) return false;
     uint32_t hash = CubeFloraHash(root, 1303u, seed);
-    if (hash % divisor != 0u) return false;
+    if (!StandRoot(&column, seed, hash)) return false;
     int height = (int)lroundf(surface->elevation);
     if (height <= (int)lroundf(surface->seaLevel) ||
         height > SURFACE_MAX_Y_EXCLUSIVE - 18) return false;
@@ -78,6 +91,11 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
     BlockType substrate = BLOCK_AIR;
     if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;
     FloraHabitat habitat = TerrainHomeFloraHabitat(surface, substrate);
+    if (surface->biome == BIOME_MOUNTAIN && hash % 149u != 0) {
+        /* Moist, shaded pockets favour spruce alongside the open-grown pine. */
+        habitat.moisture = fmaxf(habitat.moisture, .67f);
+        habitat.usableLight = .41f;
+    }
     FloraTaxonId taxon = FloraSelectTaxon(&habitat, hash, true);
     if (taxon == FLORA_TAXON_COUNT) return false;
     if (outTaxon) *outTaxon = taxon;
@@ -112,8 +130,7 @@ static bool CubeShouldPlaceTree(const TerrainCubeContext *context,
             if (!SurfaceCellOffset(root, du, dv, root.radial, &neighbor))
                 continue;
             /* Every neighbor below is sampled in full, and only a hash hit can
-             * ever be a tree (CubeTreeCandidateAt requires hash % biomeDivisor,
-             * and every biome divisor is one of the lanes PotentialRoot tests).
+             * ever be a tree (StandRoot uses a subset of PotentialRoot's lanes).
              * Rejecting the other ~95% here is what keeps one section job from
              * taking thousands of column samples. */
             if (!PotentialRoot(neighbor, seed)) continue;
@@ -252,6 +269,25 @@ static void RegisterCubeTree(Chunk *chunk, SurfaceAddress root,
         };
 }
 
+static BlockType StandCover(const TerrainCubeColumn *column, BlockType substrate,
+                            uint32_t seed, uint32_t hash)
+{
+    const SurfaceTerrainSample *s = &column->terrain;
+    if (substrate != BLOCK_GRASS || !WoodedStand(column, seed))
+        return TerrainHomeGroundCover(s, substrate, hash);
+
+    float patch = TerrainDirectionalNoise(seed, column->direction, .064f, 983u);
+    unsigned roll = hash % 100u;
+    if (patch < .36f) return roll < 7 ? BLOCK_LEAF_LITTER : BLOCK_AIR;
+    if (patch > .61f) {
+        if (roll < 36) return BLOCK_BRACKEN;
+        if (roll < 62) return BLOCK_MOSS_CARPET;
+    } else if (patch > .51f && roll < 31) {
+        return s->biome == BIOME_MOUNTAIN ? BLOCK_HEATHER : BLOCK_FERN;
+    }
+    return hash % 13u == 0 || roll >= 84 ? BLOCK_LEAF_LITTER : BLOCK_AIR;
+}
+
 bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
                                   Chunk *staging, int sectionY)
 {
@@ -282,7 +318,7 @@ bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
         } else if (height >= 4 && !surface->landform.hasWater) {
             BlockType substrate;
             if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;
-            cover = TerrainHomeGroundCover(surface, substrate, CubeFloraHash(root, 1327u, seed));
+            cover = StandCover(&column, substrate, seed, CubeFloraHash(root, 1327u, seed));
         }
         if (cover != BLOCK_AIR && !ChunkSetLocalBlock(staging, u, y, v, cover)) return false;
     }
