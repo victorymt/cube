@@ -209,6 +209,8 @@ liquid water=2, sediment=4). Physics fields are `landform.latitude` (radians),
 resolvable deflection is diagnostic only. Unsupported dry, lava, ice and gas
 worlds report `landform.available == false`. Run
 `bash tests/test_landform_planets_e2e.sh` for the planetary save/load replay.
+
+Run `bash tests/test_homeworld_v8_e2e.sh` for three Homeworld spawns, a woodland walk, return travel, face boundaries, view distance, and recovery of a cube cell edit in a fresh process. Both processes capture the same forest after the edit and compare camera and geometry counts. Run `bash tests/test_home_nature_e2e.sh` for clear and rainy shorelines, diving, and underwater plant motion and pause. Both tests use hidden windows and keep the captures in their own directories under `/tmp`.
 `make test-landform-quality` checks a fixed physical-profile matrix and numeric
 seams. `make test-landform-quality-e2e` captures river mouths/lakes for three
 seeds, the date line, a cube-face edge, both poles, and dry-planet pole controls.

@@ -57,6 +57,7 @@
 
 typedef struct GameSaveContext {
     const Player *player;
+    uint32_t writtenEdits;
 } GameSaveContext;
 
 typedef struct LoadedGameSave {
@@ -85,7 +86,7 @@ static void LoadedGameSaveRelease(LoadedGameSave *data)
     CubeAddressBlockRelease(&data->editBlock);
 }
 
-static bool GameSaveWriteCellEdits(FILE *file)
+static bool GameSaveWriteCellEdits(FILE *file, uint32_t *written)
 {
     int legacyCount = WorldGetEditCount();
     unsigned cubeCount = WorldCubeEditCount();
@@ -134,6 +135,7 @@ static bool GameSaveWriteCellEdits(FILE *file)
             goto fail;
     }
     bool ok = CubeAddressSaveWrite(file, &block);
+    if (ok && written) *written = block.count;
     CubeAddressBlockRelease(&block);
     return ok;
 fail:
@@ -337,7 +339,7 @@ static bool GameSaveWritePlayerState(FILE *file, const Player *player,
 
 static bool GameSaveWriteFile(FILE *file, void *opaque)
 {
-    const GameSaveContext *context = opaque;
+    GameSaveContext *context = opaque;
     const Player *player = context ? context->player : NULL;
     if (!file || !player) return false;
 
@@ -360,7 +362,7 @@ static bool GameSaveWriteFile(FILE *file, void *opaque)
     SAVE_STEP(fwrite(&terrain, sizeof(terrain), 1, file) == 1, "terrain");
     SAVE_STEP(GameSaveWritePlayerState(
                   file, player, (WorldDimension)activeDimension), "player");
-    SAVE_STEP(GameSaveWriteCellEdits(file), "cells");
+    SAVE_STEP(GameSaveWriteCellEdits(file, &context->writtenEdits), "cells");
     SAVE_STEP(InventorySave(file), "inventory");
     SAVE_STEP(ShipSaveState(file), "ship");
     SAVE_STEP(PlanetWorldSaveState(file), "planet-world");
@@ -403,7 +405,7 @@ bool GameSaveMap(const Player *player)
         return false;
     }
     GameNoticePost(TextFormat("Saved map to %s (%d edits).", SAVE_FILE,
-                                WorldGetEditCount()));
+                                (int)context.writtenEdits));
     return true;
 }
 
@@ -497,7 +499,7 @@ bool GameSaveTestPolicyUsesCubeGrid(void)
 }
 bool GameSaveTestWriteCubeEdits(FILE *file)
 {
-    return GameSaveWriteCellEdits(file);
+    return GameSaveWriteCellEdits(file, NULL);
 }
 const char *GameSaveTestLoadInventoryRemainders(FILE *file, WorldSaveFormat format)
 {
