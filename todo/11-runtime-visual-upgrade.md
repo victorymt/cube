@@ -43,7 +43,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Complete |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Complete |
-| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Planned |
+| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Verification in progress |
 
 ## Execution order
 
@@ -224,10 +224,23 @@ For U6, trace new world, dimension change, load rollback and shutdown before mov
 
 For U7, compare biome palettes, HUD legibility and shadow contrast across daylight, caves and storms. Check horizon fog, water reflection, wet shores and partial immersion against a shared light and exposure sample. Review both stills and moving transitions at face edges and poles, including shader fallback. Retain the main and shadow pass budgets when selecting detail levels.
 
+## U8 migration review
+
+The [M5.4 measurements](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence)
+cover seven fixed scenes and a separate repeated route, each run three times.
+G4 failed. Keep the 625-column limit. Investigate the center update cost,
+settling at five sites and mesh growth at distances 4 and 8 before repeating
+the same comparisons. The measurements predate the M6 cleanup and fluid fix.
+
+[M6](../docs/cube-migration-execution-plan.md#m6-close-g5) retired the debug
+activation gate, restricted the legacy adapter to planets and added consumer
+boundary tests. The Homeworld water replay now covers evaporation, unloading,
+cooling and V30 restoration independently of the desert planet visual route.
+
 ## Deferred scope
 
 - Planet cube-grid migration.
 - Raising the fixed cube column capacity without measured evidence.
 - A general ECS conversion.
-- New weather or material features before the shared visual baseline exists.
+- Independent shore wetness simulation beyond the U7 rain film.
 - Replacing the renderer or adding external rendering dependencies.

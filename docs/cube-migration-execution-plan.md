@@ -39,7 +39,7 @@ Execution state:
 | M3 | complete | V30 persists topology, canonical pose and complete cell edits. |
 | M4 | complete | Homeworld consumers use the surface contract and new Homeworld worlds default to cube-grid. |
 | M5 | G4 failed | M5.3.1 restored CGA parity. M5.4 repeated all seven sites and the resource route on 2026-12-13. |
-| M6 | pending | Remove Homeworld-only transition paths and close the migration. |
+| M6 | Verification in progress | The Homeworld activation gate and legacy adapter path are retired. G4 remains open. |
 
 This plan deliberately does not migrate planets. The surface interfaces and
 V30 records are body-addressed so a later planet plan can reuse them, but no
@@ -73,7 +73,7 @@ contract. The active backend is selected once when a surface is installed.
 
 ### G1: cube core visual loop
 
-- `surface debug cube` reaches a stable Homeworld cube surface on Hyprland.
+- Normal startup reaches a stable Homeworld cube surface on Hyprland.
 - The player lands, walks, picks and edits on both sides of a face edge.
 - A same-process unload/reload preserves cube edits.
 - DSL screenshots show neither the vertical stretch nor the green wall.
@@ -84,7 +84,7 @@ contract. The active backend is selected once when a surface is installed.
 - V30 serializes per-surface topology, player `SurfacePose`, and edits as
   `SurfaceAddress + WorldCell` records.
 - Block identity, water volume, undo and redo survive save/load.
-- A fresh process loads a V30 Homeworld without `surface debug cube`.
+- A fresh process restores a V30 Homeworld directly from its topology descriptor.
 - V29 and older files are rejected with a specific error and are not deleted or
   modified. Invalid, truncated and solid-water records fail transactionally.
 
@@ -804,30 +804,41 @@ to enlarge the 625-slot capacity or disappear saturation behind a larger radius.
 
 #### M6.0: remove the Homeworld activation gate
 
-Remove the debug-only Homeworld gate and its switch aliases once normal creation
-and V30 load both select topology directly. Keep explicit diagnostics that are
-still needed to inspect the active backend. Commit
-`refactor(cube): remove the Homeworld debug activation gate`.
+Completed in `0dc3ede`. Normal creation, debug travel and V30 restoration use
+surface policy. The CLI rejects the retired cube command. `surface debug home`
+returns to the Homeworld. Debug travel checks local readiness up to eight
+times. Its progress tracker cannot reconstruct a discarded world. V30 loading
+has a separate rollback transaction.
 
 #### M6.1: enforce consumer boundaries
 
-Reduce the architecture allowlist to composition, save orchestration and
-explicit diagnostics only. Add failing fixtures for a topology enum, cube chunk
-key or map chunk lookup injected into a normal consumer. Commit
-`test(architecture): enforce surface consumer boundaries`.
+Completed in `890cffa`. The scanner covers gameplay, ecology, presentation and
+application sources. Only exact diagnostic, composition and save exceptions
+remain. The isolated fixture accepts `SurfaceAddress` and rejects concrete
+topology identifiers, cube chunk keys and map lookup. The scanner and
+`make test-architecture` both exited 0.
 
 #### M6.2: delete Homeworld-only legacy paths
 
-Delete dead Homeworld map activation and compatibility aliases while retaining
-the legacy adapter required by the explicitly deferred planet migration. Commit
-`refactor(world): remove Homeworld legacy transition paths`.
+Completed in `32aa072`. The map adapter requires a planet snapshot.
+`make test-one TEST=test_surface_contract` exited 0 for the retired Homeworld
+and mismatched planet contract cases. `7a0315a` fixed two leaking test
+fixtures and moved the normal comparison region below the wall and horizon.
+
+The extra Homeworld contact replay exposed a rejected body ID of zero, missing
+fluid replay on cube publication and solidification through map edits. `9e3a51c`
+restored those paths and kept lava out of water-bearing air cells. The replay
+uses distinct physical walls and vents. It compares saved heat, reaction credit
+and water volume before continuing through unloading and cooling. The V30
+flower test freezes simulation before load so the water cannot flow away during
+streaming. Both the cell and loaded total must match the saved volume.
 
 #### M6.3: finish DSL and documentation truth
 
-Remove obsolete debug commands and fields, then update the DSL reference,
-contracts, architecture overview, roadmap and `STATUS.md`. Historical records
-remain historical; only current-state pointers and broken links are corrected.
-Commit `docs(cube): close the Homeworld migration record`.
+The DSL guide, debug recipes, architecture overview, ADRs, contract, roadmap
+and current status now use the normal Homeworld route. Earlier dated entries
+retain their original commands as historical evidence. Planet migration and
+removal of its map adapter are deferred.
 
 #### M6.4: run the final migration gate
 

@@ -1,13 +1,12 @@
 # Cube-grid 激活契约
 
-- 状态：**当前拓扑契约**，2026-11-10 更新。
+- 状态：**当前拓扑契约**，2026-12-13 更新。
 - 作用：为 Homeworld cube-grid 迁移提供单一权威事实来源。与其它记录冲突时**以本文件为准**，并修正冲突方。
 - 权威来自第 1 节钉住的版本序列，不来自某个提交：`make check-docs` 校验这些常量，改了常量却没改本文会直接报错。
 - 本文件定义拓扑、身份、所有权、容量和版本契约；运行时状态仍以 `STATUS.md` 为准。
 
-> **当前激活范围（2026-11-10）**：Homeworld 已切换为 cube-grid/1；行星继续使用 `legacy-map/1`。多天体最终目标不变，
-> 但行星迁移和 legacy backend 删除属于后续独立计划。见
-> [Homeworld cube-grid migration execution plan](cube-migration-execution-plan.md)。
+> **当前激活范围（2026-12-13）** 母星新建、调试旅行和 V30 读档都使用 `cube-grid/1`。母星的天体编号为 0。旧地图适配器仅接受行星快照，行星继续使用 `legacy-map/1`。
+> 行星迁移和旧适配器移除另行规划。母星的性能预算仍未通过，详见[迁移验收记录](cube-migration-execution-plan.md)。
 
 ## 1. 版本矩阵（V 表）
 

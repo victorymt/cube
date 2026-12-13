@@ -12,7 +12,7 @@ Current state: see [STATUS.md](../STATUS.md).
 
 Dated snapshots and plans, kept for their planning evidence, not for current state: [progress report 2026-10-20](../docs/project-progress-2026-10-20.md), [historical cube activation plan](../docs/cube-activation-plan.md), [coupling review](../docs/architecture/21-coupling-review-2026-10-24.md).
 
-The runtime, architecture and visual quality upgrade stages are tracked in [todo/11](11-runtime-visual-upgrade.md).
+See [U0–U8](11-runtime-visual-upgrade.md) and [G4](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence).
 
 ## Scope inventory
 
@@ -28,7 +28,7 @@ Which areas have implementation behind them, and where each is recorded. This is
 | Cube-grid worker queue adapter | Implemented: retained immutable inputs, cube column/section jobs, stale-result rejection and cleanup | [Runtime stage 1](../docs/surface-cube.md#runtime-stage-1-generation-queue-adapter-2026-10-14) |
 | Cube-grid edits and column admission | Implemented: face/body-addressed in-memory edits, completion replay, column/section requests and explicit release | [Runtime stage 2](../docs/surface-cube.md#runtime-stage-2-cube-edits-and-column-admission-2026-10-14) |
 | Cube-grid physical admission and mesh projection | Implemented: budgeted spherical-cap admission, exact cross-face mesh halos, projected meshes and render bounds | [Runtime stage 3](../docs/surface-cube.md#runtime-stage-3-physical-admission-and-mesh-projection-2026-10-14) |
-| Cube runtime entry and player loop (2026-10-22/23) | Implemented behind `surface debug cube`: gate + policy install, coverage-driven streaming, landing, walking, cube picking, cube edit save section | [Activation plan execution log](../docs/cube-activation-plan.md) |
+| Cube runtime entry and player loop | Normal Homeworld startup, physical coverage, landing, walking, picking and persistent edits | [Migration execution plan](../docs/cube-migration-execution-plan.md) |
 | Cube mesh vertical stretch | Fixed and verified in M2; see [STATUS.md](../STATUS.md) | [Migration execution plan](../docs/cube-migration-execution-plan.md) |
 | Fluid on cube surfaces | Implemented: surface-addressed FLD3 edits, contract-driven section lookup and cross-face flow | [M4.2](../docs/cube-migration-execution-plan.md#m42-enable-cube-fluid) |
 | Topology descriptors and V30 save boundary | Implemented: per-surface topology, canonical pose, complete `WorldCell` edits, fresh-process cube restore and explicit V29 rejection | [Topology contract](../docs/surface-cube.md#topology-and-save-contract-v30) |

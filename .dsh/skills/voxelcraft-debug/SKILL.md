@@ -153,4 +153,8 @@ V30 persistence routes:
 - `make test-cube-v30-reload-e2e` saves a normal cube-grid Homeworld
   and verifies the saved edits in a fresh process.
 - `make test-v30-cell-reload-e2e` exercises plant+water complete cells and
-  volume-aware undo/redo before a fresh load.
+  volume-aware undo/redo before a fresh load. Pause before loading to compare
+  saved water before simulation can move it.
+- `scripts/run-scene.sh volcano_water_contact` checks two Homeworld basins,
+  evaporation, saved heat and final collision height. The screenshots show the
+  vents. Use the DSL assertions for the water and energy balances.
