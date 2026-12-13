@@ -1,4 +1,5 @@
 #include "presentation/render.h"
+#include "presentation/render_horizon.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
 #include "presentation/surface_render_transform.h"
@@ -224,6 +225,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 void WorldRenderFrameShutdown(void)
 {
     memset(surfaceItems, 0, sizeof(surfaceItems));
+    ResetSurfaceHorizon();
     surfaceFrame = 0;
     free(surfaceTransparentItems);
     surfaceTransparentItems = NULL;
@@ -357,6 +359,9 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     if (lighting) WorldRendererPrepare(lighting);
     TransparentRenderItem transparent[MAX_OTHER_TRANSPARENT_ITEMS];
     int transparentCount = 0;
+    if (worldFrameDrawSurfaceChunks && !drawNetherChunks &&
+        WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL)
+        DrawSurfaceHorizon(camera->position, worldFrameEffectiveRenderDistance, lighting);
     CollectSurfaceRenderItems(camera, tint);
 
     CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,

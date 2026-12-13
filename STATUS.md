@@ -48,6 +48,8 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: Homeworld now samples distant ridges and water from the active surface contract. `test_render_horizon` checks a 620-frame traverse and cache replacement. The Pine Bay water replay passed in clear weather and rain.
+
 - 2026-12-13: `make test-cube-v30-reload-e2e` passed. The replay visits the original edit site, waits for the exact cell to load, and verifies Glass in a fresh process before replacing it. The separate flower and water replay retained volume 128.
 
 - 2026-12-13: [P4](docs/performance/p4-2026-12-13/README.md) passed G4 on three-run medians. The empty control took 338 frames to settle once and seam draw p95 reached 8.590 ms once. The short route ended with zero mesh growth, though its CPU frame and upload p95 increased versus V6.

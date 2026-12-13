@@ -7,6 +7,8 @@ host and one session.
 
 `benchmark-chunks` runs without a window. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
 
+The chunk benchmark excludes the distant terrain drawn by the presentation layer. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 
