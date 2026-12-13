@@ -69,6 +69,7 @@ class Prop:
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.collection.objects.link(obj)
         obj.location = ((index % 5)*2.7, (index//5)*2.5, 0)
+        return obj
 
 
 STONE = ['676269', '827e78', '99938c', '777579', 'aba398']
@@ -203,18 +204,19 @@ def build(prop, kind, v):
             prop.rock(.22*cos(i*2.1),.22*sin(i*2.1),0,.26,.21,.12,
                       ['254039','33633f','71914b','8fa94b'],4)
 
-index = 0
-for kind, count in VARIANTS.items():
-    for variant in range(count):
-        prop = Prop(f'{kind}_{variant}')
-        build(prop, kind, variant)
-        prop.finish(index)
-        index += 1
+if __name__ == '__main__':
+    index = 0
+    for kind, count in VARIANTS.items():
+        for variant in range(count):
+            prop = Prop(f'{kind}_{variant}')
+            build(prop, kind, variant)
+            prop.finish(index)
+            index += 1
 
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'nature.blend'), compress=True)
-# Keep the editable sheet spaced out. Runtime prototypes share their local pivot.
-for obj in bpy.context.scene.objects:
-    obj.location = (0,0,0)
-bpy.context.view_layer.update()
-bpy.ops.export_scene.gltf(filepath=str(ROOT/'nature.glb'), export_format='GLB',
-                          export_animations=False, export_yup=True, export_normals=False)
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'nature.blend'), compress=True)
+    # Keep the editable sheet spaced out. Runtime prototypes share their local pivot.
+    for obj in bpy.context.scene.objects:
+        obj.location = (0,0,0)
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.gltf(filepath=str(ROOT/'nature.glb'), export_format='GLB',
+                              export_animations=False, export_yup=True, export_normals=False)
