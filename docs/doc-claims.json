@@ -288,6 +288,12 @@
         "make check-docs"
       ]
     },
+    "todo/12-natural-landscapes.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": ["docs/visual/pine-bay.dsl", "src/world/terrain.c", "src/world/terrain_cube_flora.c"],
+      "recipes": ["make check-docs"]
+    },
     "todo/11-runtime-visual-upgrade.md": {
       "tier": "plan",
       "trackCode": false,

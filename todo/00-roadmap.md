@@ -12,7 +12,7 @@ Current state: see [STATUS.md](../STATUS.md).
 
 Dated snapshots and plans, kept for their planning evidence, not for current state: [progress report 2026-10-20](../docs/project-progress-2026-10-20.md), [historical cube activation plan](../docs/cube-activation-plan.md), [coupling review](../docs/architecture/21-coupling-review-2026-10-24.md).
 
-See [U0–U8](11-runtime-visual-upgrade.md) and [G4](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence).
+See [natural landscapes V0–V8](12-natural-landscapes.md), [U0–U8](11-runtime-visual-upgrade.md) and [G4](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence).
 
 ## Scope inventory
 
