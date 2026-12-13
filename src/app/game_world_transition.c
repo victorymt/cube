@@ -186,15 +186,11 @@ bool GameWorldTransitionDebugSurface(Player *player, bool homeWorld,
         return false;
     }
 
-    /* When the cube runtime gate is open the switch runs through the staged
-     * machine so ordering and rollback are observable. With the gate closed
-     * (the default) the path below is byte-for-byte unchanged. */
-    CubeSwitchProgress cubeSwitch = { .stage = CUBE_SWITCH_IDLE };
-    bool staged = CubeSwitchPermitted();
-    if (staged && !CubeSwitchBegin(&cubeSwitch)) return false;
+    CubeSwitchProgress cubeSwitch;
+    if (!CubeSwitchBegin(&cubeSwitch)) return false;
 
     GameWorldTransitionUnloadSurfaceData();
-    if (staged) CubeSwitchAdvance(&cubeSwitch); /* DRAINED */
+    CubeSwitchAdvance(&cubeSwitch); /* DRAINED */
     if (PlanetWorldIsActive()) PlanetWorldLeaveSurface();
     if (HomeWorldSurfaceIsActive()) HomeWorldLeaveSurface(player->position);
     GameSyncWorldSurfaceSnapshot(WorldGetSeed());
@@ -222,7 +218,7 @@ bool GameWorldTransitionDebugSurface(Player *player, bool homeWorld,
     }
 
     GameWorldTransitionFinishSurfaceActivation();
-    if (staged) CubeSwitchAdvance(&cubeSwitch); /* CONTEXT_READY */
+    CubeSwitchAdvance(&cubeSwitch); /* CONTEXT_READY */
     int landingX = 0;
     int landingZ = 0;
     int groundY = 0;
@@ -235,7 +231,7 @@ bool GameWorldTransitionDebugSurface(Player *player, bool homeWorld,
                                 &landingX, &landingZ, &groundY)) {
         groundY = WorldSurfaceHeightAt(landingX, landingZ);
     }
-    if (staged) CubeSwitchAdvance(&cubeSwitch); /* RESET */
+    CubeSwitchAdvance(&cubeSwitch); /* RESET */
     /* Spawn just above the sampled ground. A large drop wastes the settle time
      * and, on a cube surface, leaves the player falling while coverage fills. */
     Vector3 landingPosition = (Vector3){
@@ -245,19 +241,20 @@ bool GameWorldTransitionDebugSurface(Player *player, bool homeWorld,
     };
     PlayerPlaceAt(player, landingPosition, Vector3Zero(), 0.0f, -0.25f,
                   false, false);
-    if (staged) CubeSwitchAdvance(&cubeSwitch); /* LANDED */
+    CubeSwitchAdvance(&cubeSwitch); /* LANDED */
     GameRequestWorldStreaming(player->position, player->velocity,
                               MIN_RENDER_DISTANCE_CHUNKS, 8u);
     DrainChunkGen();
-    if (staged) {
-        /* Enter the coverage wait, then report what the local stream actually
-         * reached. A world that never settles rolls back instead of exposing
-         * an empty surface to the player. */
-        CubeSwitchAdvance(&cubeSwitch); /* READY (waiting) */
+    CubeSwitchAdvance(&cubeSwitch); /* READY */
+    while (!CubeSwitchIsTerminal(&cubeSwitch)) {
         bool settled = PlayerMissingSurfaceChunkCount(player->position) == 0 &&
                        WorldIsSurfaceActive();
-        if (!CubeSwitchReportCoverage(&cubeSwitch, settled))
-            return false;
+        if (!CubeSwitchReportCoverage(&cubeSwitch, settled)) return false;
+        if (!settled) {
+            GameRequestWorldStreaming(player->position, player->velocity,
+                                      MIN_RENDER_DISTANCE_CHUNKS, 8u);
+            DrainChunkGen();
+        }
     }
     return true;
 }

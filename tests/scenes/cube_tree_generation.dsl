@@ -5,7 +5,6 @@ assert game.screen == "start"
 terrain varied
 start
 wait until game.screen == "playing" timeout 7200
-surface debug cube
 view distance 4
 wait until world.surface_topology == "cube-grid" timeout 1800
 wait until stream.cube.active timeout 1800

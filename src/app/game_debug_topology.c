@@ -232,84 +232,12 @@ bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
     return false;
 }
 
-bool GameDebugEnterCubeWorld(struct GameRuntime *game)
-{
-    if (!game) return false;
-    Vector3 previousPosition = game->player.position;
-    float previousYaw = game->player.yaw;
-    float previousPitch = game->player.pitch;
-    int previousOriginX = WorldSurfaceMapOriginX();
-    int previousOriginZ = WorldSurfaceMapOriginZ();
-    bool previousGate = WorldCubeRuntimeEnabled();
-    WorldSurfaceTopologyPolicy previousPolicy = WorldCurrentTopologyPolicy();
-    WorldSetCubeRuntimeEnabled(true);
-    WorldSurfaceTopologyPolicy mixedPolicy = {
-        { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION },
-        SURFACE_TOPOLOGY_MAP_V1
-    };
-    if (!WorldInstallTopologyPolicy(mixedPolicy)) {
-        WorldSetCubeRuntimeEnabled(previousGate);
-        return false;
-    }
-    HomeWorldMapClose();
-    if (!GameWorldTransitionDebugSurface(
-            &game->player, true, SOLAR_STYLE_TEMPERATE,
-            game->debugControl.surfaceDebugSeed)) {
-        /* Restore the exact policy this debug command replaced. */
-        (void)WorldInstallTopologyPolicy(previousPolicy);
-        WorldSetCubeRuntimeEnabled(previousGate);
-        return false;
-    }
-    SurfaceMapProjection previousProjection = SurfaceProjectMapCoordinates(
-        (float)previousOriginX + previousPosition.x,
-        (float)previousOriginZ + previousPosition.z);
-    SurfacePose restoredPose;
-    Vector3 restoredLocal;
-    if (SurfacePoseFromGeographic(
-            WorldCurrentSurfaceId(), previousProjection.longitude,
-            previousProjection.latitude, previousPosition.y,
-            previousYaw, previousPitch, &restoredPose) &&
-        PlayerLocalFromSurfacePose(&restoredPose, &restoredLocal)) {
-        PlayerPlaceAt(&game->player, restoredLocal, (Vector3){ 0 },
-                      previousYaw, previousPitch, false,
-                      game->player.floating);
-        PlayerResetRuntimeState(&game->player);
-    }
-    game->landingTransition = (LandingTransition){ 0 };
-    game->wasInSpace = false;
-    game->entitiesWorldActive = true;
-    game->entitiesWorldDimension = WorldCurrentSurfaceId();
-    game->cursorReleased = false;
-    DisableCursor();
-    return true;
-}
-
 bool GameDebugTransitionSurface(GameRuntime *game, bool homeWorld,
                                 SolarBodyStyle style, uint32_t seed)
 {
     if (!game) return false;
-    WorldSurfaceTopologyPolicy previousPolicy = WorldCurrentTopologyPolicy();
-    bool previousGate = WorldCubeRuntimeEnabled();
-    WorldSurfaceTopologyPolicy nextPolicy = previousPolicy;
-    if (homeWorld) {
-        /* Homeworld has no legacy backend anymore. */
-        nextPolicy.home =
-            (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V1;
-        WorldSetCubeRuntimeEnabled(true);
-    } else {
-        nextPolicy.planets = (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1;
-    }
-    if (!WorldInstallTopologyPolicy(nextPolicy)) {
-        WorldSetCubeRuntimeEnabled(previousGate);
-        return false;
-    }
     HomeWorldMapClose();
-    if (!GameWorldTransitionDebugSurface(&game->player, homeWorld, style, seed)) {
-        (void)WorldInstallTopologyPolicy(previousPolicy);
-        WorldSetCubeRuntimeEnabled(previousGate);
-        return false;
-    }
-    return true;
+    return GameWorldTransitionDebugSurface(&game->player, homeWorld, style, seed);
 }
 
 bool GameDebugSetSurfacePose(GameRuntime *game)

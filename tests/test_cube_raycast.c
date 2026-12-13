@@ -253,7 +253,6 @@ static void TestWaterloggedPlantRemainsSolidSelectable(void)
 static void TestBlockLookupUsesMapOrigin(void)
 {
     WorldCubeClearEdits();
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot snapshot = { .context = {
         .active = true,
         .kind = WORLD_SURFACE_HOME,

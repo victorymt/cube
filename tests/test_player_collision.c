@@ -250,7 +250,6 @@ static SurfaceContract playerContract;
 
 static void InstallPlayerCubeContract(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy policy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, 1u },
         { SURFACE_TOPOLOGY_CUBE_GRID, 1u }
@@ -1190,7 +1189,6 @@ int main(void)
     TestCubeMoveIsPhysical();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
-    WorldSetCubeRuntimeEnabled(false);
     WorldResetTopologyPolicy();
     TestGroundLocomotionProfileIntegration();
     TestSwimmingSpeedAndAscent();

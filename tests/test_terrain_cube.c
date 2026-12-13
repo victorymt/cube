@@ -152,7 +152,6 @@ static void TestSectionsAndInvalid(void)
  * which is exactly how a spawn can end up under the sea. */
 static void TestCubeAndLegacyHeightsAgree(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy cubePolicy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION },
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION }
@@ -188,7 +187,6 @@ static void TestCubeAndLegacyHeightsAgree(void)
 
     TerrainCubeContextRelease(ctx);
     assert(WorldInstallSurfaceSnapshot(NULL));
-    WorldSetCubeRuntimeEnabled(false);
     WorldResetTopologyPolicy();
 }
 

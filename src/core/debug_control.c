@@ -982,11 +982,6 @@ static DebugControlCommand DebugControlParseBasic(DebugControl *control,
     if (strcmp(line, "surface debug home") == 0) {
         return DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_HOME;
     }
-    /* Enters the cube-grid home world. This is the only runtime path that
-     * opens the cube gate, so the migration stays opt-in. */
-    if (strcmp(line, "surface debug cube") == 0) {
-        return DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_CUBE;
-    }
     int addressFace = 0;
     int addressU = 0;
     int addressV = 0;

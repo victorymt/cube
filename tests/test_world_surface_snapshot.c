@@ -20,7 +20,6 @@ static void AssertNoneSnapshot(const WorldSurfaceSnapshot *snapshot)
 
 static void TestNullResetsSnapshot(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot home = {
         .context = {
             .active = true,
@@ -40,7 +39,6 @@ static void TestNullResetsSnapshot(void)
 
 static void TestHomeSnapshotIsCopiedByValue(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot source = {
         .context = {
             .active = true,
@@ -141,7 +139,6 @@ static void TestTopologyValidation(void)
     assert(WorldTopologyForSurface(WORLD_SURFACE_HOME).kind == cube.kind);
     assert(WorldTopologyForSurface(WORLD_SURFACE_PLANET).kind == map.kind);
 
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot home = { .context = {
         .active = true, .kind = WORLD_SURFACE_HOME, .topology = cube, .seed = 123u
     } };
@@ -166,13 +163,10 @@ static void TestTopologyValidation(void)
     assert(WorldInstallSurfaceSnapshot(&home));
     assert(WorldCurrentGeneration() != generation);
     assert(WorldCurrentSurfaceSnapshot()->context.topology.kind == SURFACE_TOPOLOGY_NONE);
-    WorldSetCubeRuntimeEnabled(false);
     WorldResetTopologyPolicy();
 }
 
-/* Home policy must be cube-grid; planets may still use the legacy backend.
- * The cube runtime gate rejects Home installation, not policy declaration. */
-static void TestCubeRuntimeGate(void)
+static void TestHomePolicyActivation(void)
 {
     WorldSurfaceSnapshot cube = {
         .context = {
@@ -184,27 +178,17 @@ static void TestCubeRuntimeGate(void)
             .originZ = 0
         }
     };
-    assert(!WorldCubeRuntimeEnabled());
     WorldSurfaceTopologyPolicy mixedPolicy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION },
         SURFACE_TOPOLOGY_MAP_V1
     };
     assert(WorldInstallTopologyPolicy(mixedPolicy));
-    uint64_t generation = WorldCurrentGeneration();
-    assert(!WorldInstallSurfaceSnapshot(&cube));
-    assert(WorldCurrentGeneration() == generation);
-    assert(WorldCurrentSurfaceSnapshot()->context.kind == WORLD_SURFACE_NONE);
-
-    WorldSetCubeRuntimeEnabled(true);
     assert(WorldInstallSurfaceSnapshot(&cube));
     assert(WorldCurrentSurfaceSnapshot()->context.topology.kind ==
            SURFACE_TOPOLOGY_CUBE_GRID);
     assert(WorldCurrentTopologyPolicy().planets.kind ==
            SURFACE_TOPOLOGY_LEGACY_MAP);
 
-    WorldSetCubeRuntimeEnabled(false);
-    /* Gate state does not make a policy unrepresentable. */
-    assert(WorldInstallTopologyPolicy(mixedPolicy));
     WorldResetTopologyPolicy();
     assert(WorldCurrentTopologyPolicy().home.kind == SURFACE_TOPOLOGY_CUBE_GRID);
     assert(WorldCurrentTopologyPolicy().planets.kind ==
@@ -220,7 +204,7 @@ int main(void)
     TestPlanetIdentityDoesNotAliasSeed();
     TestNullResetsSnapshot();
     TestTopologyValidation();
-    TestCubeRuntimeGate();
+    TestHomePolicyActivation();
     assert(TerrainGenerationSetVersion(6));
     assert(WorldInstallSurfaceSnapshot(NULL));
     assert(TerrainGenerationVersion() == 6);

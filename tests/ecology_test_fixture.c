@@ -365,9 +365,6 @@ void EcologyTestSyncWorldSnapshot(void)
     }
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
-    if (snapshot.context.kind == WORLD_SURFACE_HOME) {
-        WorldSetCubeRuntimeEnabled(true);
-    }
     SurfaceContract *contract = calloc(1, sizeof(*contract));
     assert(contract);
     *contract = (SurfaceContract){

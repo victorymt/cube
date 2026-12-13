@@ -89,13 +89,11 @@ static void ResetWorld(void)
     ChunkIndexReset();
     WorldCubeClearEdits();
     WorldResetTopologyPolicy();
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 static void TestCrossFaceWaterFlow(void)
 {
     ResetWorld();
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy policy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
     };

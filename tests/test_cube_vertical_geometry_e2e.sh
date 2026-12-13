@@ -32,10 +32,12 @@ grep -q '^camera.position=0.000000,10.550000,0.000000$' \
     echo 'cube captures did not observe the expected camera pose' >&2
     exit 1
 }
-grep -q 'surface debug ok world=cube' "$run_dir/game.log" || {
-    echo 'cube activation was not observed in the replay log' >&2
-    exit 1
-}
+for report in "$run_dir"/screenshots/*.txt; do
+    grep -qx 'coverage.cube.active=true' "$report" || {
+        echo "cube coverage missing from $report" >&2
+        exit 1
+    }
+done
 
 python3 - "$run_dir/trace.jsonl" <<'PY'
 import json

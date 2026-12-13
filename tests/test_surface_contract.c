@@ -64,7 +64,6 @@ static void ResetWorldMemory(void)
     ChunkIndexReset();
     WorldCubeClearEdits();
     WorldResetTopologyPolicy();
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 typedef struct LegacyChunkLayout {
@@ -463,7 +462,6 @@ static void TestCubeHydrologySamples(void)
 static void TestCubeContract(void)
 {
     ResetWorldMemory();
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy policy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
     };
@@ -565,7 +563,6 @@ static void TestCubeContract(void)
 static void TestMixedPolicyAndTransaction(void)
 {
     ResetWorldMemory();
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy mixed = {
         { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
     };

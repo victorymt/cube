@@ -1,8 +1,6 @@
 #!/bin/sh
 #
-# G2 cross-process replay: phase 1 saves a cube Homeworld through the debug gate.
-# Phase 2 starts with the gate closed and restores cube topology, canonical pose
-# and the complete cell edit from the V30 header instead of enabling debug cube.
+# G2 saves a normal Homeworld and restores it in a fresh process.
 # It does not test V29 migration; legacy saves must be rejected.
 set -eu
 

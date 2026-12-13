@@ -125,7 +125,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 1. `world` 承担共享内核角色。任何共享值类型放错位置，都会变成全仓重建。判断方法是 `python3 scripts/coupling-report.py` 加真实重建半径测量。
 2. `GameRuntime` 是 `app` 内部的耦合中心，几乎所有 `app` 功能都要改它。它不泄漏到 `app/` 之外，但让 `app` 的提交面偏宽。
-3. 表面拓扑正在从 legacy 经纬网格迁往 cube-grid，迁移期间两套坐标与两套准入策略并存，必须靠运行时门控隔离，见 [ADR-005](decisions/ADR-005-cube-grid-gated-topology.md) 与 [cube 激活契约](cube-contract.md)。
+3. 母星使用 cube-grid/1，行星默认使用 legacy-map/1。新世界、读档和调试切换都通过地表策略和 `SurfaceContract` 选择实现。详见 [ADR-005](decisions/ADR-005-cube-grid-gated-topology.md) 和 [地表契约](cube-contract.md)。
 
 Cube 世界的方块选择以 cell 边界遍历为准：射线通过 `SurfaceCellTriangles` 的精确交点和拓扑邻居逐格前进，不再用固定距离采样猜 cell；命中 mask 区分固体与液体，命中法线来自实际进入三角形。命中结果携带权威 `WorldBlockAddress`，破坏、拾取和相邻放置不再依赖可能一对多或有损的地图整数坐标。`test_cube_raycast` 覆盖跨面、擦边、mask 和法线契约，Hyprland cube replay 覆盖地址保持与左键破坏。
 

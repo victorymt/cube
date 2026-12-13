@@ -52,7 +52,6 @@ static void InstallHomeSurface(void)
 {
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
-    WorldSetCubeRuntimeEnabled(true);
     const WorldSurfaceSnapshot snapshot = {
         .context = {
             .active = true,

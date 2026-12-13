@@ -24,19 +24,6 @@ static WorldSurfaceSnapshot currentSurfaceSnapshot = { 0 };
 static SurfaceContract *currentSurfaceContract;
 static uint64_t currentWorldGeneration;
 static WorldSurfaceTopologyPolicy currentTopologyPolicy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
-/* Off by default; see the header contract. */
-static bool cubeRuntimeEnabled;
-
-bool WorldCubeRuntimeEnabled(void)
-{
-    return cubeRuntimeEnabled;
-}
-
-void WorldSetCubeRuntimeEnabled(bool enabled)
-{
-    cubeRuntimeEnabled = enabled;
-}
-
 static bool SurfaceSnapshotIsValid(const WorldSurfaceSnapshot *snapshot)
 {
     if (!snapshot) return true;
@@ -48,8 +35,6 @@ static bool SurfaceSnapshotIsValid(const WorldSurfaceSnapshot *snapshot)
         (context->active && context->topology.kind == SURFACE_TOPOLOGY_NONE) ||
         (!context->active &&
          context->topology.kind != SURFACE_TOPOLOGY_NONE)) return false;
-    if (context->active && context->topology.kind ==
-            SURFACE_TOPOLOGY_CUBE_GRID && !cubeRuntimeEnabled) return false;
     SurfaceTopologyVersion expected = WorldTopologyForSurface(context->kind);
     return context->topology.kind == expected.kind &&
            context->topology.version == expected.version;

@@ -1,23 +1,12 @@
-/* Staged cube activation: ordering, coverage wait, rollback and the gate. */
+/* Staged cube activation: ordering, coverage wait, and rollback. */
 #include "world/cube_switch.h"
-#include "world/world_surface_snapshot.h"
+#include <stddef.h>
 
 #include <assert.h>
 #include <stdio.h>
 
-static void TestGateClosedRefuses(void)
-{
-    WorldSetCubeRuntimeEnabled(false);
-    CubeSwitchProgress progress;
-    assert(!CubeSwitchBegin(&progress));
-    assert(CubeSwitchIsTerminal(&progress));
-    assert(!CubeSwitchIsCommitted(&progress));
-    assert(progress.failureStep == 1u);
-}
-
 static void TestHappyPathCommits(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     CubeSwitchProgress progress;
     assert(CubeSwitchBegin(&progress));
     assert(progress.stage == CUBE_SWITCH_IDLE);
@@ -36,12 +25,10 @@ static void TestHappyPathCommits(void)
     assert(CubeSwitchReportCoverage(&progress, true));
     assert(CubeSwitchIsCommitted(&progress));
     assert(CubeSwitchIsTerminal(&progress));
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 static void TestCoverageStallRollsBack(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     CubeSwitchProgress progress;
     assert(CubeSwitchBegin(&progress));
     while (progress.stage != CUBE_SWITCH_READY) assert(CubeSwitchAdvance(&progress));
@@ -54,12 +41,10 @@ static void TestCoverageStallRollsBack(void)
     assert(progress.stage == CUBE_SWITCH_ROLLED_BACK);
     assert(progress.failureStep == 5u);
     assert(!CubeSwitchIsCommitted(&progress));
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 static void TestAbortBeforeCommit(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     CubeSwitchProgress progress;
     assert(CubeSwitchBegin(&progress));
     assert(CubeSwitchAdvance(&progress));
@@ -68,12 +53,10 @@ static void TestAbortBeforeCommit(void)
     assert(!CubeSwitchIsCommitted(&progress));
     /* An aborted switch cannot be revived by advancing. */
     assert(!CubeSwitchAdvance(&progress));
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 static void TestTerminalIsFinal(void)
 {
-    WorldSetCubeRuntimeEnabled(true);
     CubeSwitchProgress progress;
     assert(CubeSwitchBegin(&progress));
     while (!CubeSwitchIsTerminal(&progress)) {
@@ -86,7 +69,6 @@ static void TestTerminalIsFinal(void)
     assert(!CubeSwitchAdvance(&progress));
     assert(!CubeSwitchReportCoverage(&progress, true));
     assert(!CubeSwitchAbort(&progress));
-    WorldSetCubeRuntimeEnabled(false);
 }
 
 static void TestInvalidInput(void)
@@ -101,7 +83,6 @@ static void TestInvalidInput(void)
 
 int main(void)
 {
-    TestGateClosedRefuses();
     TestHappyPathCommits();
     TestCoverageStallRollsBack();
     TestAbortBeforeCommit();

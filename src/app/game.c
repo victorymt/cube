@@ -185,9 +185,6 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     AlbumUiReset();
     WorldSetTerrainMode(mode);
     WorldReset(seed);
-    /* New Homeworlds use cube-grid by default. Save/load installs its own
-     * topology policy before creating a contract. */
-    WorldSetCubeRuntimeEnabled(true);
     if (game->debugControl.terrainHistoryDisabled) {
         TerrainGenerationSetVersion(TERRAIN_GENERATION_VOLCANO_HISTORY - 1u);
     }
@@ -1312,7 +1309,6 @@ static void GameStartWorkers(GameRuntime *game)
         fprintf(stderr, "Warning: ecology worker unavailable; using synchronous updates.\n");
     }
     ChunksConfigureWorkerCount(game->chunkWorkerCount);
-    WorldSetCubeRuntimeEnabled(true);
     GameSyncWorldSurfaceSnapshot(WorldGetSeed());
     if (!ChunksStartGenThread()) {
         fprintf(stderr, "Warning: failed to start chunk worker pool; "

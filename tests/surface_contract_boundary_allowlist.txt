@@ -4,12 +4,10 @@
 src/app/game_coverage_evidence.c|world/chunks_cube.h
 src/app/game_debug_status.c|FindChunk
 src/app/game_debug_status.c|WorldToChunkLocal
-src/app/game_debug_topology.c|SURFACE_TOPOLOGY_CUBE_GRID
 src/app/game_debug_topology.c|world/surface_cube.h
 src/app/game_debug_trace.c|FindChunk
 src/app/game_debug_trace.c|WorldToChunkLocal
 src/app/game_save.c|SURFACE_TOPOLOGY_CUBE_GRID
 src/app/game_stream_audit.c|FindChunk
 src/app/game_stream_audit.c|WorldToChunkLocal
-src/app/game_debug_topology.c|WorldCube
 src/app/game_save.c|WorldCube

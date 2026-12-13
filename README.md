@@ -82,7 +82,8 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
   Only V30 world saves are accepted; V29 and older require a new world.
   The header records independent Homeworld and planetary topology versions.
   Homeworld uses cube-grid/1 and planets use legacy-map/1. Loading rejects a
-  V30 header that specifies legacy-map for Homeworld.
+  V30 header that specifies legacy-map for Homeworld. Fresh worlds and
+  debug travel use the installed policy without an activation switch.
   The regional ecology payload has its own version (V7)
   and retains evicted regional history as well as cached records.
   New worlds use terrain generation version 11, which layers historical

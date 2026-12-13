@@ -6,11 +6,11 @@ Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-vi
 
 ## Current work
 
-**Homeworld cube-grid migration, M5.3.1 complete; M5.4 performance gate failed.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
+**Homeworld cube-grid migration. The December M5.4 rerun failed G4.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
 
 What works today: both legacy-map and cube-grid implement one topology-neutral `SurfaceContract`; the active contract owns the only long-lived cube generation context, and policy declaration accepts independent or mixed per-surface topologies. A fresh normal Homeworld now starts on cube-grid, while planets remain on legacy-map/1. The player lands, walks, picks and edits through the contract, physical coverage drives cube streaming, and cube edits round-trip through V30. Cube-grid has continuous poses, explicit cell/chunk identity, an immutable v9 base generator, shared projected geometry, physical coverage enumeration, and runtime adapters covering generation, in-memory edits, budgeted admission, mesh projection, and render bounds. `ChunksUpdateCubeCoverage` plans retention, eviction, duplicate absorption, stale replacement and nearest-first submission from one physical candidate list before mutating the fixed 625-slot pool. Cube LOD selection now uses the same physical patch distance as admission and draw culling; the main and shadow passes only draw the latest admitted set. `stream.cube.observation_sequence`, target-LOD readiness/missing-section counts and `render.coverage.*` distinguish scheduler observation, target readiness, visibility and actual model submission. M2 aligned cube mesh vertices and frustum bounds with the same section anchor frame, eliminating the remaining vertical stretch in the deterministic Hyprland wall replay. `WorldSurfaceSampleAt` is now the consumer-facing column sample for elevation, waterline, bathymetry, slope and both Home/planet biome identity.
 
-**Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. `surface debug home` and `surface debug cube` both activate Home cube-grid; `surface debug home` no longer creates a legacy baseline.
+**Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
 
 Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84). Every section a decoration stage materializes is now also resolved, so a crown that reaches above the ground shell no longer leaves a section that streaming calls ready and never bases.
 
@@ -24,7 +24,7 @@ Surface skies, fog, cloud color and water reflections now share exposure and imm
 
 | Blocker | Symptom | Owning record |
 |---|---|---|
-| Polar ground coverage | Confirmed a structural limit of the legacy lat/long grid, not an enumeration bug; only the cube migration can fix it | [Cube contract capacity table](docs/cube-contract.md) |
+| Homeworld performance | The center and lower distances exceed the CPU budget. Five sites miss the 300-frame settling target. The seam and corner saturate. | [G4 results](docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) |
 | Cube streaming diagnostics | The map-only `stream audit` can report false missing chunks on cube-grid. Use physical coverage and matching render observations for Homeworld. | [Streaming diagnostics](docs/debug-dsl.md#streaming) |
 
 ## Activation target

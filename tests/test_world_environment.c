@@ -386,8 +386,6 @@ static void TestCubeHeightRoutesToCubeSampling(void)
 {
     cubeSampleHeight = 321;
     cubeSampleOk = true;
-    /* Installation of a cube snapshot requires the runtime gate. */
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy cubePolicy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION },
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION }
@@ -414,7 +412,6 @@ static void TestCubeHeightRoutesToCubeSampling(void)
 
     assert(WorldCurrentSurfaceContract() != NULL);
     assert(WorldInstallSurfaceSnapshot(NULL));
-    WorldSetCubeRuntimeEnabled(false);
     WorldResetTopologyPolicy();
 }
 
@@ -452,7 +449,6 @@ int main(void)
 {
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
-    WorldSetCubeRuntimeEnabled(true);
     TestBlockRegions();
     TestHomeAndNether();
     TestPlanet();

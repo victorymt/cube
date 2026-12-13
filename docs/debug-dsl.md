@@ -882,7 +882,6 @@ load
 map
 map layer liquids on|off
 surface debug home
-surface debug cube
 surface pose LONGITUDE LATITUDE RADIAL YAW PITCH
 surface address FACE U V ALTITUDE YAW PITCH
 surface debug planet temperate|desert|ice|lava|crater SEED
@@ -958,11 +957,8 @@ file next to the PNG. Debug-controlled sessions start with the help overlay
 hidden so visual captures remain unobstructed. `map` toggles the surface map
 and requires an active surface world. `map layer liquids` controls the
 map's water-cave/lava-cavity
-overlay. `surface debug home` switches to Homeworld on cube-grid and opens the
-cube runtime gate; `surface debug cube` is the explicit cube-grid activation
-command. Both roll the gate and policy back if activation fails. A fresh normal
-Homeworld already starts on cube-grid. Homeworld legacy topology is no longer
-accepted. The planet form
+overlay. `surface debug home` returns to Homeworld using the installed policy.
+A fresh Homeworld starts on cube-grid. The planet form
 creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
@@ -993,10 +989,8 @@ successful load. Follow it with state assertions when testing rejection. Late
 payload errors restore the full V30 checkpoint. Neither failed path deletes the
 file or resets caller clocks/input.
 `make test-surface-topology-e2e` runs these checks in a temporary directory.
-The topology fields are read-only. `surface debug home` installs the Home
-cube-grid policy and `surface debug cube` installs an explicit Home cube-grid
-policy as side effects. Legacy Homeworld policy installation is rejected;
-planets remain on legacy-map/1.
+The topology fields are read-only. Neither travel command changes the
+installed policy. V30 rejects a legacy Homeworld. Default planets use legacy-map/1.
 
 `map`, `map layer liquids`, `view`, and `look` report their resulting state in
 their `DEBUG_CONTROL` reply; they do not currently expose dedicated typed

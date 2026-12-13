@@ -779,9 +779,6 @@ static bool GameLoadApplyFile(FILE *file, void *opaque)
     const WorldSaveFormat format = WORLD_SAVE_FORMAT_V30;
     DrainChunkGen();
     UnloadAllSpaceChunks();
-    bool cubePolicy = data.topologyPolicy.home.kind == SURFACE_TOPOLOGY_CUBE_GRID ||
-                      data.topologyPolicy.planets.kind == SURFACE_TOPOLOGY_CUBE_GRID;
-    WorldSetCubeRuntimeEnabled(cubePolicy);
     if (!WorldInstallTopologyPolicy(data.topologyPolicy)) {
         return GameLoadFail(transaction, "Load failed: unsupported surface topology policy.");
     }

@@ -879,7 +879,6 @@ static void TestQueuedCancellationAndCapacity(void)
     Reset();
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot home = {.context = {.active = true,
         .kind = WORLD_SURFACE_HOME, .topology = policy.home, .bodyId = 0u}};
     assert(WorldInstallSurfaceSnapshot(&home));
@@ -945,7 +944,6 @@ static void TestCubeReadinessFollowsCubeColumns(void)
     Reset();
     /* Readiness branches on the installed topology, so a cube snapshot and
      * policy must be in place for the routing to be exercised at all. */
-    WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceTopologyPolicy cubePolicy = {
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION },
         { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION }
@@ -994,7 +992,6 @@ static void TestCubeReadinessFollowsCubeColumns(void)
         assert(SurfaceBlockReadyAt(mapX, radial, mapZ));
     TerrainCubeContextRelease(context);
     assert(WorldInstallSurfaceSnapshot(NULL));
-    WorldSetCubeRuntimeEnabled(false);
     WorldResetTopologyPolicy();
     Reset();
 }

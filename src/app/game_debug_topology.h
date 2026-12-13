@@ -9,13 +9,7 @@
 struct GameRuntime;
 
 void GameDebugTopologyReply(struct GameRuntime *game);
-/* Enters the cube-grid home world. Opens the runtime gate, installs a cube
- * policy and rebuilds the surface; on failure the gate and policy are restored
- * so the legacy world keeps working. */
-bool GameDebugEnterCubeWorld(struct GameRuntime *game);
-/* Selects the explicit debug topology for a direct Home/planet transition.
- * Home selects the legacy baseline; planets remain legacy while the current
- * Home policy is preserved. */
+/* Direct travel uses the installed surface policy. */
 bool GameDebugTransitionSurface(struct GameRuntime *game, bool homeWorld,
                                 SolarBodyStyle style, uint32_t seed);
 bool GameDebugSetSurfacePose(struct GameRuntime *game);

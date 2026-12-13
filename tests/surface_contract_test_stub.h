@@ -61,7 +61,6 @@ static bool InstallTestSurfaceContract(uint32_t bodyId)
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
     bool home = bodyId == 0;
-    if (home) WorldSetCubeRuntimeEnabled(true);
     WorldSurfaceSnapshot snapshot = {
         .context = {
             .active = true,

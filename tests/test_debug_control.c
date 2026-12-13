@@ -426,6 +426,8 @@ static void TestTerrainMapCommands(void)
     assert(DebugControlParseText(&control, "surface debug home") ==
            DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_HOME);
 
+    assert(DebugControlParseText(&control, "surface debug cube") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
     const char *styles[] = { "temperate", "desert", "ice", "lava", "crater" };
     for (int style = 0; style < 5; style++) {
         char command[80];

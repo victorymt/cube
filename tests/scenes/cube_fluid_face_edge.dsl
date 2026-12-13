@@ -6,7 +6,6 @@ wait until game.screen == "playing" timeout 7200
 pause on
 teleport -1209 9 1903 0 0
 pause off
-surface debug cube
 wait until world.surface_topology == "cube-grid" timeout 1800
 wait until stream.cube.active timeout 1800
 wait until stream.surface_ready timeout 1800
@@ -19,4 +18,5 @@ fluid step 30
 fluid inspect -2417 9 1903
 assert fluid.inspect_volume > 0
 assert fluid.loaded_volume == 255
+assert world.surface_topology == "cube-grid" && stream.cube.active
 exit 0

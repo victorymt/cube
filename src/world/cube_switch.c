@@ -1,26 +1,10 @@
 #include "world/cube_switch.h"
-#include "world/world_surface_snapshot.h"
 
 #define CUBE_SWITCH_MAX_COVERAGE_ATTEMPTS 8u
-
-bool CubeSwitchPermitted(void)
-{
-    return WorldCubeRuntimeEnabled();
-}
 
 bool CubeSwitchBegin(CubeSwitchProgress *progress)
 {
     if (!progress) return false;
-    /* The gate keeps the default runtime on the legacy grid. A caller that has
-     * not opened it is asking for a world the rest of the game cannot serve. */
-    if (!WorldCubeRuntimeEnabled()) {
-        *progress = (CubeSwitchProgress){
-            .stage = CUBE_SWITCH_ROLLED_BACK,
-            .coverageAttempts = 0u,
-            .failureStep = 1u
-        };
-        return false;
-    }
     *progress = (CubeSwitchProgress){ .stage = CUBE_SWITCH_IDLE };
     return true;
 }

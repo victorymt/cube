@@ -70,7 +70,7 @@ static bool LegacyPointInsideSolid(Vector3 position)
 
 bool WorldPointInsideSolid(Vector3 position)
 {
-    if (WorldIsSurfaceActive() && WorldCubeRuntimeEnabled() &&
+    if (WorldIsSurfaceActive() &&
         SurfaceContractSupportsPhysicalPose(WorldCurrentSurfaceContract())) {
         return CubePointInsideSolid(position);
     }
