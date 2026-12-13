@@ -39,7 +39,9 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
-- 2026-12-13: Normal, clean-root and sanitizer suites each passed 142 tests after releasing the slab mesh and flood chunk in their fixtures. All 15 `make test-e2e` scripts passed on Hyprland, including the debug normal check sampling the ground below the wall.
+- 2026-12-13: `volcano_water_contact` passed on cube-grid. Body zero accepts lava, water in air cells blocks lava flow, and column and section publication trigger fluid replay. The two basins verify evaporation, parked heat, saved reaction progress and solid rock collision after reload. The equator wall fixture aliased its vent, so the replay now uses distinct cells at (1309, 9, 8) and (1341, 9, 8).
+
+- 2026-12-13: Normal, clean-root and sanitizer suites all passed after releasing the slab mesh and flood chunk in their fixtures. All 15 `make test-e2e` scripts passed on Hyprland, including the debug normal check sampling the ground below the wall.
 
 - 2026-12-13: The legacy surface adapter now accepts planet snapshots only. `test_surface_contract` checks rejection of map Homeworld and preserves the installed generation on a mismatched contract. `make test-architecture` rejects forbidden topology, cube key and map lookup fixtures.
 

@@ -245,7 +245,10 @@ static int EnsureAddress(const LavaContext *ctx, SurfaceAddress address,
 {
     if (!ctx || !ctx->valid || (!ctx->boundary && !ctx->addressBoundary) ||
         !ValidAddress(address) || address.bodyId != ctx->bodyId) return -1;
-    if (BoundaryAt(ctx, address) != LAVA_OPEN) {
+    unsigned water = 0u;
+    if (BoundaryAt(ctx, address) != LAVA_OPEN ||
+        ((ctx->addressWater || ctx->water) &&
+         (!WaterAt(ctx, address, &water) || water))) {
         ledger.blockedTransfers++;
         return -1;
     }
@@ -269,13 +272,18 @@ static int EnsureAddress(const LavaContext *ctx, SurfaceAddress address,
 static int EnsureMap(const LavaContext *ctx, int x, int y, int z,
                      unsigned *hot)
 {
-    if (!ctx || !ctx->valid || !ctx->boundary || !ctx->bodyId ||
+    /* Homeworld owns body 0. The context validity flag guards inactive worlds. */
+    if (!ctx || !ctx->valid || !ctx->boundary ||
         x < -1000000 || x > 1000000 || z < -1000000 || z > 1000000 ||
         y <= -1000000 || y >= 1000000) return -1;
     SurfaceMapCell map = SurfaceCanonicalMapCell((float)x, (float)z);
     x = map.x;
     z = map.z;
-    if (ctx->boundary(x, y, z, ctx->user) != LAVA_OPEN) {
+    /* A water parcel can occupy an air block. It reacts across the face
+       until the last unit evaporates, even if the block type never changes. */
+    unsigned water = 0u;
+    if (ctx->boundary(x, y, z, ctx->user) != LAVA_OPEN ||
+        (ctx->water && (!ctx->water(x, y, z, &water, ctx->user) || water))) {
         ledger.blockedTransfers++;
         return -1;
     }

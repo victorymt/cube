@@ -38,14 +38,16 @@ assert game.screen == "start"
 terrain flat
 start
 wait until game.screen == "playing" timeout 7200
+# Freeze before loading so the restored water cannot flow during streaming.
+pause on
 load
 wait until world.surface_topology == "cube-grid" timeout 1800
 wait until stream.cube.active timeout 1800
-pause on
 wait until stream.surface_ready timeout 1800
 cell inspect 4 12 8
 assert cell.known && cell.block == "Flower"
 assert cell.water_volume == $expected
+assert fluid.loaded_volume == $expected
 exit 0
 DSL
 cp "$save_file" "$load_dir/voxelcraft_save.txt"

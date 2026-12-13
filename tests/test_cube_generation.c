@@ -5,6 +5,7 @@
 #include "world/chunks_cube.h"
 #include "world/cga_voxel.h"
 #include "world/world_cube.h"
+#include "world/world_extension.h"
 #include "world/cube_address_save.h"
 #include "presentation/surface_render_transform.h"
 #include "world/surface_geometry.h"
@@ -839,6 +840,43 @@ static void TestSubmissionFailure(void)
     assert(job.cubeContext == context);
     TerrainCubeContextRelease(context);
     ReleaseChunkGenJob(&job);
+    Reset();
+}
+
+static unsigned loadedColumns, loadedSections;
+
+static void CheckPublishedColumn(Chunk *chunk)
+{
+    assert(chunk->loaded && FindCubeChunk(chunk->cubeKey) == chunk);
+    loadedColumns++;
+}
+
+static void CheckPublishedSection(Chunk *chunk, int sectionY)
+{
+    assert(chunk->loaded && FindCubeChunk(chunk->cubeKey) == chunk);
+    assert(ChunkTerrainSectionIsResolved(chunk, sectionY));
+    loadedSections++;
+}
+
+static void TestCubeLoadNotifications(void)
+{
+    Reset();
+    TerrainCubeContext *context = Context();
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_NEG_Y, 0, 0};
+    WorldInstallExtensionHooks(&(WorldExtensionHooks){
+        .onChunkLoaded = CheckPublishedColumn,
+        .onChunkSectionLoaded = CheckPublishedSection
+    });
+    ChunkGenJob job = Prepare(context, 0, key, CHUNK_GEN_SCOPE_COLUMN, 0);
+    GenerateChunkJobPayload(&job, false);
+    CompleteChunkGenJob(&job);
+    assert(loadedColumns == 1 && loadedSections == 0);
+    job = Prepare(context, 0, key, CHUNK_GEN_SCOPE_SECTION, -128);
+    GenerateChunkJobPayload(&job, false);
+    CompleteChunkGenJob(&job);
+    assert(loadedColumns == 1 && loadedSections == 1);
+    WorldInstallExtensionHooks(NULL);
+    TerrainCubeContextRelease(context);
     Reset();
 }
 
@@ -1963,6 +2001,7 @@ int main(void)
     TestCubeMeshProjection();
     TestIdentityAndLifetime();
     TestSubmissionFailure();
+    TestCubeLoadNotifications();
     TestFailedAndStaleResults();
     TestQueuedCancellationAndCapacity();
     TestCrossFaceDirtyPropagation();

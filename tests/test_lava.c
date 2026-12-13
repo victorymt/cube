@@ -309,8 +309,13 @@ static LavaContext WaterContext(unsigned lava, unsigned water)
 static void TestWaterContact(void)
 {
     LavaContext ctx = WaterContext(1024u, 4u);
+    closed = false;
+    assert(!LavaRuntimeDeposit(&ctx, waterX, waterY, waterZ, 128u, 1450.0));
+    closed = true;
     for (unsigned i = 0; i < 300u; i++) { LavaRuntimeStep(&ctx); Balance(); }
     assert(waterVolume == 0u && LavaRuntimeStats().evaporatedWater == 4u);
+    closed = false;
+    assert(LavaRuntimeDeposit(&ctx, waterX, waterY, waterZ, 128u, 1450.0) == 128u);
 
     ctx = WaterContext(128u, 255u);
     for (unsigned i = 0; i < 300u; i++) { LavaRuntimeStep(&ctx); Balance(); }
@@ -559,8 +564,33 @@ static void TestThermalImport(void)
     Reset();
 }
 
+static void TestHomeworldVent(void)
+{
+    Reset();
+    LavaContext home = Context(), planet = Context();
+    home.bodyId = 0u;
+    home.valid = false;
+    assert(!LavaRuntimeDeposit(&home, 0, 1, 0, 128u, 1450.0));
+    home.valid = true;
+    assert(LavaRuntimeDeposit(&home, 0, 1, 0, 128u, 1450.0) == 128u);
+    assert(LavaRuntimeDeposit(&planet, 0, 1, 0, 256u, 1450.0) == 256u);
+    FILE *file = tmpfile();
+    assert(file && LavaRuntimeSave(file));
+    rewind(file);
+    LavaRuntimeReset();
+    assert(LavaRuntimeLoad(file));
+    fclose(file);
+    LavaCell cell;
+    assert(LavaRuntimeCellAt(home.bodyId, 0, 1, 0, &cell));
+    assert(cell.thermal.volume == 128u);
+    assert(LavaRuntimeCellAt(planet.bodyId, 0, 1, 0, &cell));
+    assert(cell.thermal.volume == 256u);
+    Balance();
+}
+
 int main(void)
 {
+    TestHomeworldVent();
     TestBuriedHeat();
     TestThermalImport();
     TestThermal(); TestHeatExposure(); TestFlowAndCooling(); TestUnknownAndMixing(); TestCapacity();

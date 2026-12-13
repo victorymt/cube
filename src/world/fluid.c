@@ -1720,7 +1720,7 @@ static void FluidWakeLoadedVerticalBoundarySection(
 
 void FluidOnChunkSectionLoaded(Chunk *chunk, int sectionY)
 {
-    if (!chunk || !chunk->loaded || !WorldIsSurfaceActive()) {
+    if (!fluidEditCount || !chunk || !chunk->loaded || !WorldIsSurfaceActive()) {
         return;
     }
     FluidApplyEditsToChunkSection(chunk, sectionY);
@@ -1731,7 +1731,7 @@ void FluidOnChunkSectionLoaded(Chunk *chunk, int sectionY)
 
 void FluidOnChunkLoaded(Chunk *chunk)
 {
-    if (!chunk || !chunk->loaded || !WorldIsSurfaceActive()) return;
+    if (!fluidEditCount || !chunk || !chunk->loaded || !WorldIsSurfaceActive()) return;
     FluidApplyEditsToChunk(chunk);
     if (fluidEditCount == 0u) return;
 

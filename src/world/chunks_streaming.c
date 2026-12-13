@@ -772,10 +772,8 @@ static void CompleteChunkSectionGenJob(ChunkGenJob *job)
         pthread_mutex_unlock(&genMutex);
         return;
     }
-    if (!chunk->cubeGrid) {
-        ApplyEditsToChunkSection(chunk, job->sectionY);
-        WorldNotifyChunkSectionLoaded(chunk, job->sectionY);
-    }
+    if (!chunk->cubeGrid) ApplyEditsToChunkSection(chunk, job->sectionY);
+    WorldNotifyChunkSectionLoaded(chunk, job->sectionY);
     for (int incoming = 0; incoming < job->sectionFloraStructureCount; incoming++) {
         FloraStructureInstance *next = &job->sectionFloraStructures[incoming];
         bool duplicate = false;
@@ -838,8 +836,9 @@ void CompleteChunkGenJob(ChunkGenJob *job)
     chunk->generating = false;
     chunk->loaded = true;
     ChunkIndexInsert(chunk);
+    /* Fluid deltas need the published column and its restored block edits. */
+    WorldNotifyChunkLoaded(chunk);
     if (!chunk->cubeGrid) {
-        WorldNotifyChunkLoaded(chunk);
         MarkChunkAndHorizontalNeighborsDirty(chunk->cx, chunk->cz);
     } else {
         for (int i = 0; i < chunk->sectionCount; i++)

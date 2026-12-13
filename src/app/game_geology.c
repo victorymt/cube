@@ -208,10 +208,18 @@ static bool LavaSolidifyAt(int x, int y, int z, void *user)
     WorldSurfaceContext s = WorldCurrentSurfaceContext();
     LavaCell cell;
     if (!LavaRuntimeCellAt(s.bodyId, x, y, z, &cell)) return false;
+    BlockType rock = RockBlock(LavaRockForMaterial(cell.material, cell.thermal.volume));
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
     solidifying = true;
-    bool ok = SetBlockNoUndoFromSource(x - s.originX, y, z - s.originZ,
-                                      RockBlock(LavaRockForMaterial(cell.material, cell.thermal.volume)),
-                                      WORLD_MUTATION_ENVIRONMENT);
+    bool ok;
+    if (SurfaceContractSupportsPhysicalCoverage(contract)) {
+        SurfaceAddress address = SurfaceAddressFromMapCoordinates(
+            s.bodyId, (float)x, (float)z, y);
+        ok = SurfaceContractCellWrite(contract, address, WorldCellFromLegacyBlock(rock));
+    } else {
+        ok = SetBlockNoUndoFromSource(x - s.originX, y, z - s.originZ,
+                                      rock, WORLD_MUTATION_ENVIRONMENT);
+    }
     solidifying = false;
     if (ok) VolcanoRuntimeSolidifiedSource(s.bodyId, x, y, z);
     return ok;

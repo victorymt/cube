@@ -1706,7 +1706,9 @@ isolated runtime directories, replies, traces and screenshots. Every geology
 tick executes five lava and ash steps; its weather sample time stays frozen during the
 command. Water flow does not advance with `geology step`; use explicit `fluid step`
 when testing transport. Unloaded contacts park without offline catch-up.
-After `load`, use `stream wait` before inspecting water or stepping reactions.
+To compare saved water exactly, issue `pause on` before `load`, then use
+`stream wait` before inspecting water or stepping reactions. Loading wakes
+fluid neighbors. An unpaused world can move water during the wait.
 Water and ordinary block writes cannot overwrite an ash/lava/partial-solid
 overlay. Left-click collection removes an ash layer or an ambient-cooled rock
 cell by its actual volume.
