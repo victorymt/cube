@@ -45,7 +45,7 @@ printf '%s\n' 'water section e2e passed (descent and save/load)'
 
 # Pin both views to the same headland. An absent depth resolve gives the
 # shoal and the channel the same colour, even when the water pass runs.
-for scene in side rain ridge; do
+for scene in side rain ridge revisit; do
     "$repo/scripts/run-scene.sh" --binary "$binary" \
         --scene-file "$repo/docs/visual/pine-bay-$scene.dsl" \
         --run-dir "$runtime/$scene"

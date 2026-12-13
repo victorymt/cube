@@ -801,6 +801,8 @@ Runtime values are sampled when an expression is evaluated:
 
 `target.*` follows the interaction rig's forward direction; assigning a different entity rig to the render slot does not redirect player selection.
 
+The [Pine Bay revisit](visual/pine-bay-revisit.dsl) compares `render.coverage.*` after two arrivals. A cube focus jump wider than the one-column hysteresis band starts a fresh LOD selection. Continuous movement retains the previous target within the band, including across the longitude wrap.
+
 ### Note on the `stream.cube.*` rows above
 
 Those fields report the **last successful** coverage observation and keep the

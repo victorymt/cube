@@ -1,7 +1,10 @@
 #include "world/chunks_internal.h"
+#include "world/surface_topology.h"
 
 static uint64_t chunkLodTargetChanges = 0u;
 static bool chunkLodCoarseAllowed = false;
+static Vector3 previousCubeFocus;
+static bool haveCubeFocus;
 static ChunkRenderCoverageStats committedRenderCoverage;
 static uint64_t renderCoverageFrameSequence = 0u;
 
@@ -187,6 +190,18 @@ static void QueueChunkLodTarget(Chunk *chunk, ChunkLodLevel target)
 void ChunksUpdateLodTargets(Vector3 focusPosition, bool coarseAllowed)
 {
     chunkLodCoarseAllowed = coarseAllowed;
+    if (!isfinite(focusPosition.x) || !isfinite(focusPosition.z)) return;
+
+    // A jump wider than the hysteresis band has no continuous approach.
+    // Compare positions on the sphere so a map wrap or rebase is still a step.
+    Vector3 focus = SurfaceDirectionFromMapCoordinates(
+        WorldSurfaceMapOriginX() + focusPosition.x,
+        WorldSurfaceMapOriginZ() + focusPosition.z);
+    float band = CHUNK_SIZE * CHUNK_LOD_HYSTERESIS / SURFACE_RADIUS_BLOCKS;
+    bool continuous = haveCubeFocus &&
+        Vector3DistanceSqr(focus, previousCubeFocus) <= band * band;
+    previousCubeFocus = focus;
+    haveCubeFocus = true;
 
     for (int index = 0; index < MAX_ACTIVE_CHUNKS; index++) {
         Chunk *chunk = &chunks[index];
@@ -197,8 +212,8 @@ void ChunksUpdateLodTargets(Vector3 focusPosition, bool coarseAllowed)
                                             &minimumDistance, &distance))
             continue;
         ChunkLodLevel previous = ChunkLodSanitize(chunk->targetLod);
-        ChunkLodLevel next = ChunkLodSelect(
-            previous, chunk->lodInitialized, distance, coarseAllowed);
+        bool useHistory = chunk->lodInitialized && (!chunk->cubeGrid || continuous);
+        ChunkLodLevel next = ChunkLodSelect(previous, useHistory, distance, coarseAllowed);
         if (chunk->lodInitialized && previous != next) {
             chunkLodTargetChanges++;
         }
@@ -288,6 +303,7 @@ ChunkRenderCoverageStats ChunksGetRenderCoverageStats(void)
 
 void ChunksResetLodState(void)
 {
+    haveCubeFocus = false;
     chunkLodTargetChanges = 0u;
     chunkLodCoarseAllowed = false;
     committedRenderCoverage = (ChunkRenderCoverageStats){ 0 };

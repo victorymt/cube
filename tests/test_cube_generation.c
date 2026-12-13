@@ -1530,6 +1530,39 @@ static void TestCubeLodUsesPhysicalCoverageDistance(void)
     Reset();
 }
 
+static void TestCubeLodHistoryFollowsContinuousMotion(void)
+{
+    Reset();
+    Chunk *chunk = &chunks[0];
+    *chunk = (Chunk){.loaded = true, .cubeGrid = true,
+        .cubeKey = {0, SURFACE_FACE_POS_X, 128, 128}};
+    // Find the first step beyond the exact ring on the equator.
+    Vector3 focus = {0};
+    double minimum;
+    int distance;
+    for (;;) {
+        assert(ChunkPhysicalDistanceFromFocus(chunk, focus, &minimum, &distance));
+        if (distance == CHUNK_LOD_EXACT_MAX_DISTANCE + 1) break;
+        focus.x++;
+        assert(focus.x < 160);
+    }
+    Vector3 nearby = {focus.x - 1, 0, 0};
+    ChunksTestUpdateLodTargets(nearby, true);
+    assert(chunk->targetLod == CHUNK_LOD_EXACT);
+    // Crossing the longitude wrap and changing altitude is still one step.
+    ChunksTestUpdateLodTargets((Vector3){focus.x - SURFACE_EQUATOR_BLOCKS, 80, 0}, true);
+    assert(chunk->targetLod == CHUNK_LOD_EXACT);
+    ChunksTestUpdateLodTargets((Vector3){0}, true);
+    ChunksTestUpdateLodTargets(focus, true);
+    assert(chunk->targetLod == CHUNK_LOD_HALF);
+    ChunksTestUpdateLodTargets(nearby, true);
+    assert(chunk->targetLod == CHUNK_LOD_HALF);
+    ChunksTestUpdateLodTargets((Vector3){focus.x + 32, 0, 0}, true);
+    ChunksTestUpdateLodTargets(nearby, true);
+    assert(chunk->targetLod == CHUNK_LOD_EXACT);
+    Reset();
+}
+
 static void TestCubeMeshHalo(void)
 {
     Reset();
@@ -2096,6 +2129,7 @@ int main(void)
     TestPhysicalCoverage();
     TestCubeModelResidency();
     TestCubeLodUsesPhysicalCoverageDistance();
+    TestCubeLodHistoryFollowsContinuousMotion();
     TestCubeCoverageFollowsDistantFocus();
     TestCubeMeshHalo();
     TestCubeMeshProjection();
