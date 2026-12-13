@@ -45,7 +45,7 @@ printf '%s\n' 'water section e2e passed (descent and save/load)'
 
 # Pin both views to the same headland. An absent depth resolve gives the
 # shoal and the channel the same colour, even when the water pass runs.
-for scene in side rain; do
+for scene in side rain ridge; do
     "$repo/scripts/run-scene.sh" --binary "$binary" \
         --scene-file "$repo/docs/visual/pine-bay-$scene.dsl" \
         --run-dir "$runtime/$scene"
@@ -58,26 +58,41 @@ sys.path.insert(0, str(Path(sys.argv[1]) / 'tests'))
 from validate_png import decode_png
 
 
-def water_patches(scene):
+def image_patch(scene):
     image, = (Path(sys.argv[2]) / scene / 'screenshots').glob('*.png')
     width, height, stride, rows = decode_png(image)
     assert (width, height) == (1280, 720)
 
-    def mean(x0, x1):
-        # The shelf at left and the channel below the gap between the stacks.
+    def mean(x0, x1, y0=525, y1=585):
         return tuple(sum(rows[y][x*stride + c] for x in range(x0, x1)
-                         for y in range(525, 585)) / (60 * (x1 - x0))
+                         for y in range(y0, y1)) / ((y1 - y0) * (x1 - x0))
                      for c in range(3))
+    return mean
 
-    return mean(80, 210), mean(425, 555)
 
-
-shoal, channel = water_patches('side')
-rain_shoal, rain_channel = water_patches('rain')
+clear = image_patch('side')
+rain = image_patch('rain')
+shoal, channel = clear(80, 210), clear(425, 555)
+rain_shoal, rain_channel = rain(80, 210), rain(425, 555)
 if not (shoal[1] > channel[1] + 55 and shoal[1] > shoal[0] + 35
         and channel[2] > channel[1] + 20):
     raise SystemExit(f'water depth gradient missing: {shoal=} {channel=}')
 if rain_shoal[1] >= shoal[1] - 25 or rain_channel[2] >= channel[2] - 10:
     raise SystemExit(f'storm response missing: {rain_shoal=} {rain_channel=}')
 print('Pine Bay depth and rain image checks passed')
+
+# The right headland used to have sky showing through it. Check the blue
+# channel against open sky, and the distant sea against the channel below.
+sky = clear(170, 250, 278, 296)
+headland = clear(1195, 1218, 291, 317)
+sea = clear(70, 210, 337, 375)
+if not (sky[2] - headland[2] > 20 and channel[2] + 30 < sea[2] < sky[2] - 15):
+    raise SystemExit(f'coastal horizon missing: {sky=} {headland=} {sea=} {channel=}')
+ridge = image_patch('ridge')
+behind = ridge(20, 100, 285, 301)
+crest = ridge(260, 350, 305, 322)
+slope = ridge(0, 140, 358, 410)
+if not (behind[2] - crest[2] > 6 and crest[2] - slope[2] > 30 and slope[1] > slope[0] + 15):
+    raise SystemExit(f'inland relief missing: {behind=} {crest=} {slope=}')
+print('Pine Bay horizon and ridge checks passed')
 PY

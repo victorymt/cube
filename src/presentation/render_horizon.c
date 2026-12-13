@@ -20,6 +20,7 @@ typedef struct HorizonPoint {
     bool valid;
     Vector3 planet;
     Color albedo;
+    Vector3 normal;
 } HorizonPoint;
 
 typedef struct HorizonGrid {
@@ -89,7 +90,8 @@ static void SampleGrid(HorizonGrid *grid, const SurfaceContract *contract, int *
         float height = sample.waterDepth > 0 ? sample.waterSurface : sample.elevation + 1;
         *point = (HorizonPoint){ x, z, true,
             Vector3Scale(Vector3Normalize(ray), SURFACE_RADIUS_BLOCKS + height),
-            BaseColor(sample) };
+            BaseColor(sample), { 0, 0, 0 } };
+        if (sample.waterDepth > 0) point->normal = Vector3Normalize(ray);
     }
     grid->complete = true;
 }
@@ -98,9 +100,36 @@ typedef struct HorizonVertex {
     Vector3 p;
     Color color;
     bool valid;
+    unsigned outside;
 } HorizonVertex;
 
-static HorizonVertex Project(const HorizonPoint *point, const SurfaceFrame *view,
+static Vector3 TerrainNormal(HorizonPoint *point)
+{
+    if (Vector3LengthSqr(point->normal) > 0) return point->normal;
+    HorizonPoint *east = PointAt(active, point->x + 1, point->z);
+    HorizonPoint *north = PointAt(active, point->x, point->z + 1);
+    if (!Matches(east, point->x + 1, point->z) || !Matches(north, point->x, point->z + 1))
+        return Vector3Normalize(point->planet);
+    Vector3 normal = Vector3Normalize(Vector3CrossProduct(
+        Vector3Subtract(east->planet, point->planet),
+        Vector3Subtract(north->planet, point->planet)));
+    if (Vector3DotProduct(normal, point->planet) < 0) normal = Vector3Negate(normal);
+    point->normal = normal;
+    return normal;
+}
+
+// A quad can safely be discarded only if all four corners lie outside
+// the same clip plane. Keep straddling quads for the GPU to clip.
+static unsigned OutsidePlanes(Vector3 p, const Matrix *m)
+{
+    float x = m->m0*p.x + m->m4*p.y + m->m8*p.z + m->m12;
+    float y = m->m1*p.x + m->m5*p.y + m->m9*p.z + m->m13;
+    float w = m->m3*p.x + m->m7*p.y + m->m11*p.z + m->m15;
+    return (x < -w) | ((x > w) << 1) | ((y < -w) << 2) | ((y > w) << 3);
+}
+
+static HorizonVertex Project(HorizonPoint *point, const SurfaceFrame *view,
+                             const Matrix *clip, Vector3 sun,
                              Vector3 camera, float radius, const WorldLightingState *light)
 {
     Vector3 p = SurfaceFramePlanetToLocal(view, point->planet);
@@ -109,13 +138,16 @@ static HorizonVertex Project(const HorizonPoint *point, const SurfaceFrame *view
     // must stay below the transparent water pass even at grazing angles.
     float overlap = Clamp((radius - range)/(radius*0.42f), 0, 1);
     p.y -= 1.5f + 40*overlap*overlap;
-    float daylight = Clamp(light->ambientStrength + light->directStrength*0.20f, 0.1f, 1);
+    if (range <= radius*0.42f) return (HorizonVertex){ 0 };
+    float diffuse = fmaxf(0, Vector3DotProduct(TerrainNormal(point), sun));
+    float daylight = Clamp(light->ambientStrength*0.80f + light->directStrength*diffuse*0.24f, 0.1f, 1);
     Color base = ColorLerp(BLACK, point->albedo, daylight);
-    float haze = 1 - expf(-fmaxf(range - light->fogStart, 0)*light->fogDensity);
+    float distance = sqrtf(range*range + (p.y-camera.y)*(p.y-camera.y));
+    float haze = 1 - expf(-fmaxf(distance - light->fogStart, 0)*light->fogDensity);
     Color color = ColorLerp(base, light->fogColor, haze);
     p.x += camera.x;
     p.z += camera.z;
-    return (HorizonVertex){ p, color, range > radius*0.42f };
+    return (HorizonVertex){ p, color, true, OutsidePlanes(p, clip) };
 }
 
 static void Emit(HorizonVertex v)
@@ -165,6 +197,9 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
         }
     }
     float radius = (float)distanceChunks * CHUNK_SIZE;
+    Vector3 sun = Vector3Subtract(SurfaceFrameLocalToPlanet(&view, lighting->sunDirection),
+                                  view.origin);
+    Matrix clip = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
     HorizonVertex rows[2][SIDE];
     bool drawing = false;
     for (int j = 0; j < SIDE; j++) {
@@ -172,10 +207,13 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
         for (int i = 0; i < SIDE; i++) {
             int x = cx + i - HALF, z = cz + j - HALF;
             HorizonPoint *point = PointAt(grid, x, z);
-            row[i] = Matches(point, x, z) ? Project(point, &view, camera, radius, lighting)
-                                          : (HorizonVertex){ 0 };
+            row[i] = Matches(point, x, z)
+                ? Project(point, &view, &clip, sun, camera, radius, lighting)
+                : (HorizonVertex){ 0 };
             if (!i || !j || !row[i].valid || !row[i-1].valid ||
                 !prev[i].valid || !prev[i-1].valid) continue;
+            if (row[i].outside & row[i-1].outside & prev[i].outside & prev[i-1].outside)
+                continue;
             if (!drawing) {
                 rlDrawRenderBatchActive();
                 rlDisableBackfaceCulling();

@@ -768,8 +768,23 @@ static void GameRenderBackground(GameRuntime *game,
                                  const GameFrameView *frame)
 {
     ClearBackground(frame->skyTop);
-    DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
-                           frame->skyTop, frame->skyHorizon);
+    if (frame->environmentSample.distantTerrain) {
+        Vector3 look = Vector3Subtract(game->camera.target, game->camera.position);
+        // The vertical vanishing angle tracks the camera pitch. Clamp the
+        // gradient outside the viewport for near-vertical views.
+        float horizontal = hypotf(look.x, look.z);
+        float scale = horizontal * tanf(game->camera.fovy * DEG2RAD * 0.5f);
+        int span = GetScreenHeight();
+        int horizon = (int)roundf(span * Clamp(0.5f + 0.5f*look.y/fmaxf(scale, 0.001f), 0, 2));
+        if (horizon < span)
+            DrawRectangle(0, horizon, GetScreenWidth(), span - horizon, frame->skyHorizon);
+        if (horizon > 0 && horizon < 2*span)
+            DrawRectangleGradientV(0, horizon - span, GetScreenWidth(), span,
+                                   frame->skyTop, frame->skyHorizon);
+    } else {
+        DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
+                               frame->skyTop, frame->skyHorizon);
+    }
     if (!frame->underwater) {
         DrawPlanetAtmosphereSky(&game->camera, &frame->planetLight,
                                 &frame->planetObservation,

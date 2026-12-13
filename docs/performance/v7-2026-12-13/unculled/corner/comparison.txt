@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/corner
+perf-compare: candidate 3 report(s) under docs/performance/v7-2026-12-13/unculled/corner
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               13.363     6.302       14.307      0.944  within noise
+cpu_update_p95_ms               6.916     0.120        6.863     -0.053  within noise
+cpu_draw_p95_ms                 7.499     5.870        8.433      0.934  within noise
+upload_p95_ms                   0.217     0.018        0.192     -0.025  improvement
+gpu_frame_p95_ms                6.876     5.264        7.815      0.939  within noise
+gpu_samples                   600.000     0.000      600.000      0.000  no baseline variation
+instrumented_draw_calls    679043.000  1591.000   682985.000   3942.000  regression
+visible_chunks            1028400.000     0.000  1028400.000      0.000  no baseline variation
+estimated_mesh_bytes_peak 80284032.000     0.000 80284032.000      0.000  no baseline variation
+process_peak_rss_bytes   568631296.000 9973760.000 568590336.000 -40960.000  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7       14.307  under budget, inside noise of the limit
+cpu_update_p95_ms                   8        6.863  under budget
+cpu_draw_p95_ms                     8        8.433  over budget
+upload_p95_ms                       2        0.192  under budget
+gpu_frame_p95_ms                 16.7        7.815  under budget
+
+perf-compare: 10 metric(s) compared, 1 regression(s)

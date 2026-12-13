@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/side
+perf-compare: candidate 3 report(s) under docs/performance/v7-2026-12-13/recheck/side
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.193     0.038        6.633      0.440  regression
+cpu_update_p95_ms               2.672     0.008        2.656     -0.016  improvement
+cpu_draw_p95_ms                 3.561     0.031        4.001      0.440  regression
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                3.933     0.035        4.365      0.432  regression
+gpu_samples                   600.000     0.000      600.000      0.000  no baseline variation
+instrumented_draw_calls    358454.000     6.000   359070.000    616.000  regression
+visible_chunks             354600.000     0.000   354600.000      0.000  no baseline variation
+estimated_mesh_bytes_peak 39936384.000     0.000 39936384.000      0.000  no baseline variation
+process_peak_rss_bytes   462536704.000 8556544.000 471711744.000 9175040.000  regression
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.633  under budget
+cpu_update_p95_ms                   8        2.656  under budget
+cpu_draw_p95_ms                     8        4.001  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        4.365  under budget
+
+perf-compare: 10 metric(s) compared, 5 regression(s)

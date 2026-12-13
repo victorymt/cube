@@ -566,6 +566,17 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/v7-2026-12-13/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/v7-2026-12-13/samples.tsv",
+        "docs/performance/v7-2026-12-13/final/side/comparison.txt",
+        "docs/performance/v7-2026-12-13/final/rain/comparison.txt",
+        "docs/performance/v7-2026-12-13/final/center/comparison.txt",
+        "docs/performance/v7-2026-12-13/final/corner/comparison.txt"
+      ]
+    },
     "docs/performance/hidden-2026-12-13/README.md": {
       "tier": "record",
       "trackCode": false,

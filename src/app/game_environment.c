@@ -293,6 +293,10 @@ static void GameBuildFrameEnvironmentSample(GameRuntime *game,
                         (int)floorf(game->camera.position.x),
                         (int)floorf(game->camera.position.z)),
         .viewDistanceChunks = frame->effectiveRenderDistance,
+        .distantTerrain = environmentScene == ENVIRONMENT_SCENE_HOME &&
+            HomeWorldSurfaceIsActive() && WorldTerrainMode() == TERRAIN_VARIED &&
+            frame->spaceFade <= 0.05f && !frame->underwater &&
+            game->debugControl.renderDebugMode == RENDER_DEBUG_MODE_FINAL,
         .underwaterDepth = underwaterDepth,
         .underwater = frame->underwater,
         .sheltered = sheltered,

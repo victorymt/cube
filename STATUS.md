@@ -48,6 +48,8 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: [V7.2](docs/performance/v7-2026-12-13/README.md) passed the Pine Bay image checks. Clear and wet views cost more CPU draw and GPU time than the hidden baseline. One settled clear view drew 459 sections instead of 460. The cause remains open.
+
 - 2026-12-13: Homeworld now samples distant ridges and water from the active surface contract. `test_render_horizon` checks a 620-frame traverse and cache replacement. The Pine Bay water replay passed in clear weather and rain.
 
 - 2026-12-13: `make test-cube-v30-reload-e2e` passed. The replay visits the original edit site, waits for the exact cell to load, and verifies Glass in a fresh process before replacing it. The separate flower and water replay retained volume 128.

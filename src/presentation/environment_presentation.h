@@ -26,6 +26,7 @@ typedef struct EnvironmentPresentationInput {
     float atmosphereFade;
     float altitude;
     int viewDistanceChunks;
+    bool distantTerrain;
     float underwaterDepth;
     bool underwater;
     bool sheltered;

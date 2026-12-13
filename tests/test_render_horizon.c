@@ -7,6 +7,7 @@
 #include "world/world_surface_snapshot.h"
 #include "world/world_state.h"
 #include "rlgl.h"
+#include "raymath.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -16,6 +17,9 @@ static uint64_t generation = 1;
 static int samples, vertices, draws;
 static unsigned faces;
 static bool drawing, twoSided;
+static Matrix projection = { .m15 = 1 };
+Matrix rlGetMatrixProjection(void) { return projection; }
+Matrix rlGetMatrixModelview(void) { return MatrixIdentity(); }
 static TerrainMode terrain = TERRAIN_VARIED;
 WorldSurfaceContext WorldCurrentSurfaceContext(void) { return world; }
 uint64_t WorldCurrentGeneration(void) { return generation; }
@@ -78,6 +82,18 @@ int main(void)
     DrawSurfaceHorizon(camera, 8, &light);
     assert(samples == 65*65 && draws == oldDraws+1);
     assert(vertices > 20000 && vertices % 6 == 0);
+    int allVertices = vertices;
+    // Restrict the clip volume to one side of the camera in world space.
+    projection = (Matrix){ .m0 = 1.0f/512, .m12 = 1.0f - camera.x/512, .m15 = 1 };
+    vertices = 0;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(vertices > allVertices*0.45f && vertices < allVertices*0.55f);
+    projection = (Matrix){ .m12 = 2, .m15 = 1 };
+    vertices = 0;
+    oldDraws = draws;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(!vertices && draws == oldDraws);
+    projection = (Matrix){ .m15 = 1 };
     camera.x += 16;
     DrawSurfaceHorizon(camera, 8, &light);
     assert(samples == 65*65 + 65);

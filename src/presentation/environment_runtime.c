@@ -26,6 +26,7 @@ EnvironmentPresentationInput EnvironmentPresentationInputForSample(
     input.atmosphereFade = sample->atmosphereFade;
     input.altitude = sample->altitude;
     input.viewDistanceChunks = sample->viewDistanceChunks;
+    input.distantTerrain = sample->distantTerrain;
     input.underwaterDepth = sample->underwaterDepth;
     input.underwater = sample->underwater;
     input.sheltered = sample->sheltered;

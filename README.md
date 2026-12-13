@@ -17,6 +17,8 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
 - Cube-native Homeworld trees generate deterministic roots, taxon-selected
   shapes and cross-face crowns before CGA, then render through the wind-aware
   flora mesh path
+- Distant ridges and water follow Homeworld terrain beyond the streamed chunks.
+  See the [Pine Bay comparison](docs/visual/pine-bay-horizon.jpg) for clear and rainy views.
 - Caves and ore veins (coal, copper, iron, gold, diamond) underground, plus a
   bedrock floor; desert cacti and frozen ponds in low snow valleys
 - Day/night cycle (4-minute loop) with animated sky, sun, moon, stars, clouds,

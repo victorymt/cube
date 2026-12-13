@@ -35,6 +35,13 @@ static void ApplyLocalVisibilityFog(EnvironmentPresentationState *state,
 
     float chunks = (float)input->viewDistanceChunks;
     if (chunks > 12.0f) chunks = 12.0f;
+    // With a continuous horizon the local chunk edge no longer has to
+    // disappear in opaque fog. Add the weather extinction to the clear air.
+    if (input->scene == ENVIRONMENT_SCENE_HOME && input->distantTerrain) {
+        state->fogStart = fminf(state->fogStart, 9.0f * chunks);
+        state->fogDensity += 0.006f + 0.05f / chunks;
+        return;
+    }
     float fogEnd = chunks * 16.0f * 1.41421356f + 8.0f;
     float fogStart = fogEnd * 0.52f;
     float fadeDistance = fmaxf(fogEnd - fogStart, 1.0f);

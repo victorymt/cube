@@ -53,6 +53,7 @@ static EnvironmentRuntimeSample RainSample(void)
 static void TestInputAssembly(void)
 {
     EnvironmentRuntimeSample sample = RainSample();
+    sample.distantTerrain = true;
     EnvironmentPresentationInput input =
         EnvironmentPresentationInputForSample(&sample);
     assert(input.scene == ENVIRONMENT_SCENE_PLANET);
@@ -65,6 +66,7 @@ static void TestInputAssembly(void)
     assert(input.atmosphereFade == sample.atmosphereFade);
     assert(input.altitude == sample.altitude);
     assert(input.viewDistanceChunks == sample.viewDistanceChunks);
+    assert(input.distantTerrain);
     assert(input.forest && input.nearWater);
     assert(!input.underwater && !input.sheltered && !input.shipInterior);
     assert(input.tornado.active);

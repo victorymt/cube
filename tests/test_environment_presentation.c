@@ -154,6 +154,19 @@ static void TestLocalVisibilityFog(void)
     assert(near.fogDensity > 0.0f);
     assert(near.fogStart < far.fogStart);
     assert(near.fogDensity > far.fogDensity);
+    input.distantTerrain = true;
+    EnvironmentPresentationState ridge = EnvironmentPresentationEvaluate(&input);
+    assert(ridge.fogDensity > 0 && ridge.fogDensity < far.fogDensity);
+    input.viewDistanceChunks = 1;
+    EnvironmentPresentationState shortView = EnvironmentPresentationEvaluate(&input);
+    assert(shortView.fogDensity > ridge.fogDensity && shortView.fogStart < ridge.fogStart);
+    input.viewDistanceChunks = 4;
+    input.weather = (WeatherVisualState){ .active = true, .fogDensity = 0.6f,
+                                         .precipitationVeil = 0.7f };
+    assert(EnvironmentPresentationEvaluate(&input).fogDensity > ridge.fogDensity);
+    input.weather = (WeatherVisualState){ 0 };
+    input.scene = ENVIRONMENT_SCENE_PLANET;
+    assert(EnvironmentPresentationEvaluate(&input).fogDensity == far.fogDensity);
     input.scene = ENVIRONMENT_SCENE_SPACE;
     EnvironmentPresentationState space =
         EnvironmentPresentationEvaluate(&input);
