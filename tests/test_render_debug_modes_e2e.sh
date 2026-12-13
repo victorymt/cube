@@ -74,7 +74,8 @@ def center_mean(report):
     width, height, bytes_per_pixel, rows = decode_png(report.with_suffix(".png"))
     sums = [0, 0, 0]
     count = 0
-    for y in range(height * 25 // 100, height * 70 // 100):
+    # Below the wall and horizon, above the hotbar in the pinned flat scene.
+    for y in range(height * 62 // 100, height * 82 // 100):
         row = rows[y]
         for x in range(width * 15 // 100, width * 85 // 100):
             offset = x * bytes_per_pixel

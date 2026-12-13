@@ -51,6 +51,7 @@ static void TestFloodRemovalPreservesWater(void)
     assert(ChunkGetLocalWaterVolume(chunk, 1, 1, 1) == 255u);
     assert(chunk->floraStructureCount == 0);
     assert(ChunksGetFloraFloodStats().dead == 1u);
+    ChunkClearBlockStorage(chunk);
     memset(chunks, 0, sizeof(chunks));
     ChunkIndexReset();
 }

@@ -39,6 +39,8 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: Normal, clean-root and sanitizer suites each passed 142 tests after releasing the slab mesh and flood chunk in their fixtures. All 15 `make test-e2e` scripts passed on Hyprland, including the debug normal check sampling the ground below the wall.
+
 - 2026-12-13: The legacy surface adapter now accepts planet snapshots only. `test_surface_contract` checks rejection of map Homeworld and preserves the installed generation on a mismatched contract. `make test-architecture` rejects forbidden topology, cube key and map lookup fixtures.
 
 - 2026-12-13: [Shared render item measurements](docs/performance/frame-items-2026-12-13/medians.tsv) improved the CPU frame and draw p95 medians at the seam, corner and pole. Main and shadow counts matched the baseline on corresponding passes. The corner remains over the frame, update and draw budgets. Neither saturated view settled during sampling.

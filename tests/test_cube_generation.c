@@ -1528,6 +1528,7 @@ static void TestCubeSectionStaysInItsSlab(void)
     /* One block tall, encoded in the anchor frame: y must be about 0..1. */
     fprintf(stderr, "SLAB y=[%.2f,%.2f]\n", (double)lo, (double)hi);
     assert(lo > -0.5f && hi < 1.5f);
+    FreeMeshData(&job->mesh);
     free(job);
 }
 
