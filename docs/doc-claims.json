@@ -579,6 +579,15 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/windmill-2026-12-13/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/windmill-2026-12-13/medians.tsv",
+        "docs/performance/windmill-2026-12-13/recheck/medians.tsv",
+        "docs/visual/pine-bay-windmill.dsl"
+      ]
+    },
     "docs/performance/rocks-2026-12-13/README.md": {
       "tier": "record",
       "trackCode": false,

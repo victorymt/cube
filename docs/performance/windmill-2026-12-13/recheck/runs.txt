@@ -1,0 +1,6 @@
+2026-12-13T22:10:22+08:00 baseline corner 1
+2026-12-13T22:10:28+08:00 candidate corner 1
+2026-12-13T22:10:34+08:00 candidate corner 2
+2026-12-13T22:10:40+08:00 baseline corner 2
+2026-12-13T22:10:45+08:00 baseline corner 3
+2026-12-13T22:10:54+08:00 candidate corner 3

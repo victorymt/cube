@@ -1,0 +1,16 @@
+perf-compare: baseline  3 report(s) under docs/performance/windmill-2026-12-13/baseline/seam
+perf-compare: candidate 3 report(s) under docs/performance/windmill-2026-12-13/candidate/seam
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                5.768     1.847        5.758     -0.010  within noise
+cpu_update_p95_ms               3.982     0.258        3.990      0.008  within noise
+cpu_draw_p95_ms                 2.119     1.578        2.069     -0.050  within noise
+upload_p95_ms                   0.169     0.030        0.162     -0.007  within noise
+gpu_frame_p95_ms                1.697     1.160        1.751      0.054  within noise
+first_settled_frame           288.000     3.000      286.000     -2.000  within noise
+estimated_mesh_bytes_peak 53554368.000     0.000 53554368.000      0.000  no baseline variation
+process_peak_rss_bytes   466997248.000 11341824.000 467632128.000 634880.000  within noise
+
+perf-compare: 8 metric(s) compared, 0 regression(s)
+
+G4 pass

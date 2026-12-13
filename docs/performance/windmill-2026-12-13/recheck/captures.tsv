@@ -1,0 +1,7 @@
+site	build	run	sha256	coverage.cube.requested	coverage.cube.admitted	coverage.cube.ready	coverage.cube.local_terrain_ready	render.coverage.main_target_lod_missing_sections	render.coverage.main_drawn_sections	render.coverage.main_solid_draws	render.coverage.main_solid_triangles	render.coverage.main_water_triangles	render.coverage.main_flora_triangles	render.windmill.visible	render.windmill.shadows	render.graphics_quality
+corner	baseline	1	e4f5f8f102efb28532e5208664e72509f8e4ec7fff0c9ac321cbb59dd2fe24bc	1342	625	625	true	0	1101	926	406946	41306	588	-	-	Medium
+corner	baseline	2	292fc347078f5098a71ae436bfdc2f8f1fdcb3440e7f063c7938e5e14c11a524	1342	625	625	true	0	1101	926	406946	41306	588	-	-	Medium
+corner	baseline	3	93b0a3f6b38ed6201c38a9a5970385cbae97ae3180744f526f5a8bfd8f1e761f	1342	625	625	true	0	1101	926	406946	41306	588	-	-	Medium
+corner	candidate	1	39219d4ca30eaf8ff284ff809085b6b31b2f0eafc163c606768397b3737578f2	1342	625	625	true	0	1101	926	406946	41306	588	0	0	Medium
+corner	candidate	2	4da26d2e6a56a00d36cb010a495580a1c29f2edc74441e22dbc7c7febb2aa7bc	1342	625	625	true	0	1101	926	406946	41306	588	0	0	Medium
+corner	candidate	3	aea460efb7a3b2a50e3ad05434a90624d46db35fe6ec6f4ab52c411db5f6ebe8	1342	625	625	true	0	1101	926	406946	41306	588	0	0	Medium

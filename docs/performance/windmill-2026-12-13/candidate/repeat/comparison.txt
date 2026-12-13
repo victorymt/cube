@@ -1,0 +1,15 @@
+perf-compare: baseline  3 report(s) under docs/performance/windmill-2026-12-13/baseline/repeat
+perf-compare: candidate 3 report(s) under docs/performance/windmill-2026-12-13/candidate/repeat
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                2.694     3.841        2.599     -0.095  within noise
+cpu_update_p95_ms               1.881     2.710        1.791     -0.090  within noise
+cpu_draw_p95_ms                 0.860     1.290        0.841     -0.019  within noise
+upload_p95_ms                   0.270     0.133        0.275      0.005  within noise
+gpu_frame_p95_ms                1.317     0.077        1.358      0.041  within noise
+estimated_mesh_bytes_peak 14973168.000     0.000 14973168.000      0.000  no baseline variation
+process_peak_rss_bytes   369840128.000 8646656.000 369491968.000 -348160.000  within noise
+
+perf-compare: 7 metric(s) compared, 0 regression(s)
+
+G4 pass
