@@ -58,6 +58,15 @@ static void TestMaterialProfiles(void)
     assert(luminous.emission < lava.emission);
     assert(bloom.specular > 0.6f && bloom.roughness < 0.3f);
     assert(frond.roughness > 0.8f && frond.emission == 0.0f);
+    const BlockTexture canopy[] = {
+        TEX_LEAVES, TEX_OAK_LEAVES, TEX_BIRCH_LEAVES, TEX_ASPEN_LEAVES,
+        TEX_WILLOW_LEAVES, TEX_SPRUCE_NEEDLES, TEX_PINE_NEEDLES
+    };
+    for (size_t i = 0; i < sizeof(canopy) / sizeof(canopy[0]); i++) {
+        WorldMaterialProfile leaf = WorldMaterialForTexture(canopy[i]);
+        assert(leaf.kind == WORLD_MATERIAL_OPAQUE && leaf.emission == 0.0f);
+        assert(leaf.roughness == frond.roughness && leaf.specular == frond.specular);
+    }
 }
 
 static void TestEveryTextureHasValidMaterialProfile(void)

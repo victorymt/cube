@@ -176,7 +176,8 @@ static const char *worldFragmentShader =
     "    float film = wetness*mix(0.18, 1.0, max(geometricNormal.y, 0.0))*ao;\n"
     "    float roughness = clamp(material.r - film*0.18, 0.08, 1.0);\n"
     "    float specularStrength = clamp(material.g + film*0.22, 0.0, 1.0);\n"
-    "    float metallic = step(0.70, material.a);\n"
+    "    float foliage = step(0.90, material.a);\n"
+    "    float metallic = step(0.70, material.a) - foliage;\n"
     "    vec3 viewDir = normalize(cameraPosition - fragPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
     "    float nDotL = max(dot(normal, lightDir), 0.0);\n"
@@ -185,17 +186,25 @@ static const char *worldFragmentShader =
     "    float specPower = mix(8.0, 128.0, 1.0 - roughness);\n"
     "    float specular = pow(max(dot(normal, halfDir), 0.0), specPower)*specularStrength;\n"
     "    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 5.0);\n"
-    "    vec3 base = max(texel.rgb, vec3(0.0));\n"
+    // The atlas contains display RGB. Decode before lighting and keep the
+    // albedo inspector in the same colour space as the original artwork.
+    "    vec3 base = pow(max(texel.rgb, vec3(0.0)), vec3(2.2));\n"
+    "    float contact = ao*ao;\n"
     "    vec3 diffuse = base*sunColor*directStrength*nDotL*shadow*(1.0 - metallic*0.62);\n"
     "    vec3 specularColor = mix(vec3(0.04), base, metallic);\n"
     "    vec3 highlights = specularColor*sunColor*directStrength*specular*shadow*(0.4 + fresnel);\n"
-    "    vec3 ambient = base*ambientColor*ambientStrength*ao;\n"
+    "    diffuse *= mix(0.46, 1.0, contact);\n"
+    "    float backlight = max(-dot(geometricNormal, lightDir), 0.0);\n"
+    "    float through = foliage*directStrength*backlight*mix(0.16, 0.45, shadow);\n"
+    "    diffuse += base*sunColor*vec3(1.24, 1.08, 0.65)*through*ao;\n"
+    "    vec3 skyFill = mix(vec3(0.73, 0.85, 1.0), vec3(1.0), shadow);\n"
+    "    vec3 ambient = base*ambientColor*skyFill*ambientStrength*contact;\n"
     "    vec3 torch = base*vec3(1.0, 0.58, 0.24)*localLight*1.55;\n"
     "    vec3 emission = base*material.b*2.4;\n"
     "    vec3 color = (ambient + diffuse)*(1.0 - film*0.13) + highlights + torch + emission;\n"
     "    if (debugMode != 0) {\n"
     "        vec3 debugColor = color;\n"
-    "        if (debugMode == 1) debugColor = base;\n"
+    "        if (debugMode == 1) debugColor = texel.rgb;\n"
     "        else if (debugMode == 2) debugColor = geometricNormal*0.5 + 0.5;\n"
     "        else if (debugMode == 3) debugColor = vec3(ao);\n"
     "        else if (debugMode == 4) debugColor = diffuse;\n"
@@ -214,7 +223,7 @@ static const char *worldFragmentShader =
     "    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n"
     "    color = mix(vec3(luma), color, saturation);\n"
     "    color *= mix(vec3(1.0), vec3(1.08, 0.99, 0.90), warmth);\n"
-    "    color = pow(color, vec3(1.0/2.2));\n"
+    "    color = pow(max(color, vec3(0.0)), vec3(1.0/2.2));\n"
     "    float distanceToCamera = length(cameraPosition - fragPosition);\n"
     "    vec3 absorption = exp(-distanceToCamera*underwaterAmount*\n"
     "        vec3(0.052, 0.017, 0.008)*(1.0 + underwaterDepth*0.012));\n"
@@ -424,6 +433,13 @@ static const unsigned char materialProfileByTexture[TEX_COUNT] = {
     [TEX_PACKED_ICE] = MATERIAL_PROFILE_CRYSTAL,
     [TEX_QUARTZ_ORE] = MATERIAL_PROFILE_CRYSTAL,
     [TEX_CRYSTAL_BLOOM] = MATERIAL_PROFILE_CRYSTAL,
+    [TEX_LEAVES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_OAK_LEAVES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_BIRCH_LEAVES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_ASPEN_LEAVES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_WILLOW_LEAVES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_SPRUCE_NEEDLES] = MATERIAL_PROFILE_FOLIAGE,
+    [TEX_PINE_NEEDLES] = MATERIAL_PROFILE_FOLIAGE,
     [TEX_TALL_GRASS] = MATERIAL_PROFILE_FOLIAGE,
     [TEX_FERN] = MATERIAL_PROFILE_FOLIAGE,
     [TEX_REED] = MATERIAL_PROFILE_FOLIAGE,
@@ -501,7 +517,9 @@ static Texture2D MakeMaterialAtlas(bool normalMap)
                                      ByteFromUnit(normal.y*0.5f + 0.5f),
                                      ByteFromUnit(normal.z*0.5f + 0.5f), 255 };
                 } else {
-                    float kind = (float)profile.kind/4.0f;
+                    // Reserve the last alpha slot for light-transmitting foliage.
+                    float kind = materialProfileByTexture[tile] == MATERIAL_PROFILE_FOLIAGE
+                        ? 1.0f : (float)profile.kind/4.0f;
                     pixel = (Color){ ByteFromUnit(profile.roughness),
                                      ByteFromUnit(profile.specular),
                                      ByteFromUnit(profile.emission),

@@ -12,6 +12,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
 
+The world shader decodes atlas RGB before lighting. Backlit foliage receives transmitted sunlight, contact shadows modulate diffuse light, and the albedo view still shows the original artwork. The [morning scene](docs/visual/pine-bay-morning.dsl) repeats the woodland view at day phase 0.32.
+
 The shared atlas groups grass and foliage into clusters and separates cool shale and basalt from warmer limestone. `test_block_atlas` checks conifer gaps and branch coverage alongside tile digests.
 
 Homeworld ridges now extend into headlands with layered cliffs, reefs and offshore stacks. The [Pine Bay scene](docs/visual/pine-bay-side.dsl) looks out from the cliff at midday. Existing edits retain their saved addresses when the underlying relief changes.
