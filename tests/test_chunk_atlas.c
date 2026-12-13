@@ -551,6 +551,40 @@ static void AssertSolidFacesRemainVisibleUnderwater(void)
     FreeTestMesh(&water);
 }
 
+static void AssertWetBankStopsAtDryStone(void)
+{
+    unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE] = { 0 };
+    ChunkTestBoundarySnapshot boundary = { 0 };
+    blocks[4][0][4] = blocks[4][0][5] = BLOCK_STONE;
+    // The water is in the section below, outside the +X face of the first stone.
+    boundary.known[6][0][5] = 1;
+    boundary.blocks[6][0][5] = BLOCK_WATER;
+    boundary.volumes[6][0][5] = WATER_VOLUME_CAPACITY;
+    Mesh mesh = { 0 };
+    assert(BuildGreedySolidMeshWithBoundary(blocks, CHUNK_SIZE, &boundary, &mesh));
+    int wet = 0, dry = 0;
+    for (int i = 0; i < mesh.vertexCount; i++) {
+        if (mesh.normals[i*3] != 1.0f) continue;
+        const unsigned char *rgb = &mesh.colors[i*4];
+        if (rgb[0] < rgb[2]) {
+            assert(mesh.vertices[i*3+2] <= 5.0f);
+            wet++;
+        } else {
+            assert(rgb[0] == 255 && mesh.vertices[i*3+2] >= 5.0f);
+            dry++;
+        }
+    }
+    assert(wet == 6 && dry == 6);
+    FreeTestMesh(&mesh);
+
+    blocks[5][0][4] = BLOCK_WATER;
+    assert(BuildGreedySolidMeshWithBoundary(blocks, CHUNK_SIZE, &boundary, &mesh));
+    for (int i = 0; i < mesh.vertexCount; i++) {
+        assert(mesh.colors[i*4] == 255);
+    }
+    FreeTestMesh(&mesh);
+}
+
 static void AssertUnknownWaterNeighborsAreConservative(void)
 {
     static unsigned short blocks[CHUNK_SIZE][WORLD_HEIGHT][CHUNK_SIZE];
@@ -1453,6 +1487,7 @@ int main(void)
     AssertStandardBlockCullingAndPartitions();
     AssertGreedyMeshingContracts();
     AssertSolidFacesRemainVisibleUnderwater();
+    AssertWetBankStopsAtDryStone();
     AssertUnknownWaterNeighborsAreConservative();
     AssertSurfaceFloraMeshPartition();
     AssertPartialWaterVolumeHeight();

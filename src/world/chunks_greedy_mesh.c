@@ -17,6 +17,7 @@ typedef struct GreedyFaceCell {
     BlockTexture texture;
     float ambientOcclusion;
     float localLight;
+    bool wetBank;
     bool present;
     bool mergeable;
 } GreedyFaceCell;
@@ -296,6 +297,7 @@ static bool GreedyFaceCellEqual(const GreedyFaceCell *left,
     return left->present && right->present && left->mergeable &&
            right->mergeable && left->type == right->type &&
            left->texture == right->texture &&
+           left->wetBank == right->wetBank &&
            left->ambientOcclusion == right->ambientOcclusion &&
            left->localLight == right->localLight;
 }
@@ -322,6 +324,22 @@ static GreedyFaceCell GreedyFaceCellAt(
     float ao[6] = { 0 };
     GreedyFaceGeometry(face, x, y, z, 1, 1, corners, &normal);
     GreedyFaceAmbientOcclusion(context, x, y, z, normal, corners, ao);
+    // A side wall directly above water picks up a damp band. Consult the
+    // same halo as AO so a section edge does not cut the band in half.
+    bool shore = type == BLOCK_STONE || type == BLOCK_BASALT ||
+                 type == BLOCK_LIMESTONE || type == BLOCK_SHALE ||
+                 type == BLOCK_GRAVEL || type == BLOCK_SAND;
+    if (shore && normal.y == 0.0f) {
+        cell.wetBank = SnapshotBlockAt(
+            context->blocks, context->height, context->layerY,
+            context->chunkX, context->chunkZ, context->boundary,
+            x + (int)normal.x, context->layerY + y - 1,
+            z + (int)normal.z) == BLOCK_WATER &&
+            SnapshotBlockAt(context->blocks, context->height, context->layerY,
+                            context->chunkX, context->chunkZ, context->boundary,
+                            x + (int)normal.x, context->layerY + y,
+                            z + (int)normal.z) == BLOCK_AIR;
+    }
     cell.type = type;
     cell.texture = TextureForBlockFace(type, face);
     cell.ambientOcclusion = ao[0];
@@ -356,7 +374,8 @@ static void EmitGreedyFaceRectangle(
             ao[index] = cell->ambientOcclusion;
         }
     }
-    AddMeshFaceLighting(emitter, corners, normal, uvs, WHITE, ao,
+    Color tint = cell->wetBank ? (Color){ 171, 192, 206, 255 } : WHITE;
+    AddMeshFaceLighting(emitter, corners, normal, uvs, tint, ao,
                         cell->localLight);
 }
 

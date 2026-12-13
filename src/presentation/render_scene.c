@@ -395,7 +395,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
         }
     }
     BeginBlendMode(BLEND_ALPHA);
-    WorldRendererBeginWaterPass();
+    if (waterCount > 0) WorldRendererBeginWaterPass();
     for (int i = 0; i < waterCount; i++) {
         PerfRecordDrawCall(PERF_DRAW_WATER);
         if (water[i].transformed) {
@@ -406,7 +406,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
                                    tint, true);
         }
     }
-    WorldRendererEndWaterPass();
+    if (waterCount > 0) WorldRendererEndWaterPass();
     EndBlendMode();
     DrawWaterDebugBounds(water, waterCount);
 

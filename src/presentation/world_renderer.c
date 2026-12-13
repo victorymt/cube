@@ -47,6 +47,7 @@ typedef struct WorldRendererResources {
     Texture2D materialAtlas;
     Texture2D normalAtlas;
     RenderTexture2D shadowTarget;
+    RenderTexture2D opaqueDepth;
     Matrix lightMatrix;
     Vector3 shadowTargetPosition;
     Vector3 shadowRight;
@@ -243,6 +244,7 @@ static const char *waterFragmentShader =
     "uniform float directStrength; uniform float ambientStrength; uniform float fogDensity;\n"
     "uniform float fogStart; uniform float wetness; uniform float sceneTime;\n"
     "uniform float exposure; uniform float saturation; uniform float warmth;\n"
+    "uniform sampler2D texture2; uniform vec2 depthProjection;\n"
     "uniform float waveStrength; uniform float underwaterAmount;\n"
     "uniform float underwaterDepth; uniform float causticStrength;\n"
     "out vec4 finalColor;\n"
@@ -256,26 +258,50 @@ static const char *waterFragmentShader =
     "    float water = 1.0 - smoothstep(0.06, 0.16, abs(material.a - 0.25));\n"
     "    vec3 normal = normalize(fragNormal);\n"
     "    if (!gl_FrontFacing) normal = -normal;\n"
-    "    if (water > 0.5) {\n"
-    "        float waveX = sin(fragPosition.x*0.42 + sceneTime*1.25) + sin(fragPosition.z*0.23 - sceneTime*0.71);\n"
-    "        float waveZ = cos(fragPosition.z*0.37 + sceneTime*1.04) + cos(fragPosition.x*0.19 + sceneTime*0.63);\n"
-    "        normal = normalize(normal + vec3(waveX*waveStrength*0.11, 0.0, waveZ*waveStrength*0.11));\n"
-    "    }\n"
     "    vec3 viewDir = normalize(cameraPosition - fragPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
-    "    float fresnel = pow(1.0 - abs(dot(normal, viewDir)), 5.0);\n"
+    "    float distanceToCamera = length(cameraPosition - fragPosition);\n"
+    "    float fog = 1.0 - exp(-max(distanceToCamera - fogStart, 0.0)*fogDensity);\n"
+    "    vec3 base = texel.rgb*(ambientColor*ambientStrength + 0.34);\n"
+    "    float alpha = texel.a;\n"
+    "    float reflection = 0.0;\n"
+    "    if (water > 0.5) {\n"
+    "        // Reconstruct the distance along the view ray, including oblique views.\n"
+    "        float path = 8.0;\n"
+    "        if (depthProjection.y < 0.0) {\n"
+    "            float d = texelFetch(texture2, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "            float bottom = -depthProjection.y/max(1.0 - 2.0*d - depthProjection.x, 0.000001);\n"
+    "            path = max(0.0, distanceToCamera*(bottom*gl_FragCoord.w - 1.0));\n"
+    "        }\n"
+    "        float air = 1.0 - underwaterAmount;\n"
+    "        path *= air;\n"
+    "        vec2 p = fragPosition.xz;\n"
+    "        p += vec2(sin(p.y*0.27 + sceneTime*0.34), cos(p.x*0.35 - sceneTime*0.28))*1.8;\n"
+    "        float swell = sin(dot(p, vec2(0.43, 0.23)) + sceneTime*1.25);\n"
+    "        float crossWave = cos(dot(p, vec2(-0.19, 0.65)) - sceneTime*0.91);\n"
+    "        float ripple = sin(dot(p, vec2(1.6, 2.3)) + crossWave*2.0 + sceneTime*2.5);\n"
+    "        vec2 slope = vec2(swell + 0.42*ripple, crossWave - 0.33*ripple);\n"
+    "        normal = normalize(normal + vec3(slope.x, 0.0, slope.y)*(0.055 + waveStrength*0.16));\n"
+    "        float fresnel = pow(max(1.0 - abs(dot(normal, viewDir)), 0.0), 4.0);\n"
+    "        float deep = 1.0 - exp(-path*0.105);\n"
+    "        float rain = smoothstep(0.0, 0.65, wetness);\n"
+    "        vec3 sea = mix(vec3(0.09, 0.77, 0.67), vec3(0.018, 0.20, 0.40), deep);\n"
+    "        sea = mix(sea, vec3(0.12, 0.27, 0.34), rain*0.65);\n"
+    "        base = sea*(ambientColor*ambientStrength + 0.24*directStrength);\n"
+    "        base *= 1.0 + 0.032*swell + 0.035*crossWave + 0.044*ripple;\n"
+    "        float wash = (1.0 - smoothstep(0.0, 1.25, path))*air;\n"
+    "        base += vec3(0.56, 0.75, 0.74)*wash*(0.48 + 0.23*ripple)*directStrength;\n"
+    "        reflection = (0.06 + fresnel*0.64)*air;\n"
+    "        alpha = mix(0.36, 0.98, 1.0 - exp(-path*0.31)) + wash*0.25;\n"
+    "        alpha = mix(alpha, 1.0, fresnel*0.8);\n"
+    "    }\n"
     "    vec3 halfDir = normalize(viewDir + lightDir);\n"
     "    float highlight = pow(max(dot(normal, halfDir), 0.0), mix(72.0, 150.0, water))*directStrength;\n"
-    "    vec3 base = texel.rgb*(ambientColor*ambientStrength + 0.34);\n"
-    "    float reflection = water*(0.05 + fresnel*0.84)*(1.0 - underwaterAmount);\n"
     "    vec3 color = (base + sunColor*highlight*0.55)*exposure;\n"
     "    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n"
     "    color = mix(vec3(luma), color, saturation);\n"
     "    color *= mix(vec3(1.0), vec3(1.08, 0.99, 0.90), warmth);\n"
     "    color = mix(color, fogColor, reflection);\n"
-    "    float distanceToCamera = length(cameraPosition - fragPosition);\n"
-    "    float fog = 1.0 - exp(-max(distanceToCamera - fogStart, 0.0)*fogDensity);\n"
-    "    float alpha = mix(texel.a, clamp(0.54 + fresnel*0.32, 0.0, 0.92), water);\n"
     "    finalColor = vec4(mix(color, fogColor, clamp(fog, 0.0, 0.94)), alpha);\n"
     "}\n";
 
@@ -569,6 +595,7 @@ static void UnloadWorldShader(Shader shader)
 
 void WorldRendererShutdown(void)
 {
+    if (resources.opaqueDepth.id) rlUnloadFramebuffer(resources.opaqueDepth.id);
     if (resources.shadowTarget.id != 0) UnloadRenderTexture(resources.shadowTarget);
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
@@ -676,6 +703,10 @@ uint64_t WorldRendererTextureBytes(void)
     uint64_t total = 0;
     if (resources.materialAtlas.id != 0) total += atlasBytes;
     if (resources.normalAtlas.id != 0) total += atlasBytes;
+    if (resources.opaqueDepth.depth.id) {
+        total += (uint64_t)resources.opaqueDepth.depth.width *
+                 (uint64_t)resources.opaqueDepth.depth.height * 4u;
+    }
     if (resources.shadowReady) {
         uint64_t pixels = (uint64_t)resources.shadowMapSize *
                           (uint64_t)resources.shadowMapSize;
@@ -794,7 +825,9 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
 {
     material.shader = shader;
     material.maps[MATERIAL_MAP_METALNESS].texture = resources.materialAtlas;
-    if (!transparent) {
+    if (transparent && resources.opaqueDepth.depth.id) {
+        material.maps[MATERIAL_MAP_NORMAL].texture = resources.opaqueDepth.depth;
+    } else if (!transparent) {
         material.maps[MATERIAL_MAP_NORMAL].texture = resources.normalAtlas;
         if (resources.shadowReady) {
             material.maps[MATERIAL_MAP_ROUGHNESS].texture =
@@ -884,9 +917,43 @@ void WorldRendererDrawModelTransformedTwoSided(
     DrawModelTransformed(model, transform, fallbackTint, false, true);
 }
 
+// Resolve the opaque pass once, before blended draws. The depth attachment
+// belongs to the FBO and rlUnloadFramebuffer releases both together.
+static void CaptureOpaqueDepth(void)
+{
+    RenderTexture2D *target = &resources.opaqueDepth;
+    int width = GetRenderWidth(), height = GetRenderHeight();
+    if (width <= 0 || height <= 0 || rlGetActiveFramebuffer() != 0) return;
+    if (target->depth.width != width || target->depth.height != height) {
+        if (target->id) rlUnloadFramebuffer(target->id);
+        *target = (RenderTexture2D){ .id = rlLoadFramebuffer(),
+            .depth = { .width = width, .height = height, .mipmaps = 1 } };
+        if (target->id) {
+            target->depth.id = rlLoadTextureDepth(width, height, false);
+            rlFramebufferAttach(target->id, target->depth.id, RL_ATTACHMENT_DEPTH,
+                                RL_ATTACHMENT_TEXTURE2D, 0);
+            if (!target->depth.id || !rlFramebufferComplete(target->id)) {
+                rlUnloadFramebuffer(target->id);
+                target->id = target->depth.id = 0;
+            }
+        }
+    }
+    if (!target->id) return;
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, target->id);
+    const int depthBufferBit = 0x00000100; // GL_DEPTH_BUFFER_BIT
+    rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, depthBufferBit);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
+    Matrix projection = rlGetMatrixProjection();
+    Vector2 depth = { projection.m10, projection.m14 };
+    Shader shader = resources.waterShader;
+    SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
+                   &depth, SHADER_UNIFORM_VEC2);
+}
+
 void WorldRendererBeginWaterPass(void)
 {
     rlDrawRenderBatchActive();
+    if (resources.waterReady) CaptureOpaqueDepth();
     rlEnableDepthTest();
     rlDisableDepthMask();
 }
@@ -894,6 +961,12 @@ void WorldRendererBeginWaterPass(void)
 void WorldRendererEndWaterPass(void)
 {
     rlDrawRenderBatchActive();
+    if (resources.waterReady) {
+        Shader shader = resources.waterShader;
+        Vector2 disabled = { 0 };
+        SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
+                       &disabled, SHADER_UNIFORM_VEC2);
+    }
     rlEnableDepthMask();
 }
 
