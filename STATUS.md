@@ -2,7 +2,7 @@
 
 The single home for what is true right now. Every other document links here instead of restating it. One physical line per entry; a stale line is a bug.
 
-Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-visual-upgrade.md) for the staged work.
+Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-visual-upgrade.md) and the [natural landscape plan](todo/12-natural-landscapes.md).
 
 ## Current work
 
@@ -11,6 +11,8 @@ Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-vi
 What works today: both legacy-map and cube-grid implement one topology-neutral `SurfaceContract`; the active contract owns the only long-lived cube generation context, and the installed policy selects a backend per surface. A fresh normal Homeworld now starts on cube-grid, while planets remain on legacy-map/1. The player lands, walks, picks and edits through the contract, physical coverage drives cube streaming, and cube edits round-trip through V30. Cube-grid has continuous poses, explicit cell/chunk identity, an immutable v9 base generator, shared projected geometry, physical coverage enumeration, and runtime adapters covering generation, in-memory edits, budgeted admission, mesh projection, and render bounds. `ChunksUpdateCubeCoverage` plans retention, eviction, duplicate absorption, stale replacement and nearest-first submission from one physical candidate list before mutating the fixed 625-slot pool. Cube LOD selection now uses the same physical patch distance as admission and draw culling; the main and shadow passes only draw the latest admitted set. `stream.cube.observation_sequence`, target-LOD readiness/missing-section counts and `render.coverage.*` distinguish scheduler observation, target readiness, visibility and actual model submission. M2 aligned cube mesh vertices and frustum bounds with the same section anchor frame, eliminating the remaining vertical stretch in the deterministic Hyprland wall replay. `WorldSurfaceSampleAt` is now the consumer-facing column sample for elevation, waterline, bathymetry, slope and both Home/planet biome identity.
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
+
+Homeworld ridges now extend into headlands with layered cliffs, reefs and offshore stacks. The [Pine Bay scene](docs/visual/pine-bay-side.dsl) looks out from the cliff at midday. Existing edits retain their saved addresses when the underlying relief changes.
 
 Homeworld varied terrain generates trees, shallow shoreline plants and biome-specific ground cover. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84). Every section a decoration stage materializes is now also resolved, so a crown that reaches above the ground shell no longer leaves a section that streaming calls ready and never bases.
 

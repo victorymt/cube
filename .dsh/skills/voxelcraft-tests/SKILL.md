@@ -52,6 +52,7 @@ Save frame 采用要测试 local → save → local、非法数值和被丢弃�
 
 - 测试非零地图原点时，安装带偏移的真实地表快照，并在正确地址和未偏移地址分别写入不同方块。
 - `define_test` 自动排序源文件，所以**新增测试只需在 `mk/tests.mk` 加一行**，不要在 `Makefile` 里手写编译命令。但每个测试的源码闭包是隔离的：测的函数如果调用了别的模块（比如 `CgaPlanCubeSite` 内部用 `SurfaceAddressIsValid`），必须把那个源文件也加进闭包，否则链接阶段才报 undefined reference。
+- `test_planet_landform_strategy` 和 `test_planet_landform_quality` 也会采样母星基线。两者需要 `WORLD_SURFACE_SNAPSHOT_SRC` 提供 `TerrainGenerationVersion`。
 - `tests/diagnostics_plugin.c`、`tests/ecology_test_fixture.c` 是夹具，不是测试，不注册。**夹具不要用 `Test` 前缀命名**（见 §5 反例）。
 - 断言两种风格都在用：裸 `assert()` 与自定义 `AssertXxx()` 辅助。失败信息要能定位，所以带循环/边界的检查优先用辅助函数（`grep -l 'static void Assert' tests/*.c` 可看现有写法）。
 - 测试通过只打印一行 `puts` 成功消息。**这行消息就是该测试对外自称的覆盖范围**，必须与实际断言相符。

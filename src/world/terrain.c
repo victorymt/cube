@@ -333,6 +333,28 @@ float TerrainDirectionalNoise(uint32_t seed, Vector3 direction, float frequency,
         SURFACE_RADIUS_BLOCKS * frequency), lane, seed);
 }
 
+/* Offshore remnants of the ridge. The narrow inner gap leaves a navigable
+ * channel. Sample in 3D so neither the group nor the fractures reset at a
+ * cube edge. A single height field also feeds drainage and bathymetry. */
+static float HomeSeaStack(uint32_t seed, Vector3 direction, float ocean,
+                          float ridge, float erosion, float bed)
+{
+    if (ocean <= .012f || ocean >= .16f || ridge <= .36f) return bed;
+    Vector3 p = Vector3Scale(direction, SURFACE_RADIUS_BLOCKS);
+    float mass = WorldValueNoise3D(Vector3Scale(p, .039f), 971u, seed);
+    if (mass < .52f) return bed;
+    float fracture = WorldValueNoise3D(Vector3Scale(p, .093f), 977u, seed);
+    float core = mass + (fracture - .5f) * .18f;
+    float edge = SmoothRange(.012f, .036f, ocean) *
+                 (1.0f - SmoothRange(.09f, .16f, ocean));
+    float strength = SmoothRange(.36f, .76f, ridge) * edge;
+    float shelf = SmoothRange(.62f, .70f, core);
+    float tower = SmoothRange(.71f, .84f, core);
+    float top = HOME_SEA_LEVEL + 2 + tower * (39 - erosion * 18) +
+                (fracture - .5f) * 6;
+    return Lerp(bed, fmaxf(bed, top), strength * shelf);
+}
+
 static float HomeBaseline(uint32_t seed, Vector3 direction,
                           SurfaceTerrainSample *sample, bool legacy)
 {
@@ -359,6 +381,14 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
         bathymetry = HomeBathymetryFromSignals(
             ocean, trench, seamount, detail);
         elevation = (float)bathymetry.seabedY;
+        if (!legacy) {
+            float stack = HomeSeaStack(seed, direction, ocean, ridge, erosion, elevation);
+            if (stack > elevation) {
+                elevation = stack;
+                bathymetry = BathymetryForHeight(HOME_SEA_LEVEL, (int)lroundf(stack), 0, 0);
+                bathymetry.material = BATHYMETRY_MATERIAL_ROCK;
+            }
+        }
     } else {
         float land = Clamp((continentalness - coast) / (1.0f - coast),
                            0.0f, 1.0f);

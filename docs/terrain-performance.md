@@ -6,6 +6,8 @@ snapshot of the host it ran on, and elapsed times are only comparable within one
 host and one session.
 
 ## Recipe
+After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
+
 
 ```sh
 for run in 1 2 3; do

@@ -102,6 +102,30 @@ static void TestHomeHeadlands(void)
     }
 }
 
+static void TestSeaStackAndChannel(void)
+{
+    WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 1);
+    TerrainCubeColumn stack, channel;
+    assert(ctx && TerrainCubeSampleColumn(ctx,
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1863, 1857, 0}, &stack));
+    assert(stack.terrain.continentalness < .5f);
+    assert(stack.terrain.bathymetry.waterDepth == 0);
+    assert(stack.terrain.elevation > HOME_SEA_LEVEL + 20);
+    int top = (int)lroundf(stack.terrain.elevation);
+    BlockType block;
+    for (int y = HOME_SEA_LEVEL - 16; y <= top; ++y) {
+        assert(TerrainCubeBlock(ctx, &stack, y, &block));
+        assert(block == BLOCK_BASALT || block == BLOCK_STONE ||
+               block == BLOCK_SHALE || block == BLOCK_LIMESTONE);
+    }
+    assert(TerrainCubeBlock(ctx, &stack, top + 1, &block) && block == BLOCK_AIR);
+    assert(TerrainCubeSampleColumn(ctx,
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1871, 1827, 0}, &channel));
+    assert(TerrainCubeBlock(ctx, &channel, HOME_SEA_LEVEL, &block) && block == BLOCK_WATER);
+    TerrainCubeContextRelease(ctx);
+}
+
 static void TestMountainSurfaceUsesAltitude(void)
 {
     WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
@@ -213,6 +237,7 @@ static void TestCubeAndLegacyHeightsAgree(void)
 int main(void)
 {
     TestHomeHeadlands();
+    TestSeaStackAndChannel();
     TestMountainSurfaceUsesAltitude();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();

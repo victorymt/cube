@@ -287,7 +287,12 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
     int depth = s->bathymetry.waterDepth;
     s->bathymetry.zone = depth == 0 ? BATHYMETRY_ZONE_LAND : depth <= 6 ? BATHYMETRY_ZONE_COAST
         : depth <= 20 ? BATHYMETRY_ZONE_SHELF : depth <= 200 ? BATHYMETRY_ZONE_SLOPE : BATHYMETRY_ZONE_ABYSSAL_PLAIN;
-    s->bathymetry.material = depth <= 20 ? BATHYMETRY_MATERIAL_SAND : BATHYMETRY_MATERIAL_SEDIMENT;
+    bool stack = home && s->continentalness < .5f && s->continentalness > .42f &&
+                 s->bathymetry.material == BATHYMETRY_MATERIAL_ROCK;
+    bool cliff = home && s->continentalness >= .5f && s->continentalness < .514f &&
+                 s->ridge > .42f;
+    s->bathymetry.material = stack || cliff ? BATHYMETRY_MATERIAL_ROCK :
+        depth <= 20 ? BATHYMETRY_MATERIAL_SAND : BATHYMETRY_MATERIAL_SEDIMENT;
     if (home && s->biome == BIOME_PLAINS && !depth && s->elevation <= s->seaLevel + 12 &&
         s->slope <= 2.4f && TerrainDirectionalNoise(seed, column.direction, .0024f, 607u) > .55f)
         s->biome = BIOME_SWAMP;
@@ -323,6 +328,13 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
         type = choice < s->landform.gravel ? BLOCK_GRAVEL
             : choice < s->landform.gravel + s->landform.sand ? BLOCK_SAND
             : s->landform.hasWater ? BLOCK_MUD : BLOCK_SILT;
+    } else if (home && s->bathymetry.material == BATHYMETRY_MATERIAL_ROCK &&
+               radial >= HOME_SEA_LEVEL - 16) {
+        /* Follow one tilted bed across the waterline. Keep the exposed
+         * shaft solid even where the subsurface cave field intersects it. */
+        int bed = (radial + (int)floorf(9 * s->erosion + 4 * s->ridge)) % 13;
+        type = radial <= HOME_SEA_LEVEL + 1 ? BLOCK_BASALT
+             : bed < 2 ? BLOCK_SHALE : bed < 5 ? BLOCK_LIMESTONE : BLOCK_STONE;
     } else {
         depth -= (int)s->historicalDepth;
         if (!home) type = TerrainGeologyPlanetSubsurfaceBlock(style, column->planet.biome, depth, hash);
