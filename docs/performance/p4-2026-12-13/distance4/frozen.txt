@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under .review/perf-beef5df/nov/distance4
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/distance4
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                7.085     0.110        2.905     -4.180  improvement
+cpu_update_p95_ms               5.403     0.055        1.695     -3.708  improvement
+cpu_draw_p95_ms                 1.731     0.048        1.246     -0.485  improvement
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                0.268     0.001        0.362      0.094  regression
+process_peak_rss_bytes   459202560.000 5505024.000 491704320.000 32501760.000  regression
+estimated_mesh_bytes_peak 13699488.000     0.000 13283136.000 -416352.000  no baseline variation
+world_lighting_texture_bytes 36962304.000     0.000 40648704.000 3686400.000  no baseline variation
+slow_draw_world_main_wall_mean_ms            -         -        0.380          -  not comparable (missing on one side)
+slow_draw_world_main_main_cpu_mean_ms            -         -        0.370          -  not comparable (missing on one side)
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        2.905  under budget
+cpu_update_p95_ms                   8        1.695  under budget
+cpu_draw_p95_ms                     8        1.246  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        0.362  under budget
+
+perf-compare: 8 metric(s) compared, 2 regression(s)

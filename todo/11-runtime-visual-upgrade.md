@@ -43,7 +43,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Complete |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Complete |
-| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Complete with G4 failure recorded |
+| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Complete, G4 passed in P4 |
 
 ## Execution order
 
@@ -227,9 +227,9 @@ For U7, compare biome palettes, HUD legibility and shadow contrast across daylig
 
 The [M5.4 measurements](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence)
 cover seven fixed scenes and a separate repeated route, each run three times.
-G4 failed. Keep the 625-column limit. Investigate the center update cost,
-settling at five sites and mesh growth at distances 4 and 8 before repeating
-the same comparisons. The measurements predate the M6 cleanup and fluid fix.
+The original U8 measurements failed G4 before the M6 cleanup and fluid fix.
+The [P4 retest](../docs/performance/p4-2026-12-13/README.md) passed the
+same budgets with the 625-column limit unchanged.
 
 [M6](../docs/cube-migration-execution-plan.md#m6-close-g5) retired the debug
 activation gate, restricted the legacy adapter to planets and added consumer
@@ -241,7 +241,7 @@ records the commands, exit codes, failure reproductions and artifact paths.
 Normal, clean-root and sanitizer runs each reported 142 passes and zero failures.
 All 15 graphics scripts passed after freezing the saved-water check before load.
 The serial matrix passed 31 cases plus the CGA seam. All 383 runtime fields
-resolved. U0–U8 have been executed. G4 remains the outstanding migration gate.
+resolved. U0–U8 have been executed.
 
 ## Deferred scope
 

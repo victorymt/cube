@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under .review/perf-beef5df/nov/pole
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/pole
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               10.848     1.590        5.815     -5.033  improvement
+cpu_update_p95_ms               3.339     1.238        3.277     -0.062  within noise
+cpu_draw_p95_ms                 7.673     0.219        2.930     -4.743  improvement
+upload_p95_ms                   0.104     0.005        0.072     -0.032  improvement
+gpu_frame_p95_ms                0.521     0.001        0.550      0.029  regression
+process_peak_rss_bytes   615149568.000 10579968.000 574193664.000 -40955904.000  improvement
+estimated_mesh_bytes_peak 60540744.000   264.000 44171904.000 -16368840.000  improvement
+world_lighting_texture_bytes 36962304.000     0.000 40648704.000 3686400.000  no baseline variation
+slow_draw_world_main_wall_mean_ms            -         -        1.460          -  not comparable (missing on one side)
+slow_draw_world_main_main_cpu_mean_ms            -         -        1.433          -  not comparable (missing on one side)
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        5.815  under budget
+cpu_update_p95_ms                   8        3.277  under budget
+cpu_draw_p95_ms                     8        2.930  under budget
+upload_p95_ms                       2        0.072  under budget
+gpu_frame_p95_ms                 16.7        0.550  under budget
+
+perf-compare: 8 metric(s) compared, 1 regression(s)

@@ -1,0 +1,11 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/repeat
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/repeat
+
+metric                       baseline    spread    candidate      delta  verdict
+mesh_submitted               2894.000    11.000     6023.000   3129.000  regression
+uploaded_meshes              2852.000     7.000     5848.000   2996.000  regression
+mesh_canceled                  42.000    18.000      167.000    125.000  regression
+generation_submitted          248.000     0.000      248.000      0.000  no baseline variation
+mesh_snapshot_bytes      103072704.000 391776.000 214515168.000 111442464.000  regression
+
+perf-compare: 5 metric(s) compared, 4 regression(s)

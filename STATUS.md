@@ -6,7 +6,7 @@ Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-vi
 
 ## Current work
 
-**Homeworld passes G1–G3 and G5. G4 performance still blocks migration sign-off.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
+**Homeworld passes G1–G5.** The sequence and gates are documented in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
 
 What works today: both legacy-map and cube-grid implement one topology-neutral `SurfaceContract`; the active contract owns the only long-lived cube generation context, and the installed policy selects a backend per surface. A fresh normal Homeworld now starts on cube-grid, while planets remain on legacy-map/1. The player lands, walks, picks and edits through the contract, physical coverage drives cube streaming, and cube edits round-trip through V30. Cube-grid has continuous poses, explicit cell/chunk identity, an immutable v9 base generator, shared projected geometry, physical coverage enumeration, and runtime adapters covering generation, in-memory edits, budgeted admission, mesh projection, and render bounds. `ChunksUpdateCubeCoverage` plans retention, eviction, duplicate absorption, stale replacement and nearest-first submission from one physical candidate list before mutating the fixed 625-slot pool. Cube LOD selection now uses the same physical patch distance as admission and draw culling; the main and shadow passes only draw the latest admitted set. `stream.cube.observation_sequence`, target-LOD readiness/missing-section counts and `render.coverage.*` distinguish scheduler observation, target readiness, visibility and actual model submission. M2 aligned cube mesh vertices and frustum bounds with the same section anchor frame, eliminating the remaining vertical stretch in the deterministic Hyprland wall replay. `WorldSurfaceSampleAt` is now the consumer-facing column sample for elevation, waterline, bathymetry, slope and both Home/planet biome identity.
 
@@ -22,7 +22,7 @@ Homeworld ridges now extend into headlands with layered cliffs, reefs and offsho
 
 Homeworld varied terrain generates woodland stands, understory patches and shallow shoreline plants. The [Pine Bay walk](docs/visual/pine-bay-walk.dsl) checks passage beneath the spruce canopy. Whole-column and section jobs derive plant substrate from the same terrain sample. The default seed has waterlogged moss at +X (2092, 1700, radial 80) and forest litter at +X (2434, 5, radial 84). Every section a decoration stage materializes is now also resolved, so a crown that reaches above the ground shell no longer leaves a section that streaming calls ready and never bases.
 
-Cube admission and drawing share a bounded full-key index. After a column completes a detail transition, only its selected model set remains resident. The U5 measurements are in the [runtime upgrade plan](todo/11-runtime-visual-upgrade.md#u5-residency). Stream settling remains over budget.
+Cube admission and drawing share a bounded full-key index. After a column completes a detail transition, only its selected model set remains resident. The U5 measurements are in the [runtime upgrade plan](todo/11-runtime-visual-upgrade.md#u5-residency). The [P4 retest](docs/performance/p4-2026-12-13/README.md) recorded settling medians of 34–275 frames at seven sites with the same 625-column limit.
 
 Window startup, simulation, presentation and shutdown have separate lifecycle owners. V30 preserves exact local cell boundaries when the stored physical point agrees. See [ADR-003](docs/decisions/ADR-003-save-format-and-transactions.md).
 
@@ -32,7 +32,6 @@ Surface skies, fog, cloud color and water reflections now share exposure and imm
 
 | Blocker | Symptom | Owning record |
 |---|---|---|
-| Homeworld performance | P2 settled the center, seam and corner within 275 frames. Upload and memory budgets remain open. | [P2 measurements](docs/performance/p2-2026-12-13/medians.tsv) |
 | Cube streaming diagnostics | The map-only `stream audit` can report false missing chunks on cube-grid. Use physical coverage and matching render observations for Homeworld. | [Streaming diagnostics](docs/debug-dsl.md#streaming) |
 
 ## Activation target
@@ -47,9 +46,11 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: [P4](docs/performance/p4-2026-12-13/README.md) passed G4 on three-run medians. The empty control took 338 frames to settle once and seam draw p95 reached 8.590 ms once. The short route ended with zero mesh growth, though its CPU frame and upload p95 increased versus V6.
+
 - 2026-12-13: [M6.4 verification](docs/cube-migration-execution-plan.md#m64-run-the-final-migration-gate) passed normal, isolated clean-root, sanitizer, architecture, V30, polar, cross-face fluid and Hyprland graphics checks. The serial surface matrix covered 31 cases plus the CGA seam. The runtime documentation probe resolved all 383 fields.
 
-- 2026-12-13: [M6.0–M6.3](docs/cube-migration-execution-plan.md#m6-close-g5) retired the activation command, restricted the map adapter to planets and added negative architecture fixtures. G4 still blocks migration sign-off.
+- 2026-12-13: [M6.0–M6.3](docs/cube-migration-execution-plan.md#m6-close-g5) retired the activation command, restricted the map adapter to planets and added negative architecture fixtures.
 
 - 2026-12-13: `volcano_water_contact` passed on cube-grid. Body zero accepts lava, water in air cells blocks lava flow, and column and section publication trigger fluid replay. The two basins verify evaporation, parked heat, saved reaction progress and solid rock collision after reload. The equator wall fixture aliased its vent, so the replay now uses distinct cells at (1309, 9, 8) and (1341, 9, 8).
 

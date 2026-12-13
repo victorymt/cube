@@ -1,0 +1,13 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/repeat
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/repeat
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                2.820     0.169        3.600      0.780  regression
+cpu_update_p95_ms               2.013     0.110        2.850      0.837  regression
+cpu_draw_p95_ms                 0.862     0.113        0.868      0.006  within noise
+upload_p95_ms                   0.184     0.005        0.342      0.158  regression
+gpu_frame_p95_ms                1.213     0.053        1.173     -0.040  within noise
+process_peak_rss_bytes   511967232.000 9416704.000 494714880.000 -17252352.000  improvement
+estimated_mesh_bytes_peak 19093272.000     0.000 17112192.000 -1981080.000  no baseline variation
+
+perf-compare: 7 metric(s) compared, 3 regression(s)

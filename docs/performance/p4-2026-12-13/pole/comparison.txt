@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/g4/pole
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/pole
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                7.110     0.085        5.815     -1.295  improvement
+cpu_update_p95_ms               4.282     0.017        3.277     -1.005  improvement
+cpu_draw_p95_ms                 2.925     0.099        2.930      0.005  within noise
+upload_p95_ms                   0.089     0.009        0.072     -0.017  improvement
+gpu_frame_p95_ms                0.540     0.001        0.550      0.010  regression
+process_peak_rss_bytes   653889536.000 1896448.000 574193664.000 -79695872.000  improvement
+estimated_mesh_bytes_peak 60736368.000     0.000 44171904.000 -16564464.000  no baseline variation
+world_lighting_texture_bytes 40648704.000     0.000 40648704.000      0.000  no baseline variation
+slow_draw_world_main_wall_mean_ms        1.430     0.129        1.460      0.030  within noise
+slow_draw_world_main_main_cpu_mean_ms        1.408     0.136        1.433      0.025  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        5.815  under budget
+cpu_update_p95_ms                   8        3.277  under budget
+cpu_draw_p95_ms                     8        2.930  under budget
+upload_p95_ms                       2        0.072  under budget
+gpu_frame_p95_ms                 16.7        0.550  under budget
+
+perf-compare: 10 metric(s) compared, 1 regression(s)

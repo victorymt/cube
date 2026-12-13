@@ -1,6 +1,6 @@
 # Homeworld cube-grid migration execution plan
 
-- Status: active execution plan
+- Status: Homeworld gates G1–G5 passed
 - Baseline: `aa67764`
 - Scope: Homeworld only. Planets remain on `legacy-map/1` for this plan.
 - Current truth: [STATUS.md](../STATUS.md)
@@ -38,8 +38,8 @@ Execution state:
 | M2 | complete | Cube mesh vertices, transforms and bounds share the section anchor frame. |
 | M3 | complete | V30 persists topology, canonical pose and complete cell edits. |
 | M4 | complete | Homeworld consumers use the surface contract and new Homeworld worlds default to cube-grid. |
-| M5 | G4 failed | M5.3.1 restored CGA parity. M5.4 repeated all seven sites and the resource route on 2026-12-13. |
-| M6 | G5 passed | The Homeworld activation gate and legacy adapter path are retired. G4 remains open. |
+| M5 | G4 passed | M5.3.1 restored CGA parity. P4 passed M5.4 at `1952060` on 2026-12-13. |
+| M6 | G5 passed | The Homeworld activation gate and legacy adapter path are retired. |
 
 This plan deliberately does not migrate planets. The surface interfaces and
 V30 records are body-addressed so a later planet plan can reuse them, but no
@@ -709,7 +709,19 @@ the final workload is stable enough to freeze for M5.4. Commit
 
 #### M5.4: close coverage and performance evidence
 
-**G4 remains open after the V6 retest on 2026-12-13.**
+**G4 passed in P4 on 2026-12-13.**
+
+The [P4 report](performance/p4-2026-12-13/README.md) records 30 processes
+at `1952060`. All seven stationary sites passed the absolute and frozen
+same-host budgets on three-run medians. The slowest median CPU frame p95 was
+13.235 ms at the corner (range width 0.359 ms). The seam settled in 275
+frames (range width 2). Both sites saturated the 625-column pool. All
+admitted columns reached target detail. The empty control took 338 frames
+once and the seam exceeded the draw budget once. The short route ended at
+its checkpoint size, with higher CPU and upload times than V6. The report
+also records the clear and rainy Pine Bay controls and the graphics matrix.
+
+**Earlier V6 retest on 2026-12-13**
 
 The [V6 measurements](performance/v6-2026-12-13/README.md) cover seven
 stationary sites, the repeated route and a separate V5/V6 comparison at Pine
@@ -883,8 +895,8 @@ The performance evidence is versioned separately under M5.4.
 **Gate decisions.** G1 passed the gameplay and geometry replays. G2 passed V30
 round trips, rollback and rejection checks. G3 passed the consumer tests,
 including cross-face water, contact, tree generation and CGA. G5 passed the
-architecture, build, documentation and Hyprland gates. G4 remains failed on
-its three-run evidence. The graphics matrix covers visual and functional
+architecture, build, documentation and Hyprland gates. G4 failed at the time of
+this audit and later passed in P4. The graphics matrix covers visual and functional
 behavior and does not supersede the performance measurements.
 
 The original contact replay exited 3 at an unloaded wall (`water-before.log`).

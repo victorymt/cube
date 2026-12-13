@@ -1,0 +1,6 @@
+timestamp, name, driver_version, pstate, clocks.current.graphics [MHz], clocks.current.memory [MHz], power.draw [W], temperature.gpu, utilization.gpu [%]
+2026/12/13 14:26:34.109, NVIDIA GeForce RTX 5060 Laptop GPU, 620.85.02, P4, 675 MHz, 9001 MHz, 19.13 W, 48.81, 5 %
+2026/12/13 14:26:37.112, NVIDIA GeForce RTX 5060 Laptop GPU, 620.85.02, P0, 2587 MHz, 12001 MHz, 43.42 W, 54.50, 38 %
+2026/12/13 14:26:40.112, NVIDIA GeForce RTX 5060 Laptop GPU, 620.85.02, P4, 1657 MHz, 9001 MHz, 11.99 W, 48.84, 3 %
+2026/12/13 14:26:43.112, NVIDIA GeForce RTX 5060 Laptop GPU, 620.85.02, P0, 1717 MHz, 12001 MHz, 27.00 W, 49.75, 3 %
+2026/12/13 14:26:46.113, NVIDIA GeForce RTX 5060 Laptop GPU, 620.85.02, P4, 2557 MHz, 9001 MHz, 48.43 W, 56.00, 38 %

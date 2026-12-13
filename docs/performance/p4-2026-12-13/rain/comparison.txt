@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under docs/performance/v6-2026-12-13/rain/v6
+perf-compare: candidate 3 report(s) under docs/performance/p4-2026-12-13/rain
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               24.301     0.152        6.384    -17.917  improvement
+cpu_update_p95_ms              20.430     0.098        2.673    -17.757  improvement
+cpu_draw_p95_ms                 4.099     0.085        3.756     -0.343  improvement
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                1.744     0.025        1.933      0.189  regression
+process_peak_rss_bytes   612147200.000 6369280.000 554606592.000 -57540608.000  improvement
+estimated_mesh_bytes_peak 54912528.000     0.000 39936384.000 -14976144.000  no baseline variation
+world_lighting_texture_bytes 40648704.000     0.000 40648704.000      0.000  no baseline variation
+slow_draw_world_main_wall_mean_ms        2.444     0.136        2.397     -0.047  within noise
+slow_draw_world_main_main_cpu_mean_ms        2.426     0.108        2.366     -0.060  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.384  under budget
+cpu_update_p95_ms                   8        2.673  under budget
+cpu_draw_p95_ms                     8        3.756  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        1.933  under budget
+
+perf-compare: 10 metric(s) compared, 1 regression(s)
