@@ -65,8 +65,8 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "9c4ee149a6ba97e783c3dfacc6f70c40be976622",
-        "date": "2026-12-03"
+        "commit": "1e3499d669bbb20f92704cda99c54272f5a404a5",
+        "date": "2026-12-13"
       }
     },
     "assets/LICENSES.md": {
