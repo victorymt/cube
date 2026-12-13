@@ -14,10 +14,10 @@ evidence here, and lands as its own commit.
 
 ## 1. Starting point
 
-The repository has two live surface representations:
+At M0 the repository had two surface representations:
 
-- `legacy-map/1` remains the default surface backend; V30 now stores topology per surface.
-- `cube-grid/1` is reachable through the DSL command `surface debug cube`.
+- `legacy-map/1` was the default surface backend. V30 stored topology per surface.
+- `cube-grid/1` was reachable through the retired DSL command `surface debug cube`.
 
 The cube runtime path already supports landing, walking, picking, edits,
 physical coverage streaming, generation and rendering behind that debug entry.
@@ -38,7 +38,7 @@ Execution state:
 | M2 | complete | Cube mesh vertices, transforms and bounds share the section anchor frame. |
 | M3 | complete | V30 persists topology, canonical pose and complete cell edits. |
 | M4 | complete | Homeworld consumers use the surface contract and new Homeworld worlds default to cube-grid. |
-| M5 | active | M5.0–M5.3 complete; restore seam/polar CGA structure parity in M5.3.1, then collect final budgets in M5.4. |
+| M5 | G4 failed | M5.3.1 restored CGA parity. M5.4 repeated all seven sites and the resource route on 2026-12-13. |
 | M6 | pending | Remove Homeworld-only transition paths and close the migration. |
 
 This plan deliberately does not migrate planets. The surface interfaces and
@@ -709,7 +709,51 @@ the final workload is stable enough to freeze for M5.4. Commit
 
 #### M5.4: close coverage and performance evidence
 
-**Status:** G4 failed on the 2026-11-30 same-host baseline.
+**Status: G4 failed again on 2026-12-13.**
+
+The [21 samples](performance/g4-2026-12-13/samples.tsv),
+[medians and range widths](performance/g4-2026-12-13/medians.tsv) and adjacent
+raw reports cover three fresh processes per site. The U7 working tree was
+measured before removing the activation gate. Use `scripts/profile-cube-landscape.sh`
+with an empty directory. The host was a Ryzen 9 7845HX under Hyprland at
+1280×720 Medium with the NVIDIA GeForce RTX 5060 Laptop GPU. The device was
+visible at P4, 487 MHz and 11.32 W before the suite. Frequency varied. The
+November record predates ground cover. Some GPU and update measurements
+differ by more than a factor of two. These are budget failures or observations
+for this build, with no attribution to a specific change. The per-site
+`comparison.txt` files use `scripts/perf-compare.sh` against each site's three
+November reports. The raw screenshots and logs remain in `.review/u8-matrix`.
+The first summary mislabeled effective distance as requested columns and used
+run 1 for settling. Keep the original file there. The corrected reducer reads
+all three capture reports and matches `.review/u8-matrix/corrected.tsv`.
+
+| Site | Requested / admitted / ready | Frame p95 ms (range width) | Update p95 ms (range width) | First settled frame (range width) |
+|---|---|---:|---:|---:|
+| Seam | 942 / 625 / 625 | 9.910 (0.221) | 5.604 (0.071) | None in three runs |
+| Corner | 1342 / 625 / 625 | 13.657 (0.060) | 7.442 (0.059) | None in three runs |
+| Pole | 328 / 328 / 328 | 7.406 (0.010) | 4.649 (0.023) | 522 (0) |
+| Center | 328 / 328 / 328 | 27.360 (0.097) | 24.714 (0.077) | 387 (1) |
+| Distance 4 | 52 / 52 / 52 | 19.511 (0.085) | 18.341 (0.093) | 45 (1) |
+| Distance 8 | 154 / 154 / 154 | 25.377 (0.213) | 23.517 (0.191) | 154 (0) |
+| Empty | 328 / 328 / 328 | 7.701 (0.036) | 4.452 (0.041) | 506 (1) |
+
+All six occupied cameras saw the asserted stone-brick wall, including both
+sides at the seam. Local terrain was ready and models were submitted. The
+seam and corner saturated. Draw, upload, GPU, queue and synchronous rebuild
+limits held. Center and both lower distances failed update, frame and frame
+regression limits. Distance 4 and 8 exceeded the 10% mesh growth allowance.
+RSS stayed inside 10%. Only the two lower distances settled within 300 frames.
+No capacity changes were made. Investigate center simulation work separately
+from mesh scheduling. Do not sign off G4 based on `report_status`.
+
+The [three built-in route reports](performance/g4-2026-12-13/repeat) were
+collected with `--perf --debug-resolution=1280x720 --perf-report repeat.keyvalue`
+in `.review/u8-repeat`. At effective distance 3, checkpoint and final estimated
+mesh buffers both measured 19,093,272 bytes in all three runs (range width 0).
+This checks the collector's settled checkpoint after repeated motion. It does
+not establish long-run stability at distance 12.
+
+**Historical baseline from 2026-11-30**
 
 The [scene medians](performance/homeworld-cga-2026-11-30/medians.tsv) and adjacent per-run key/value files record three fresh processes per scene at 1280×720 on an AMD Ryzen 9 7845HX under Hyprland. Run `scripts/profile-cube-landscape.sh` to reproduce the stationary workload before the separate ground-cover change. The six occupied scenes validate a dungeon wall. The empty control uses the seed and anchor verified in the column tests. Base distances 2 and 6 at the center camera yield measured distances 4 and 8.
 

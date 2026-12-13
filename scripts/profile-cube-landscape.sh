@@ -44,32 +44,6 @@ sites=('seam 1234 0 3 1032 12 10 4' 'corner 3 0 19 0 12 13' 'pole 36 2 2048 2048
 failures=()
 labels=()
 
-# The value of one key from a collector report, or empty when it is absent.
-kv()
-{
-    sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1
-}
-
-median()
-{
-    # A report can lack a key (for example GPU timing when the driver exposes no
-    # timer). Drop the blanks rather than averaging them in as zero, and print
-    # nothing when no run reported the key at all, so the cell stays empty.
-    values=()
-    for value in "$@"; do
-        [[ -n $value ]] && values+=("$value")
-    done
-    if ((${#values[@]} == 0)); then
-        return
-    fi
-    printf '%s\n' "${values[@]}" | sort -n | awk '
-        { value[NR] = $1 }
-        END {
-            if (NR % 2) printf "%.3f", value[(NR + 1) / 2]
-            else printf "%.3f", (value[NR / 2] + value[NR / 2 + 1]) / 2
-        }'
-}
-
 for spec in "${sites[@]}"; do
     read -r label seed face u v distance y adjacent_face <<<"$spec"
     if [[ $label == seam && -z ${adjacent_face:-} ]]; then
@@ -184,28 +158,14 @@ if ((${#reports[@]} == 0)); then
 fi
 
 median_file="$root/medians.tsv"
-metrics=(cpu_frame_p95_ms cpu_update_p95_ms cpu_draw_p95_ms upload_p95_ms gpu_frame_p95_ms)
-{
-    printf 'site\truns\t%s\trequested\tadmitted\tfirst_settled_frame\n' \
-        "$(IFS=$'\t'; printf '%s' "${metrics[*]}")"
-    for label in "${reports[@]}"; do
-        medians=()
-        for key in "${metrics[@]}"; do
-            collected=()
-            for ((repeat = 1; repeat <= run_count; repeat++)); do
-                collected+=("$(kv "$root/$label/run$repeat/scene-perf.keyvalue" "$key")")
-            done
-            medians+=("$(median "${collected[@]}")")
-        done
-        requested=$(kv "$root/$label/run1/scene-perf.keyvalue" effective_render_distance)
-        admitted=$(sed -n 's/^coverage\.cube\.admitted=//p' \
-            "$root/$label/run1/screenshots/"*.txt 2>/dev/null | head -n 1)
-        settled=$(kv "$root/$label/run1/scene-perf.keyvalue" first_settled_frame)
-        printf '%s\t%d\t%s\t%s\t%s\t%s\n' \
-            "$label" "$run_count" "$(IFS=$'\t'; printf '%s' "${medians[*]}")" \
-            "${requested:-}" "${admitted:-}" "${settled:-}"
-    done
-} | tee "$median_file"
+sites_to_reduce=()
+for label in "${reports[@]}"; do sites_to_reduce+=("$root/$label"); done
+summary=$(mktemp -d "$root/summary.XXXXXX") || fail 'could not prepare summary'
+python3 scripts/summarize-surfaces.py --medians-only "$summary/medians.tsv" "${sites_to_reduce[@]}" ||
+    fail 'could not reduce verified runs'
+mv "$summary/medians.tsv" "$median_file" || fail 'could not install summary'
+rmdir "$summary"
+cat "$median_file"
 
 printf '\nprofile-cube-landscape: %d/%d site(s) complete, medians of %d runs in %s\n' \
     "${#reports[@]}" "${#labels[@]}" "$run_count" "$median_file"

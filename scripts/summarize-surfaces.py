@@ -53,13 +53,15 @@ def read_run(run):
 
 def table(path, rows):
     with path.open('x', newline='') as output:
-        writer = csv.DictWriter(output, fieldnames=rows[0], delimiter='\t', lineterminator='\n')
+        fields = dict.fromkeys(key for row in rows for key in row)
+        writer = csv.DictWriter(output, fieldnames=fields, delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--medians-only', action='store_true', help='write only the summary TSV')
     parser.add_argument('archive', type=Path)
     parser.add_argument('roots', type=Path, nargs='+')
     args = parser.parse_args()
@@ -93,9 +95,17 @@ def main():
                 fmt = '.3f' if key.endswith('_ms') else '.0f'
                 summary[key] = format(median(values), fmt) if complete else 'NA'
                 summary[key + '_spread'] = format(max(values) - min(values), fmt) if complete else 'NA'
+            if rows[0]['coverage.cube.active'] == 'true':
+                for field in ('requested', 'admitted', 'ready'):
+                    counts = [int(row['coverage.cube.' + field]) for row in rows]
+                    summary[field] = median(counts)
+                    summary[field + '_spread'] = max(counts) - min(counts)
             summaries.append(summary)
     if not sources:
         parser.error('no profiles found')
+    if args.medians_only:
+        table(args.archive, summaries)
+        return
     args.archive.mkdir(parents=True)
     for name, runs in sources.items():
         directory = args.archive / name

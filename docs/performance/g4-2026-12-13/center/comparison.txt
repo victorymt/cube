@@ -1,0 +1,20 @@
+perf-compare: baseline  3 report(s) under .review/u8-verify/base/center
+perf-compare: candidate 3 report(s) under docs/performance/g4-2026-12-13/center
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               14.555     0.141       27.360     12.805  regression
+cpu_update_p95_ms               8.493     0.082       24.714     16.221  regression
+cpu_draw_p95_ms                 6.270     0.117        2.936     -3.334  improvement
+upload_p95_ms                   0.073     0.002        0.073      0.000  within noise
+gpu_frame_p95_ms                0.335     0.000        3.347      3.012  no baseline variation
+process_peak_rss_bytes   510328832.000 2191360.000 551567360.000 41238528.000  regression
+estimated_mesh_bytes_peak 24035352.000     0.000 26214936.000 2179584.000  no baseline variation
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7       27.360  over budget
+cpu_update_p95_ms                   8       24.714  over budget
+cpu_draw_p95_ms                     8        2.936  under budget
+upload_p95_ms                       2        0.073  under budget
+gpu_frame_p95_ms                 16.7        3.347  under budget
+
+perf-compare: 7 metric(s) compared, 3 regression(s)

@@ -1,0 +1,20 @@
+perf-compare: baseline  3 report(s) under .review/u8-verify/base/pole
+perf-compare: candidate 3 report(s) under docs/performance/g4-2026-12-13/pole
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               10.848     1.590        7.406     -3.442  improvement
+cpu_update_p95_ms               3.339     1.238        4.649      1.310  regression
+cpu_draw_p95_ms                 7.673     0.219        2.892     -4.781  improvement
+upload_p95_ms                   0.104     0.005        0.096     -0.008  improvement
+gpu_frame_p95_ms                0.521     0.001        0.529      0.008  regression
+process_peak_rss_bytes   615149568.000 10579968.000 654356480.000 39206912.000  regression
+estimated_mesh_bytes_peak 60540744.000   264.000 60698616.000 157872.000  regression
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        7.406  under budget
+cpu_update_p95_ms                   8        4.649  under budget
+cpu_draw_p95_ms                     8        2.892  under budget
+upload_p95_ms                       2        0.096  under budget
+gpu_frame_p95_ms                 16.7        0.529  under budget
+
+perf-compare: 7 metric(s) compared, 4 regression(s)
