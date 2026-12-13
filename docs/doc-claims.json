@@ -288,6 +288,19 @@
         "make check-docs"
       ]
     },
+    "todo/13-microvoxels.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "todo/12-natural-landscapes.md",
+        "docs/performance/motion-2026-12-13/README.md",
+        "src/presentation/render_scene.c",
+        "src/presentation/world_renderer.c",
+        "src/world/chunk_types.h",
+        "src/world/cube_raycast.c"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "todo/12-natural-landscapes.md": {
       "tier": "plan",
       "trackCode": false,

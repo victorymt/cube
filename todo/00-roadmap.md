@@ -3,8 +3,9 @@
 This directory is the implementation and acceptance record for the long-term
 world-expansion work. A stage is planned here before implementation, updated as
 work progresses, verified, and then committed as one reviewable change.
-Execution order and acceptance gates are owned by the [Homeworld cube migration
-execution plan](../docs/cube-migration-execution-plan.md).
+The [Homeworld cube migration execution plan](../docs/cube-migration-execution-plan.md)
+owns migration order and acceptance gates. The [Homeworld visual roadmap](12-natural-landscapes.md#v8-之后的优先级)
+sets the order for landscape and asset work after V8.
 
 ## Current work
 
@@ -12,7 +13,18 @@ Current state: see [STATUS.md](../STATUS.md).
 
 Dated snapshots and plans, kept for their planning evidence, not for current state: [progress report 2026-10-20](../docs/project-progress-2026-10-20.md), [historical cube activation plan](../docs/cube-activation-plan.md), [coupling review](../docs/architecture/21-coupling-review-2026-10-24.md).
 
-See [natural landscapes V0–V8](12-natural-landscapes.md), [U0–U8](11-runtime-visual-upgrade.md) and [G4](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence).
+## Homeworld visual roadmap
+
+Build on [U0–U8](11-runtime-visual-upgrade.md) and [natural landscapes V0–V8](12-natural-landscapes.md).
+Keep the [G4 budgets](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence)
+throughout the following work.
+
+| Order | Scope | Decision |
+| --- | --- | --- |
+| 1 | [V9.0 coastal rock experiment](13-microvoxels.md#第一轮实验) | Compare V8, an extracted mesh and GPU traversal on the same walk. Record visual benefit and cost before expanding the asset pipeline. |
+| 2 | [V9.1–V9.5 selective integration](13-microvoxels.md#阶段与工作量) | Proceed only where the experiment supports the new path. Otherwise keep the mesh pipeline and move directly to the animated landmark. |
+| 3 | [Blender animated landmark](12-natural-landscapes.md#v8-之后的优先级) | Start with a windmill. Rigid components can use ordinary meshes regardless of the V9 result. |
+| 4 | [V9.6–V9.7 fine editing and persistence](13-microvoxels.md#交互与存档) | Schedule separately if a building or destruction mechanic requires it. |
 
 ## Scope inventory
 
