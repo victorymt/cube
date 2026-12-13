@@ -569,6 +569,9 @@ static void TestMixedPolicyAndTransaction(void)
     assert(WorldInstallTopologyPolicy(mixed));
     WorldSurfaceSnapshot home = Snapshot(
         WORLD_SURFACE_HOME, mixed.home, 0, 11u, 0, 0);
+    WorldSurfaceSnapshot retired = home;
+    retired.context.topology = (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1;
+    assert(!SurfaceContractCreate(&retired, TERRAIN_VARIED, WorldNextSurfaceGeneration()));
     WorldSurfaceSnapshot planet = Snapshot(
         WORLD_SURFACE_PLANET, mixed.planets, 77u, 12u, 100, -50);
     SurfaceContract *homeContract = SurfaceContractCreate(
@@ -578,7 +581,6 @@ static void TestMixedPolicyAndTransaction(void)
     assert(homeContract && planetContract);
     assert(strcmp(SurfaceContractBackendName(homeContract), "cube-grid") == 0);
     assert(strcmp(SurfaceContractBackendName(planetContract), "legacy-map") == 0);
-    SurfaceContractRelease(planetContract);
 
     uint64_t before = WorldCurrentGeneration();
     assert(WorldNextSurfaceGeneration() == before + 1u);
@@ -588,17 +590,12 @@ static void TestMixedPolicyAndTransaction(void)
     uint64_t installedGeneration = WorldCurrentGeneration();
     const SurfaceContract *installedContract = WorldCurrentSurfaceContract();
 
-    WorldSurfaceSnapshot wrong = Snapshot(
-        WORLD_SURFACE_HOME, (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1, 0, 11u, 0, 0);
-    SurfaceContract *wrongContract = SurfaceContractCreate(
-        &wrong, TERRAIN_VARIED, WorldNextSurfaceGeneration());
-    assert(wrongContract);
-    assert(!WorldInstallSurfaceSnapshotWithContract(installed, wrongContract));
+    assert(!WorldInstallSurfaceSnapshotWithContract(installed, planetContract));
     assert(WorldCurrentGeneration() == installedGeneration);
     assert(WorldCurrentSurfaceContract() == installedContract);
     assert(memcmp(WorldCurrentSurfaceSnapshot(), installed, sizeof(*installed)) == 0);
-    assert(SurfaceContractIsValid(wrongContract));
-    SurfaceContractRelease(wrongContract);
+    assert(SurfaceContractIsValid(planetContract));
+    SurfaceContractRelease(planetContract);
 }
 
 int main(void)

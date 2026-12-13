@@ -489,6 +489,7 @@ SurfaceContract *SurfaceLegacyContractCreate(
 {
     (void)generation;
     if (!snapshot || !snapshot->context.active ||
+        snapshot->context.kind != WORLD_SURFACE_PLANET ||
         snapshot->context.topology.kind != SURFACE_TOPOLOGY_LEGACY_MAP) {
         return NULL;
     }
