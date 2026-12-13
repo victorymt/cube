@@ -28,6 +28,7 @@
 #endif
 #define PERF_MAX_PATH 512
 #define PERF_GPU_RING 4
+#define PERF_GPU_ROUTE (PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES)
 #define GL_TIME_ELAPSED_VALUE 0x88BFu
 #define GL_QUERY_RESULT_AVAILABLE_VALUE 0x8867u
 #define GL_QUERY_RESULT_VALUE 0x8866u
@@ -43,9 +44,9 @@ typedef void (*PerfGetQueryObjectui64v)(unsigned int id, unsigned int pname,
 typedef struct PerfGpuState {
     bool supported;
     bool active;
-    unsigned int ids[PERF_GPU_RING];
-    int frameNumbers[PERF_GPU_RING];
-    bool pending[PERF_GPU_RING];
+    unsigned int ids[PERF_GPU_ROUTE];
+    int frameNumbers[PERF_GPU_ROUTE];
+    int capacity, oldest, pending;
     int next;
     PerfGenQueries genQueries;
     PerfDeleteQueries deleteQueries;
@@ -153,10 +154,13 @@ static PerfDrawStamp PerfDrawTimestamp(double wallMs)
 
 static bool PerfResolveGpu(void)
 {
+    PerfGpuState *gpu = &collector.gpu;
+    // A benchmark must be able to submit every query even if the GPU falls
+    // behind the CPU. Keep the small rolling pool for live diagnostics.
+    gpu->capacity = collector.enabled ? PERF_GPU_ROUTE : PERF_GPU_RING;
 #ifdef PERF_TESTING
     return false;
 #else
-    PerfGpuState *gpu = &collector.gpu;
     gpu->genQueries = (PerfGenQueries)rlGetProcAddress("glGenQueries");
     gpu->deleteQueries = (PerfDeleteQueries)rlGetProcAddress("glDeleteQueries");
     gpu->beginQuery = (PerfBeginQuery)rlGetProcAddress("glBeginQuery");
@@ -170,20 +174,36 @@ static bool PerfResolveGpu(void)
         !gpu->getQueryObjectiv || !gpu->getQueryObjectui64v) {
         return false;
     }
-    gpu->genQueries(PERF_GPU_RING, gpu->ids);
+    gpu->genQueries(gpu->capacity, gpu->ids);
     return true;
 #endif
 }
 
-static void PerfPollGpu(void)
+#ifdef PERF_TESTING
+void PerfTestGpuQueries(PerfBeginQuery begin, PerfEndQuery end,
+                        PerfGetQueryObjectiv poll, PerfGetQueryObjectui64v read)
+{
+    PerfGpuState *gpu = &collector.gpu;
+    gpu->beginQuery = begin;
+    gpu->endQuery = end;
+    gpu->getQueryObjectiv = poll;
+    gpu->getQueryObjectui64v = read;
+    for (int i = 0; i < gpu->capacity; i++) gpu->ids[i] = i + 1;
+    gpu->supported = true;
+}
+#endif
+
+static void PerfCollectGpu(bool drain)
 {
     PerfGpuState *gpu = &collector.gpu;
     if (!gpu->supported) return;
-    for (int i = 0; i < PERF_GPU_RING; i++) {
-        if (!gpu->pending[i]) continue;
-        int available = 0;
-        gpu->getQueryObjectiv(gpu->ids[i], GL_QUERY_RESULT_AVAILABLE_VALUE, &available);
-        if (!available) continue;
+    while (gpu->pending > 0) {
+        int i = gpu->oldest;
+        if (!drain) {
+            int available = 0;
+            gpu->getQueryObjectiv(gpu->ids[i], GL_QUERY_RESULT_AVAILABLE_VALUE, &available);
+            if (!available) break;
+        }
         unsigned long long nanoseconds = 0;
         gpu->getQueryObjectui64v(gpu->ids[i], GL_QUERY_RESULT_VALUE, &nanoseconds);
         int frame = gpu->frameNumbers[i];
@@ -198,25 +218,8 @@ static void PerfPollGpu(void)
             collector.gpuMs[sample] = (double)nanoseconds / 1000000.0;
             collector.gpuValid[sample] = true;
         }
-        gpu->pending[i] = false;
-    }
-}
-
-static void PerfDrainGpu(void)
-{
-    PerfGpuState *gpu = &collector.gpu;
-    if (!gpu->supported) return;
-    for (int i = 0; i < PERF_GPU_RING; i++) {
-        if (!gpu->pending[i]) continue;
-        unsigned long long nanoseconds = 0;
-        gpu->getQueryObjectui64v(gpu->ids[i], GL_QUERY_RESULT_VALUE, &nanoseconds);
-        int frame = gpu->frameNumbers[i];
-        if (frame >= PERF_WARMUP_FRAMES && frame < PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES) {
-            int sample = frame - PERF_WARMUP_FRAMES;
-            collector.gpuMs[sample] = (double)nanoseconds / 1000000.0;
-            collector.gpuValid[sample] = true;
-        }
-        gpu->pending[i] = false;
+        gpu->oldest = (i + 1) % gpu->capacity;
+        gpu->pending--;
     }
 }
 
@@ -479,7 +482,7 @@ static void PerfWriteSlowDraw(FILE *file, double drawP95)
 static void PerfWriteReport(PerfStreamingStats streaming)
 {
     if (!collector.enabled || collector.reportWritten) return;
-    PerfDrainGpu();
+    PerfCollectGpu(true);
     double cpuP95 = PerfPercentile(collector.frameMs, collector.sampleCount, 0.95);
     double updateP95 = PerfPercentile(collector.updateMs, collector.sampleCount, 0.95);
     double drawP95 = PerfPercentile(collector.drawMs, collector.sampleCount, 0.95);
@@ -769,7 +772,7 @@ void PerfBeginFrame(void)
 {
     if (!collector.enabled && !collector.diagnostics) return;
     collector.gpuFresh = false;
-    PerfPollGpu();
+    PerfCollectGpu(false);
     collector.currentCounters = (PerfCounters){ 0 };
     collector.updateMarked = false;
     int sample = collector.frame - PERF_WARMUP_FRAMES;
@@ -804,10 +807,10 @@ void PerfBeginGpuFrame(void)
     if (!collector.diagnostics &&
         collector.frame >= PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES) return;
     int slot = gpu->next;
-    if (gpu->pending[slot]) return;
+    if (gpu->pending == gpu->capacity) return;
     gpu->beginQuery(GL_TIME_ELAPSED_VALUE, gpu->ids[slot]);
     gpu->frameNumbers[slot] = collector.frame;
-    gpu->pending[slot] = true;
+    gpu->pending++;
     gpu->active = true;
 }
 
@@ -815,7 +818,7 @@ void PerfEndGpuFrame(void)
 {
     if (!collector.gpu.supported || !collector.gpu.active) return;
     collector.gpu.endQuery(GL_TIME_ELAPSED_VALUE);
-    collector.gpu.next = (collector.gpu.next + 1) % PERF_GPU_RING;
+    collector.gpu.next = (collector.gpu.next + 1) % collector.gpu.capacity;
     collector.gpu.active = false;
 }
 
@@ -903,7 +906,7 @@ bool PerfReportPassed(void) { return collector.reportPassed; }
 void PerfShutdown(void)
 {
     if (collector.gpu.supported && collector.gpu.deleteQueries) {
-        collector.gpu.deleteQueries(PERF_GPU_RING, collector.gpu.ids);
+        collector.gpu.deleteQueries(collector.gpu.capacity, collector.gpu.ids);
     }
     PerfFreeArrays();
     memset(&collector, 0, sizeof(collector));

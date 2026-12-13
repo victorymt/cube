@@ -145,9 +145,48 @@ static void RunWarmupOnlyUnhealthyFrames(RenderResourceSnapshot resources)
     }
 }
 
+/* V9.0 overlap scene lost GPU frames when more than four queries remained
+ * unresolved. Hold all results until report drain and check the exact IDs. */
+extern void PerfTestGpuQueries(void (*begin)(unsigned, unsigned), void (*end)(unsigned),
+                               void (*poll)(unsigned, unsigned, int *),
+                               void (*read)(unsigned, unsigned, unsigned long long *));
+static unsigned issued, collected;
+static void BeginQuery(unsigned target, unsigned id) { (void)target; assert(id == ++issued); }
+static void EndQuery(unsigned target) { (void)target; }
+static void PendingQuery(unsigned id, unsigned pname, int *ready)
+{
+    (void)pname;
+    assert(id == 1 && collected == 0);
+    *ready = 0;
+}
+static void ReadQuery(unsigned id, unsigned pname, unsigned long long *ns)
+{
+    (void)pname;
+    assert(PerfRouteComplete() && id == ++collected);
+    *ns = id*1000000ULL;
+}
+
+static void TestDelayedGpuResults(const char *report)
+{
+    assert(PerfStartSceneSample(report, 1, 8));
+    PerfTestGpuQueries(BeginQuery, EndQuery, PendingQuery, ReadQuery);
+    while (!PerfRouteComplete()) {
+        PerfBeginFrame();
+        PerfMarkUpdateComplete();
+        PerfBeginGpuFrame();
+        PerfEndGpuFrame();
+        PerfEndFrame((ChunkStreamingStats){0}, TestResources(100));
+    }
+    assert(issued == (unsigned)(PerfWarmupFrames() + PerfSampleFrames()) && collected == issued);
+    assert(FileContains(report, "gpu_samples=4\n"));
+    assert(FileContains(report, "gpu_frame_mean_ms=4.500"));
+    PerfShutdown();
+}
+
 int main(void)
 {
     const char *report = "/tmp/voxelcraft_test_perf.keyvalue";
+    TestDelayedGpuResults(report);
     const char *baseline = "/tmp/voxelcraft_test_perf_baseline.keyvalue";
     FILE *file = fopen(baseline, "w");
     assert(file != NULL);
