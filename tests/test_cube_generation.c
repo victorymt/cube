@@ -1563,6 +1563,61 @@ static void TestCubeLodHistoryFollowsContinuousMotion(void)
     Reset();
 }
 
+static void TestCoarseCubeTreeJob(void)
+{
+    for (int lod = CHUNK_LOD_HALF; lod <= CHUNK_LOD_QUARTER; lod++) {
+        ChunksTestResetScheduler();
+        Chunk *chunk = &chunks[0];
+        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, 128, 128};
+        SurfaceAddress root = {0, key.face, 2048, 2056, 8};
+        *chunk = (Chunk){.loaded = true, .cubeGrid = true, .spherical = true,
+            .cx = key.u, .cz = key.v, .cubeKey = key, .targetLod = lod,
+            .cubeWorldGeneration = WorldCurrentGeneration(), .floraStructureCount = 1};
+        chunk->floraStructures[0] = (FloraStructureInstance){
+            .cubeNative = true, .kind = FLORA_STRUCTURE_HOME_TREE,
+            .taxonId = FLORA_TAXON_SPRUCE, .rootAddress = root,
+            .rootX = root.u, .rootZ = root.v, .groundY = 7,
+            .minU = -4, .maxU = 4, .minV = -4, .maxV = 4, .minY = 8, .maxY = 18,
+            .primaryBlock = BLOCK_SPRUCE_LOG, .accentBlock = BLOCK_SPRUCE_NEEDLES};
+        ChunkIndexInsert(chunk);
+        ChunkSection *section = ChunkGetSection(chunk, 0, true);
+        assert(section);
+        section->blocks[0][8][8] = BLOCK_SPRUCE_LOG;
+        section->blocks[0][9][8] = BLOCK_BRICK;
+        section->blocks[0][8][6] = BLOCK_SPRUCE_LOG; // unowned player log
+        section->dirty = true;
+        SurfaceBoundarySnapshot halo;
+        SurfaceCubeChunkKey west = key;
+        west.u--;
+        CaptureCubeBoundary(&halo, west, 0, CHUNK_LOD_EXACT);
+        assert(halo.blocks[CHUNK_SIZE + 1][9][9] == BLOCK_SPRUCE_LOG);
+        CaptureCubeBoundary(&halo, west, 0, lod);
+        assert(halo.known[CHUNK_SIZE + 1][9][9]);
+        assert(halo.blocks[CHUNK_SIZE + 1][9][9] == BLOCK_AIR);
+        assert(halo.blocks[CHUNK_SIZE + 1][10][9] == BLOCK_BRICK);
+        assert(halo.blocks[CHUNK_SIZE + 1][9][7] == BLOCK_SPRUCE_LOG);
+        assert(ChunksRebuildDirtySectionMesh(chunk, section));
+        assert(meshJobs[0].floraStructureCount == 1);
+        chunk->floraStructureCount = 0; // the queued payload owns a snapshot
+        ChunkTestMeshPayloadInfo info;
+        assert(ChunksTestBuildMeshJobPayload(0, &info));
+        assert(info.lodFloraVertices > 0 && !info.floraVertices && !info.floraInstances);
+        Mesh crown = {0};
+        assert(BuildChunkLodFloraMeshData(16, key.u, key.v, lod, &key,
+            chunk->floraStructures, 1, NULL, NULL, &crown));
+        float top = 0;
+        for (int v = 0; v < crown.vertexCount; v++) {
+            float *point = crown.vertices + v * 3;
+            assert(point[0] >= 2048 && point[0] <= 2064);
+            assert(point[1] >= 0 && point[1] <= 3);
+            top = fmaxf(top, point[1]);
+        }
+        assert(top == 3);
+        FreeMeshData(&crown);
+    }
+    Reset();
+}
+
 static void TestCubeMeshHalo(void)
 {
     Reset();
@@ -1580,7 +1635,7 @@ static void TestCubeMeshHalo(void)
         WorldBlockAddress edit = {.dimension = WORLD_DIMENSION_HOME, .at.surface = across};
         assert(WorldCubeSetBlock(edit, BLOCK_GLASS));
         SurfaceBoundarySnapshot halo;
-        CaptureCubeBoundary(&halo, key, 0);
+        CaptureCubeBoundary(&halo, key, 0, CHUNK_LOD_EXACT);
         int x = cell.u % CHUNK_SIZE + (edge == 0 ? -1 : edge == 1 ? 1 : 0);
         int z = cell.v % CHUNK_SIZE + (edge == 2 ? -1 : edge == 3 ? 1 : 0);
         assert(halo.known[x+1][9][z+1] && halo.blocks[x+1][9][z+1] == BLOCK_GLASS);
@@ -1589,7 +1644,7 @@ static void TestCubeMeshHalo(void)
         assert(ChunkSetLocalBlock(other, nx, -1, nz, BLOCK_WATER));
         assert(ChunkSetLocalWaterVolume(other, nx, -1, nz, 3));
         assert(ChunkSetLocalBlock(other, nx, SURFACE_SECTION_HEIGHT, nz, BLOCK_GLASS));
-        CaptureCubeBoundary(&halo, key, 0);
+        CaptureCubeBoundary(&halo, key, 0, CHUNK_LOD_EXACT);
         assert(halo.known[x+1][0][z+1] && halo.volumes[x+1][0][z+1] == 3);
         assert(halo.blocks[x+1][SURFACE_SECTION_HEIGHT+1][z+1] == BLOCK_GLASS);
         if (face == 0 && edge == 0) {
@@ -1597,13 +1652,13 @@ static void TestCubeMeshHalo(void)
              * cannot make out-of-world blocks visible to a mesh job. */
             assert(ChunkGetSection(other, SURFACE_SECTION_MIN_Y-1, true));
             assert(ChunkGetSection(other, SURFACE_SECTION_MAX_Y_EXCLUSIVE, true));
-            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MIN_Y);
+            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MIN_Y, CHUNK_LOD_EXACT);
             assert(!halo.known[x+1][0][z+1]);
-            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MAX_Y_EXCLUSIVE-1);
+            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MAX_Y_EXCLUSIVE-1, CHUNK_LOD_EXACT);
             assert(!halo.known[x+1][SURFACE_SECTION_HEIGHT+1][z+1]);
         }
         assert(ChunksReleaseCubeColumn(neighbor));
-        CaptureCubeBoundary(&halo, key, 0);
+        CaptureCubeBoundary(&halo, key, 0, CHUNK_LOD_EXACT);
         assert(!halo.known[x+1][9][z+1]);
         assert(ChunksReleaseCubeColumn(key));
     }
@@ -1714,7 +1769,7 @@ static void TestVariedCubeSectionsStayInSlab(void)
             .sectionY = source->sectionY
         };
         memcpy(job.blocks, source->blocks, sizeof(job.blocks));
-        CaptureCubeBoundary(&job.boundary, key, source->sectionY);
+        CaptureCubeBoundary(&job.boundary, key, source->sectionY, CHUNK_LOD_EXACT);
         BuildMeshJobPayload(&job);
         if (job.hasMesh) {
             float lo = INFINITY, hi = -INFINITY;
@@ -2131,6 +2186,7 @@ int main(void)
     TestCubeLodUsesPhysicalCoverageDistance();
     TestCubeLodHistoryFollowsContinuousMotion();
     TestCubeCoverageFollowsDistantFocus();
+    TestCoarseCubeTreeJob();
     TestCubeMeshHalo();
     TestCubeMeshProjection();
     TestIdentityAndLifetime();

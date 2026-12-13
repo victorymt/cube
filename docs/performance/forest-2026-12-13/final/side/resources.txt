@@ -1,0 +1,13 @@
+perf-compare: baseline  3 report(s) under docs/performance/forest-2026-12-13/jump/side
+perf-compare: candidate 3 report(s) under docs/performance/forest-2026-12-13/final/side
+
+metric                       baseline    spread    candidate      delta  verdict
+estimated_mesh_bytes_peak 36655104.000     0.000 37321152.000 666048.000  no baseline variation
+process_peak_rss_bytes   468598784.000 57782272.000 474554368.000 5955584.000  within noise
+first_settled_frame             0.000     0.000        0.000      0.000  no baseline variation
+mesh_submitted               1192.000    16.000     1196.000      4.000  within noise
+mesh_canceled                  19.000    12.000       19.000      0.000  within noise
+uploaded_meshes              1173.000    28.000     1177.000      4.000  within noise
+instrumented_draw_calls    346478.000    58.000   346438.000    -40.000  within noise
+
+perf-compare: 7 metric(s) compared, 0 regression(s)

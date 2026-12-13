@@ -194,7 +194,7 @@ static void GreedyFaceCoordinates(int face, int slice, int u, int v,
     }
 }
 
-static void GreedyFaceGeometry(int face, int x, int y, int z,
+void GreedyFaceGeometry(int face, int x, int y, int z,
                                int width, int height,
                                Vector3 corners[6], Vector3 *normal)
 {

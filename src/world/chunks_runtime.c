@@ -542,10 +542,10 @@ static void PrepareMeshJob(MeshJob *job, const Chunk *chunk,
             }
         }
     }
-    if (chunk->cubeGrid) CaptureCubeBoundary(&job->boundary, chunk->cubeKey, section->sectionY);
+    if (chunk->cubeGrid) CaptureCubeBoundary(&job->boundary, chunk->cubeKey, section->sectionY, lod);
     else CaptureSurfaceBoundary(
         &job->boundary, chunk->cx, chunk->cz, section->sectionY);
-    if (lod == CHUNK_LOD_EXACT) {
+    if (lod == CHUNK_LOD_EXACT || chunk->cubeGrid) {
         job->floraStructureCount = chunk->floraStructureCount;
         if (job->floraStructureCount < 0) job->floraStructureCount = 0;
         if (job->floraStructureCount > MAX_CHUNK_FLORA_STRUCTURES) {

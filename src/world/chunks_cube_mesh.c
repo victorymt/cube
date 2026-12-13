@@ -1,6 +1,7 @@
 #include "world/world_surface_snapshot.h"
 #include "world/chunks_internal.h"
 #include "world/surface_pose.h"
+#include "world/flora_taxa.h"
 #include "world/surface_topology.h"
 
 #include <math.h>
@@ -9,13 +10,22 @@
  * vertical span once, including known air that has no allocated section. */
 static void CopyBoundarySpan(SurfaceBoundarySnapshot *snapshot,
                              int x, int z, const Chunk *neighbor, int lx, int lz,
-                             int sy, int firstY, int endY, int snapshotY)
+                             int sy, int firstY, int endY, int snapshotY, bool coarse)
 {
     const ChunkSection *section = sy >= SURFACE_SECTION_MIN_Y && sy < SURFACE_SECTION_MAX_Y_EXCLUSIVE
         ? ChunkGetSectionConst(neighbor, sy) : NULL;
     if (!section && !ChunkTerrainSectionIsResolved(neighbor, sy)) return;
     for (int y = firstY; y < endY; y++, snapshotY++) {
         BlockType block = section ? (BlockType)section->blocks[lx][y][lz] : BLOCK_AIR;
+        // The coarse interior removes tree-owned blocks. Match that policy
+        // in the one-cell halo so a neighbouring crown cannot lift the ground.
+        if (coarse && neighbor->floraStructureCount && block != BLOCK_AIR &&
+            FloraTaxonIsTree(FloraTaxonIdForBlock(block))) {
+            SurfaceCubeChunkKey key = neighbor->cubeKey;
+            SurfaceAddress cell = {key.bodyId, key.face, key.u * CHUNK_SIZE + lx,
+                key.v * CHUNK_SIZE + lz, sy * SURFACE_SECTION_HEIGHT + y};
+            if (ChunkFloraStructureOwnerChunkAtCubeCell(cell, block, NULL)) block = BLOCK_AIR;
+        }
         int index = (lx * SURFACE_SECTION_HEIGHT + y) * CHUNK_SIZE + lz;
         snapshot->blocks[x][snapshotY][z] = (unsigned short)block;
         snapshot->known[x][snapshotY][z] = 1;
@@ -28,8 +38,9 @@ static void CopyBoundarySpan(SurfaceBoundarySnapshot *snapshot,
 // The halo is sampled once on the main thread. Workers never follow pointers
 // into resident columns, so eviction cannot invalidate a mesh job's input.
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
-                          SurfaceCubeChunkKey key, int sectionY)
+                          SurfaceCubeChunkKey key, int sectionY, ChunkLodLevel lod)
 {
+    bool coarse = lod != CHUNK_LOD_EXACT;
     memset(snapshot, 0, sizeof(*snapshot));
     if (!SurfaceCubeChunkKeyIsValid(key)) return;
     for (int x = -1; x <= CHUNK_SIZE; x++) for (int z = -1; z <= CHUNK_SIZE; z++) {
@@ -52,13 +63,13 @@ void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
         if (!neighbor || neighbor->cubeWorldGeneration != WorldCurrentGeneration()) continue;
         int lx = cell.u % CHUNK_SIZE, lz = cell.v % CHUNK_SIZE;
         CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY-1,
-                         SURFACE_SECTION_HEIGHT-1, SURFACE_SECTION_HEIGHT, 0);
+                         SURFACE_SECTION_HEIGHT-1, SURFACE_SECTION_HEIGHT, 0, coarse);
         if (x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE) {
             CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY,
-                             0, SURFACE_SECTION_HEIGHT, 1);
+                             0, SURFACE_SECTION_HEIGHT, 1, coarse);
         }
         CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY+1,
-                         0, 1, SURFACE_SECTION_HEIGHT+1);
+                         0, 1, SURFACE_SECTION_HEIGHT+1, coarse);
     }
 }
 

@@ -94,5 +94,9 @@ crest = ridge(260, 350, 305, 322)
 slope = ridge(0, 140, 358, 410)
 if not (behind[2] - crest[2] > 6 and crest[2] - slope[2] > 30 and slope[1] > slope[0] + 15):
     raise SystemExit(f'inland relief missing: {behind=} {crest=} {slope=}')
-print('Pine Bay horizon and ridge checks passed')
+# The coarse tree line used to become bare spikes or flat, low canopies.
+canopy = ridge(68, 128, 304, 344)
+if not (canopy[2] < behind[2] - 35 and canopy[1] > canopy[0] + 20):
+    raise SystemExit(f'inland canopy missing: {behind=} {canopy=}')
+print('Pine Bay horizon, ridge and canopy checks passed')
 PY

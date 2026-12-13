@@ -42,6 +42,26 @@ static bool EmitBlock(const HomeTreeShapeSpec *spec,
     return emitter(context, x, y, z, block, replace);
 }
 
+typedef struct BlockContext {
+    int x;
+    int y;
+    int z;
+    BlockType block;
+    bool occupied;
+} BlockContext;
+
+static bool BlockEmitter(void *context, int x, int y, int z,
+                         BlockType block, bool replace)
+{
+    BlockContext *target = context;
+    if (x != target->x || y != target->y || z != target->z) return true;
+    if (replace || !target->occupied) {
+        target->block = block;
+        target->occupied = true;
+    }
+    return true;
+}
+
 static bool EmitLeafCluster(const HomeTreeShapeSpec *spec,
                             HomeTreeShapeEmitter emitter, void *context,
                             int centerX, int centerY, int centerZ,
@@ -50,9 +70,22 @@ static bool EmitLeafCluster(const HomeTreeShapeSpec *spec,
 {
     bool compact = radiusX == 1 && radiusY == 1 && radiusZ == 1;
     float distanceLimit = compact ? 2.05f : 1.18f;
-    for (int dx = -radiusX; dx <= radiusX; dx++) {
-        for (int dy = -radiusY; dy <= radiusY; dy++) {
-            for (int dz = -radiusZ; dz <= radiusZ; dz++) {
+    // A point query only needs one offset. Keep placement order and the same
+    // edge hash as the full emitter, including overlapping leaf clusters.
+    int x0 = -radiusX, x1 = radiusX, y0 = -radiusY, y1 = radiusY;
+    int z0 = -radiusZ, z1 = radiusZ;
+    if (emitter == BlockEmitter) {
+        const BlockContext *target = context;
+        if (target->x < centerX - radiusX || target->x > centerX + radiusX ||
+            target->y < centerY - radiusY || target->y > centerY + radiusY ||
+            target->z < centerZ - radiusZ || target->z > centerZ + radiusZ) return true;
+        x0 = x1 = target->x - centerX;
+        y0 = y1 = target->y - centerY;
+        z0 = z1 = target->z - centerZ;
+    }
+    for (int dx = x0; dx <= x1; dx++) {
+        for (int dy = y0; dy <= y1; dy++) {
+            for (int dz = z0; dz <= z1; dz++) {
                 float nx = (float)dx / (float)radiusX;
                 float ny = (float)dy / (float)radiusY;
                 float nz = (float)dz / (float)radiusZ;
@@ -331,26 +364,6 @@ bool HomeTreeShapeBoundsAt(const HomeTreeShapeSpec *spec,
     if (!HomeTreeShapeEmit(spec, BoundsEmitter, &context) ||
         !context.hasBlock) return false;
     *outBounds = context.bounds;
-    return true;
-}
-
-typedef struct BlockContext {
-    int x;
-    int y;
-    int z;
-    BlockType block;
-    bool occupied;
-} BlockContext;
-
-static bool BlockEmitter(void *context, int x, int y, int z,
-                         BlockType block, bool replace)
-{
-    BlockContext *target = context;
-    if (x != target->x || y != target->y || z != target->z) return true;
-    if (replace || !target->occupied) {
-        target->block = block;
-        target->occupied = true;
-    }
     return true;
 }
 

@@ -227,7 +227,8 @@ void FloraStructureOwnersBuild(
                 int lx = cell.u % CHUNK_SIZE, lz = cell.v % CHUNK_SIZE;
                 for (int radial = first; radial <= last; radial++) {
                     int y = radial - layerY;
-                    if (blocks[lx][y][lz] == BLOCK_AIR) continue;
+                    BlockType actual = (BlockType)blocks[lx][y][lz];
+                    if (actual != structure->primaryBlock && actual != structure->accentBlock) continue;
                     BlockType expected;
                     if (!FloraStructureExpectedCubeBlockAt(
                             structure, du, dv, radial, &expected) ||
@@ -261,20 +262,29 @@ static int FloraStructureOwnerAtCubeCell(
 {
     for (int index = structureCount - 1; index >= 0; index--) {
         const FloraStructureInstance *structure = &structures[index];
-        if (!structure->cubeNative) continue;
+        if (!structure->cubeNative || address.radial < structure->minY ||
+            address.radial > structure->maxY ||
+            (actualBlock != structure->primaryBlock &&
+             actualBlock != structure->accentBlock)) continue;
+        SurfaceAddress root = structure->rootAddress;
+        if (root.face == address.face && root.bodyId == address.bodyId) {
+            BlockType expected;
+            if (FloraStructureExpectedCubeBlockAt(structure, address.u - root.u,
+                    address.v - root.v, address.radial, &expected) &&
+                actualBlock == expected) return index;
+            continue;
+        }
+        // Across a face edge the local U/V axes can rotate. Only the queried
+        // radial layer can own this cell.
         for (int du = structure->minU; du <= structure->maxU; du++)
-            for (int dv = structure->minV; dv <= structure->maxV; dv++)
-                for (int radial = structure->minY;
-                     radial <= structure->maxY; radial++) {
-                    SurfaceAddress candidate;
-                    if (!SurfaceCellOffset(structure->rootAddress, du, dv,
-                                           radial, &candidate) ||
-                        !SurfaceAddressEqual(candidate, address)) continue;
-                    BlockType expected = BLOCK_AIR;
-                    if (FloraStructureExpectedCubeBlockAt(
-                            structure, du, dv, radial, &expected) &&
-                        actualBlock == expected) return index;
-                }
+            for (int dv = structure->minV; dv <= structure->maxV; dv++) {
+                SurfaceAddress candidate;
+                BlockType expected;
+                if (SurfaceCellOffset(root, du, dv, address.radial, &candidate) &&
+                    SurfaceAddressEqual(candidate, address) &&
+                    FloraStructureExpectedCubeBlockAt(structure, du, dv,
+                        address.radial, &expected) && actualBlock == expected) return index;
+            }
     }
     return -1;
 }
@@ -764,18 +774,86 @@ static bool SetLodFloraBlock(
     return true;
 }
 
-static bool SetCubeLodFloraBlock(
-    unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
-    int layerY, SurfaceCubeChunkKey key, SurfaceAddress root,
-    int deltaU, int deltaV, int radial, BlockType type)
+// Clip each tier to the mesh that owns it. Transport the footprint before
+// taking bounds because the cube axes may turn at a face edge.
+static void EmitTreeTier(ChunkMeshEmitter *emitter, SurfaceCubeChunkKey key,
+                         int layerY, SurfaceAddress root, BlockType type,
+                         int bottom, int top, int ru, int rv)
 {
-    SurfaceAddress cell;
-    SurfaceCubeChunkKey cellKey;
-    if (!SurfaceCellOffset(root, deltaU, deltaV, radial, &cell) ||
-        !SurfaceCubeChunkAt(cell, &cellKey) ||
-        !SurfaceCubeChunkKeyEqual(cellKey, key)) return false;
-    return SetLodFloraBlock(blocks, cell.u % CHUNK_SIZE,
-                            cell.radial - layerY, cell.v % CHUNK_SIZE, type);
+    if (bottom < layerY) bottom = layerY;
+    if (top >= layerY + SURFACE_SECTION_HEIGHT) top = layerY + SURFACE_SECTION_HEIGHT - 1;
+    if (top < bottom) return;
+    int x0 = INT_MAX, x1 = INT_MIN, z0 = INT_MAX, z1 = INT_MIN;
+    for (int du = -ru; du <= ru; du++) {
+        for (int dv = -rv; dv <= rv; dv++) {
+            SurfaceAddress cell;
+            SurfaceCubeChunkKey owner;
+            if (!SurfaceCellOffset(root, du, dv, bottom, &cell) ||
+                !SurfaceCubeChunkAt(cell, &owner) ||
+                !SurfaceCubeChunkKeyEqual(owner, key)) continue;
+            if (cell.u < x0) x0 = cell.u;
+            if (cell.u > x1) x1 = cell.u;
+            if (cell.v < z0) z0 = cell.v;
+            if (cell.v > z1) z1 = cell.v;
+        }
+    }
+    if (x0 > x1) return;
+    for (int face = 0; face < 6; face++) {
+        Vector3 corners[6], normal;
+        Vector2 uvs[6];
+        const float ao[6] = {1, 1, 1, 1, 1, 1};
+        int width = face < 2 ? z1 - z0 + 1 : x1 - x0 + 1;
+        int height = face == 2 || face == 3 ? z1 - z0 + 1 : top - bottom + 1;
+        GreedyFaceGeometry(face, face == 0 ? x1 : x0,
+            (face == 2 ? top : bottom) - layerY, face == 4 ? z1 : z0,
+            width, height, corners, &normal);
+        AtlasRepeatedUVs(TextureForBlockFace(type, face), width, height, uvs);
+        AddMeshFaceLighting(emitter, corners, normal, uvs, WHITE, ao, 0.0f);
+    }
+}
+
+static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key, ChunkLodLevel lod,
+                                 const FloraStructureInstance *trees, int count, Mesh *mesh)
+{
+    ChunkMeshEmitter emitter = {.mesh = mesh, .dynamicCapacity = true};
+    for (int i = 0; i < count && !emitter.failed; i++) {
+        const FloraStructureInstance *tree = &trees[i];
+        if (!tree->cubeNative || tree->kind != FLORA_STRUCTURE_HOME_TREE ||
+            !FloraTaxonIsTree(tree->taxonId)) continue;
+        int base = tree->groundY + 1;
+        int height = tree->maxY - tree->groundY;
+        if (height <= 0 || base >= layerY + SURFACE_SECTION_HEIGHT || tree->maxY < layerY) continue;
+        bool conifer = tree->taxonId == FLORA_TAXON_SPRUCE || tree->taxonId == FLORA_TAXON_PINE;
+        int crown = base + height / (conifer ? 3 : 2);
+        int divisor = lod == CHUNK_LOD_HALF ? 4 : 5;
+        int ru = (tree->maxU - tree->minU + 1) / divisor;
+        int rv = (tree->maxV - tree->minV + 1) / divisor;
+        if (ru < 1) ru = 1;
+        if (rv < 1) rv = 1;
+        int shoulder = tree->maxY - (conifer ? height / 4 : 1);
+        if (shoulder < crown) shoulder = crown;
+        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->primaryBlock,
+                     base, crown - 1, 0, 0);
+        if (conifer && (ru > 1 || rv > 1)) {
+            int lower = crown + (shoulder - crown) / 2;
+            EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
+                         crown, lower, ru, rv);
+            crown = lower + 1;
+            if (ru > 1) ru--;
+            if (rv > 1) rv--;
+        }
+        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
+                     crown, shoulder, ru, rv);
+        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
+                     shoulder + 1, tree->maxY, ru / 2, rv / 2);
+    }
+    if (emitter.failed || !emitter.vertexIndex) {
+        FreeMeshData(mesh);
+        return false;
+    }
+    mesh->vertexCount = emitter.vertexIndex;
+    mesh->triangleCount = emitter.vertexIndex / 3;
+    return true;
 }
 
 bool BuildChunkLodFloraMeshData(
@@ -789,6 +867,8 @@ bool BuildChunkLodFloraMeshData(
         (lod != CHUNK_LOD_HALF && lod != CHUNK_LOD_QUARTER)) {
         return false;
     }
+
+    if (cubeKey) return BuildCubeTreeProxies(layerY, *cubeKey, lod, structures, structureCount, outMesh);
 
     unsigned short proxyBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
                               [CHUNK_SIZE] = { 0 };
@@ -806,41 +886,7 @@ bool BuildChunkLodFloraMeshData(
         if (trunkHeight > height) trunkHeight = height;
         if (trunkHeight <= 0) continue;
 
-        if (structure->cubeNative) {
-            if (!cubeKey) continue;
-            for (int y = base; y < base + trunkHeight; y++)
-                hasTree |= SetCubeLodFloraBlock(
-                    proxyBlocks, layerY, *cubeKey, structure->rootAddress,
-                    0, 0, y, structure->primaryBlock);
-
-            int extentU = structure->maxU - structure->minU + 1;
-            int extentV = structure->maxV - structure->minV + 1;
-            int radiusU = lod == CHUNK_LOD_HALF ? extentU / 3 : extentU / 4;
-            int radiusV = lod == CHUNK_LOD_HALF ? extentV / 3 : extentV / 4;
-            if (radiusU < 1) radiusU = 1;
-            if (radiusV < 1) radiusV = 1;
-            int canopyBase = base + trunkHeight - 1;
-            int canopyLayers = lod == CHUNK_LOD_HALF ? 2 : 1;
-            bool conifer = structure->taxonId == FLORA_TAXON_SPRUCE ||
-                           structure->taxonId == FLORA_TAXON_PINE;
-            for (int layer = 0; layer < canopyLayers; layer++) {
-                int ru = radiusU - (conifer ? layer : 0);
-                int rv = radiusV - (conifer ? layer : 0);
-                if (ru < 1) ru = 1;
-                if (rv < 1) rv = 1;
-                for (int du = -ru; du <= ru; du++)
-                    for (int dv = -rv; dv <= rv; dv++) {
-                        if (du * du * rv * rv + dv * dv * ru * ru >
-                            ru * ru * rv * rv) continue;
-                        hasTree |= SetCubeLodFloraBlock(
-                            proxyBlocks, layerY, *cubeKey,
-                            structure->rootAddress, du, dv,
-                            canopyBase + layer, structure->accentBlock);
-                    }
-            }
-            continue;
-        }
-
+        if (structure->cubeNative) continue;
         hasTree = true;
 
         for (int y = base; y < base + trunkHeight; y++) {

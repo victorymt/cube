@@ -1,0 +1,18 @@
+perf-compare: baseline  3 report(s) under .review/home/perf/jump/center
+perf-compare: candidate 3 report(s) under .review/home/perf/crowns/center
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.506     0.048        9.608      3.102  regression
+cpu_update_p95_ms               4.031     0.034        5.371      1.340  regression
+cpu_draw_p95_ms                 2.992     0.037        5.070      2.078  regression
+upload_p95_ms                   0.069     0.000        0.076      0.007  no baseline variation
+gpu_frame_p95_ms                2.548     0.043        4.131      1.583  regression
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        9.608  under budget
+cpu_update_p95_ms                   8        5.371  under budget
+cpu_draw_p95_ms                     8        5.070  under budget
+upload_p95_ms                       2        0.076  under budget
+gpu_frame_p95_ms                 16.7        4.131  under budget
+
+perf-compare: 5 metric(s) compared, 4 regression(s)

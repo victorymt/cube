@@ -1,0 +1,18 @@
+perf-compare: baseline  3 report(s) under .review/home/perf/jump/ridge
+perf-compare: candidate 3 report(s) under .review/home/perf/forest/ridge
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                5.842     3.845        6.079      0.237  within noise
+cpu_update_p95_ms               2.654     1.516        2.658      0.004  within noise
+cpu_draw_p95_ms                 3.211     2.435        3.459      0.248  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                3.595     2.059        3.758      0.163  within noise
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        6.079  under budget
+cpu_update_p95_ms                   8        2.658  under budget
+cpu_draw_p95_ms                     8        3.459  under budget
+upload_p95_ms                       2        0.000  under budget
+gpu_frame_p95_ms                 16.7        3.758  under budget
+
+perf-compare: 5 metric(s) compared, 0 regression(s)

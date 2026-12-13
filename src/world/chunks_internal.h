@@ -344,7 +344,7 @@ bool BuildChunkMeshData(const ChunkMeshBuildRequest *request, Mesh *outMesh);
 void CaptureSurfaceBoundary(SurfaceBoundarySnapshot *snapshot,
                             int chunkX, int chunkZ, int sectionY);
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
-                          SurfaceCubeChunkKey key, int sectionY);
+                          SurfaceCubeChunkKey key, int sectionY, ChunkLodLevel lod);
 void CurveCubeMeshData(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY);
 void CurveCubeFloraInstances(FloraVisualInstance *instances, int count,
                              SurfaceCubeChunkKey key, int sectionY);
@@ -371,6 +371,8 @@ float BlockCornerAmbientOcclusion(
     int chunkX, int chunkZ, const SurfaceBoundarySnapshot *boundary,
     int x, int y, int z, Vector3 normal, Vector3 corner);
 bool BlockUsesGreedyCubeMesh(BlockType type);
+void GreedyFaceGeometry(int face, int x, int y, int z, int width, int height,
+                        Vector3 corners[6], Vector3 *normal);
 void EmitGreedyCubeFaces(
     ChunkMeshEmitter *emitter,
     const unsigned short (*blocks)[CHUNK_SIZE], int height, int layerY,

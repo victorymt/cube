@@ -12,6 +12,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
 
+Homeworld coarse meshes keep generated trees out of terrain heights and draw tiered crowns at the original treetop elevation. The [Pine Bay comparison](docs/visual/pine-bay-forest.jpg) shows the restored tree line. The [three-site retest](docs/performance/forest-2026-12-13/README.md) records the extra draw calls and slower center loading.
+
 Cube LOD hysteresis follows continuous surface motion. The [Pine Bay revisit](docs/visual/pine-bay-revisit.dsl) compares settled detail levels, section counts and solid, water and flora triangles after a jump away and back.
 
 Surface water uses the distance to opaque terrain along the camera ray to shade shallow and deep water. Exact rock, gravel and sand walls receive a damp tint just above water blocks. `make test-water-section-e2e` covers submerged reload and compares the [clear](docs/visual/pine-bay-side.dsl) and [rainy](docs/visual/pine-bay-rain.dsl) views of Pine Bay.

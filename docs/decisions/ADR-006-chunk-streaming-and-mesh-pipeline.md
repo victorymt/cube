@@ -30,6 +30,8 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、岸边干湿状态、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
 
+母星所有细节等级的任务都复制树木结构。半精度和四分之一精度网格在区段内部及边界排除归属于生成树木的方块，保留玩家放置的独立原木。树干和分层树冠单独绘制，按真实根部与树顶裁切到当前列与垂直区段。`test_cube_generation` 检查任务快照、树冠高度和相邻列的采样。
+
 母星异步精细网格为地形、水面和植被共用一次树木归属计算。相同水平偏移只跨面寻址一次，各高度分别核对方块。投影后，worker 在 `PackCubeMeshJob` 中保留浮点位置和纹理坐标，将独立三角形法线编码为三个归一化有符号短整数，环境遮蔽和局部光照各占一个归一化字节，颜色保留四字节。每顶点从 44 字节降至 32 字节。风动植被单独上传 12 字节位置和 20 字节静态属性，其他网格共用一个交错缓冲。打包失败、光照越界、无法创建 VAO 或同步重建时沿用普通路径。
 
 `UploadChunkVertices` 在主线程创建 VAO 和缓冲。精细地形保留调试查询所需的位置和法线，风动植被保留位置和颜色。`RenderResourceSnapshotAddModelWithStride` 按实际布局统计全部顶点属性，CPU 副本、暂存内存和驱动开销另看进程峰值 RSS。取消、替换及关闭线程时释放上传暂存区。`test_cube_generation` 逐顶点验证精度，`test_render_resources` 检查计数。

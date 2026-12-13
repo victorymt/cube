@@ -1,0 +1,13 @@
+perf-compare: baseline  3 report(s) under docs/performance/forest-2026-12-13/jump/ridge
+perf-compare: candidate 3 report(s) under docs/performance/forest-2026-12-13/final/ridge
+
+metric                       baseline    spread    candidate      delta  verdict
+estimated_mesh_bytes_peak 36655104.000     0.000 37321152.000 666048.000  no baseline variation
+process_peak_rss_bytes   467152896.000 7385088.000 465362944.000 -1789952.000  within noise
+first_settled_frame             0.000     0.000        0.000      0.000  no baseline variation
+mesh_submitted               1200.000     1.000     1196.000     -4.000  improvement
+mesh_canceled                  18.000     0.000       18.000      0.000  no baseline variation
+uploaded_meshes              1182.000     1.000     1178.000     -4.000  improvement
+instrumented_draw_calls    182068.000     4.000   231242.000  49174.000  regression
+
+perf-compare: 7 metric(s) compared, 1 regression(s)

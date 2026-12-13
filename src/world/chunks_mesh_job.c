@@ -145,7 +145,7 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
     FloraVisualInstance *floraInstances = NULL;
     int floraInstanceCount = 0;
     SurfaceBoundarySnapshot boundary = { 0 };
-    if (chunk->cubeGrid) CaptureCubeBoundary(&boundary, chunk->cubeKey, section->sectionY);
+    if (chunk->cubeGrid) CaptureCubeBoundary(&boundary, chunk->cubeKey, section->sectionY, lod);
     else CaptureSurfaceBoundary(
         &boundary, chunk->cx, chunk->cz, section->sectionY);
     unsigned short lodBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
