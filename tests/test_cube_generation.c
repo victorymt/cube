@@ -2236,7 +2236,7 @@ static void TestNatureBatch(void)
     assert(!HomeNatureLoad("assets/models/homeworld/missing.glb"));
     Mesh bare = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     Mesh distant = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
-    assert(HomeNatureLoad(HOME_NATURE_PATH) == 39);
+    assert(HomeNatureLoad(HOME_NATURE_PATH) == 48);
     Mesh batch = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(batch.vertexCount > bare.vertexCount);
     assert(!memcmp(batch.vertices, bare.vertices, bare.vertexCount * 3 * sizeof(float)));
@@ -2257,6 +2257,25 @@ static void TestNatureBatch(void)
         assert(color[0] != 0xbd || color[1] != 0x48); // No mushroom caps on bare granite.
     }
     FreeMeshData(&scree);
+    // Use a real mesh as backing storage. A tidal floor needs a full cell
+    // of headroom before it can host underwater foliage.
+    Mesh shore = NatureFloor(0, CHUNK_LOD_EXACT, BLOCK_SAND);
+    MeshJob tide = {.cubeKey = {0, SURFACE_FACE_POS_X, 117, 110}};
+    for (int x = 0; x < CHUNK_SIZE; x++) for (int z = 0; z < CHUNK_SIZE; z++) {
+        tide.blocks[x][12][z] = BLOCK_SAND;
+        tide.blocks[x][13][z] = BLOCK_WATER;
+        tide.waterVolumes[x][13][z] = 32;
+    }
+    for (int full = 0; full <= 1; full++) {
+        if (full) memset(tide.waterVolumes, WATER_VOLUME_CAPACITY, sizeof(tide.waterVolumes));
+        int old = shore.vertexCount;
+        int added = AppendHomeNature(&shore, tide.cubeKey, 4, 1448040515, tide.blocks,
+                           (const unsigned char *)tide.waterVolumes, &tide.boundary);
+        assert((full && added > 0) || (!full && added == 0));
+        for (int i = old; i < shore.vertexCount; i++)
+            assert(shore.vertices[3*i+1] > 12.7f && shore.vertices[3*i+1] < 14.0f);
+    }
+    FreeMeshData(&shore);
     Mesh coarse = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
     assert(coarse.vertexCount == distant.vertexCount);
     assert(!memcmp(coarse.vertices, distant.vertices, coarse.vertexCount * 3 * sizeof(float)));
@@ -2265,7 +2284,7 @@ static void TestNatureBatch(void)
     assert(flat.vertexCount == bare.vertexCount && replaced.vertexCount == bare.vertexCount);
     HomeNatureUnload();
     HomeNatureUnload();
-    assert(HomeNatureLoad(HOME_NATURE_PATH) == 39);
+    assert(HomeNatureLoad(HOME_NATURE_PATH) == 48);
     Mesh reload = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(batch.vertexCount == reload.vertexCount);
     assert(!memcmp(batch.vertices, reload.vertices, batch.vertexCount * 3 * sizeof(float)));

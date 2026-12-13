@@ -7,10 +7,12 @@
 #include <external/cgltf.h>
 
 typedef enum NatureKind {
-    ROCK, SCREE, STUMP, LOG, ROOT, BRANCH, SHRUB, MOSS, MUSHROOMS, FERN, NATURE_KINDS
+    ROCK, SCREE, STUMP, LOG, ROOT, BRANCH, SHRUB, MOSS, MUSHROOMS, FERN,
+    STACK, SHINGLE, DRIFTWOOD, SHELL, STAR, KELP, CORAL, VINE, WETMOSS, NATURE_KINDS
 } NatureKind;
 static const char *const names[NATURE_KINDS] = {
-    "rock", "scree", "stump", "log", "root", "branch", "shrub", "moss", "mushrooms", "fern"
+    "rock", "scree", "stump", "log", "root", "branch", "shrub", "moss", "mushrooms", "fern",
+    "stack", "shingle", "driftwood", "shell", "star", "kelp", "coral", "vine", "wetmoss"
 };
 
 typedef struct NatureTriangle {
@@ -165,6 +167,23 @@ static NatureKind Woodland(unsigned family, bool center, bool slope, bool damp, 
     return center ? focus[family] : fringe[family][(h >> 6)%3];
 }
 
+static bool Beach(BlockType b)
+{
+    return b == BLOCK_SAND || b == BLOCK_SILT || b == BLOCK_CLAY ||
+           b == BLOCK_CORAL_LIMESTONE || b == BLOCK_SHELL_BED || b == BLOCK_SANDSTONE;
+}
+
+static NatureKind Coast(BlockType b, unsigned family, bool center, bool submerged, uint32_t h)
+{
+    if (submerged) {
+        if (center) return family < 2 || b == BLOCK_CORAL_LIMESTONE ? CORAL : KELP;
+        return h & 1 ? STAR : SHELL;
+    }
+    if (Stone(b)) return center ? (family < 2 ? STACK : WETMOSS) : SHINGLE;
+    static const NatureKind tideLine[] = {SHELL, DRIFTWOOD, SHELL, STAR, SHINGLE};
+    return tideLine[h % 5];
+}
+
 static Vector3 Turn(Vector3 p, const Placement *place)
 {
     return (Vector3){p.x*place->cosine - p.z*place->sine, p.y,
@@ -213,15 +232,24 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
         if (!cluster && (!inside || (h & 1))) continue;
         for (int y = SURFACE_SECTION_HEIGHT-1; y >= 0; y--) {
             BlockType block = blocks[x][y][z];
-            if (block == BLOCK_AIR) continue;
-            if (!Soil(block) && !Stone(block)) break;
+            if (block == BLOCK_AIR || block == BLOCK_WATER) continue;
+            if (!Soil(block) && !Stone(block) && !Beach(block) && block != BLOCK_SNOW) break;
             int above = y + 1;
-            if (sectionY * SURFACE_SECTION_HEIGHT + y < HOME_SEA_LEVEL) break;
+            int level = sectionY * SURFACE_SECTION_HEIGHT + y - HOME_SEA_LEVEL;
+            if (level < -16) break;
+            int water;
             if (above == SURFACE_SECTION_HEIGHT) {
-                if (!boundary->known[x+1][above+1][z+1] ||
-                    boundary->blocks[x+1][above+1][z+1] != BLOCK_AIR ||
-                    boundary->volumes[x+1][above+1][z+1]) break;
-            } else if (volumes && volumes[(x*SURFACE_SECTION_HEIGHT+above)*CHUNK_SIZE+z]) break;
+                if (!boundary->known[x+1][above+1][z+1]) break;
+                BlockType top = boundary->blocks[x+1][above+1][z+1];
+                if (top != BLOCK_AIR && top != BLOCK_WATER) break;
+                water = boundary->volumes[x+1][above+1][z+1];
+            } else {
+                water = volumes ? volumes[(x*SURFACE_SECTION_HEIGHT+above)*CHUNK_SIZE+z]
+                                : blocks[x][above][z] == BLOCK_WATER ? WATER_VOLUME_CAPACITY : 0;
+            }
+            if (water && water < (int)WATER_VOLUME_CAPACITY) break;
+            bool coast = (Beach(block) || Stone(block)) && (water || (level >= 0 && level <= 4));
+            if (!coast && (water || level < 0 || Beach(block))) break;
             bool nearby = inside && above < SURFACE_SECTION_HEIGHT;
             bool root = false;
             if (nearby && Soil(block)) {
@@ -244,10 +272,15 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
             if (kind == LOG && (!nearby || blocks[x-dx][y][z-dz] != block ||
                 blocks[x+dx][y][z+dz] != block || blocks[x-dx][above][z-dz] ||
                 blocks[x+dx][above][z+dz])) kind = BRANCH;
+            if (coast) kind = Coast(block, family, distance == 0, water > 0, h >> 8);
+            if (block == BLOCK_SNOW) kind = BRANCH;
+            if (!water && Stone(block) && nearby && distance == 0 && level < 32 &&
+                blocks[x+dx][y][z+dz] == BLOCK_AIR && !blocks[x+dx][above][z+dz]) kind = VINE;
             float yaw = angle * PI * .5f;
             const Prototype *model = &library[kind][(h >> 16) % variants[kind]];
             float scale = root ? .98f : .78f + .20f*(h >> 24)/255;
-            list[count++] = (Placement){model, {u+.5f, above-.012f, v+.5f},
+            float rim = kind == VINE ? .5f : 0;
+            list[count++] = (Placement){model, {u+.5f+dx*rim, above-.012f, v+.5f+dz*rim},
                                         scale, cosf(yaw), sinf(yaw)};
             additional += model->count * 3;
             break;

@@ -78,7 +78,8 @@ LEAVES = ['284b37', '39693b', '528536', '759840']
 
 
 VARIANTS = dict(rock=6, scree=4, root=4, log=4, stump=3, shrub=5,
-                fern=3, mushrooms=4, moss=3, branch=3)
+                fern=3, mushrooms=4, moss=3, branch=3, stack=1, shingle=1, driftwood=1,
+                    shell=1, star=1, kelp=1, coral=1, vine=1, wetmoss=1)
 SLATE = ['444653', '62636d', '808794', '79818c']
 BIRCH = ['76533f', 'c6aa84', 'e1cba5', '9c846e']
 GOLD = ['5c5c29', '807831', 'ad9c30', 'd4b340']
@@ -154,6 +155,53 @@ def build(prop, kind, v):
             prop.limb((0,0,-.03), bend, .026, .075, palette, n=3)
             prop.limb(bend, tip, .075, .01, palette[1:]+['a8bf4d'], n=3)
 
+    elif kind == 'stack':
+        prop.rock(0,0,0,.43,.38,.21,SLATE,6)
+        prop.rock(.01,0,.16,.32,.28,.29,STONE,5)
+        prop.rock(-.03,0,.38,.38,.33,.14,['77726d','938775','b4a48c'],6)
+    elif kind == 'shingle':
+        for i in range(4):
+            a = i*tau/4
+            prop.rock(.26*cos(a),.25*sin(a),0,.16,.12,.08,SLATE if i%2 else STONE,4)
+    elif kind == 'driftwood':
+        wood = ['8e765c','a99779','ccba94','e3d1a1']
+        prop.limb((-.44,-.13,.07),(.39,.11,.075),.11,.075,wood)
+        prop.limb((.1,.02,.08),(.35,-.19,.12),.065,.047,wood)
+        prop.limb((-.18,-.07,.07),(-.35,.15,.17),.058,.035,wood)
+    elif kind == 'shell':
+        for i in range(7):
+            a = (i-3)*.32
+            prop.limb((0,-.11,.015),(.34*sin(a),.34*cos(a)-.11,.08-.012*abs(i-3)),
+                      .024,.065,['de9975','f1bf96','ffeacb'], 'fff1cc', 3)
+    elif kind == 'star':
+        for i in range(5):
+            a = i*tau/5
+            prop.limb((0,0,.06),(.34*cos(a),.34*sin(a),.02),.112,.022,
+                      ['b44827','ea7436','ffb55d'], n=3)
+    elif kind == 'kelp':
+        for i in range(5):
+            a = i*tau/5
+            h = rng.uniform(.38,.84)
+            prop.limb((.12*cos(a),.12*sin(a),-.04),(.22*cos(a),.23*sin(a),h),
+                      .07,.029,['194642','236959','46945c','97b759'],n=3)
+    elif kind == 'coral':
+        rose = ['9c3b51','cf5158','ed786b','ffab8d']
+        for i in range(4):
+            a = i*tau/4
+            tip = (.24*cos(a),.24*sin(a),.27+.064*i)
+            prop.limb((0,0,-.03),tip,.117,.074,rose,'ffd9b0')
+            prop.limb((tip[0]*.68,tip[1]*.68,tip[2]*.67),
+                      (.135*cos(a),.135*sin(a),tip[2]+.12),.059,.04,rose,'ffd9b0')
+    elif kind == 'vine':
+        for i in range(3):
+            y = -.25+.24*i
+            prop.limb((-.08,y,.015),(.055,y,-.7+.16*i),.035,.02,LEAVES,n=3)
+            for j in range(3-i):
+                prop.rock(.055,y+.05*(-1)**j,-.24*j-.19,.046,.103,.14,LEAVES,3)
+    elif kind == 'wetmoss':
+        for i in range(3):
+            prop.rock(.22*cos(i*2.1),.22*sin(i*2.1),0,.26,.21,.12,
+                      ['254039','33633f','71914b','8fa94b'],4)
 
 index = 0
 for kind, count in VARIANTS.items():

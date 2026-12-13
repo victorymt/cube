@@ -14,7 +14,8 @@ def check(path):
     models = {mesh['name']: mesh for mesh in gltf['meshes']}
     assert len(models) == len(gltf['meshes']) == len(gltf['nodes'])
     required = dict(rock=6, scree=4, root=4, log=4, stump=3, shrub=5,
-                    fern=3, mushrooms=4, moss=3, branch=3)
+                    fern=3, mushrooms=4, moss=3, branch=3, stack=1, shingle=1, driftwood=1,
+                    shell=1, star=1, kelp=1, coral=1, vine=1, wetmoss=1)
     assert {f'{name}_{i}' for name,n in required.items() for i in range(n)} == models.keys()
     shapes = set()
     for mesh in models.values():
