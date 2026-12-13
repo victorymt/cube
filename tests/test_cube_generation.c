@@ -290,9 +290,9 @@ static void TestGeneratedHomeCover(void)
     } fixtures[] = {
         {2092, 1700, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
         {2434, 5, 84, BLOCK_LEAF_LITTER, 0},       /* forest */
-        {1753, 2498, 96, BLOCK_BIG_BLUESTEM, 0},   /* dry ground in previous slab */
+        {1703, 2480, 112, BLOCK_BIG_BLUESTEM, 0},   /* dry ground in previous slab */
         {2026, 1700, 76, BLOCK_AIR, 255},          /* deep water */
-        {3, 5, 162, BLOCK_AIR, 0}                  /* stone */
+        {1696, 2512, 137, BLOCK_AIR, 0}                  /* stone */
     };
     for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++) {
         SurfaceAddress cell = {0, SURFACE_FACE_POS_X, fixtures[i].u, fixtures[i].v, fixtures[i].radial};

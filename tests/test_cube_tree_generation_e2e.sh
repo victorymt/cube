@@ -28,7 +28,7 @@ grep -Eq 'flora near ok .* count=[1-9][0-9]* ' "$run_dir/game.log" || {
     echo 'no cube-native flora roots were reported' >&2
     exit 1
 }
-grep -q 'flora near item .* root_address=0,1884,1762,85 ' \
+grep -q 'flora near item .* root_address=0,1884,1762,111 ' \
     "$run_dir/game.log" || {
     echo 'the expected Scots Pine root was not reported' >&2
     exit 1

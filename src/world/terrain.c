@@ -1,4 +1,5 @@
 #include "world/terrain.h"
+#include "world/terrain_generation.h"
 
 #include "world/subsurface.h"
 #include "world/surface_topology.h"
@@ -332,8 +333,8 @@ float TerrainDirectionalNoise(uint32_t seed, Vector3 direction, float frequency,
         SURFACE_RADIUS_BLOCKS * frequency), lane, seed);
 }
 
-float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
-                                      SurfaceTerrainSample *sample)
+static float HomeBaseline(uint32_t seed, Vector3 direction,
+                          SurfaceTerrainSample *sample, bool legacy)
 {
     float continentalness = TerrainDirectionalNoise(seed, direction, 0.00135f, 21u);
     float erosion = TerrainDirectionalNoise(seed, direction, 0.0038f, 79u);
@@ -361,11 +362,24 @@ float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
     } else {
         float land = Clamp((continentalness - coast) / (1.0f - coast),
                            0.0f, 1.0f);
-        float mountainMask = SmoothRange(0.08f, 0.64f, land) *
-                             (1.0f - erosion * 0.48f);
-        elevation = (float)HOME_SEA_LEVEL + 3.0f + land * 34.0f;
-        elevation += ridge * mountainMask * 118.0f;
-        elevation += peak * mountainMask * 64.0f;
+        if (legacy) {
+            float mountainMask = SmoothRange(.08f, .64f, land) * (1.0f - erosion * .48f);
+            elevation = (float)HOME_SEA_LEVEL + 3.0f + land * 34.0f;
+            elevation += ridge * mountainMask * 118.0f;
+            elevation += peak * mountainMask * 64.0f;
+        } else {
+            /* Carry resistant ridges out to the shore. Keep the foothills low
+             * between ranges, and blend the coastal shelf into the inland crest
+             * instead of stacking two independent uplifts. */
+            float inland = SmoothRange(.04f, .51f, land);
+            float shoulder = SmoothRange(.26f, .86f, ridge);
+            float headland = shoulder * SmoothRange(0, .014f, land) *
+                             (39.0f - 23.0f * erosion + detail * 14.0f);
+            float crest = ridge * (.42f + .58f * ridge) * 134.0f;
+            float mountain = (crest + peak * 73.0f) * (1.0f - erosion * .52f);
+            elevation = (float)HOME_SEA_LEVEL + 3.0f + land * 34.0f;
+            elevation += headland + inland * (mountain - headland);
+        }
         elevation += detail * (5.0f + land * 8.0f);
         elevation = Clamp(elevation, 8.0f, 240.0f);
         bathymetry.seabedY = (int)lroundf(elevation);
@@ -381,13 +395,20 @@ float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
     return elevation;
 }
 
+float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
+                                      SurfaceTerrainSample *sample)
+{
+    return HomeBaseline(seed, direction, sample, false);
+}
+
 float TerrainHomeBaselineElevation(uint32_t seed, int x, int z,
                                       SurfaceTerrainSample *sample)
 {
     SurfaceMapCell cell = SurfaceCanonicalMapCell((float)x, (float)z);
     Vector3 direction = SurfaceDirectionFromMapCoordinates(
         (float)cell.x + .5f, (float)cell.z + .5f);
-    return TerrainHomeBaselineAtDirection(seed, direction, sample);
+    /* Only pre-cube map versions use the original drainage relief. */
+    return HomeBaseline(seed, direction, sample, TerrainGenerationVersion() <= 8u);
 }
 
 SurfaceTerrainSample SurfaceTerrainAt(int x, int z, TerrainMode mode)

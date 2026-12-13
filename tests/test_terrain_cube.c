@@ -76,10 +76,30 @@ static void TestImmutableContext(void)
     assert(planet);
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
-    assert(expected == 872907943u);
+    fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
+    assert(expected == 2186754455u);
     assert(dryHash == 1510604102u);
-    printf("v9 home=%u desert=%u\n", expected, dryHash);
     TerrainCubeContextRelease(planet);
+}
+
+static void TestHomeHeadlands(void)
+{
+    const uint32_t seeds[] = {1448040515u, 1234u};
+    for (int i = 0; i < 2; ++i) {
+        bool headland = false, beach = false, summit = false;
+        for (int u = 16; u < SURFACE_FACE_BLOCKS; u += 32)
+            for (int v = 16; v < SURFACE_FACE_BLOCKS; v += 32) {
+                SurfaceAddress cell = {0, SURFACE_FACE_POS_X, u, v, 0};
+                SurfaceTerrainSample sample = {0};
+                float h = TerrainHomeBaselineAtDirection(seeds[i],
+                    SurfaceAddressDirection(cell), &sample);
+                if (h > 165 && sample.ridge > .8f) summit = true;
+                if (sample.continentalness < .51f || sample.continentalness > .54f) continue;
+                if (sample.ridge > .8f && h >= HOME_SEA_LEVEL + 24) headland = true;
+                if (sample.ridge < .2f && h <= HOME_SEA_LEVEL + 6) beach = true;
+            }
+        assert(headland && beach && summit);
+    }
 }
 
 static void TestMountainSurfaceUsesAltitude(void)
@@ -192,6 +212,7 @@ static void TestCubeAndLegacyHeightsAgree(void)
 
 int main(void)
 {
+    TestHomeHeadlands();
     TestMountainSurfaceUsesAltitude();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();
