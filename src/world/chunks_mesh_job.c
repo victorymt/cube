@@ -9,26 +9,29 @@ void BuildMeshJobPayload(MeshJob *job)
     };
     bool exact = job->lod == CHUNK_LOD_EXACT;
     if (exact) {
-        job->hasMesh = BuildChunkSurfaceSolidMeshData(
-            job->blocks, job->sectionY * SURFACE_SECTION_HEIGHT,
-            job->cx, job->cz, job->cubeGrid ? &job->cubeKey : NULL,
-            job->floraStructures,
-            job->floraStructureCount, faces,
-            job->nearbyIndices, job->nearbyCount,
-            job->cubeGrid ? 1 : job->spherical ? GREEDY_MESH_SPHERICAL_MAX_SPAN
-                           : GREEDY_MESH_MAX_SPAN,
-            &job->boundary, &job->mesh);
-        job->hasWaterMesh = BuildChunkSurfaceWaterMeshDataWithSnapshot(
-            job->blocks, (const unsigned char *)job->waterVolumes,
-            job->sectionY * SURFACE_SECTION_HEIGHT,
-            job->cx, job->cz, job->cubeGrid ? &job->cubeKey : NULL,
-            job->floraStructures,
-            job->floraStructureCount, faces,
-            job->nearbyIndices, job->nearbyCount,
+        int layerY = job->sectionY * SURFACE_SECTION_HEIGHT;
+        FloraStructureOwners owners;
+        FloraStructureOwnersBuild(&owners, job->blocks, layerY, job->cx, job->cz,
+            job->cubeGrid ? &job->cubeKey : NULL, job->floraStructures, job->floraStructureCount);
+        unsigned short terrain[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
+        CopyBlocksWithoutFloraStructureOwners(terrain, job->blocks, &owners);
+        ChunkMeshBuildRequest request = {
+            .blocks = (const unsigned short (*)[CHUNK_SIZE])terrain,
+            .height = SURFACE_SECTION_HEIGHT, .layerY = layerY,
+            .chunkX = job->cx, .chunkZ = job->cz, .boundary = &job->boundary,
+            .faces = faces, .nearbyTorchIndices = job->nearbyIndices,
+            .nearbyTorchCount = job->nearbyCount,
+            .greedyMaxSpan = job->cubeGrid ? 1 : job->spherical
+                ? GREEDY_MESH_SPHERICAL_MAX_SPAN : GREEDY_MESH_MAX_SPAN
+        };
+        job->hasMesh = BuildChunkMeshData(&request, &job->mesh);
+        job->hasWaterMesh = BuildSurfaceWaterMeshDataWithSnapshot(
+            request.blocks, (const unsigned char *)job->waterVolumes, request.height,
+            layerY, job->cx, job->cz, faces, job->nearbyIndices, job->nearbyCount,
             &job->boundary, &job->waterMesh);
         job->hasFloraMesh = BuildChunkFloraMeshDataFromSnapshot(
             job->blocks, job->sectionY * SURFACE_SECTION_HEIGHT,
-            job->cx, job->cz, job->cubeGrid ? &job->cubeKey : NULL,
+            job->cx, job->cz, &owners,
             job->floraStructures,
             job->floraStructureCount, faces,
             job->nearbyIndices, job->nearbyCount,
@@ -181,11 +184,17 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
               (const unsigned char (*)[SURFACE_SECTION_HEIGHT][CHUNK_SIZE])
                   section->waterVolumes,
               chunk->cx, chunk->cz, lod, &boundary, &waterMesh);
+    FloraStructureOwners owners;
+    if (lod == CHUNK_LOD_EXACT) {
+        FloraStructureOwnersBuild(&owners, section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
+            chunk->cx, chunk->cz, chunk->cubeGrid ? &chunk->cubeKey : NULL,
+            chunk->floraStructures, chunk->floraStructureCount);
+    }
     bool hasFlora = lod == CHUNK_LOD_EXACT &&
         BuildChunkFloraMeshDataFromSnapshot(
             section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
             chunk->cx, chunk->cz,
-            chunk->cubeGrid ? &chunk->cubeKey : NULL,
+            &owners,
             chunk->floraStructures, chunk->floraStructureCount,
             faces, nearbyTorchIndices, nearbyTorchCount, &boundary,
             &floraMesh, &floraInstances, &floraInstanceCount);
@@ -246,37 +255,99 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
     }
 
     if (lod == CHUNK_LOD_EXACT) {
-        ReplaceChunkModel(&section->model, &section->hasModel,
-                          &solidMesh, hasSolid, false);
+        section->packedModel = ReplaceChunkModel(
+            &section->model, &section->hasModel,
+            &solidMesh, hasSolid, false, NULL, true);
         section->exactModelReady = true;
         section->exactModelStamp = section->dirtyStamp;
     } else {
-        ReplaceChunkModel(&section->lodModel, &section->hasLodModel,
-                          &solidMesh, hasSolid, false);
+        section->packedLodModel = ReplaceChunkModel(
+            &section->lodModel, &section->hasLodModel,
+            &solidMesh, hasSolid, false, NULL, false);
         section->lodModelReady = true;
         section->lodModelStamp = section->dirtyStamp;
         section->lodModelLevel = lod;
-        ReplaceChunkModel(&section->lodFloraModel,
-                          &section->hasLodFloraModel,
-                          &lodFloraMesh, hasLodFlora, true);
+        section->packedLodFlora = ReplaceChunkModel(
+            &section->lodFloraModel, &section->hasLodFloraModel,
+            &lodFloraMesh, hasLodFlora, true, NULL, false);
         section->lodFloraModelReady = true;
         section->lodFloraModelStamp = section->dirtyStamp;
         section->lodFloraModelLevel = lod;
     }
     if (lod == CHUNK_LOD_EXACT) {
-        ReplaceChunkModel(&section->waterModel, &section->hasWaterModel,
-                          &waterMesh, hasWater, false);
-        ReplaceChunkModel(&section->floraModel, &section->hasFloraModel,
-                          &floraMesh, hasFlora, true);
+        section->packedWater = ReplaceChunkModel(
+            &section->waterModel, &section->hasWaterModel,
+            &waterMesh, hasWater, false, NULL, false);
+        section->packedFlora = ReplaceChunkModel(
+            &section->floraModel, &section->hasFloraModel,
+            &floraMesh, hasFlora, true, NULL, false);
         InitializeFloraTargets(section, floraInstances, floraInstanceCount);
     } else {
-        ReplaceChunkModel(&section->lodWaterModel,
-                          &section->hasLodWaterModel,
-                          &waterMesh, hasWater, false);
+        section->packedLodWater = ReplaceChunkModel(
+            &section->lodWaterModel, &section->hasLodWaterModel,
+            &waterMesh, hasWater, false, NULL, false);
     }
     free(floraInstances);
     section->floraVisualScale = 1.0f;
     section->dirty = false;
     section->dirtySinceMs = 0.0;
     ChunkRefreshActiveLod(chunk);
+}
+
+/* Retain full position/UV precision and independent projected triangle normals.
+ * A moving plant has a separate float position stream for UpdateMeshBuffer. */
+void *PackChunkVertices(const Mesh *mesh, bool wind)
+{
+    if (!mesh || !mesh->vertices || !mesh->normals || !mesh->texcoords ||
+        !mesh->colors || !mesh->texcoords2 || mesh->indices || mesh->vertexCount <= 0 ||
+        mesh->vertexCount > INT_MAX / (int)sizeof(ChunkVertex)) return NULL;
+    size_t stride = wind ? sizeof(ChunkVertexAttributes) : sizeof(ChunkVertex);
+    void *data = malloc(stride * mesh->vertexCount);
+    if (!data) return NULL;
+    for (int i = 0; i < mesh->vertexCount; i++) {
+        ChunkVertexAttributes *attributes;
+        if (wind) attributes = &((ChunkVertexAttributes *)data)[i];
+        else {
+            ChunkVertex *v = &((ChunkVertex *)data)[i];
+            memcpy(v->position, mesh->vertices + 3*i, sizeof(v->position));
+            attributes = &v->attributes;
+        }
+        memcpy(attributes->uv, mesh->texcoords + 2*i, sizeof(attributes->uv));
+        memcpy(attributes->color, mesh->colors + 4*i, sizeof(attributes->color));
+        for (int j = 0; j < 3; j++) {
+            float n = mesh->normals[3*i + j];
+            if (!(n >= -1.00001f && n <= 1.00001f)) goto fallback;
+            attributes->normal[j] = (int16_t)lrintf(Clamp(n, -1, 1) * 32767.0f);
+        }
+        for (int j = 0; j < 2; j++) {
+            float value = mesh->texcoords2[2*i + j];
+            if (!(value >= 0 && value <= 1)) goto fallback;
+            attributes->light[j] = (uint8_t)lrintf(value * 255.0f);
+        }
+    }
+    return data;
+fallback:
+    free(data);
+    return NULL;
+}
+
+void PackCubeMeshJob(MeshJob *job)
+{
+    if (job->hasMesh) job->solidUpload = PackChunkVertices(&job->mesh, false);
+    if (job->hasWaterMesh) job->waterUpload = PackChunkVertices(&job->waterMesh, false);
+    if (job->hasLodFloraMesh) job->floraUpload = PackChunkVertices(&job->lodFloraMesh, false);
+    if (job->hasFloraMesh && job->floraInstances && job->floraInstanceCount > 0) {
+        for (int i = 0; i < job->floraInstanceCount; i++) {
+            if (!job->floraInstances[i].cubeNative || job->floraInstances[i].rootAddress.bodyId != 0) return;
+        }
+        job->floraUpload = PackChunkVertices(&job->floraMesh, true);
+    }
+}
+
+void FreeMeshJobUploads(MeshJob *job)
+{
+    free(job->solidUpload);
+    free(job->waterUpload);
+    free(job->floraUpload);
+    job->solidUpload = job->waterUpload = job->floraUpload = NULL;
 }

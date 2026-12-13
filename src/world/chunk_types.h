@@ -45,6 +45,9 @@ typedef struct ChunkSection {
     bool hasLodWaterModel;
     bool hasFloraModel;
     int sectionY;
+    /* Each compact model owns a VAO with 32 bytes per vertex. */
+    bool packedModel, packedWater, packedFlora;
+    bool packedLodModel, packedLodWater, packedLodFlora;
     Model model;
     Model lodModel;
     Model waterModel;

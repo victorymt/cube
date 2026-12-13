@@ -312,6 +312,7 @@ void *ChunkGenWorker(void *arg)
             double startedMs = ChunkNowMs();
             ChunkMeshWorkerScratchBegin();
             BuildMeshJobPayload(meshJob);
+            if (meshJob->cubeGrid) PackCubeMeshJob(meshJob);
             ChunkMeshWorkerScratchEnd();
             double elapsedMs = ChunkNowMs() - startedMs;
 
@@ -454,6 +455,7 @@ void ChunksShutdownGenThread(void)
     }
     for (int index = 0; index < MAX_MESH_JOBS; index++) {
         if (meshJobs[index].inUse) {
+            FreeMeshJobUploads(&meshJobs[index]);
             FreeMeshData(&meshJobs[index].mesh);
             FreeMeshData(&meshJobs[index].waterMesh);
             FreeMeshData(&meshJobs[index].floraMesh);
@@ -1204,6 +1206,7 @@ static void ReclassifyStreamingWork(const ChunkStreamingFocus *focus)
         Chunk *chunk = &chunks[job->slotIndex];
         if (!MeshJobTargetMatchesChunk(job, chunk)) {
             if (!job->running) {
+                FreeMeshJobUploads(job);
                 FreeMeshData(&job->mesh);
                 FreeMeshData(&job->waterMesh);
                 FreeMeshData(&job->floraMesh);
@@ -1221,6 +1224,7 @@ static void ReclassifyStreamingWork(const ChunkStreamingFocus *focus)
             chunk, focus->predictedCx, focus->predictedCz,
             focus->renderDistance);
         if (job->preload && !current && !predicted && !job->running) {
+            FreeMeshJobUploads(job);
             FreeMeshData(&job->mesh);
             FreeMeshData(&job->waterMesh);
             FreeMeshData(&job->floraMesh);

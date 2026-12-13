@@ -1858,6 +1858,30 @@ static void TestCubeRenderTransform(void)
     }
 }
 
+static void CheckPackedAttributes(const Mesh *mesh)
+{
+    assert(sizeof(ChunkVertex) == 32 && sizeof(ChunkVertexAttributes) == 20);
+    ChunkVertex *packed = PackChunkVertices(mesh, false);
+    ChunkVertexAttributes *wind = PackChunkVertices(mesh, true);
+    assert(packed && wind);
+    for (int i = 0; i < mesh->vertexCount; i++) {
+        assert(!memcmp(packed[i].position, mesh->vertices + 3*i, 3*sizeof(float)));
+        assert(!memcmp(&packed[i].attributes, &wind[i], sizeof(wind[i])));
+        assert(!memcmp(wind[i].uv, mesh->texcoords + 2*i, 2*sizeof(float)));
+        assert(!memcmp(wind[i].color, mesh->colors + 4*i, 4));
+        for (int j = 0; j < 3; j++)
+            assert(fabsf(wind[i].normal[j] / 32767.f - mesh->normals[3*i+j]) < 0.00002f);
+        for (int j = 0; j < 2; j++)
+            assert(fabsf(wind[i].light[j] / 255.f - mesh->texcoords2[2*i+j]) < 0.002f);
+    }
+    float light = mesh->texcoords2[1];
+    mesh->texcoords2[1] = 1.5f;
+    assert(!PackChunkVertices(mesh, false));
+    mesh->texcoords2[1] = light;
+    free(packed);
+    free(wind);
+}
+
 static void TestCubeMeshProjection(void)
 {
     for (int face = 0; face < 6; face++) {
@@ -1871,6 +1895,11 @@ static void TestCubeMeshProjection(void)
         memset(job->boundary.known, 1, sizeof(job->boundary.known));
         BuildMeshJobPayload(job);
         assert(job->hasMesh && job->mesh.vertexCount == 36);
+        CheckPackedAttributes(&job->mesh);
+        PackCubeMeshJob(job);
+        assert(job->solidUpload);
+        FreeMeshJobUploads(job);
+        assert(!job->solidUpload);
         SurfaceVector anchor;
         assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face, 0, 4080, 0}, &anchor));
         /* Vertices are stored in the anchor's tangent frame, so a vertex must be

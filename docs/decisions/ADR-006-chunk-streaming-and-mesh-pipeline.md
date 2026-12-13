@@ -26,9 +26,13 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 主线程先恢复方块编辑，整列进入索引或分段标记为已解析后，再发出加载通知。母星和行星都依靠这一步回放流体增量。若跳过通知，熔岩旁的水池会在读档时恢复为空气，后续蒸发量也会改变。`test_cube_generation` 验证通知时序，`volcano_water_contact` 对照读档前后的水量、温度和凝固结果。
 
-`RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
+`RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。未饱和时，普通远景任务在本帧累计上传达到 0.065 ms 后延到下一帧，首个任务始终可以执行。近景、优先任务和饱和区域沿用总预算。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、岸边干湿状态、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
+
+母星异步精细网格为地形、水面和植被共用一次树木归属计算。相同水平偏移只跨面寻址一次，各高度分别核对方块。投影后，worker 在 `PackCubeMeshJob` 中保留浮点位置和纹理坐标，将独立三角形法线编码为三个归一化有符号短整数，环境遮蔽和局部光照各占一个归一化字节，颜色保留四字节。每顶点从 44 字节降至 32 字节。风动植被单独上传 12 字节位置和 20 字节静态属性，其他网格共用一个交错缓冲。打包失败、光照越界、无法创建 VAO 或同步重建时沿用普通路径。
+
+`UploadChunkVertices` 在主线程创建 VAO 和缓冲。精细地形保留调试查询所需的位置和法线，风动植被保留位置和颜色。`RenderResourceSnapshotAddModelWithStride` 按实际布局统计全部顶点属性，CPU 副本、暂存内存和驱动开销另看进程峰值 RSS。取消、替换及关闭线程时释放上传暂存区。`test_cube_generation` 逐顶点验证精度，`test_render_resources` 检查计数。
 
 母星植被网格投影时将根部对应的风场坐标存入实例。`chunks_ecology.c` 在上传后按顶点保存静止位置的水平分量和摆动权重，逐帧从静止位置计算风动，卸载时随区段释放。行星植被保留生长缩放和颜色混合。
 
@@ -51,7 +55,7 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 ### 备选 3：worker 直接上传网格（当时的候选方案）
 - 优点：省掉完成队列与主线程上传预算，结果一算完就能画；主线程完全不碰网格数据。
 - 缺点：上传要当前 OpenGL 上下文，而上下文由主线程的 `InitWindow` 创建并绑定，worker 里没有可用上下文；即便加上 `glfwMakeContextCurrent` 切换，也会引入 GPU 驱动的线程争用，且与“主线程独占 raylib”的边界冲突。
-- 未采用原因：仓库里没有 worker 侧的上传代码，也没有任何上下文切换调用。表面区块的上传链是 `ProcessFinishedMeshJobs` → `UploadMeshJob` → `ReplaceChunkModel` → `UploadMesh`，前两个都在 `src/world/chunks_runtime.c`，`ProcessFinishedMeshJobs` 的唯一调用点是主循环里的 `GameUpdateWorldJobs`；同步回退 `RebuildChunkSectionMeshSync` 也只在主线程被调用。Nether 与 Space 区块另有各自的同步上传路径（`src/world/nether.c` 的区块构建与 `RebuildSpaceChunkMesh`），它们同样只在主线程被调用。
+- 未采用原因：仓库里没有 worker 侧的上传代码，也没有任何上下文切换调用。表面区块的上传链是 `ProcessFinishedMeshJobs` → `UploadMeshJob` → `ReplaceChunkModel` → `UploadChunkVertices` 或 `UploadMesh`，前两个都在 `src/world/chunks_runtime.c`，`ProcessFinishedMeshJobs` 的唯一调用点是主循环里的 `GameUpdateWorldJobs`；同步回退 `RebuildChunkSectionMeshSync` 也只在主线程被调用。Nether 与 Space 区块另有各自的同步上传路径（`src/world/nether.c` 的区块构建与 `RebuildSpaceChunkMesh`），它们同样只在主线程被调用。
 
 ### 备选 4：不做贪心合并，逐面输出
 - 优点：实现直白，一个方块可见面就是一个四边形，没有合并条件要维护；调试时面数与方块数一一对应。

@@ -212,26 +212,30 @@ void FloraStructureOwnersBuild(
             continue;
         }
         if (!cubeKey) continue;
-        for (int du = structure->minU; du <= structure->maxU; du++)
-            for (int dv = structure->minV; dv <= structure->maxV; dv++)
-                for (int radial = structure->minY; radial <= structure->maxY;
-                     radial++) {
+        int first = structure->minY > layerY ? structure->minY : layerY;
+        int last = layerY + SURFACE_SECTION_HEIGHT - 1;
+        if (structure->maxY < last) last = structure->maxY;
+        if (first > last) continue;
+        /* Edge transport depends on U/V only. Resolve each column once. */
+        for (int du = structure->minU; du <= structure->maxU; du++) {
+            for (int dv = structure->minV; dv <= structure->maxV; dv++) {
+                SurfaceAddress cell;
+                SurfaceCubeChunkKey cellKey;
+                if (!SurfaceCellOffset(structure->rootAddress, du, dv, first, &cell) ||
+                    !SurfaceCubeChunkAt(cell, &cellKey) ||
+                    !SurfaceCubeChunkKeyEqual(cellKey, *cubeKey)) continue;
+                int lx = cell.u % CHUNK_SIZE, lz = cell.v % CHUNK_SIZE;
+                for (int radial = first; radial <= last; radial++) {
                     int y = radial - layerY;
-                    if (y < 0 || y >= SURFACE_SECTION_HEIGHT) continue;
-                    SurfaceAddress cell;
-                    if (!SurfaceCellOffset(structure->rootAddress, du, dv,
-                                           radial, &cell)) continue;
-                    SurfaceCubeChunkKey cellKey;
-                    if (!SurfaceCubeChunkAt(cell, &cellKey) ||
-                        !SurfaceCubeChunkKeyEqual(cellKey, *cubeKey)) continue;
-                    int lx = cell.u % CHUNK_SIZE;
-                    int lz = cell.v % CHUNK_SIZE;
+                    if (blocks[lx][y][lz] == BLOCK_AIR) continue;
                     BlockType expected;
                     if (!FloraStructureExpectedCubeBlockAt(
                             structure, du, dv, radial, &expected) ||
                         (BlockType)blocks[lx][y][lz] != expected) continue;
                     owners->cells[lx][y][lz] = (int16_t)structureIndex;
                 }
+            }
+        }
     }
 }
 
@@ -414,7 +418,7 @@ void ChunksAdvanceFloraFlood(float dtSeconds)
     }
 }
 
-static void CopyBlocksWithoutFloraStructureOwners(
+void CopyBlocksWithoutFloraStructureOwners(
     unsigned short destination[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     const unsigned short source[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     const FloraStructureOwners *owners)
@@ -960,7 +964,7 @@ bool BuildChunkSurfaceWaterMeshDataWithSnapshot(
 bool BuildChunkFloraMeshDataFromSnapshot(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     int layerY, int chunkX, int chunkZ,
-    const SurfaceCubeChunkKey *cubeKey,
+    const FloraStructureOwners *owners,
     const FloraStructureInstance *structures, int structureCount,
     const int faces[6][3], const int *nearbyTorchIndices,
     int nearbyTorchCount, const SurfaceBoundarySnapshot *boundary,
@@ -971,11 +975,8 @@ bool BuildChunkFloraMeshDataFromSnapshot(
     *outInstances = NULL;
     *outInstanceCount = 0;
 
-    FloraStructureOwners owners;
-    FloraStructureOwnersBuild(&owners, blocks, layerY, chunkX, chunkZ,
-                              cubeKey, structures, structureCount);
     unsigned short floraBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
-    CopyBlocksWithoutFloraStructureOwners(floraBlocks, blocks, &owners);
+    CopyBlocksWithoutFloraStructureOwners(floraBlocks, blocks, owners);
 
     FloraMeshBuilder combined = { 0 };
     FloraInstanceBuilder instances = { 0 };
@@ -1004,7 +1005,7 @@ bool BuildChunkFloraMeshDataFromSnapshot(
             for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++) {
                 for (int lz = 0; lz < CHUNK_SIZE; lz++) {
                     unsigned short block = blocks[lx][y][lz];
-                    if (owners.cells[lx][y][lz] != structureIndex) continue;
+                    if (owners->cells[lx][y][lz] != structureIndex) continue;
                     if (block == (unsigned short)BLOCK_AIR) continue;
                     instanceBlocks[lx][y][lz] = block;
                     hasBlocks = true;
@@ -1127,10 +1128,13 @@ bool BuildChunkFloraMeshData(
         Mesh part = { 0 };
         FloraVisualInstance *partInstances = NULL;
         int partCount = 0;
+        FloraStructureOwners owners;
+        FloraStructureOwnersBuild(&owners, section->blocks, sectionY * SURFACE_SECTION_HEIGHT,
+            chunk->cx, chunk->cz, chunk->cubeGrid ? &chunk->cubeKey : NULL,
+            chunk->floraStructures, chunk->floraStructureCount);
         if (!BuildChunkFloraMeshDataFromSnapshot(
                 section->blocks, sectionY * SURFACE_SECTION_HEIGHT,
-                chunk->cx, chunk->cz,
-                chunk->cubeGrid ? &chunk->cubeKey : NULL,
+                chunk->cx, chunk->cz, &owners,
                 chunk->floraStructures,
                 chunk->floraStructureCount, faces, nearbyTorchIndices,
                 nearbyTorchCount, NULL, &part, &partInstances,

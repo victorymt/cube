@@ -53,6 +53,12 @@ void RenderResourceSnapshotAddModel(RenderResourceSnapshot *snapshot,
                                     const Model *model,
                                     RenderResourceModelKind kind)
 {
+    RenderResourceSnapshotAddModelWithStride(snapshot, model, kind, 0);
+}
+
+void RenderResourceSnapshotAddModelWithStride(RenderResourceSnapshot *snapshot,
+    const Model *model, RenderResourceModelKind kind, uint64_t stride)
+{
     if (!snapshot || !model) return;
     if (kind == RENDER_RESOURCE_SOLID) snapshot->solidModels++;
     else if (kind == RENDER_RESOURCE_FLORA) snapshot->floraModels++;
@@ -70,7 +76,9 @@ void RenderResourceSnapshotAddModel(RenderResourceSnapshot *snapshot,
                 snapshot->meshIndices, (uint64_t)mesh->triangleCount * 3u);
         }
         snapshot->estimatedMeshBytes = SaturatingAdd(
-            snapshot->estimatedMeshBytes, RenderMeshEstimatedBytes(mesh));
+            snapshot->estimatedMeshBytes, stride && mesh->vertexCount > 0
+                ? SaturatingMultiply((uint64_t)mesh->vertexCount, stride)
+                : RenderMeshEstimatedBytes(mesh));
     }
     /* Bone matrices belong to the model, not to each mesh, so account for them
      * once per model rather than once per mesh. */

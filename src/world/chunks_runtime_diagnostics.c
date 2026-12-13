@@ -502,30 +502,34 @@ RenderResourceSnapshot ChunksGetRenderResourceSnapshot(void)
              sectionIndex++) {
             const ChunkSection *section = chunk->sections[sectionIndex];
             if (section->hasModel) {
-                RenderResourceSnapshotAddModel(&snapshot, &section->model,
-                                               RENDER_RESOURCE_SOLID);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->model, RENDER_RESOURCE_SOLID,
+                    section->packedModel ? sizeof(ChunkVertex) : 0);
             }
             if (section->hasLodModel) {
-                RenderResourceSnapshotAddModel(&snapshot, &section->lodModel,
-                                               RENDER_RESOURCE_SOLID);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->lodModel, RENDER_RESOURCE_SOLID,
+                    section->packedLodModel ? sizeof(ChunkVertex) : 0);
             }
             if (section->hasFloraModel) {
-                RenderResourceSnapshotAddModel(&snapshot, &section->floraModel,
-                                               RENDER_RESOURCE_FLORA);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->floraModel, RENDER_RESOURCE_FLORA,
+                    section->packedFlora ? sizeof(ChunkVertex) : 0);
             }
             if (section->hasLodFloraModel) {
-                RenderResourceSnapshotAddModel(
-                    &snapshot, &section->lodFloraModel,
-                    RENDER_RESOURCE_FLORA);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->lodFloraModel, RENDER_RESOURCE_FLORA,
+                    section->packedLodFlora ? sizeof(ChunkVertex) : 0);
             }
             if (section->hasWaterModel) {
-                RenderResourceSnapshotAddModel(&snapshot, &section->waterModel,
-                                               RENDER_RESOURCE_TRANSPARENT);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->waterModel, RENDER_RESOURCE_TRANSPARENT,
+                    section->packedWater ? sizeof(ChunkVertex) : 0);
             }
             if (section->hasLodWaterModel) {
-                RenderResourceSnapshotAddModel(
-                    &snapshot, &section->lodWaterModel,
-                    RENDER_RESOURCE_TRANSPARENT);
+                RenderResourceSnapshotAddModelWithStride(
+                    &snapshot, &section->lodWaterModel, RENDER_RESOURCE_TRANSPARENT,
+                    section->packedLodWater ? sizeof(ChunkVertex) : 0);
             }
         }
     }

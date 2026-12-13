@@ -42,6 +42,10 @@ static void TestModelCountsAndMerge(void)
     assert(snapshot.transparentModels == 1);
     assert(snapshot.meshVertices == 6);
     assert(snapshot.estimatedMeshBytes == 18u * sizeof(float));
+    RenderResourceSnapshot packed = { 0 };
+    RenderResourceSnapshotAddModelWithStride(&packed, &model, RENDER_RESOURCE_SOLID, 32);
+    assert(packed.estimatedMeshBytes == 6u * 32u && packed.meshVertices == 6);
+    assert(packed.solidModels == 1);
 
     RenderResourceSnapshot other = {
         .solidModels = 2,

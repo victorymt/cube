@@ -185,8 +185,16 @@ void SpaceQueryRuntimeCachePut(uint32_t worldSeed, int anchorX, int anchorZ,
 void SpaceQueryCacheClear(void)
 {
     pthread_mutex_lock(&cacheMutex);
-    memset(definitionCache, 0, sizeof(definitionCache));
-    memset(runtimeCache, 0, sizeof(runtimeCache));
+    /* A new surface world may never query space. Avoid faulting in the
+     * payload pages of both empty caches just to invalidate them. */
+    if (cacheAge) {
+        for (size_t i = 0; i < sizeof(definitionCache)/sizeof(*definitionCache); i++) {
+            if (definitionCache[i].valid) definitionCache[i].valid = false;
+        }
+        for (size_t i = 0; i < sizeof(runtimeCache)/sizeof(*runtimeCache); i++) {
+            if (runtimeCache[i].valid) runtimeCache[i].valid = false;
+        }
+    }
     memset(&cacheStats, 0, sizeof(cacheStats));
     cacheAge = 0;
     pthread_mutex_unlock(&cacheMutex);

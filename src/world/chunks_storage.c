@@ -1,4 +1,6 @@
+#include <stddef.h>
 #include "world/chunks_internal.h"
+#include "rlgl.h"
 #include "world/surface_coverage.h"
 #include "world/surface_topology.h"
 #include "world/surface_contract.h"
@@ -986,28 +988,83 @@ void MarkSectionDirty(ChunkSection *section)
     if (section->dirtyStamp == 0u) section->dirtyStamp = 1u;
 }
 
-void ReplaceChunkModel(Model *model, bool *hasModel,
-                       Mesh *mesh, bool hasMesh, bool dynamic)
+static void EnableChunkAttribute(int slot, int components, int type, int stride, int offset)
+{
+    rlSetVertexAttribute(slot, components, type, type != RL_FLOAT, stride, offset);
+    rlEnableVertexAttribute(slot);
+}
+
+static bool UploadChunkVertices(Mesh *mesh, const void *data, bool wind)
+{
+    if (!data) return false;
+    unsigned int vao = rlLoadVertexArray();
+    if (!vao) return false;
+    /* raylib 6 UnloadMesh visits all VBO slots, including skinning slots
+     * in builds with GPU skinning enabled. Each buffer has just one owner. */
+    unsigned int *buffers = calloc(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS + 1,
+                                   sizeof(*buffers));
+    if (!buffers || !rlEnableVertexArray(vao)) goto failed;
+    int stride = wind ? sizeof(ChunkVertexAttributes) : sizeof(ChunkVertex);
+    int base = wind ? 0 : offsetof(ChunkVertex, attributes);
+    if (wind) {
+        buffers[0] = rlLoadVertexBuffer(mesh->vertices, mesh->vertexCount * 3 * sizeof(float), true);
+        if (!buffers[0]) goto failed;
+        EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION, 3, RL_FLOAT, 0, 0);
+    }
+    int slot = wind ? RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD : RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION;
+    buffers[slot] = rlLoadVertexBuffer(data, mesh->vertexCount * stride, false);
+    if (!buffers[slot]) goto failed;
+    if (!wind) EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION, 3, RL_FLOAT, stride, 0);
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD, 2, RL_FLOAT,
+                         stride, base + offsetof(ChunkVertexAttributes, uv));
+    enum { GL_SIGNED_SHORT = 0x1402 }; /* GL_SHORT is not exposed by rlgl. */
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, 3, GL_SIGNED_SHORT,
+                         stride, base + offsetof(ChunkVertexAttributes, normal));
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR, 4, RL_UNSIGNED_BYTE,
+                         stride, base + offsetof(ChunkVertexAttributes, color));
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2, 2, RL_UNSIGNED_BYTE,
+                         stride, base + offsetof(ChunkVertexAttributes, light));
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
+    mesh->vaoId = vao;
+    mesh->vboId = buffers;
+    return true;
+failed:
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
+    rlUnloadVertexArray(vao);
+    if (buffers && buffers[0]) rlUnloadVertexBuffer(buffers[0]);
+    free(buffers);
+    return false;
+}
+
+bool ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
+                       bool dynamic, const void *upload, bool keepGeometry)
 {
     if (!hasMesh) {
-        if (*hasModel) {
-            UnloadModel(*model);
-            *model = (Model){ 0 };
-            *hasModel = false;
-        }
+        ReleaseSectionModel(model, hasModel);
         FreeMeshData(mesh);
-        return;
+        return false;
     }
-
-    UploadMesh(mesh, dynamic);
+    bool packed = UploadChunkVertices(mesh, upload, dynamic);
+    if (!packed) UploadMesh(mesh, dynamic);
+    else {
+        /* Exact solid geometry is read by the debug face query. Wind updates
+         * positions only, with colors retained for flora initialization. */
+        free(mesh->texcoords); mesh->texcoords = NULL;
+        free(mesh->texcoords2); mesh->texcoords2 = NULL;
+        if (!keepGeometry) { free(mesh->normals); mesh->normals = NULL; }
+        if (!dynamic) { free(mesh->colors); mesh->colors = NULL; }
+        if (!keepGeometry && !dynamic) { free(mesh->vertices); mesh->vertices = NULL; }
+    }
     Model replacement = LoadModelFromMesh(*mesh);
     if (replacement.materialCount > 0 && replacement.materials) {
-        SetMaterialTexture(&replacement.materials[0], MATERIAL_MAP_DIFFUSE,
-                           blockAtlas);
+        SetMaterialTexture(&replacement.materials[0], MATERIAL_MAP_DIFFUSE, blockAtlas);
     }
     if (*hasModel) UnloadModel(*model);
     *model = replacement;
     *hasModel = true;
+    return packed;
 }
 
 void MarkChunkDirty(int cx, int cz)

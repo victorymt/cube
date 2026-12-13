@@ -30,6 +30,9 @@ uint64_t RenderMeshEstimatedBytes(const Mesh *mesh);
 void RenderResourceSnapshotAddModel(RenderResourceSnapshot *snapshot,
                                     const Model *model,
                                     RenderResourceModelKind kind);
+/* Interleaved GPU layouts may keep only a subset of attributes on the CPU. */
+void RenderResourceSnapshotAddModelWithStride(RenderResourceSnapshot *snapshot,
+    const Model *model, RenderResourceModelKind kind, uint64_t stride);
 void RenderResourceSnapshotMerge(RenderResourceSnapshot *target,
                                  RenderResourceSnapshot source);
 void RenderResourceSnapshotMax(RenderResourceSnapshot *target,

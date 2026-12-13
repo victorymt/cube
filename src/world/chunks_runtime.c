@@ -413,6 +413,7 @@ int CancelDistantNegativeSectionJobs(int playerSectionY)
                 job->sectionY, playerSectionY)) {
             continue;
         }
+        FreeMeshJobUploads(job);
         FreeMeshData(&job->mesh);
         FreeMeshData(&job->waterMesh);
         FreeMeshData(&job->floraMesh);
@@ -457,32 +458,36 @@ static bool UploadMeshJob(MeshJob *job)
 
     if (job && snapshotCurrent) {
         if (job->lod == CHUNK_LOD_EXACT) {
-            ReplaceChunkModel(&section->model, &section->hasModel,
-                              &job->mesh, job->hasMesh, false);
+            section->packedModel = ReplaceChunkModel(
+                &section->model, &section->hasModel,
+                &job->mesh, job->hasMesh, false, job->solidUpload, true);
             section->exactModelReady = true;
             section->exactModelStamp = job->sectionStamp;
         } else {
-            ReplaceChunkModel(&section->lodModel, &section->hasLodModel,
-                              &job->mesh, job->hasMesh, false);
+            section->packedLodModel = ReplaceChunkModel(
+                &section->lodModel, &section->hasLodModel,
+                &job->mesh, job->hasMesh, false, job->solidUpload, false);
             section->lodModelReady = true;
             section->lodModelStamp = job->sectionStamp;
             section->lodModelLevel = job->lod;
         }
         if (job->lod == CHUNK_LOD_EXACT) {
-            ReplaceChunkModel(&section->waterModel, &section->hasWaterModel,
-                              &job->waterMesh, job->hasWaterMesh, false);
-            ReplaceChunkModel(&section->floraModel, &section->hasFloraModel,
-                              &job->floraMesh, job->hasFloraMesh, true);
+            section->packedWater = ReplaceChunkModel(
+                &section->waterModel, &section->hasWaterModel,
+                &job->waterMesh, job->hasWaterMesh, false, job->waterUpload, false);
+            section->packedFlora = ReplaceChunkModel(
+                &section->floraModel, &section->hasFloraModel,
+                &job->floraMesh, job->hasFloraMesh, true, job->floraUpload, false);
             InitializeFloraTargets(section, job->floraInstances,
                                    job->floraInstanceCount);
             section->floraVisualScale = 1.0f;
         } else {
-            ReplaceChunkModel(
+            section->packedLodWater = ReplaceChunkModel(
                 &section->lodWaterModel, &section->hasLodWaterModel,
-                &job->waterMesh, job->hasWaterMesh, false);
-            ReplaceChunkModel(
+                &job->waterMesh, job->hasWaterMesh, false, job->waterUpload, false);
+            section->packedLodFlora = ReplaceChunkModel(
                 &section->lodFloraModel, &section->hasLodFloraModel,
-                &job->lodFloraMesh, job->hasLodFloraMesh, true);
+                &job->lodFloraMesh, job->hasLodFloraMesh, false, job->floraUpload, false);
             section->lodFloraModelReady = true;
             section->lodFloraModelStamp = job->sectionStamp;
             section->lodFloraModelLevel = job->lod;
@@ -495,6 +500,7 @@ static bool UploadMeshJob(MeshJob *job)
     }
 
     if (job) {
+        FreeMeshJobUploads(job);
         free(job->floraInstances);
         job->floraInstances = NULL;
         job->floraInstanceCount = 0;
@@ -687,6 +693,11 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
     if (!isfinite(uploadBudgetMs) || uploadBudgetMs < 0.0) {
         uploadBudgetMs = 0.0;
     }
+    /* Reserve the full batch for saturated coverage and interactive work.
+     * Pace background LOD uploads on smaller footprints to avoid bursts. */
+    CubeCoverageStatus coverage;
+    bool paceCoarse = ChunksLastCubeCoverage(&coverage) && !coverage.saturated;
+    double spentMs = 0;
     while (uploaded < MAX_MESH_REBUILDS_PER_FRAME) {
         pthread_mutex_lock(&genMutex);
         MeshJob *job = TakeCompletedMeshJobLocked();
@@ -694,7 +705,9 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
             pthread_mutex_unlock(&genMutex);
             break;
         }
-        if (uploaded > 0 && ChunkNowMs() - startedMs >= uploadBudgetMs) {
+        bool deferCoarse = paceCoarse && job->cubeGrid && !job->priority &&
+                           job->lod != CHUNK_LOD_EXACT && spentMs >= 0.065;
+        if (uploaded > 0 && (deferCoarse || ChunkNowMs() - startedMs >= uploadBudgetMs)) {
             streamingStats.uploadBudgetDeferrals++;
             ChunkDiagnosticsRecordReasonAtLocked(
                 "upload_budget_exhausted", job->cx, job->sectionY, job->cz, true);
@@ -716,6 +729,7 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
         if (uploadedJob) streamingStats.uploadedMeshes++;
         else ChunkDiagnosticsRecordReasonAtLocked(
             "mesh_upload_failed", eventCx, eventSectionY, eventCz, true);
+        spentMs += uploadElapsedMs;
         streamingStats.uploadCpuMs += uploadElapsedMs;
         if (uploadElapsedMs > streamingStats.maxUploadCpuMs) {
             streamingStats.maxUploadCpuMs = uploadElapsedMs;
@@ -976,6 +990,7 @@ void ChunksTestResetScheduler(void)
     }
     memset(chunkGenJobs, 0, sizeof(chunkGenJobs));
     for (int i = 0; i < MAX_MESH_JOBS; i++) {
+        FreeMeshJobUploads(&meshJobs[i]);
         FreeMeshData(&meshJobs[i].mesh);
         FreeMeshData(&meshJobs[i].waterMesh);
         FreeMeshData(&meshJobs[i].floraMesh);
@@ -1076,6 +1091,7 @@ bool ChunksTestBuildMeshJobPayload(
         .lodFloraVertices = job->hasLodFloraMesh
             ? job->lodFloraMesh.vertexCount : 0
     };
+    FreeMeshJobUploads(job);
     FreeMeshData(&job->mesh);
     FreeMeshData(&job->waterMesh);
     FreeMeshData(&job->floraMesh);

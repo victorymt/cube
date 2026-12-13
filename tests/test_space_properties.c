@@ -2467,6 +2467,25 @@ static void TestWorldTransitionContracts(void)
     assert(HomeWorldEnterSurface());
 }
 
+static void TestClearSpaceQueryCaches(void)
+{
+    SolarSystemDef system = { 0 };
+    SolarSystemRuntimeState state = { 0 };
+    for (int i = 0; i < 2; i++) {
+        SpaceQueryDefinitionCachePut(1, 2, 3, &system);
+        SpaceQueryRuntimeCachePut(1, 2, 3, 4, 5.0, &state);
+        assert(SpaceQueryDefinitionCacheGet(1, 2, 3, &system));
+        assert(SpaceQueryRuntimeCacheGet(1, 2, 3, 4, 5.0, &state));
+        SpaceQueryCacheClear();
+        assert(!SpaceQueryDefinitionCacheGet(1, 2, 3, &system));
+        assert(!SpaceQueryRuntimeCacheGet(1, 2, 3, 4, 5.0, &state));
+        SpaceQueryCacheClear();
+        SpaceQueryCacheStats stats = SpaceQueryCacheGetStats();
+        assert(!stats.definitionHits && !stats.runtimeHits);
+        assert(!stats.definitionMisses && !stats.runtimeMisses);
+    }
+}
+
 static void TestDeterministicSpaceQueries(void)
 {
     const Vector3 observer = { 120.0f, 0.0f, -220.0f };
@@ -2943,6 +2962,7 @@ int main(void)
     TestSaveLoadTimeDeterminism();
     TestLongTermTimeClock();
     TestSpaceLoadFailureAtomicity();
+    TestClearSpaceQueryCaches();
     TestDeterministicSpaceQueries();
     TestConcurrentSpaceQueries();
     TestSatelliteNameCapacity();

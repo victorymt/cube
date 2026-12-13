@@ -62,6 +62,18 @@ typedef struct ChunkMeshBuildRequest {
     int greedyMaxSpan;
 } ChunkMeshBuildRequest;
 
+typedef struct ChunkVertexAttributes {
+    float uv[2];
+    int16_t normal[3];
+    uint8_t light[2];
+    uint8_t color[4];
+} ChunkVertexAttributes;
+
+typedef struct ChunkVertex {
+    float position[3];
+    ChunkVertexAttributes attributes;
+} ChunkVertex;
+
 typedef struct MeshJob {
     bool inUse;
     bool running;
@@ -100,6 +112,7 @@ typedef struct MeshJob {
     Mesh waterMesh;
     Mesh floraMesh;
     Mesh lodFloraMesh;
+    void *solidUpload, *waterUpload, *floraUpload;
     FloraVisualInstance *floraInstances;
     int floraInstanceCount;
     bool hasMesh;
@@ -186,8 +199,11 @@ void InitializeFloraTargets(
     ChunkSection *section, const FloraVisualInstance *sourceInstances,
     int sourceInstanceCount);
 void FreeChunkSectionStorage(ChunkSection *section);
-void ReplaceChunkModel(Model *model, bool *hasModel,
-                       Mesh *mesh, bool hasMesh, bool dynamic);
+void *PackChunkVertices(const Mesh *mesh, bool wind);
+void PackCubeMeshJob(MeshJob *job);
+void FreeMeshJobUploads(MeshJob *job);
+bool ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
+                       bool dynamic, const void *upload, bool keepGeometry);
 void MarkSectionDirty(ChunkSection *section);
 bool ChunksRebuildDirtySectionMesh(Chunk *chunk, ChunkSection *section);
 void *ChunkGenWorker(void *arg);
@@ -305,10 +321,14 @@ bool BuildChunkSurfaceWaterMeshDataWithSnapshot(
     const int faces[6][3], const int *nearbyTorchIndices,
     int nearbyTorchCount, const SurfaceBoundarySnapshot *boundary,
     Mesh *outMesh);
+void CopyBlocksWithoutFloraStructureOwners(
+    unsigned short destination[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
+    const unsigned short source[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
+    const FloraStructureOwners *owners);
 bool BuildChunkFloraMeshDataFromSnapshot(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     int layerY, int chunkX, int chunkZ,
-    const SurfaceCubeChunkKey *cubeKey,
+    const FloraStructureOwners *owners,
     const FloraStructureInstance *structures, int structureCount,
     const int faces[6][3], const int *nearbyTorchIndices,
     int nearbyTorchCount, const SurfaceBoundarySnapshot *boundary,
