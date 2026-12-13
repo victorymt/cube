@@ -922,6 +922,8 @@ water debug through on|off
 view first|third
 view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
+render rock PATH VIEW X Y Z SIZE COUNT
+render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
 world time PHASE
 world time auto
@@ -958,6 +960,31 @@ transitions until changed; it is not saved in settings. Only the surface shader
 is affected: water, clouds, sky, planets and entities remain in their normal
 rendering modes. `shadow` visualizes shadow sampling; it does not disable the
 shadow pass.
+
+`render rock` places one process-local opaque V9.0 sample in the surface pass.
+`X Y Z` is the minimum world-space corner. `SIZE` is the edge in metres
+(greater than zero, at most 16). `COUNT` selects one object, a 3×3 grid (9)
+or three overlapping grids (27). Each grid is centred on the given object,
+with spacing 1.05 times the edge and successive layers toward negative Z.
+`v8` fits the original Blender rock to the unit box. `mesh16` and `mesh32`
+extract the visible faces of the cracked volume. `dda16` and `dda32` traverse
+the same cells in the fragment shader and require `GL_ARB_gpu_shader5` for
+per-sample MSAA. A failed setup reports `rock_experiment_unavailable` and
+clears the sample. `render rock off` releases resources.
+
+The sample uses fixed lighting. It has no collision, picking, shadow caster or
+save data. Choose `final`, `normal`, `depth` (radial distance over 16 metres),
+`mask` (magenta) or DDA-only `steps` (hit step in green). `timed` shows the
+final view with extra GPU timestamps. After 120 sample draws it records up to
+600 frames and logs `MICRO_TIMER` when replaced or released. Check the count.
+Measure whole frames separately with `final` and `stream profile`. `MICRO_ROCK`
+logs the additional draws and buffer payload outside terrain counters.
+
+```sh
+scripts/run-scene.sh --scene-file docs/visual/pine-bay-rock-coast.dsl \
+  --append-dsl $'render rock mesh32 final 241.1 83.25 269.5 3 1\nscreenshot'
+python3 tests/test_micro_rock_e2e.py
+```
 
 `water debug` and `water debug through` toggle their current setting when the
 `on`/`off` argument is omitted. `start` is valid on the start screen.

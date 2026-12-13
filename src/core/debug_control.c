@@ -1067,11 +1067,40 @@ static DebugControlCommand DebugControlParseView(DebugControl *control,
     return DEBUG_CONTROL_COMMAND_VIEW;
 }
 
+static DebugControlCommand ParseRockExperiment(DebugControl *control, const char *line)
+{
+    RockExperiment rock = {0};
+    char path[16], view[16], extra;
+    if (strcmp(line, "render rock off") == 0) {
+        control->rock = rock;
+        return DEBUG_CONTROL_COMMAND_RENDER_ROCK;
+    }
+    if (sscanf(line, "render rock %15s %15s %f %f %f %f %2d %c", path, view,
+               &rock.x, &rock.y, &rock.z, &rock.size, &rock.count, &extra) != 7 ||
+        !isfinite(rock.x) || !isfinite(rock.y) || !isfinite(rock.z) ||
+        !(rock.size > 0 && rock.size <= 16) ||
+        (rock.count != 1 && rock.count != 9 && rock.count != 27))
+        return DEBUG_CONTROL_COMMAND_INVALID;
+    if (!strcmp(path, "mesh16") || !strcmp(path, "dda16")) rock.resolution = 16;
+    else if (!strcmp(path, "mesh32") || !strcmp(path, "dda32")) rock.resolution = 32;
+    else if (strcmp(path, "v8")) return DEBUG_CONTROL_COMMAND_INVALID;
+    rock.traverse = path[0] == 'd';
+    if (!strcmp(view, "normal")) rock.view = MICRO_NORMAL;
+    else if (!strcmp(view, "depth")) rock.view = MICRO_DEPTH;
+    else if (!strcmp(view, "steps") && rock.traverse) rock.view = MICRO_STEPS;
+    else if (!strcmp(view, "mask")) rock.view = MICRO_MASK;
+    else if (!strcmp(view, "timed")) rock.timed = true;
+    else if (strcmp(view, "final")) return DEBUG_CONTROL_COMMAND_INVALID;
+    control->rock = rock;
+    return DEBUG_CONTROL_COMMAND_RENDER_ROCK;
+}
+
 static DebugControlCommand DebugControlParseRender(DebugControl *control,
                                                    const char *line)
 {
     char modeName[32] = { 0 };
     char trailing = '\0';
+    if (!strncmp(line, "render rock ", 12u)) return ParseRockExperiment(control, line);
     if (sscanf(line, "render debug %31s %c", modeName, &trailing) == 1) {
         RenderDebugMode mode = RENDER_DEBUG_MODE_FINAL;
         if (!RenderDebugModeParse(modeName, &mode))

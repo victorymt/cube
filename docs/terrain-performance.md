@@ -9,6 +9,8 @@ host and one session.
 
 The chunk benchmark excludes the distant terrain drawn by the presentation layer. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
 
+The debug rock has separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

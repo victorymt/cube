@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "core/render_debug_mode.h"
+#include "core/rock_experiment.h"
 
 #define DEBUG_CONTROL_BUFFER_SIZE 2048
 #define DEBUG_CONTROL_MARKER_COLOR_SIZE 16
@@ -110,6 +111,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_VIEW_DISTANCE,
     DEBUG_CONTROL_COMMAND_RENDER_PICK,
     DEBUG_CONTROL_COMMAND_RENDER_DEBUG,
+    DEBUG_CONTROL_COMMAND_RENDER_ROCK,
     DEBUG_CONTROL_COMMAND_EVOLUTION_INSPECT,
     DEBUG_CONTROL_COMMAND_EVOLUTION_FOCUS,
     DEBUG_CONTROL_COMMAND_EVOLUTION_REGION,
@@ -211,6 +213,7 @@ typedef struct DebugControl {
     int renderPickX;
     int renderPickY;
     RenderDebugMode renderDebugMode;
+    RockExperiment rock;
     int streamAuditX;
     int streamAuditY;
     int streamAuditZ;

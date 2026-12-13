@@ -15,6 +15,8 @@ metadata:
 
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
+`render rock` 在现有 `render` 命令组内切换样品。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
+
 ## 先决定你要加的是哪一类
 
 | 你要的 | 改哪里 |

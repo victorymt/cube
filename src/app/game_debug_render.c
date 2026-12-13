@@ -9,12 +9,13 @@
 #include "world/surface_contract.h"
 #include "world/world_surface_snapshot.h"
 #include "presentation/world_renderer.h"
+#include "presentation/micro_rock.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-static void RenderPickError(GameRuntime *game, const char *reason)
+static void RenderCommandError(GameRuntime *game, const char *reason)
 {
     game->debugCommandFailed = true;
     snprintf(game->debugCommandFailure, sizeof(game->debugCommandFailure),
@@ -93,7 +94,7 @@ static void RenderPick(GameRuntime *game)
     game->renderPickScreenY = screenY;
     if (screenX < 0 || screenY < 0 || screenX >= screenWidth ||
         screenY >= screenHeight) {
-        RenderPickError(game, "render_pick_out_of_bounds");
+        RenderCommandError(game, "render_pick_out_of_bounds");
         DebugControlReply(
             &game->debugControl,
             "DEBUG_CONTROL render pick error reason=out_of_bounds "
@@ -179,6 +180,16 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
     if (!game) return false;
     if (command == DEBUG_CONTROL_COMMAND_RENDER_PICK) {
         RenderPick(game);
+        return true;
+    }
+    if (command == DEBUG_CONTROL_COMMAND_RENDER_ROCK) {
+        if (!MicroRockConfigure(game->debugControl.rock)) {
+            RenderCommandError(game, "rock_experiment_unavailable");
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL render rock error reason=rock_experiment_unavailable\n");
+        } else {
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL render rock ok count=%d\n",
+                              game->debugControl.rock.count);
+        }
         return true;
     }
     if (command == DEBUG_CONTROL_COMMAND_RENDER_DEBUG) {

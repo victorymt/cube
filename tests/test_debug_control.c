@@ -839,6 +839,24 @@ int main(void)
     assert(DebugControlParseText(&geology, "RENDER DEBUG NORMAL") ==
            DEBUG_CONTROL_COMMAND_RENDER_DEBUG);
     assert(geology.renderDebugMode == RENDER_DEBUG_MODE_NORMAL);
+    assert(DebugControlParseText(&geology, "render rock dda32 steps 1 2 -3 2.5 27") ==
+           DEBUG_CONTROL_COMMAND_RENDER_ROCK);
+    assert(geology.rock.traverse && geology.rock.resolution == 32 &&
+           geology.rock.view == MICRO_STEPS && geology.rock.count == 27 &&
+           geology.rock.z == -3 && geology.rock.size == 2.5f);
+    assert(DebugControlParseText(&geology, "render rock mesh16 timed 0 0 0 1 9") ==
+           DEBUG_CONTROL_COMMAND_RENDER_ROCK);
+    assert(!geology.rock.traverse && geology.rock.timed && geology.rock.resolution == 16);
+    assert(DebugControlParseText(&geology, "render rock off") == DEBUG_CONTROL_COMMAND_RENDER_ROCK);
+    assert(geology.rock.count == 0);
+    const char *invalidRocks[] = {
+        "render rock off extra", "render rock dda64 final 1 2 3 4 1",
+        "render rock v8 steps 0 0 0 1 1", "render rock mesh32 final nan 2 3 4 1",
+        "render rock dda16 timed 0 0 0 0 1", "render rock v8 final 0 0 0 1 28",
+        "render rock v8 normal 1 1 1 1 1 extra"
+    };
+    for (size_t i = 0; i < sizeof(invalidRocks)/sizeof(invalidRocks[0]); i++)
+        assert(DebugControlParseText(&geology, invalidRocks[i]) == DEBUG_CONTROL_COMMAND_INVALID);
     const char *invalidDebugModes[] = {
         "render debug", "render debug unknown", "render debug final extra",
         "render debugger", "render debug normal 1"

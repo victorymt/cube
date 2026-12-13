@@ -6,7 +6,7 @@ Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-vi
 
 ## Current work
 
-The next Homeworld visual experiment is [V9.0](todo/13-microvoxels.md#第一轮实验). The [post-V8 priorities](todo/12-natural-landscapes.md#v8-之后的优先级) make further microvoxel work conditional on the coastal rock comparison. The experiment is planned and has no runtime implementation yet.
+The [V9.0 experiment](todo/13-microvoxels.md#第一轮实验) compares the V8 rock, extracted meshes and GPU traversal through the [debug DSL](docs/debug-dsl.md). Normal play still uses V8. The [post-V8 priorities](todo/12-natural-landscapes.md#v8-之后的优先级) depend on the visual and performance comparison.
 
 **Homeworld passed G1–G5 during migration.** The [V8 replay and G4 matrix](docs/performance/motion-2026-12-13/README.md#最终结果) passed on the hidden Wayland renderer. The seam settled at a median of 293 frames against a 300-frame limit. See the [six in-game views](docs/visual/homeworld-v8.jpg). Homeworld now uses 28-byte vertices for exactly representable atlas coordinates, preserving the 32-byte layout for arbitrary UVs. The sequence and gates are documented in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
 

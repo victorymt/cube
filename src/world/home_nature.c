@@ -15,11 +15,6 @@ static const char *const names[NATURE_KINDS] = {
     "stack", "shingle", "driftwood", "shell", "star", "kelp", "coral", "vine", "wetmoss"
 };
 
-typedef struct NatureTriangle {
-    Vector3 p[3], normal;
-    Color color;
-} NatureTriangle;
-
 typedef struct Prototype {
     NatureTriangle *triangles;
     int count;
@@ -28,6 +23,13 @@ typedef struct Prototype {
 enum { MAX_VARIANTS = 8 };
 static Prototype library[NATURE_KINDS][MAX_VARIANTS];
 static int variants[NATURE_KINDS];
+
+const NatureTriangle *HomeNatureRockTriangles(int *count)
+{
+    const Prototype *rock = &library[ROCK][0];
+    *count = rock->count;
+    return rock->triangles;
+}
 
 void HomeNatureUnload(void)
 {

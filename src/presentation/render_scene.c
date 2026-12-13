@@ -1,4 +1,5 @@
 #include "presentation/render.h"
+#include "presentation/micro_rock.h"
 #include "presentation/render_horizon.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
@@ -225,6 +226,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 void WorldRenderFrameShutdown(void)
 {
     memset(surfaceItems, 0, sizeof(surfaceItems));
+    MicroRockShutdown();
     ResetSurfaceHorizon();
     surfaceFrame = 0;
     free(surfaceTransparentItems);
@@ -365,6 +367,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     WorldRendererBeginSurfaceBatch();
     CollectSurfaceRenderItems(camera, tint);
     WorldRendererEndSurfaceBatch();
+    if (worldFrameDrawSurfaceChunks && !drawNetherChunks) MicroRockDraw(camera->position);
 
     CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,
                             transparent, &transparentCount);
