@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under docs/performance/g4-2026-12-13/empty
+perf-compare: candidate 3 report(s) under docs/performance/v6-2026-12-13/g4/empty
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                7.701     0.036        7.826      0.125  regression
+cpu_update_p95_ms               4.452     0.041        4.463      0.011  within noise
+cpu_draw_p95_ms                 3.501     0.017        3.584      0.083  regression
+upload_p95_ms                   0.099     0.005        0.108      0.009  regression
+gpu_frame_p95_ms                0.567     0.005        0.579      0.012  regression
+process_peak_rss_bytes   628887552.000 5251072.000 632631296.000 3743744.000  within noise
+estimated_mesh_bytes_peak 53275728.000     0.000 54259920.000 984192.000  no baseline variation
+world_lighting_texture_bytes 36962304.000     0.000 40648704.000 3686400.000  no baseline variation
+slow_draw_world_main_wall_mean_ms        1.999     0.005        2.096      0.097  regression
+slow_draw_world_main_main_cpu_mean_ms        1.987     0.006        2.082      0.095  regression
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7        7.826  under budget
+cpu_update_p95_ms                   8        4.463  under budget
+cpu_draw_p95_ms                     8        3.584  under budget
+upload_p95_ms                       2        0.108  under budget
+gpu_frame_p95_ms                 16.7        0.579  under budget
+
+perf-compare: 10 metric(s) compared, 6 regression(s)

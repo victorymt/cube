@@ -32,7 +32,7 @@ Surface skies, fog, cloud color and water reflections now share exposure and imm
 
 | Blocker | Symptom | Owning record |
 |---|---|---|
-| Homeworld performance | The center and lower distances exceed the CPU budget. Five sites miss the 300-frame settling target. The seam and corner saturate. | [G4 results](docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) |
+| Homeworld performance | CPU update alone exceeds the frame budget at Pine Bay and all three center distances. Five sites miss the 300-frame settling target. The seam and corner saturate. | [V6 measurements](docs/performance/v6-2026-12-13/README.md) |
 | Cube streaming diagnostics | The map-only `stream audit` can report false missing chunks on cube-grid. Use physical coverage and matching render observations for Homeworld. | [Streaming diagnostics](docs/debug-dsl.md#streaming) |
 
 ## Activation target

@@ -709,7 +709,16 @@ the final workload is stable enough to freeze for M5.4. Commit
 
 #### M5.4: close coverage and performance evidence
 
-**Status: G4 failed again on 2026-12-13.**
+**G4 remains open after the V6 retest on 2026-12-13.**
+
+The [V6 measurements](performance/v6-2026-12-13/README.md) cover seven
+stationary sites, the repeated route and a separate V5/V6 comparison at Pine
+Bay. CPU update alone exceeded the frame budget at all three center distances.
+Five sites missed the settling target. The [relative budgets](performance/v6-2026-12-13/g4/relative.tsv)
+also show peak mesh growth above 10% at all three center distances and peak
+RSS growth above 10% at distance 4 against the November baseline.
+
+**Earlier U7 measurements on 2026-12-13**
 
 The [21 samples](performance/g4-2026-12-13/samples.tsv),
 [medians and range widths](performance/g4-2026-12-13/medians.tsv) and adjacent

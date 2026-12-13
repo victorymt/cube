@@ -566,6 +566,17 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/v6-2026-12-13/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/v6-2026-12-13/side/comparison.txt",
+        "docs/performance/v6-2026-12-13/rain/comparison.txt",
+        "docs/performance/v6-2026-12-13/g4/medians.tsv",
+        "docs/performance/v6-2026-12-13/g4/relative.tsv",
+        "docs/performance/v6-2026-12-13/repeat/comparison.txt"
+      ]
+    },
     "docs/performance/homeworld-draw-2026-11-30/README.md": {
       "tier": "record",
       "trackCode": false,

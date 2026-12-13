@@ -1,0 +1,23 @@
+perf-compare: baseline  3 report(s) under .review/perf-beef5df/nov/seam
+perf-compare: candidate 3 report(s) under docs/performance/v6-2026-12-13/g4/seam
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               23.908     0.837       10.159    -13.749  improvement
+cpu_update_p95_ms               7.389     0.079        5.677     -1.712  improvement
+cpu_draw_p95_ms                16.821     0.748        4.657    -12.164  improvement
+upload_p95_ms                   0.352     0.036        0.341     -0.011  within noise
+gpu_frame_p95_ms                0.428     0.002        0.460      0.032  regression
+process_peak_rss_bytes   631603200.000 67051520.000 683577344.000 51974144.000  within noise
+estimated_mesh_bytes_peak 70651944.000 72072.000 71634816.000 982872.000  regression
+world_lighting_texture_bytes 36962304.000     0.000 40648704.000 3686400.000  no baseline variation
+slow_draw_world_main_wall_mean_ms            -         -        1.872          -  not comparable (missing on one side)
+slow_draw_world_main_main_cpu_mean_ms            -         -        1.812          -  not comparable (missing on one side)
+
+metric                         budget    candidate  verdict
+cpu_frame_p95_ms                 16.7       10.159  under budget
+cpu_update_p95_ms                   8        5.677  under budget
+cpu_draw_p95_ms                     8        4.657  under budget
+upload_p95_ms                       2        0.341  under budget
+gpu_frame_p95_ms                 16.7        0.460  under budget
+
+perf-compare: 8 metric(s) compared, 2 regression(s)

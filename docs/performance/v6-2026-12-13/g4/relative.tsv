@@ -1,0 +1,57 @@
+site	reference	metric	baseline	baseline_spread	candidate	candidate_spread	delta_pct	limit_pct	vs_limit	verdict
+center	frozen	cpu_frame_p95_ms	14.555	0.141	31.247	0.161	114.68	5	above	regression
+center	frozen	upload_p95_ms	0.073	0.002	0.070	0.003	-4.11	5	within	improvement
+center	frozen	process_peak_rss_bytes	510328832.000	2191360.000	559955968.000	8241152	9.72	10	within	regression
+center	frozen	estimated_mesh_bytes_peak	24035352.000	0.000	28509096.000	0	18.61	10	above	no baseline variation
+center	comparison	cpu_frame_p95_ms	27.360	0.097	31.247	0.161	14.21	5	above	regression
+center	comparison	upload_p95_ms	0.073	0.002	0.070	0.003	-4.11	5	within	improvement
+center	comparison	process_peak_rss_bytes	551567360.000	6287360.000	559955968.000	8241152	1.52	10	within	regression
+center	comparison	estimated_mesh_bytes_peak	26214936.000	0.000	28509096.000	0	8.75	10	within	no baseline variation
+corner	frozen	cpu_frame_p95_ms	25.218	0.993	13.942	6.835	-44.71	5	within	improvement
+corner	frozen	upload_p95_ms	0.454	0.040	0.441	0.029	-2.86	5	within	within noise
+corner	frozen	process_peak_rss_bytes	713240576.000	12881920.000	755908608.000	6275072	5.98	10	within	regression
+corner	frozen	estimated_mesh_bytes_peak	102202320.000	22176.000	103759128.000	12144	1.52	10	within	regression
+corner	comparison	cpu_frame_p95_ms	13.657	0.060	13.942	6.835	2.09	5	within	regression
+corner	comparison	upload_p95_ms	0.435	0.021	0.441	0.029	1.38	5	within	within noise
+corner	comparison	process_peak_rss_bytes	751452160.000	2064384.000	755908608.000	6275072	0.59	10	within	regression
+corner	comparison	estimated_mesh_bytes_peak	102339864.000	12144.000	103759128.000	12144	1.39	10	within	regression
+distance4	frozen	cpu_frame_p95_ms	7.085	0.110	24.449	0.089	245.08	5	above	regression
+distance4	frozen	upload_p95_ms	0.000	0.000	0.000	0.000	NA	5	within	no baseline variation
+distance4	frozen	process_peak_rss_bytes	459202560.000	5505024.000	515993600.000	14163968	12.37	10	above	regression
+distance4	frozen	estimated_mesh_bytes_peak	13699488.000	0.000	18264312.000	0	33.32	10	above	no baseline variation
+distance4	comparison	cpu_frame_p95_ms	19.511	0.085	24.449	0.089	25.31	5	above	regression
+distance4	comparison	upload_p95_ms	0.000	0.000	0.000	0.000	NA	5	within	no baseline variation
+distance4	comparison	process_peak_rss_bytes	500817920.000	2285568.000	515993600.000	14163968	3.03	10	within	regression
+distance4	comparison	estimated_mesh_bytes_peak	15491520.000	0.000	18264312.000	0	17.90	10	above	no baseline variation
+distance8	frozen	cpu_frame_p95_ms	10.355	1.532	29.251	0.061	182.48	5	above	regression
+distance8	frozen	upload_p95_ms	0.057	0.001	0.053	0.005	-7.02	5	within	improvement
+distance8	frozen	process_peak_rss_bytes	487145472.000	1429504.000	535396352.000	7020544	9.90	10	within	regression
+distance8	frozen	estimated_mesh_bytes_peak	21281832.000	0.000	25889424.000	0	21.65	10	above	no baseline variation
+distance8	comparison	cpu_frame_p95_ms	25.377	0.213	29.251	0.061	15.27	5	above	regression
+distance8	comparison	upload_p95_ms	0.030	0.007	0.053	0.005	76.67	5	above	regression
+distance8	comparison	process_peak_rss_bytes	529952768.000	2736128.000	535396352.000	7020544	1.03	10	within	regression
+distance8	comparison	estimated_mesh_bytes_peak	23461416.000	0.000	25889424.000	0	10.35	10	above	no baseline variation
+empty	frozen	cpu_frame_p95_ms	11.148	0.322	7.826	0.107	-29.80	5	within	improvement
+empty	frozen	upload_p95_ms	0.107	0.005	0.108	0.004	0.93	5	within	within noise
+empty	frozen	process_peak_rss_bytes	589955072.000	3600384.000	632631296.000	6533120	7.23	10	within	regression
+empty	frozen	estimated_mesh_bytes_peak	53120496.000	0.000	54259920.000	0	2.14	10	within	no baseline variation
+empty	comparison	cpu_frame_p95_ms	7.701	0.036	7.826	0.107	1.62	5	within	regression
+empty	comparison	upload_p95_ms	0.099	0.005	0.108	0.004	9.09	5	above	regression
+empty	comparison	process_peak_rss_bytes	628887552.000	5251072.000	632631296.000	6533120	0.60	10	within	within noise
+empty	comparison	estimated_mesh_bytes_peak	53275728.000	0.000	54259920.000	0	1.85	10	within	no baseline variation
+pole	frozen	cpu_frame_p95_ms	10.848	1.590	7.110	0.085	-34.46	5	within	improvement
+pole	frozen	upload_p95_ms	0.104	0.005	0.089	0.009	-14.42	5	within	improvement
+pole	frozen	process_peak_rss_bytes	615149568.000	10579968.000	653889536.000	1896448	6.30	10	within	regression
+pole	frozen	estimated_mesh_bytes_peak	60540744.000	264.000	60736368.000	0	0.32	10	within	regression
+pole	comparison	cpu_frame_p95_ms	7.406	0.010	7.110	0.085	-4.00	5	within	improvement
+pole	comparison	upload_p95_ms	0.096	0.003	0.089	0.009	-7.29	5	within	improvement
+pole	comparison	process_peak_rss_bytes	654356480.000	2412544.000	653889536.000	1896448	-0.07	10	within	within noise
+pole	comparison	estimated_mesh_bytes_peak	60698616.000	0.000	60736368.000	0	0.06	10	within	no baseline variation
+seam	frozen	cpu_frame_p95_ms	23.908	0.837	10.159	0.073	-57.51	5	within	improvement
+seam	frozen	upload_p95_ms	0.352	0.036	0.341	0.058	-3.12	5	within	within noise
+seam	frozen	process_peak_rss_bytes	631603200.000	67051520.000	683577344.000	5279744	8.23	10	within	within noise
+seam	frozen	estimated_mesh_bytes_peak	70651944.000	72072.000	71634816.000	57024	1.39	10	within	regression
+seam	comparison	cpu_frame_p95_ms	9.910	0.221	10.159	0.073	2.51	5	within	regression
+seam	comparison	upload_p95_ms	0.315	0.022	0.341	0.058	8.25	5	above	regression
+seam	comparison	process_peak_rss_bytes	677945344.000	5279744.000	683577344.000	5279744	0.83	10	within	regression
+seam	comparison	estimated_mesh_bytes_peak	70719528.000	92400.000	71634816.000	57024	1.29	10	within	regression
