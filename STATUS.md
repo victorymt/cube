@@ -48,6 +48,8 @@ The scene profiler's queue and synchronous-rebuild budgets read the sampling win
 
 ## Verified
 
+- 2026-12-13: `make test-cube-v30-reload-e2e` passed. The replay visits the original edit site, waits for the exact cell to load, and verifies Glass in a fresh process before replacing it. The separate flower and water replay retained volume 128.
+
 - 2026-12-13: [P4](docs/performance/p4-2026-12-13/README.md) passed G4 on three-run medians. The empty control took 338 frames to settle once and seam draw p95 reached 8.590 ms once. The short route ended with zero mesh growth, though its CPU frame and upload p95 increased versus V6.
 
 - 2026-12-13: [M6.4 verification](docs/cube-migration-execution-plan.md#m64-run-the-final-migration-gate) passed normal, isolated clean-root, sanitizer, architecture, V30, polar, cross-face fluid and Hyprland graphics checks. The serial surface matrix covered 31 cases plus the CGA seam. The runtime documentation probe resolved all 383 fields.
