@@ -46,9 +46,9 @@ typedef struct ChunkSection {
     bool hasLodWaterModel;
     bool hasFloraModel;
     int sectionY;
-    /* Each compact model owns a VAO with 32 bytes per vertex. */
-    bool packedModel, packedWater, packedFlora;
-    bool packedLodModel, packedLodWater, packedLodFlora;
+    /* GPU bytes per vertex across all streams, zero for the raylib layout. */
+    uint8_t strideModel, strideWater, strideFlora;
+    uint8_t strideLodModel, strideLodWater, strideLodFlora;
     Model model;
     Model lodModel;
     Model waterModel;

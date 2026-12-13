@@ -994,9 +994,10 @@ static void EnableChunkAttribute(int slot, int components, int type, int stride,
     rlEnableVertexAttribute(slot);
 }
 
-static bool UploadChunkVertices(Mesh *mesh, const void *data, bool wind)
+static bool UploadChunkVertices(Mesh *mesh, const ChunkUpload *upload, bool wind)
 {
-    if (!data) return false;
+    if (!upload || !upload->data) return false;
+    bool atlas = upload->atlas;
     unsigned int vao = rlLoadVertexArray();
     if (!vao) return false;
     /* raylib 6 UnloadMesh visits all VBO slots, including skinning slots
@@ -1004,26 +1005,27 @@ static bool UploadChunkVertices(Mesh *mesh, const void *data, bool wind)
     unsigned int *buffers = calloc(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS + 1,
                                    sizeof(*buffers));
     if (!buffers || !rlEnableVertexArray(vao)) goto failed;
-    int stride = wind ? sizeof(ChunkVertexAttributes) : sizeof(ChunkVertex);
     int base = wind ? 0 : offsetof(ChunkVertex, attributes);
+    int stride = base + (atlas ? sizeof(AtlasAttributes) : sizeof(ChunkVertexAttributes));
     if (wind) {
         buffers[0] = rlLoadVertexBuffer(mesh->vertices, mesh->vertexCount * 3 * sizeof(float), true);
         if (!buffers[0]) goto failed;
         EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION, 3, RL_FLOAT, 0, 0);
     }
     int slot = wind ? RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD : RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION;
-    buffers[slot] = rlLoadVertexBuffer(data, mesh->vertexCount * stride, false);
+    buffers[slot] = rlLoadVertexBuffer(upload->data, mesh->vertexCount * stride, false);
     if (!buffers[slot]) goto failed;
     if (!wind) EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION, 3, RL_FLOAT, stride, 0);
-    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD, 2, RL_FLOAT,
-                         stride, base + offsetof(ChunkVertexAttributes, uv));
     enum { GL_SIGNED_SHORT = 0x1402 }; /* GL_SHORT is not exposed by rlgl. */
-    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, 3, GL_SIGNED_SHORT,
-                         stride, base + offsetof(ChunkVertexAttributes, normal));
-    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR, 4, RL_UNSIGNED_BYTE,
-                         stride, base + offsetof(ChunkVertexAttributes, color));
-    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2, 2, RL_UNSIGNED_BYTE,
-                         stride, base + offsetof(ChunkVertexAttributes, light));
+    rlSetVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD, 2,
+                         atlas ? GL_SIGNED_SHORT : RL_FLOAT, false, stride, base);
+    rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD);
+    int normal = base + (atlas ? offsetof(AtlasAttributes, normal) : offsetof(ChunkVertexAttributes, normal));
+    int color = base + (atlas ? offsetof(AtlasAttributes, color) : offsetof(ChunkVertexAttributes, color));
+    int light = base + (atlas ? offsetof(AtlasAttributes, light) : offsetof(ChunkVertexAttributes, light));
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, 3, GL_SIGNED_SHORT, stride, normal);
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR, 4, RL_UNSIGNED_BYTE, stride, color);
+    EnableChunkAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2, 2, RL_UNSIGNED_BYTE, stride, light);
     rlDisableVertexArray();
     rlDisableVertexBuffer();
     mesh->vaoId = vao;
@@ -1038,8 +1040,8 @@ failed:
     return false;
 }
 
-bool ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
-                       bool dynamic, const void *upload, bool keepGeometry)
+uint8_t ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
+                       bool dynamic, const ChunkUpload *upload, bool keepGeometry)
 {
     if (!hasMesh) {
         ReleaseSectionModel(model, hasModel);
@@ -1064,7 +1066,7 @@ bool ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
     if (*hasModel) UnloadModel(*model);
     *model = replacement;
     *hasModel = true;
-    return packed;
+    return !packed ? 0 : upload->atlas ? sizeof(AtlasVertex) : sizeof(ChunkVertex);
 }
 
 void MarkChunkDirty(int cx, int cz)

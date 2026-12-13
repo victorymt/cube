@@ -458,37 +458,37 @@ static bool UploadMeshJob(MeshJob *job)
 
     if (job && snapshotCurrent) {
         if (job->lod == CHUNK_LOD_EXACT) {
-            section->packedModel = ReplaceChunkModel(
+            section->strideModel = ReplaceChunkModel(
                 &section->model, &section->hasModel,
-                &job->mesh, job->hasMesh, false, job->solidUpload, true);
+                &job->mesh, job->hasMesh, false, &job->solidUpload, true);
             section->exactModelReady = true;
             section->exactModelStamp = job->sectionStamp;
             section->buriedEdges = job->buriedEdges;
         } else {
-            section->packedLodModel = ReplaceChunkModel(
+            section->strideLodModel = ReplaceChunkModel(
                 &section->lodModel, &section->hasLodModel,
-                &job->mesh, job->hasMesh, false, job->solidUpload, false);
+                &job->mesh, job->hasMesh, false, &job->solidUpload, false);
             section->lodModelReady = true;
             section->lodModelStamp = job->sectionStamp;
             section->lodModelLevel = job->lod;
         }
         if (job->lod == CHUNK_LOD_EXACT) {
-            section->packedWater = ReplaceChunkModel(
+            section->strideWater = ReplaceChunkModel(
                 &section->waterModel, &section->hasWaterModel,
-                &job->waterMesh, job->hasWaterMesh, false, job->waterUpload, false);
-            section->packedFlora = ReplaceChunkModel(
+                &job->waterMesh, job->hasWaterMesh, false, &job->waterUpload, false);
+            section->strideFlora = ReplaceChunkModel(
                 &section->floraModel, &section->hasFloraModel,
-                &job->floraMesh, job->hasFloraMesh, true, job->floraUpload, false);
+                &job->floraMesh, job->hasFloraMesh, true, &job->floraUpload, false);
             InitializeFloraTargets(section, job->floraInstances,
                                    job->floraInstanceCount);
             section->floraVisualScale = 1.0f;
         } else {
-            section->packedLodWater = ReplaceChunkModel(
+            section->strideLodWater = ReplaceChunkModel(
                 &section->lodWaterModel, &section->hasLodWaterModel,
-                &job->waterMesh, job->hasWaterMesh, false, job->waterUpload, false);
-            section->packedLodFlora = ReplaceChunkModel(
+                &job->waterMesh, job->hasWaterMesh, false, &job->waterUpload, false);
+            section->strideLodFlora = ReplaceChunkModel(
                 &section->lodFloraModel, &section->hasLodFloraModel,
-                &job->lodFloraMesh, job->hasLodFloraMesh, false, job->floraUpload, false);
+                &job->lodFloraMesh, job->hasLodFloraMesh, false, &job->floraUpload, false);
             section->lodFloraModelReady = true;
             section->lodFloraModelStamp = job->sectionStamp;
             section->lodFloraModelLevel = job->lod;

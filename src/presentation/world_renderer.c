@@ -75,8 +75,11 @@ static RenderDebugMode worldRendererDebugMode = RENDER_DEBUG_MODE_FINAL;
 // Negative U with positive V marks an animated prop. Greedy faces negate both.
 // Both passes operate in the same section frame before the model transform.
 #define NATURE_MOTION_GLSL \
+    "uniform sampler2D texture0;\n" \
     "uniform vec4 natureMotion;\n" \
     "vec3 bendProp(vec3 p, inout vec2 uv, inout vec2 lighting) {\n" \
+    "    const float packedBase = float(" WORLD_RENDER_STRINGIFY(ATLAS_PACKED_V_BASE) ");\n" \
+    "    if (uv.y >= packedBase) uv = (uv - vec2(0.0, packedBase))/(4.0*vec2(textureSize(texture0, 0)));\n" \
     "    if (uv.x >= 0.0 || uv.y < 0.0) return p;\n" \
     "    float phase = floor(-uv.x);\n" \
     "    uv.x = fract(-uv.x);\n" \

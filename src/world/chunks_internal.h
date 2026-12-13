@@ -74,6 +74,25 @@ typedef struct ChunkVertex {
     ChunkVertexAttributes attributes;
 } ChunkVertex;
 
+/* Atlas coordinates on the quarter-texel grid fit in signed shorts.
+ * Wind meshes store positions in their own dynamic VBO. */
+typedef struct AtlasAttributes {
+    int16_t uv[2];
+    int16_t normal[3];
+    uint8_t light[2];
+    uint8_t color[4];
+} AtlasAttributes;
+
+typedef struct AtlasVertex {
+    float position[3];
+    AtlasAttributes attributes;
+} AtlasVertex;
+
+typedef struct ChunkUpload {
+    void *data;
+    bool atlas;
+} ChunkUpload;
+
 typedef struct MeshJob {
     bool inUse;
     bool running;
@@ -113,7 +132,7 @@ typedef struct MeshJob {
     Mesh waterMesh;
     Mesh floraMesh;
     Mesh lodFloraMesh;
-    void *solidUpload, *waterUpload, *floraUpload;
+    ChunkUpload solidUpload, waterUpload, floraUpload;
     FloraVisualInstance *floraInstances;
     int floraInstanceCount;
     bool hasMesh;
@@ -204,8 +223,8 @@ void FreeChunkSectionStorage(ChunkSection *section);
 void *PackChunkVertices(const Mesh *mesh, bool wind);
 void PackCubeMeshJob(MeshJob *job);
 void FreeMeshJobUploads(MeshJob *job);
-bool ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
-                       bool dynamic, const void *upload, bool keepGeometry);
+uint8_t ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,
+                       bool dynamic, const ChunkUpload *upload, bool keepGeometry);
 void MarkSectionDirty(ChunkSection *section);
 bool ChunksRebuildDirtySectionMesh(Chunk *chunk, ChunkSection *section);
 void *ChunkGenWorker(void *arg);

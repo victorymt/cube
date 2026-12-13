@@ -284,19 +284,19 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
     }
 
     if (lod == CHUNK_LOD_EXACT) {
-        section->packedModel = ReplaceChunkModel(
+        section->strideModel = ReplaceChunkModel(
             &section->model, &section->hasModel,
             &solidMesh, hasSolid, false, NULL, true);
         section->exactModelReady = true;
         section->exactModelStamp = section->dirtyStamp;
     } else {
-        section->packedLodModel = ReplaceChunkModel(
+        section->strideLodModel = ReplaceChunkModel(
             &section->lodModel, &section->hasLodModel,
             &solidMesh, hasSolid, false, NULL, false);
         section->lodModelReady = true;
         section->lodModelStamp = section->dirtyStamp;
         section->lodModelLevel = lod;
-        section->packedLodFlora = ReplaceChunkModel(
+        section->strideLodFlora = ReplaceChunkModel(
             &section->lodFloraModel, &section->hasLodFloraModel,
             &lodFloraMesh, hasLodFlora, true, NULL, false);
         section->lodFloraModelReady = true;
@@ -304,15 +304,15 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
         section->lodFloraModelLevel = lod;
     }
     if (lod == CHUNK_LOD_EXACT) {
-        section->packedWater = ReplaceChunkModel(
+        section->strideWater = ReplaceChunkModel(
             &section->waterModel, &section->hasWaterModel,
             &waterMesh, hasWater, false, NULL, false);
-        section->packedFlora = ReplaceChunkModel(
+        section->strideFlora = ReplaceChunkModel(
             &section->floraModel, &section->hasFloraModel,
             &floraMesh, hasFlora, true, NULL, false);
         InitializeFloraTargets(section, floraInstances, floraInstanceCount);
     } else {
-        section->packedLodWater = ReplaceChunkModel(
+        section->strideLodWater = ReplaceChunkModel(
             &section->lodWaterModel, &section->hasLodWaterModel,
             &waterMesh, hasWater, false, NULL, false);
     }
@@ -323,35 +323,69 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
     ChunkRefreshActiveLod(chunk);
 }
 
-/* Retain full position/UV precision and independent projected triangle normals.
- * A moving plant has a separate float position stream for UpdateMeshBuffer. */
-void *PackChunkVertices(const Mesh *mesh, bool wind)
+/* Greedy UVs are negative integer repeat coordinates. Ordinary atlas UVs
+ * are encoded in quarter texels, with V biased out of the float UV range.
+ * Other meshes (including phase-tagged foliage) keep their full float UVs. */
+static bool AtlasCoordinates(const float *uv, int16_t out[2])
+{
+    if (uv[0] < 0 && uv[1] < 0) {
+        if (uv[0] < INT16_MIN || uv[1] < INT16_MIN) return false;
+        out[0] = (int16_t)uv[0];
+        out[1] = (int16_t)uv[1];
+        return out[0] == uv[0] && out[1] == uv[1];
+    }
+    const int width = 4 * ATLAS_CELL_SIZE * ATLAS_COLUMNS;
+    const int height = 4 * ATLAS_CELL_SIZE * ATLAS_ROWS_FOR(TEX_COUNT);
+    if (!(uv[0] >= 0 && uv[0] <= 1 && uv[1] >= 0 && uv[1] <= 1) ||
+        width > INT16_MAX || height > INT16_MAX - ATLAS_PACKED_V_BASE) return false;
+    int x = (int)(uv[0] * width + .5f), y = (int)(uv[1] * height + .5f);
+    if ((float)x / width != uv[0] || (float)y / height != uv[1]) return false;
+    out[0] = x;
+    out[1] = ATLAS_PACKED_V_BASE + y;
+    return true;
+}
+
+/* Retain full position precision and independent projected triangle normals.
+ * Stop on the first non-grid coordinate and retry with full float UVs. */
+static void *PackVertices(const Mesh *mesh, bool wind, bool atlas)
 {
     if (!mesh || !mesh->vertices || !mesh->normals || !mesh->texcoords ||
         !mesh->colors || !mesh->texcoords2 || mesh->indices || mesh->vertexCount <= 0 ||
         mesh->vertexCount > INT_MAX / (int)sizeof(ChunkVertex)) return NULL;
-    size_t stride = wind ? sizeof(ChunkVertexAttributes) : sizeof(ChunkVertex);
+    size_t stride = atlas ? (wind ? sizeof(AtlasAttributes) : sizeof(AtlasVertex)) :
+                            (wind ? sizeof(ChunkVertexAttributes) : sizeof(ChunkVertex));
     void *data = malloc(stride * mesh->vertexCount);
     if (!data) return NULL;
     for (int i = 0; i < mesh->vertexCount; i++) {
-        ChunkVertexAttributes *attributes;
-        if (wind) attributes = &((ChunkVertexAttributes *)data)[i];
-        else {
-            ChunkVertex *v = &((ChunkVertex *)data)[i];
-            memcpy(v->position, mesh->vertices + 3*i, sizeof(v->position));
-            attributes = &v->attributes;
+        int16_t *normal;
+        uint8_t *color, *light;
+        if (atlas) {
+            AtlasVertex *v = data;
+            AtlasAttributes *a = wind ? &((AtlasAttributes *)data)[i] : &v[i].attributes;
+            if (!AtlasCoordinates(mesh->texcoords + 2*i, a->uv)) goto fallback;
+            if (!wind) memcpy(v[i].position, mesh->vertices + 3*i, sizeof(v[i].position));
+            normal = a->normal;
+            color = a->color;
+            light = a->light;
+        } else {
+            ChunkVertex *v = data;
+            ChunkVertexAttributes *a = wind ? &((ChunkVertexAttributes *)data)[i] : &v[i].attributes;
+            memcpy(a->uv, mesh->texcoords + 2*i, sizeof(a->uv));
+            if (!wind) memcpy(v[i].position, mesh->vertices + 3*i, sizeof(v[i].position));
+            normal = a->normal;
+            color = a->color;
+            light = a->light;
         }
-        memcpy(attributes->uv, mesh->texcoords + 2*i, sizeof(attributes->uv));
-        memcpy(attributes->color, mesh->colors + 4*i, sizeof(attributes->color));
+        memcpy(color, mesh->colors + 4*i, 4);
         for (int j = 0; j < 3; j++) {
             float n = mesh->normals[3*i + j];
             if (!(n >= -1.00001f && n <= 1.00001f)) goto fallback;
-            attributes->normal[j] = (int16_t)lrintf(Clamp(n, -1, 1) * 32767.0f);
+            normal[j] = (int16_t)lrintf(Clamp(n, -1, 1) * 32767.0f);
         }
         for (int j = 0; j < 2; j++) {
             float value = mesh->texcoords2[2*i + j];
             if (!(value >= 0 && value <= 1)) goto fallback;
-            attributes->light[j] = (uint8_t)lrintf(value * 255.0f);
+            light[j] = (uint8_t)lrintf(value * 255.0f);
         }
     }
     return data;
@@ -360,23 +394,35 @@ fallback:
     return NULL;
 }
 
+void *PackChunkVertices(const Mesh *mesh, bool wind)
+{
+    return PackVertices(mesh, wind, false);
+}
+
+static ChunkUpload PackMesh(const Mesh *mesh, bool wind)
+{
+    void *data = PackVertices(mesh, wind, true);
+    if (data) return (ChunkUpload){data, true};
+    return (ChunkUpload){PackChunkVertices(mesh, wind), false};
+}
+
 void PackCubeMeshJob(MeshJob *job)
 {
-    if (job->hasMesh) job->solidUpload = PackChunkVertices(&job->mesh, false);
-    if (job->hasWaterMesh) job->waterUpload = PackChunkVertices(&job->waterMesh, false);
-    if (job->hasLodFloraMesh) job->floraUpload = PackChunkVertices(&job->lodFloraMesh, false);
+    if (job->hasMesh) job->solidUpload = PackMesh(&job->mesh, false);
+    if (job->hasWaterMesh) job->waterUpload = PackMesh(&job->waterMesh, false);
+    if (job->hasLodFloraMesh) job->floraUpload = PackMesh(&job->lodFloraMesh, false);
     if (job->hasFloraMesh && job->floraInstances && job->floraInstanceCount > 0) {
         for (int i = 0; i < job->floraInstanceCount; i++) {
             if (!job->floraInstances[i].cubeNative || job->floraInstances[i].rootAddress.bodyId != 0) return;
         }
-        job->floraUpload = PackChunkVertices(&job->floraMesh, true);
+        job->floraUpload = PackMesh(&job->floraMesh, true);
     }
 }
 
 void FreeMeshJobUploads(MeshJob *job)
 {
-    free(job->solidUpload);
-    free(job->waterUpload);
-    free(job->floraUpload);
-    job->solidUpload = job->waterUpload = job->floraUpload = NULL;
+    free(job->solidUpload.data);
+    free(job->waterUpload.data);
+    free(job->floraUpload.data);
+    job->solidUpload = job->waterUpload = job->floraUpload = (ChunkUpload){0};
 }

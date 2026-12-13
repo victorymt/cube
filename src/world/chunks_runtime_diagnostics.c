@@ -504,32 +504,32 @@ RenderResourceSnapshot ChunksGetRenderResourceSnapshot(void)
             if (section->hasModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->model, RENDER_RESOURCE_SOLID,
-                    section->packedModel ? sizeof(ChunkVertex) : 0);
+                    section->strideModel);
             }
             if (section->hasLodModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->lodModel, RENDER_RESOURCE_SOLID,
-                    section->packedLodModel ? sizeof(ChunkVertex) : 0);
+                    section->strideLodModel);
             }
             if (section->hasFloraModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->floraModel, RENDER_RESOURCE_FLORA,
-                    section->packedFlora ? sizeof(ChunkVertex) : 0);
+                    section->strideFlora);
             }
             if (section->hasLodFloraModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->lodFloraModel, RENDER_RESOURCE_FLORA,
-                    section->packedLodFlora ? sizeof(ChunkVertex) : 0);
+                    section->strideLodFlora);
             }
             if (section->hasWaterModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->waterModel, RENDER_RESOURCE_TRANSPARENT,
-                    section->packedWater ? sizeof(ChunkVertex) : 0);
+                    section->strideWater);
             }
             if (section->hasLodWaterModel) {
                 RenderResourceSnapshotAddModelWithStride(
                     &snapshot, &section->lodWaterModel, RENDER_RESOURCE_TRANSPARENT,
-                    section->packedLodWater ? sizeof(ChunkVertex) : 0);
+                    section->strideLodWater);
             }
         }
     }

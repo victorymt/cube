@@ -2039,10 +2039,47 @@ static void TestCubeMeshProjection(void)
         BuildMeshJobPayload(job);
         assert(job->hasMesh && job->mesh.vertexCount == 36);
         CheckPackedAttributes(&job->mesh);
+        job->hasFloraMesh = true;
+        job->floraMesh = job->mesh;
+        FloraVisualInstance instance = {.cubeNative = true};
+        job->floraInstances = &instance;
+        job->floraInstanceCount = 1;
         PackCubeMeshJob(job);
-        assert(job->solidUpload);
+        assert(job->solidUpload.data && job->solidUpload.atlas);
+        assert(sizeof(AtlasVertex) == 28);
+        const AtlasVertex *vertices = job->solidUpload.data;
+        ChunkVertex *full = PackChunkVertices(&job->mesh, false);
+        for (int i = 0; i < job->mesh.vertexCount; i++) {
+            assert(!memcmp(vertices[i].position, full[i].position, sizeof(vertices[i].position)));
+            assert(!memcmp(vertices[i].attributes.normal, full[i].attributes.normal, sizeof(vertices[i].attributes.normal)));
+            assert(!memcmp(vertices[i].attributes.color, full[i].attributes.color, sizeof(vertices[i].attributes.color)));
+            assert(!memcmp(vertices[i].attributes.light, full[i].attributes.light, sizeof(vertices[i].attributes.light)));
+            float u = vertices[i].attributes.uv[0], v = vertices[i].attributes.uv[1];
+            if (v >= ATLAS_PACKED_V_BASE) {
+                u /= 4 * ATLAS_CELL_SIZE * ATLAS_COLUMNS;
+                v = (v - ATLAS_PACKED_V_BASE) / (4 * ATLAS_CELL_SIZE * ATLAS_ROWS_FOR(TEX_COUNT));
+            }
+            assert(u == full[i].attributes.uv[0] && v == full[i].attributes.uv[1]);
+        }
+        free(full);
+        assert(job->floraUpload.atlas && sizeof(AtlasAttributes) == 16);
+        for (int i = 0; i < job->mesh.vertexCount; i++) {
+            const AtlasAttributes *attrs = job->floraUpload.data;
+            assert(!memcmp(attrs+i, &vertices[i].attributes, sizeof(*attrs)));
+        }
+        job->hasFloraMesh = false;
+        job->floraInstances = NULL;
+        job->floraInstanceCount = 0;
+        job->floraMesh = (Mesh){0};
         FreeMeshJobUploads(job);
-        assert(!job->solidUpload);
+        float u = job->mesh.texcoords[0];
+        job->mesh.texcoords[0] = .1234567f;
+        PackCubeMeshJob(job);
+        assert(job->solidUpload.data && !job->solidUpload.atlas);
+        assert(((ChunkVertex *)job->solidUpload.data)[0].attributes.uv[0] == .1234567f);
+        job->mesh.texcoords[0] = u;
+        FreeMeshJobUploads(job);
+        assert(!job->solidUpload.data);
         SurfaceVector anchor;
         assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face, 0, 4080, 0}, &anchor));
         /* Vertices are stored in the anchor's tangent frame, so a vertex must be
