@@ -361,6 +361,10 @@ wait_for_reply '^DEBUG_CONTROL stream wait started timeout_frames=1800$'
 wait_for_reply '^DEBUG_CONTROL stream wait result='
 [[ "$matched_line" == *'result=settled'* ]]
 [[ "$matched_line" == *'pending_local_sections=0'* ]]
+# Region terrain inputs are sampled over multiple simulation steps. Streaming
+# can settle before the new region's first hydrology step after a teleport.
+send_command 'wait until hydrology.region_x == hydrology.player_region_x && hydrology.region_z == hydrology.player_region_z && hydrology.step_count > 0 timeout 300'
+wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'assert radiation.active && radiation.region_x == hydrology.player_region_x && radiation.region_z == hydrology.player_region_z && radiation.step_count > 0 && hydrology.active && hydrology.region_x == hydrology.player_region_x && hydrology.region_z == hydrology.player_region_z && hydrology.step_count > 0'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 
