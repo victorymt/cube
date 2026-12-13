@@ -25,6 +25,13 @@ or retries window creation visibly. `input manual` cannot reveal a hidden
 window. The `GAME_WINDOW` log line records the backend, framebuffer size and
 OpenGL renderer. A graphical session is still required.
 
+`make test-debug-graphics-e2e` also runs `tests/test_hidden_window_e2e.py`.
+It checks native Wayland requests from startup through shutdown, verifies a
+nonblank PNG, runs the GPU timer route and tests EOF, failure and timeout
+cleanup. `E2E_KEEP_ARTIFACTS=1` retains the temporary protocol logs.
+`run-scene.sh` records the requested `window_mode` in `manifest.txt`.
+Use `--interactive` for visible playback without an appended exit.
+
 ### CGA structure previews
 
 From the repository root, build with `make`, then open one of these scenes:

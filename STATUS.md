@@ -24,6 +24,8 @@ Homeworld varied terrain generates woodland stands, understory patches and shall
 
 Cube admission and drawing share a bounded full-key index. After a column completes a detail transition, only its selected model set remains resident. The U5 measurements are in the [runtime upgrade plan](todo/11-runtime-visual-upgrade.md#u5-residency). The [P4 retest](docs/performance/p4-2026-12-13/README.md) recorded settling medians of 34–275 frames at seven sites with the same 625-column limit.
 
+DSL, E2E and performance runs default to [hidden, silent GPU sessions](docs/debug-dsl.md#window-and-input-isolation). Normal launches remain visible. Use `--debug-visible` for interactive debugging.
+
 Window startup, simulation, presentation and shutdown have separate lifecycle owners. V30 preserves exact local cell boundaries when the stored physical point agrees. See [ADR-003](docs/decisions/ADR-003-save-format-and-transactions.md).
 
 Surface skies, fog, cloud color and water reflections now share exposure and immersion. [U7](todo/11-runtime-visual-upgrade.md#u7-atmosphere-and-materials) records the GPU cost and screenshot comparisons.

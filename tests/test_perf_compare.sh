@@ -178,6 +178,20 @@ else
         fail "a non-numeric budget failed for an unrelated reason"
 fi
 
+# Unmarked historical reports are visible. Keep cross-mode calibration explicit.
+mkdir "$scratch/hidden"
+write_report "$scratch/hidden/1.keyvalue" 10.0
+echo window_mode=hidden >> "$scratch/hidden/1.keyvalue"
+"$tool" "$scratch/base" "$scratch/hidden" > "$scratch/modes.out"
+grep -q 'calibration only' "$scratch/modes.out" || fail 'missing cross-mode warning'
+if "$tool" "$scratch/base" "$scratch/hidden" --fail-on-regression > /dev/null 2>&1; then
+    fail 'cross-mode gate accepted'
+fi
+write_report "$scratch/hidden/2.keyvalue" 10.0
+if "$tool" "$scratch/base" "$scratch/hidden" > /dev/null 2>&1; then
+    fail 'mixed sample group accepted'
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf 'test_perf_compare: %d failure(s)\n' "$failures" >&2
     exit 1

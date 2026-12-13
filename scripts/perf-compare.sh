@@ -190,6 +190,26 @@ mapfile -t candidate_reports < <(reports_of "$candidate_dir")
 ((${#candidate_reports[@]} > 0)) ||
     die "no perf reports (a *.keyvalue holding cpu_frame_p95_ms) under $candidate_dir"
 
+# Historical reports predate hidden sessions. Never pool both modes into one
+# median. Cross-mode output is useful for calibration only.
+report_mode() {
+    local report mode group=''
+    for report in "$@"; do
+        mode=$(read_key "$report" window_mode)
+        mode=${mode:-visible}
+        [[ $mode == hidden || $mode == visible ]] || die "invalid window mode in $report"
+        [[ -z $group || $group == "$mode" ]] || die "mixed window modes in one sample group"
+        group=$mode
+    done
+    printf '%s' "$group"
+}
+baseline_mode=$(report_mode "${baseline_reports[@]}")
+candidate_mode=$(report_mode "${candidate_reports[@]}")
+if [[ $baseline_mode != "$candidate_mode" ]]; then
+    ((fail_on_regression == 0)) || die "regression gates require matching window modes"
+    printf 'perf-compare: calibration only, %s vs %s window modes\n' "$baseline_mode" "$candidate_mode"
+fi
+
 if [[ -n $label ]]; then
     printf 'perf-compare: %s\n' "$label"
 fi

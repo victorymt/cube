@@ -14,7 +14,7 @@ command_timeout=${TOPOLOGY_E2E_TIMEOUT:-120}
 printf 'assert settings.autosave == false\n' > "$runtime_dir/start.dsl"
 coproc GAME_PROCESS {
     cd "$runtime_dir"
-    env -u LIBGL_ALWAYS_SOFTWARE "$game_binary" --debug-stdin \
+    exec env -u LIBGL_ALWAYS_SOFTWARE "$game_binary" --debug-stdin \
         --debug-script "$runtime_dir/start.dsl" --debug-resolution=640x480 2>&1
 }
 game_pid=$GAME_PROCESS_PID
@@ -22,8 +22,8 @@ exec {game_output}<&"${GAME_PROCESS[0]}"
 exec {game_input}>&"${GAME_PROCESS[1]}"
 cleanup() {
     if kill -0 "$game_pid" 2>/dev/null; then
-        printf 'exit 1\n' >&"$game_input" || true
         kill "$game_pid" 2>/dev/null || true
+        wait "$game_pid" 2>/dev/null || true
     fi
 }
 trap cleanup EXIT

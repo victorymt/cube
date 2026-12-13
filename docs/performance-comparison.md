@@ -5,6 +5,15 @@ variation of the thing it is being compared against. This page is the rule and t
 command that applies it; the dated numbers live in the
 [seam record](performance/homeworld-seam-2026-12-01/README.md), not here.
 
+## Window modes
+
+Keep hidden and visible samples in separate directories. Unmarked historical
+reports came from visible windows. Each side must contain one mode. Comparing
+modes prints a calibration notice because the hidden Wayland path omits
+presentation. Both `--fail-on-regression` and the game’s `--perf-baseline`
+require matching modes. Keep resolution, renderer, quality, workload and
+GPU timing coverage fixed. See [window isolation](debug-dsl.md#window-and-input-isolation).
+
 ## The rule
 
 `AGENTS.md` requires three runs and their spread for a performance claim, and says a

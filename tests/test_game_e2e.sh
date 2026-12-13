@@ -83,7 +83,7 @@ grep -Fq 'Invalid or repeated --debug-resolution option' \
 
 coproc GAME_PROCESS {
     cd "$runtime_dir"
-    env -u LIBGL_ALWAYS_SOFTWARE \
+    exec env -u LIBGL_ALWAYS_SOFTWARE \
         "$game_binary" --debug-script "$startup_script" --debug-stdin \
         --debug-trace "$trace_path" \
         --debug-resolution="$debug_resolution" 2>&1
@@ -95,8 +95,8 @@ exec {game_input}>&"${GAME_PROCESS[1]}"
 cleanup() {
     local status=$?
     if kill -0 "$game_pid" >/dev/null 2>&1; then
-        printf 'exit 1\n' >&"$game_input" || true
-        kill "$game_pid" >/dev/null 2>&1 || true
+        kill "$game_pid" 2>/dev/null || true
+        wait "$game_pid" 2>/dev/null || true
     fi
     if ((status == 0)) && [[ "${E2E_KEEP_ARTIFACTS:-0}" != 1 ]]; then
         rm -f "$trace_path" "$startup_script"
@@ -679,7 +679,7 @@ batch_script=$(mktemp "${TMPDIR:-/tmp}/voxelcraft-e2e-batch.XXXXXX.dsl")
 batch_output=$(mktemp "${TMPDIR:-/tmp}/voxelcraft-e2e-batch.XXXXXX.log")
 printf '%s\n' 'exit 7' >"$batch_script"
 set +e
-env -u LIBGL_ALWAYS_SOFTWARE \
+timeout --kill-after=5s 180 env -u LIBGL_ALWAYS_SOFTWARE \
     "$game_binary" --debug-script "$batch_script" >"$batch_output" 2>&1
 batch_status=$?
 set -e
@@ -689,7 +689,7 @@ grep -Fxq 'DEBUG_SCRIPT exit code=7' "$batch_output"
 
 printf '%s\n' 'assert false' 'exit' >"$batch_script"
 set +e
-env -u LIBGL_ALWAYS_SOFTWARE \
+timeout --kill-after=5s 180 env -u LIBGL_ALWAYS_SOFTWARE \
     "$game_binary" --debug-script "$batch_script" >"$batch_output" 2>&1
 batch_status=$?
 set -e
@@ -703,7 +703,7 @@ printf '%s\n' \
     'marker target 999999' \
     'exit 0' >"$batch_script"
 set +e
-env -u LIBGL_ALWAYS_SOFTWARE \
+timeout --kill-after=5s 180 env -u LIBGL_ALWAYS_SOFTWARE \
     "$game_binary" --debug-script "$batch_script" >"$batch_output" 2>&1
 batch_status=$?
 set -e
@@ -713,7 +713,7 @@ grep -Eq '^DEBUG_SCRIPT error .*code=callback .*marker_target_not_found' "$batch
 
 printf '%s\n' 'assert (' 'exit;' >"$batch_script"
 set +e
-env -u LIBGL_ALWAYS_SOFTWARE \
+timeout --kill-after=5s 180 env -u LIBGL_ALWAYS_SOFTWARE \
     "$game_binary" --debug-script "$batch_script" >"$batch_output" 2>&1
 batch_status=$?
 set -e

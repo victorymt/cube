@@ -37,6 +37,9 @@ def read_run(run):
             or len(captures) != int(manifest['capture_count']) or not captures
             or perf['warmup_frames'] != '120' or perf['sample_frames'] != '600'):
         raise ValueError(f'{run}: incomplete or incompatible sample')
+    mode = perf.get('window_mode', 'visible')
+    if mode not in ('visible', 'hidden') or manifest.get('window_mode', 'visible') != mode:
+        raise ValueError(f'{run}: inconsistent window mode')
     shot = fields(captures[-1])
     if shot['render.graphics_quality'] != 'Medium' or not captures[-1].with_suffix('.png').is_file():
         raise ValueError(f'{run}: missing image or mismatched quality')
@@ -48,7 +51,7 @@ def read_run(run):
             **{key: perf[key] for key in COUNTERS},
             'gpu_frame_p95_ms': perf.get('gpu_frame_p95_ms', 'NA'),
             'report_status': perf['report_status'], 'revision': manifest['git_head'],
-            'dirty': manifest['git_dirty'], 'renderer': manifest['render_environment']}
+            'window_mode': mode, 'dirty': manifest['git_dirty'], 'renderer': manifest['render_environment']}
 
 
 def table(path, rows):
@@ -82,7 +85,9 @@ def main():
                 parser.error(f'{name}: dimension or rendering environment changed')
             sources[name] = runs
             samples.extend(dict(site=name, run=i, **row) for i, row in enumerate(rows, 1))
-            summary = {'site': name}
+            if len({row['window_mode'] for row in rows}) != 1:
+                parser.error(f'{name}: mixed window modes')
+            summary = {'site': name, 'window_mode': rows[0]['window_mode']}
             for key in (*COUNTERS, 'gpu_frame_p95_ms'):
                 values = [float(row[key]) for row in rows if row[key] != 'NA']
                 # A censored settling time is not a negative latency.

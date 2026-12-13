@@ -21,6 +21,8 @@ if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ||
     exit 2
 fi
 
+python3 tests/test_hidden_window_e2e.py "$game_binary"
+
 runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-graphics-e2e-runtime.XXXXXX")
 ln -s "$(pwd)/assets" "$runtime_dir/assets"
 trace_path="$runtime_dir/trace.jsonl"
@@ -43,7 +45,7 @@ check_start_failure 1 'Failed to open debug trace' --debug-trace "$runtime_dir"
 
 coproc GAME_PROCESS {
     cd "$runtime_dir"
-    env -u LIBGL_ALWAYS_SOFTWARE \
+    exec env -u LIBGL_ALWAYS_SOFTWARE \
         "$game_binary" --debug-stdin \
         --debug-trace "$trace_path" \
         --debug-resolution="$debug_resolution" 2>&1
@@ -55,8 +57,8 @@ exec {game_input}>&"${GAME_PROCESS[1]}"
 cleanup() {
     local status=$?
     if kill -0 "$game_pid" >/dev/null 2>&1; then
-        printf 'exit 1\n' >&"$game_input" || true
-        kill "$game_pid" >/dev/null 2>&1 || true
+        kill "$game_pid" 2>/dev/null || true
+        wait "$game_pid" 2>/dev/null || true
     fi
     if ((status == 0)) && [[ "${E2E_KEEP_ARTIFACTS:-0}" != 1 ]]; then
         rm -rf "$runtime_dir"

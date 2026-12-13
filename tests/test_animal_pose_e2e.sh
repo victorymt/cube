@@ -12,7 +12,7 @@ runtime_dir=$(mktemp -d /tmp/voxelcraft-animal-poses.XXXXXX)
 ln -s "$(pwd)/assets" "$runtime_dir/assets"
 coproc GAME_PROCESS {
     cd "$runtime_dir"
-    env -u LIBGL_ALWAYS_SOFTWARE "$game_binary" --debug-stdin \
+    exec env -u LIBGL_ALWAYS_SOFTWARE "$game_binary" --debug-stdin \
         --debug-resolution 1600x1200 2>&1
 }
 game_pid=$GAME_PROCESS_PID
@@ -23,8 +23,8 @@ source tests/debug_stdin_protocol.sh
 cleanup() {
     local status=$?
     if kill -0 "$game_pid" 2>/dev/null; then
-        printf 'exit 1\n' >&"$game_input" || true
         kill "$game_pid" 2>/dev/null || true
+        wait "$game_pid" 2>/dev/null || true
     fi
     printf 'animal pose artifacts (exit=%d): %s\n' "$status" "$runtime_dir"
 }
