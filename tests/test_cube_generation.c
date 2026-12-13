@@ -2245,6 +2245,14 @@ static void TestNatureBatch(void)
         assert(batch.colors[4*i+3] == 255);
         assert(batch.texcoords2[2*i] >= .6f && batch.texcoords2[2*i] <= 1);
     }
+    int bent = 0;
+    for (int i = bare.vertexCount; i < batch.vertexCount; i++) {
+        float tag = batch.texcoords2[2*i+1];
+        if (tag >= 0) continue;
+        assert(tag <= -1 && tag > -17 && batch.vertices[3*i+1] > 4.96f);
+        bent++;
+    }
+    assert(bent > 0);
     Mesh alternate = NatureFloor(2147483647, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(alternate.vertexCount > bare.vertexCount);
     assert(alternate.vertexCount != batch.vertexCount ||

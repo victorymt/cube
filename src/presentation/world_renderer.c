@@ -72,6 +72,24 @@ typedef struct ShadowCameraBasis {
 static WorldRendererResources resources = { 0 };
 static RenderDebugMode worldRendererDebugMode = RENDER_DEBUG_MODE_FINAL;
 
+// Negative local-light coordinates belong to the Homeworld prop batch.
+// Both passes operate in the same section frame before the model transform.
+#define NATURE_MOTION_GLSL \
+    "uniform vec4 natureMotion;\n" \
+    "vec3 bendProp(vec3 p, float tag) {\n" \
+    "    if (tag >= 0.0) return p;\n" \
+    "    float weight = fract(-tag);\n" \
+    "    float offset = floor(-tag)*0.39269908;\n" \
+    "    float t = natureMotion.z;\n" \
+    "    if (tag <= -17.0) {\n" \
+    "        p.xz += weight*(0.07+0.08*natureMotion.w)*vec2(sin(6.0*t+offset),0.48*cos(5.0*t+offset));\n" \
+    "    } else {\n" \
+    "        float gust = 0.12*sin(11.0*t+offset)+0.04*sin(23.0*t+offset);\n" \
+    "        p.xz += natureMotion.xy*gust*weight;\n" \
+    "    }\n" \
+    "    return p;\n" \
+    "}\n"
+
 static const char *worldVertexShader =
     "#version 330\n"
     "in vec3 vertexPosition;\n"
@@ -88,15 +106,17 @@ static const char *worldVertexShader =
     "out vec3 fragPosition;\n"
     "out vec3 fragNormal;\n"
     "out vec4 fragLightPosition;\n"
+    NATURE_MOTION_GLSL
     "void main() {\n"
-    "    vec4 world = matModel*vec4(vertexPosition, 1.0);\n"
+    "    vec3 pos = bendProp(vertexPosition, vertexTexCoord2.y);\n"
+    "    vec4 world = matModel*vec4(pos, 1.0);\n"
     "    fragPosition = world.xyz;\n"
     "    fragNormal = normalize((matModel*vec4(vertexNormal, 0.0)).xyz);\n"
     "    fragTexCoord = vertexTexCoord;\n"
     "    fragLighting = vertexTexCoord2;\n"
     "    fragColor = vertexColor;\n"
     "    fragLightPosition = lightMatrix*world;\n"
-    "    gl_Position = mvp*vec4(vertexPosition, 1.0);\n"
+    "    gl_Position = mvp*vec4(pos, 1.0);\n"
     "}\n";
 
 static const char *worldFragmentShader =
@@ -309,7 +329,10 @@ static const char *shadowVertexShader =
     "#version 330\n"
     "in vec3 vertexPosition; in vec2 vertexTexCoord;\n"
     "uniform mat4 mvp; out vec2 fragTexCoord;\n"
-    "void main() { fragTexCoord = vertexTexCoord; gl_Position = mvp*vec4(vertexPosition,1.0); }\n";
+    "in vec2 vertexTexCoord2;\n"
+    NATURE_MOTION_GLSL
+    "void main() { fragTexCoord = vertexTexCoord;\n"
+    "    gl_Position = mvp*vec4(bendProp(vertexPosition, vertexTexCoord2.y),1.0); }\n";
 
 static const char *shadowFragmentShader =
     "#version 330\n"
@@ -502,6 +525,9 @@ WorldLightingState WorldLightingStateSanitize(WorldLightingState state)
     state.exposure = ClampFinite(state.exposure, 0.25f, 2.5f, 1.0f);
     state.saturation = ClampFinite(state.saturation, 0.0f, 1.5f, 1.0f);
     state.warmth = ClampFinite(state.warmth, 0.0f, 1.0f, 0.0f);
+    state.natureWind.x = ClampFinite(state.natureWind.x, -1, 1, 0);
+    state.natureWind.y = ClampFinite(state.natureWind.y, -1, 1, 0);
+    state.naturePhase = ClampFinite(state.naturePhase, 0, 2*PI, 0);
     state.waveStrength = ClampFinite(state.waveStrength, 0.0f, 1.0f, 0.18f);
     state.time = ClampFinite(state.time, -1000000.0f, 1000000.0f, 0.0f);
     if (state.shadowStrength <= 0.001f || state.directStrength <= 0.001f) {
@@ -564,6 +590,12 @@ static Texture2D MakeMaterialAtlas(bool normalMap)
     return texture;
 }
 
+static void BindNatureMotion(Shader shader, const WorldLightingState *state)
+{
+    Vector4 params = {state->natureWind.x, state->natureWind.y, state->naturePhase, state->waveStrength};
+    SetShaderValue(shader, GetShaderLocation(shader, "natureMotion"), &params, SHADER_UNIFORM_VEC4);
+}
+
 static void ConfigureShaderLocations(Shader *shader)
 {
     if (!shader || shader->id == 0 || !shader->locs) return;
@@ -620,6 +652,7 @@ bool WorldRendererInit(GraphicsQuality quality)
     resources.shadowShader = LoadShaderFromMemory(shadowVertexShader,
                                                    shadowFragmentShader);
     ConfigureShaderLocations(&resources.surfaceShader);
+    ConfigureShaderLocations(&resources.shadowShader);
     ConfigureShaderLocations(&resources.waterShader);
     resources.materialAtlas = MakeMaterialAtlas(false);
     resources.normalAtlas = MakeMaterialAtlas(true);
@@ -795,6 +828,7 @@ static void SetCommonUniforms(Shader shader)
                    &state->saturation, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader, GetShaderLocation(shader, "warmth"),
                    &state->warmth, SHADER_UNIFORM_FLOAT);
+    BindNatureMotion(shader, state);
     SetShaderValue(shader, GetShaderLocation(shader, "waveStrength"),
                    &state->waveStrength, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader, GetShaderLocation(shader, "sceneTime"),
@@ -1005,6 +1039,7 @@ bool WorldRendererBeginShadow(const Camera3D *camera,
                                      WORLD_SHADOW_SPAN*0.5,
                                      0.05, 4000.0);
     resources.lightMatrix = MatrixMultiply(view, projection);
+    BindNatureMotion(resources.shadowShader, &resources.state);
     BeginTextureMode(resources.shadowTarget);
     ClearBackground(WHITE);
     BeginMode3D(lightCamera);

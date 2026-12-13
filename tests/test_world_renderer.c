@@ -108,6 +108,8 @@ static void TestLightingSanitization(void)
         .exposure = NAN,
         .saturation = 8.0f,
         .warmth = -2.0f,
+        .natureWind = { NAN, INFINITY },
+        .naturePhase = NAN,
         .waveStrength = INFINITY,
         .time = NAN,
         .shadowsEnabled = true
@@ -120,6 +122,7 @@ static void TestLightingSanitization(void)
     assert(state.shadowStrength <= 0.92f);
     assert(state.fogDensity == 0.0f);
     assert(state.fogStart == 0.0f);
+    assert(state.natureWind.x == 0 && state.natureWind.y == 0 && state.naturePhase == 0);
     assert(state.wetness == 1.0f);
     assert(state.exposure == 1.0f);
     assert(state.saturation == 1.5f);

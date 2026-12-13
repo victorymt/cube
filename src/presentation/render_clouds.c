@@ -938,6 +938,14 @@ WorldLightingState WorldLightingForScene(
         .time = (float)fmod(SpaceElapsedSimulationTime(), 1000000.0),
         .shadowsEnabled = daylight > 0.05f
     };
+    // One shared simulation phase for colour and shadow, including pause.
+    // Harmonics repeat after 32 seconds, preserving precision in long sessions.
+    state.naturePhase = (float)(fmod(SpaceElapsedSimulationTime(), 32.0) * (2.0 * PI / 32.0));
+    if (weatherVisual && weatherVisual->active && !inNether) {
+        float wind = sqrtf(Clamp(weatherVisual->windDrift, 0, 1));
+        state.natureWind = (Vector2){wind * cosf(weatherVisual->windAngle),
+                                     wind * sinf(weatherVisual->windAngle)};
+    }
     state.ambientColor = ColorLerp(state.ambientColor,
                                    (Color){ 255, 146, 94, 255 },
                                    sunset * 0.18f);

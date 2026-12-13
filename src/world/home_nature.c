@@ -115,6 +115,7 @@ typedef struct Placement {
     const Prototype *model;
     Vector3 origin;
     float scale, cosine, sine;
+    float bend, phase;
 } Placement;
 
 static uint32_t Scatter(uint32_t seed, int face, int x, int z)
@@ -206,7 +207,10 @@ static void EmitProp(Mesh *mesh, int start, const Placement *place)
             memcpy(mesh->colors + 4*v, &t->color, 4);
             memcpy(mesh->texcoords + 2*v, &uv[j], 2*sizeof(float));
             mesh->texcoords2[2*v] = Clamp(.78f + 1.3f*p.y, .64f, 1);
-            mesh->texcoords2[2*v+1] = 0;
+            /* Local light is nonnegative. Reserve negative values for foliage.
+             * Integer bits select phase and medium, fraction is bend weight. */
+            float weight = Clamp(p.y * place->bend, 0, .99f);
+            mesh->texcoords2[2*v+1] = weight > 0 ? -(place->phase + weight) : 0;
         }
     }
 }
@@ -281,7 +285,9 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
             float scale = root ? .98f : .78f + .20f*(h >> 24)/255;
             float rim = kind == VINE ? .5f : 0;
             list[count++] = (Placement){model, {u+.5f+dx*rim, above-.012f, v+.5f+dz*rim},
-                                        scale, cosf(yaw), sinf(yaw)};
+                                        scale, cosf(yaw), sinf(yaw),
+                kind == KELP ? 1.1f : kind == FERN ? 1.4f : kind == SHRUB ? .75f : 0,
+                (kind == KELP ? 17 : 1) + (h & 15)};
             additional += model->count * 3;
             break;
         }

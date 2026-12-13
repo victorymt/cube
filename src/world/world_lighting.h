@@ -26,6 +26,8 @@ typedef struct WorldLightingState {
     float warmth;
     float waveStrength;
     float time;
+    Vector2 natureWind;
+    float naturePhase;
     bool shadowsEnabled;
 } WorldLightingState;
 

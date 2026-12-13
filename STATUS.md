@@ -12,6 +12,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
 
+Ferns and shrubs follow the weather wind. Kelp follows the waves. The colour and shadow shaders use the same simulation phase and root weights. The [underwater replay](docs/visual/pine-bay-current.dsl) checks moving blades, pause, rain and shadow changes. See [cropped frames](docs/visual/pine-bay-current.jpg).
+
 The [tide line and reef](docs/visual/pine-bay-tide.jpg) add nine coastal models. Run `bash tests/test_home_nature_e2e.sh` for the [six-view replay](docs/visual/pine-bay-tide.dsl). It checks hidden rendering, all 48 prototypes, clear and rainy conditions, water depth, submersion and image dimensions.
 
 The [woodland walk](docs/visual/pine-bay-woodland.jpg) uses 39 Blender variants. Soil, nearby trunks, exposed slopes and seeded patches select the props. Fallen logs require level ground on both ends.
