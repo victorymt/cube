@@ -1,0 +1,11 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/repeat
+perf-compare: candidate 3 report(s) under docs/performance/hidden-2026-12-13/experiments/motion
+
+metric                       baseline    spread    candidate      delta  verdict
+mesh_submitted               6060.000    17.000     6027.000    -33.000  improvement
+uploaded_meshes              5874.000    13.000     5854.000    -20.000  improvement
+mesh_canceled                 186.000    30.000      174.000    -12.000  within noise
+generation_submitted          248.000     0.000      248.000      0.000  no baseline variation
+mesh_snapshot_bytes      215832960.000 605472.000 214657632.000 -1175328.000  improvement
+
+perf-compare: 5 metric(s) compared, 0 regression(s)
