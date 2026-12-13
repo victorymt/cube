@@ -2236,7 +2236,7 @@ static void TestNatureBatch(void)
     assert(!HomeNatureLoad("assets/models/homeworld/missing.glb"));
     Mesh bare = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     Mesh distant = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
-    assert(HomeNatureLoad(HOME_NATURE_PATH) >= 10);
+    assert(HomeNatureLoad(HOME_NATURE_PATH) == 39);
     Mesh batch = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(batch.vertexCount > bare.vertexCount);
     assert(!memcmp(batch.vertices, bare.vertices, bare.vertexCount * 3 * sizeof(float)));
@@ -2245,6 +2245,18 @@ static void TestNatureBatch(void)
         assert(batch.colors[4*i+3] == 255);
         assert(batch.texcoords2[2*i] >= .6f && batch.texcoords2[2*i] <= 1);
     }
+    Mesh alternate = NatureFloor(2147483647, CHUNK_LOD_EXACT, BLOCK_GRASS);
+    assert(alternate.vertexCount > bare.vertexCount);
+    assert(alternate.vertexCount != batch.vertexCount ||
+           memcmp(alternate.vertices, batch.vertices, batch.vertexCount * 3 * sizeof(float)));
+    FreeMeshData(&alternate);
+    Mesh scree = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRANITE);
+    assert(scree.vertexCount > bare.vertexCount);
+    for (int i = bare.vertexCount; i < scree.vertexCount; i++) {
+        const unsigned char *color = scree.colors + 4*i;
+        assert(color[0] != 0xbd || color[1] != 0x48); // No mushroom caps on bare granite.
+    }
+    FreeMeshData(&scree);
     Mesh coarse = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
     assert(coarse.vertexCount == distant.vertexCount);
     assert(!memcmp(coarse.vertices, distant.vertices, coarse.vertexCount * 3 * sizeof(float)));
@@ -2253,7 +2265,7 @@ static void TestNatureBatch(void)
     assert(flat.vertexCount == bare.vertexCount && replaced.vertexCount == bare.vertexCount);
     HomeNatureUnload();
     HomeNatureUnload();
-    assert(HomeNatureLoad(HOME_NATURE_PATH) >= 10);
+    assert(HomeNatureLoad(HOME_NATURE_PATH) == 39);
     Mesh reload = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
     assert(batch.vertexCount == reload.vertexCount);
     assert(!memcmp(batch.vertices, reload.vertices, batch.vertexCount * 3 * sizeof(float)));

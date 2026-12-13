@@ -77,52 +77,91 @@ MOSS = ['455b31', '5b7835', '789142', '90a74e']
 LEAVES = ['284b37', '39693b', '528536', '759840']
 
 
-def build(prop, kind, variant):
+VARIANTS = dict(rock=6, scree=4, root=4, log=4, stump=3, shrub=5,
+                fern=3, mushrooms=4, moss=3, branch=3)
+SLATE = ['444653', '62636d', '808794', '79818c']
+BIRCH = ['76533f', 'c6aa84', 'e1cba5', '9c846e']
+GOLD = ['5c5c29', '807831', 'ad9c30', 'd4b340']
+
+
+def build(prop, kind, v):
     rng = prop.rng
     if kind == 'rock':
-        prop.rock(0, 0, 0, .46, .35, .29+.13*variant, STONE, 5+variant%3)
-    if kind == 'scree':
-        for i in range(3):
-            a = i*tau/3
-            prop.rock(.23*cos(a), .21*sin(a), 0, .19-.03*i, .14, .13-.02*i, STONE, 4)
-    if kind == 'stump':
-        prop.limb((0,0,-.09), (.03,0,.44), .39, .29, BARK, 'd19a56', 6)
-        prop.limb((.03,0,.44), (.03,0,.46), .18, .18, BARK, 'a47142', 6)
-        prop.limb((.16,0,.16), (.38,0,.39), .12, .09, BARK, 'd7a255')
-    if kind == 'log':
-        prop.limb((-.84,0,.2), (.86,.02,.22), .28, .24, BARK, 'cd995d', 6)
-        prop.limb((-.23,0,.3), (-.43,.14,.56), .11, .065, BARK, 'd7ae70')
-        prop.rock(.34,0,.4,.32,.13,.08,MOSS)
-    if kind == 'root':
-        prop.limb((-.53,0,.24), (.03,.04,.08), .23, .16, BARK)
-        for s in [-1, 1]:
-            prop.limb((0,.04,.09), (.48,s*.24,-.035), .14, .055, BARK)
-    if kind == 'branch':
+        stone = SLATE if v % 2 else STONE
+        h = (.29, .42, .55, .23, .68, .36)[v]
+        prop.rock(0, 0, 0, .45, .36-.06*(v % 3), h, stone, 5+v%3)
+        if v in (2, 4):
+            prop.rock(.06, .02, h-.024, .24, .16, .07, MOSS, 4)
+        if v in (1, 5):
+            prop.rock(-.19, .26, 0, .23, .15, h*.53, stone, 4)
+    elif kind == 'scree':
+        for i in range(2+v):
+            a = i*tau/(2+v)
+            prop.rock(.24*cos(a), .22*sin(a), 0, .18-.024*i, .13, .13-.017*i,
+                      STONE if i%2 else SLATE, 4)
+    elif kind == 'stump':
+        h, bark = [(.44, BARK), (.29, BIRCH), (.64, BARK)][v]
+        prop.limb((0,0,-.09), (.03,0,h), .39, .29, bark, 'd19a56', 6)
+        prop.limb((.03,0,h), (.03,0,h+.018), .18, .18, bark, 'a47142', 6)
+        if v != 1:
+            prop.limb((.16,0,h*.4), (.38,0,h*.9), .12, .09, bark, 'd7a255')
+        if v:
+            prop.rock(-.19,.11,h-.03,.18,.14,.084,MOSS,4)
+    elif kind == 'log':
+        length = .82+.1*v
+        bark = BIRCH if v == 1 else BARK
+        prop.limb((-length,0,.17), (length,.02,.19), .28, .24, bark, 'cd995d', 6)
+        for j in range(1+v%2):
+            x = -.23+.72*j
+            prop.limb((x,0,.3), (x-.2,.14,.56), .11, .065, bark, 'd7ae70')
+        if v != 1:
+            prop.rock(.34,0,.38,.32+.07*v,.13,.08,MOSS)
+    elif kind == 'root':
+        prop.limb((-.71,0,.14+.043*v), (-.085,.04,.042), .23, .145, BARK)
+        for j in range(2+v%2):
+            prop.limb((-.13,.035,.06), (.42-.04*j, (.28*j-.14*(1+v%2)), -.022), .14, .055, BARK)
+        if v == 3:
+            prop.rock(-.25,0,.194,.16,.12,.08,MOSS,4)
+    elif kind == 'branch':
         prop.limb((-.42,-.16,.02), (.43,.12,.04), .065, .035, BARK)
-        prop.limb((0,0,.02), (.24,-.22,.02), .045, .02, BARK)
-    if kind in ('shrub','moss'):
-        for i in range(4):
+        for i in range(v+1):
+            x = -.23+.21*i
+            prop.limb((x,.33*x,.02), (x+.19,(-1)**i*.28,.02), .045, .014, BARK, n=3)
+    elif kind in ('shrub','moss'):
+        shrub = kind == 'shrub'
+        palette = ([LEAVES, MOSS, GOLD, LEAVES, LEAVES][v] if shrub else MOSS)
+        for i in range(2+v%3):
             a = i*2.4
-            h = (.54-.08*i) if kind == 'shrub' else .08
-            prop.rock(.22*cos(a), .22*sin(a), 0, .27, .235, h,
-                      LEAVES if kind == 'shrub' else MOSS, 4)
-    if kind == 'mushrooms':
-        for x,y,h in [(0,.1,.24), (-.21,-.14,.13), (.23,-.08,.17)]:
+            h = (.59+.08*v-.094*i) if shrub else .09-.008*i
+            prop.rock(.20*cos(a), .20*sin(a), 0, .27, .235, h, palette, 4)
+            if shrub and v >= 3:
+                berries = ['9a2939', 'df4936', 'ef793e'] if v == 3 else ['434361','6b6798','a7a9dc']
+                prop.rock(.32*cos(a),.32*sin(a),h-.03,.07,.07,.09,berries,3)
+    elif kind == 'mushrooms':
+        palette = [['8d3926','bd4826','dc6b2f','f7a349'], ['774034','9f5b47','c27f59'],
+                   ['884c23','d18529','efa834'], ['773c36','ba2932','ec4341']][v]
+        for x,y,h in [(0,.09,.24+.035*v), (-.21,-.14,.13), (.23,-.08,.17)][:3-v%3]:
             prop.limb((x,y,-.025), (x,y,h), .29*h, .23*h, ['dfbf89','ffe1ac'])
-            prop.rock(x,y,h,.84*h,.82*h,.52*h,['8d3926','bd4826','dc6b2f','f7a349'])
-    if kind == 'fern':
-        for i in range(7):
-            a = i*tau/7
-            tip = (.42*cos(a),.42*sin(a),rng.uniform(.16,.48))
+            prop.rock(x,y,h,.84*h,.82*h,.52*h,palette)
+            if v == 3:
+                prop.rock(x,y,h*1.48,.22*h,.24*h,.04,['ffe5ab'],3)
+    elif kind == 'fern':
+        palette = [LEAVES, MOSS, ['204939','276348','519459','87ad50']][v]
+        for i in range(5+v):
+            a = i*tau/(5+v)
+            tip = (.42*cos(a),.42*sin(a),rng.uniform(.16,.48)+.09*v)
             bend = (.22*cos(a),.22*sin(a),tip[2]+.055)
-            prop.limb((0,0,-.03), bend, .026, .075, LEAVES, n=3)
-            prop.limb(bend, tip, .075, .01, LEAVES[1:]+['a8bf4d'], n=3)
+            prop.limb((0,0,-.03), bend, .026, .075, palette, n=3)
+            prop.limb(bend, tip, .075, .01, palette[1:]+['a8bf4d'], n=3)
 
 
-for index, kind in enumerate(['rock','scree','stump','log','root','branch','shrub','moss','mushrooms','fern']):
-    prop = Prop(f'{kind}_0')
-    build(prop, kind, 0)
-    prop.finish(index)
+index = 0
+for kind, count in VARIANTS.items():
+    for variant in range(count):
+        prop = Prop(f'{kind}_{variant}')
+        build(prop, kind, variant)
+        prop.finish(index)
+        index += 1
 
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'nature.blend'), compress=True)
 # Keep the editable sheet spaced out. Runtime prototypes share their local pivot.

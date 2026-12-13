@@ -13,8 +13,16 @@ def check(path):
     assert 'images' not in gltf
     models = {mesh['name']: mesh for mesh in gltf['meshes']}
     assert len(models) == len(gltf['meshes']) == len(gltf['nodes'])
-    assert {f'{name}_0' for name in ('rock', 'scree', 'stump', 'log', 'root',
-           'branch', 'shrub', 'moss', 'mushrooms', 'fern')} <= models.keys()
+    required = dict(rock=6, scree=4, root=4, log=4, stump=3, shrub=5,
+                    fern=3, mushrooms=4, moss=3, branch=3)
+    assert {f'{name}_{i}' for name,n in required.items() for i in range(n)} == models.keys()
+    shapes = set()
+    for mesh in models.values():
+        bounds = [gltf['accessors'][p['attributes']['POSITION']] for p in mesh['primitives']]
+        shape = tuple((min(a['min'][i] for a in bounds), max(a['max'][i] for a in bounds))
+                      for i in range(3))
+        assert shape not in shapes and shape[1][0] < .02 and shape[1][1] > .02, mesh['name']
+        shapes.add(shape)
     for node in gltf['nodes']:
         assert not {'matrix', 'rotation', 'scale', 'translation'} & node.keys()
         assert gltf['meshes'][node['mesh']]['name'] == node['name']

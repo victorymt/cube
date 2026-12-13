@@ -12,6 +12,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 **Homeworld is cube-grid only; planets remain legacy.** Existing V30 worlds restore their per-surface topology in a fresh process when the Home descriptor is cube-grid/1; V30 Homeworld headers that record legacy topology are rejected. The current save format is V30, and V29 and older are rejected without migration. Debug travel follows the installed surface policy. The redundant activation command and runtime gate have been removed.
 
+The [woodland walk](docs/visual/pine-bay-woodland.jpg) uses 39 Blender variants. Soil, nearby trunks, exposed slopes and seeded patches select the props. Fallen logs require level ground on both ends.
+
 The [Pine Bay close-up](docs/visual/pine-bay-nature.jpg) compares the same walk before and after loading Blender assets, followed by albedo, normals, shadows and AO. The [capture script](docs/visual/pine-bay-nature.dsl) uses the normal game renderer. The first ten prototypes increased main solid triangles from 105584 to 108246 and shadow refresh triangles from 151092 to 156426 at this position.
 
 The [V7.5 motion retest](docs/performance/motion-2026-12-13/README.md) records fewer mesh submissions and uploads on the repeated route after retaining sealed neighbor edges. Frame time remains within the baseline spread. The corner exceeded the draw budget in one run.

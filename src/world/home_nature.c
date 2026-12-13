@@ -1,3 +1,4 @@
+#include "world/terrain.h"
 #include "world/home_nature.h"
 #include "world/chunks_internal.h"
 
@@ -122,19 +123,46 @@ static uint32_t Scatter(uint32_t seed, int face, int x, int z)
     return h ^ (h >> 16);
 }
 
-static bool SelectProp(BlockType ground, uint32_t h, NatureKind *kind)
+static bool Trunk(BlockType block)
 {
-    switch (ground) {
-    case BLOCK_GRASS: case BLOCK_PODZOL: case BLOCK_LOAM: case BLOCK_HUMUS:
-    case BLOCK_LEAF_LITTER: case BLOCK_CHERNOZEM:
-        *kind = (NatureKind)(h % NATURE_KINDS);
-        return *kind != ROOT;
-    case BLOCK_STONE: case BLOCK_SHALE: case BLOCK_GRANITE: case BLOCK_BASALT:
-    case BLOCK_LIMESTONE: case BLOCK_GRAVEL:
-        *kind = h & 1 ? ROCK : SCREE;
-        return true;
-    default: return false;
-    }
+    return block == BLOCK_WOOD || block == BLOCK_OAK_LOG || block == BLOCK_PINE_LOG ||
+           block == BLOCK_WILLOW_LOG || block == BLOCK_BIRCH_LOG ||
+           block == BLOCK_ASPEN_LOG || block == BLOCK_SPRUCE_LOG;
+}
+
+static bool Stone(BlockType block)
+{
+    return block == BLOCK_STONE || block == BLOCK_SHALE || block == BLOCK_GRANITE ||
+           block == BLOCK_BASALT || block == BLOCK_LIMESTONE || block == BLOCK_GRAVEL;
+}
+
+static bool Soil(BlockType block)
+{
+    return block == BLOCK_GRASS || block == BLOCK_LOAM || block == BLOCK_CHERNOZEM ||
+           block == BLOCK_PODZOL || block == BLOCK_HUMUS || block == BLOCK_LEAF_LITTER;
+}
+
+/* Global patches cross chunk boundaries. Each clearing has a jittered centre,
+ * a few related neighbours and a margin free of large props. */
+static int Patch(uint32_t seed, int face, int u, int v, unsigned *family)
+{
+    uint32_t patch = Scatter(seed ^ 0x97edaf11u, face, u/7, v/7);
+    int du = u%7 - 1 - (int)((patch >> 5)%5);
+    int dv = v%7 - 1 - (int)((patch >> 12)%5);
+    *family = patch % 5;
+    return (patch & 3) == 0 ? 99 : du*du + dv*dv;
+}
+
+static NatureKind Woodland(unsigned family, bool center, bool slope, bool damp, uint32_t h)
+{
+    static const NatureKind focus[] = {SHRUB, LOG, ROCK, STUMP, FERN};
+    static const NatureKind fringe[][3] = {
+        {FERN, BRANCH, MOSS}, {BRANCH, MUSHROOMS, MOSS}, {SCREE, MOSS, ROCK},
+        {MUSHROOMS, FERN, BRANCH}, {MOSS, FERN, MUSHROOMS}
+    };
+    if (slope) family = 2;
+    else if (damp && family == 2) family = 4;
+    return center ? focus[family] : fringe[family][(h >> 6)%3];
 }
 
 static Vector3 Turn(Vector3 p, const Placement *place)
@@ -176,29 +204,51 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
     for (int x = 0; x < CHUNK_SIZE; x++) for (int z = 0; z < CHUNK_SIZE; z++) {
         int u = key.u * CHUNK_SIZE + x, v = key.v * CHUNK_SIZE + z;
         uint32_t h = Scatter(seed, key.face, u, v);
-        if ((h & 63u) != 0) continue;
+        unsigned family;
+        int distance = Patch(seed, key.face, u, v, &family);
+        bool cluster = distance == 0 || (distance <= 5 && h%12 == 0);
+        int angle = (h >> 12) & 3;
+        int dx = (angle == 0) - (angle == 2), dz = (angle == 1) - (angle == 3);
+        bool inside = x > 0 && x+1 < CHUNK_SIZE && z > 0 && z+1 < CHUNK_SIZE;
+        if (!cluster && (!inside || (h & 1))) continue;
         for (int y = SURFACE_SECTION_HEIGHT-1; y >= 0; y--) {
             BlockType block = blocks[x][y][z];
             if (block == BLOCK_AIR) continue;
-            NatureKind kind;
-            if (!SelectProp(block, h >> 6, &kind)) break;
+            if (!Soil(block) && !Stone(block)) break;
             int above = y + 1;
+            if (sectionY * SURFACE_SECTION_HEIGHT + y < HOME_SEA_LEVEL) break;
             if (above == SURFACE_SECTION_HEIGHT) {
                 if (!boundary->known[x+1][above+1][z+1] ||
                     boundary->blocks[x+1][above+1][z+1] != BLOCK_AIR ||
                     boundary->volumes[x+1][above+1][z+1]) break;
             } else if (volumes && volumes[(x*SURFACE_SECTION_HEIGHT+above)*CHUNK_SIZE+z]) break;
-            int angle = (h >> 12) & 3;
-            if (kind == LOG) {
-                int dx = !(angle & 1), dz = angle & 1;
-                if (!x || !z || x == CHUNK_SIZE-1 || z == CHUNK_SIZE-1 || above == SURFACE_SECTION_HEIGHT ||
-                    blocks[x-dx][y][z-dz] != block || blocks[x+dx][y][z+dz] != block ||
-                    blocks[x-dx][above][z-dz] || blocks[x+dx][above][z+dz]) break;
+            bool nearby = inside && above < SURFACE_SECTION_HEIGHT;
+            bool root = false;
+            if (nearby && Soil(block)) {
+                for (int side = 0; side < 4; side++) {
+                    int rx = (side == 0) - (side == 2), rz = (side == 1) - (side == 3);
+                    if (Trunk(blocks[x-rx][above][z-rz])) {
+                        root = true;
+                        angle = side;
+                        break;
+                    }
+                }
             }
+            if (!cluster && !root) break;
+            bool slope = nearby && (!blocks[x-1][y][z] || !blocks[x+1][y][z] ||
+                                    !blocks[x][y][z-1] || !blocks[x][y][z+1]);
+            bool damp = block == BLOCK_HUMUS || block == BLOCK_PODZOL || block == BLOCK_LEAF_LITTER;
+            NatureKind kind = root ? ROOT : Woodland(family, distance == 0,
+                                                      slope || Stone(block), damp, h);
+            if (Stone(block) && kind == MOSS) kind = SCREE;
+            if (kind == LOG && (!nearby || blocks[x-dx][y][z-dz] != block ||
+                blocks[x+dx][y][z+dz] != block || blocks[x-dx][above][z-dz] ||
+                blocks[x+dx][above][z+dz])) kind = BRANCH;
             float yaw = angle * PI * .5f;
             const Prototype *model = &library[kind][(h >> 16) % variants[kind]];
+            float scale = root ? .98f : .78f + .20f*(h >> 24)/255;
             list[count++] = (Placement){model, {u+.5f, above-.012f, v+.5f},
-                .75f + .23f*(h >> 24)/255, cosf(yaw), sinf(yaw)};
+                                        scale, cosf(yaw), sinf(yaw)};
             additional += model->count * 3;
             break;
         }
