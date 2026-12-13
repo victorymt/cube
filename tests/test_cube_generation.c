@@ -1051,6 +1051,23 @@ static void TestSealedCubeBoundaryAvoidsNeighborRebuild(void)
     MarkCubeColumnBoundariesChanged(&chunks[0]);
     assert(!target->dirty);
 
+    /* An all-air section has no allocation, but its halo changes when
+     * the column arrives and when it leaves. Unknown remains opaque. */
+    ChunkSection *upper = ChunkGetSection(&chunks[1], 1, true);
+    assert(upper && !ChunkGetSection(&chunks[0], 1, false));
+    upper->blocks[0][3][4] = BLOCK_STONE;
+    upper->dirty = false;
+    MarkCubeColumnBoundariesChanged(&chunks[0]);
+    assert(!upper->dirty);
+    SurfaceBoundarySnapshot boundary;
+    CaptureCubeBoundary(&boundary, east, 1, CHUNK_LOD_EXACT);
+    assert(!boundary.known[0][4][5]);
+    assert(ChunkMarkTerrainSectionResolved(&chunks[0], 1));
+    CaptureCubeBoundary(&boundary, east, 1, CHUNK_LOD_EXACT);
+    assert(boundary.known[0][4][5] && boundary.blocks[0][4][5] == BLOCK_AIR);
+    MarkCubeColumnBoundariesChanged(&chunks[0]);
+    assert(upper->dirty && !target->dirty);
+
     /* A vertical opening one block in exposes a quad touching the edge.
      * It must recompute AO even if both side walls are still solid. */
     job.blocks[0][8][8] = BLOCK_AIR;

@@ -32,10 +32,15 @@ void MarkCubeColumnBoundariesChanged(Chunk *chunk)
         if (!SurfaceCubeChunkNeighbor(chunk->cubeKey, e, &key, &back)) continue;
         Chunk *neighbor = FindCubeChunk(key);
         if (!neighbor) continue;
-        for (int i = 0; i < chunk->sectionCount; i++) {
-            ChunkSection *source = chunk->sections[i];
-            ChunkSection *target = ChunkGetSection(neighbor, source->sectionY, false);
-            if (!target) continue;
+        /* The halo distinguishes unknown cells from resolved air even
+         * when terrain generation allocated no section for that air. */
+        for (int i = 0; i < neighbor->sectionCount; i++) {
+            ChunkSection *target = neighbor->sections[i];
+            const ChunkSection *source = ChunkGetSectionConst(chunk, target->sectionY);
+            if (!source) {
+                if (ChunkTerrainSectionIsResolved(chunk, target->sectionY)) MarkSectionDirty(target);
+                continue;
+            }
             if (chunk->floraStructureCount == 0 &&
                 neighbor->floraStructureCount == 0 &&
                 neighbor->targetLod == CHUNK_LOD_EXACT && !target->dirty &&
