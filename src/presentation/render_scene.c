@@ -362,7 +362,9 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks &&
         WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL)
         DrawSurfaceHorizon(camera->position, worldFrameEffectiveRenderDistance, lighting);
+    WorldRendererBeginSurfaceBatch();
     CollectSurfaceRenderItems(camera, tint);
+    WorldRendererEndSurfaceBatch();
 
     CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,
                             transparent, &transparentCount);
@@ -400,7 +402,10 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
         }
     }
     BeginBlendMode(BLEND_ALPHA);
-    if (waterCount > 0) WorldRendererBeginWaterPass();
+    if (waterCount > 0) {
+        WorldRendererBeginWaterPass();
+        WorldRendererBeginSurfaceBatch();
+    }
     for (int i = 0; i < waterCount; i++) {
         PerfRecordDrawCall(PERF_DRAW_WATER);
         if (water[i].transformed) {
@@ -411,7 +416,10 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
                                    tint, true);
         }
     }
-    if (waterCount > 0) WorldRendererEndWaterPass();
+    if (waterCount > 0) {
+        WorldRendererEndSurfaceBatch();
+        WorldRendererEndWaterPass();
+    }
     EndBlendMode();
     DrawWaterDebugBounds(water, waterCount);
 
@@ -433,6 +441,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
 {
     if (!WorldRendererBeginShadow(camera, lighting)) return;
     if (worldFrameDrawSurfaceChunks) {
+        WorldRendererBeginSurfaceBatch();
         const Chunk *surfaceChunks = ChunksView();
         int mapOriginX = WorldSurfaceMapOriginX();
         int mapOriginZ = WorldSurfaceMapOriginZ();
@@ -485,6 +494,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                 if (submitted) worldFrameRenderCoverage.shadowDrawnSections++;
             }
         }
+        WorldRendererEndSurfaceBatch();
     }
     const NetherChunk *netherChunks = NetherChunksView();
     if (drawNetherChunks) {

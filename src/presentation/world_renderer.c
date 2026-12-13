@@ -879,9 +879,101 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
     return material;
 }
 
+/* A section has one unindexed VAO and one atlas. Keep the shader and
+ * material maps bound between sections, without reordering transparent draws
+ * or changing the per-section matrix multiplication order used by raylib. */
+static struct {
+    bool active;
+    unsigned shader, atlas;
+    unsigned maps[4];
+    Matrix view, projection, parent;
+} surfaceBatch;
+
+static void ReleaseSurfaceBindings(void)
+{
+    if (!surfaceBatch.shader) return;
+    rlDisableVertexArray();
+    for (int i = 0; i < 4; i++) {
+        if (!surfaceBatch.maps[i]) continue;
+        rlActiveTextureSlot(i);
+        rlDisableTexture();
+        surfaceBatch.maps[i] = 0;
+    }
+    rlActiveTextureSlot(0);
+    rlDisableShader();
+    surfaceBatch.shader = 0;
+}
+
+void WorldRendererBeginSurfaceBatch(void)
+{
+    if (!resources.surfaceReady || rlIsStereoRenderEnabled()) return;
+    surfaceBatch.active = true;
+    surfaceBatch.view = rlGetMatrixModelview();
+    surfaceBatch.projection = rlGetMatrixProjection();
+    surfaceBatch.parent = rlGetMatrixTransform();
+}
+
+void WorldRendererEndSurfaceBatch(void)
+{
+    ReleaseSurfaceBindings();
+    surfaceBatch.active = false;
+}
+
+static bool BatchEligible(const Model *model)
+{
+    if (model->meshCount != 1 || !model->meshes || !model->meshes->vaoId ||
+        model->meshes->indices || model->boneMatrices || model->materialCount != 1 ||
+        !model->materials || !model->materials->maps ||
+        (model->meshMaterial && *model->meshMaterial != 0)) return false;
+    const MaterialMap *diffuse = &model->materials->maps[MATERIAL_MAP_DIFFUSE];
+    return diffuse->texture.id && ColorIsEqual(diffuse->color, WHITE);
+}
+
+#ifdef WORLD_RENDERER_TESTING
+bool WorldRendererTestBatchEligible(const Model *model) { return BatchEligible(model); }
+#endif
+
+static bool DrawSurfaceSection(const Model *model, Matrix transform, Shader shader,
+                               bool transparent, bool shadow)
+{
+    if (!BatchEligible(model)) return false;
+    unsigned atlas = model->materials->maps[MATERIAL_MAP_DIFFUSE].texture.id;
+    if (surfaceBatch.shader != shader.id || surfaceBatch.atlas != atlas) {
+        ReleaseSurfaceBindings();
+        surfaceBatch.shader = shader.id;
+        surfaceBatch.atlas = atlas;
+        rlEnableShader(shader.id);
+        const float white[] = {1, 1, 1, 1};
+        rlSetUniform(shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4, 1);
+        surfaceBatch.maps[0] = atlas;
+        if (!shadow) {
+            surfaceBatch.maps[1] = resources.materialAtlas.id;
+            surfaceBatch.maps[2] = transparent ? resources.opaqueDepth.depth.id : resources.normalAtlas.id;
+            if (!transparent && resources.shadowReady) surfaceBatch.maps[3] = resources.shadowTarget.texture.id;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (!surfaceBatch.maps[i]) continue;
+            rlActiveTextureSlot(i);
+            rlEnableTexture(surfaceBatch.maps[i]);
+            rlSetUniform(shader.locs[SHADER_LOC_MAP_DIFFUSE + i], &i, SHADER_UNIFORM_INT, 1);
+        }
+    }
+    if (!rlEnableVertexArray(model->meshes->vaoId)) return false;
+    Matrix local = MatrixMultiply(transform, surfaceBatch.parent);
+    if (!shadow) rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MODEL], local);
+    Matrix mvp = MatrixMultiply(MatrixMultiply(local, surfaceBatch.view), surfaceBatch.projection);
+    rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_MVP], mvp);
+    rlDrawVertexArray(0, model->meshes->vertexCount);
+    return true;
+}
+
 static void DrawShadedMeshes(const Model *model, Matrix transform, Shader shader,
                              bool transparent, bool shadow)
 {
+    if (surfaceBatch.active) {
+        if (DrawSurfaceSection(model, transform, shader, transparent, shadow)) return;
+        ReleaseSurfaceBindings();
+    }
     if (!model->meshes) return;
     for (int i = 0; i < model->meshCount; i++) {
         int slot = model->meshMaterial ? model->meshMaterial[i] : 0;

@@ -38,6 +38,9 @@ bool WorldRendererShadowsReady(void);
 uint64_t WorldRendererTextureBytes(void);
 
 void WorldRendererPrepare(const WorldLightingState *state);
+/* Only contiguous surface draws may occur between these calls. */
+void WorldRendererBeginSurfaceBatch(void);
+void WorldRendererEndSurfaceBatch(void);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,
@@ -58,6 +61,7 @@ void WorldRendererDrawShadowModelTransformedTwoSided(const Model *model,
 void WorldRendererEndShadow(void);
 
 #ifdef WORLD_RENDERER_TESTING
+bool WorldRendererTestBatchEligible(const Model *model);
 bool WorldRendererTestShadowSphereVisible(Vector3 target,
                                           Vector3 lightDirection,
                                           Vector3 center, float radius);

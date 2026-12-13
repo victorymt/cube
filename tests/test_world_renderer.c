@@ -251,8 +251,32 @@ static void TestRenderDebugModes(void)
     assert(WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL);
 }
 
+static void TestSurfaceBatch(void)
+{
+    MaterialMap diffuse = {.texture.id = 11, .color = WHITE};
+    Material material = {.maps = &diffuse};
+    Mesh mesh = {.vaoId = 13};
+    Model model = {.meshCount = 1, .meshes = &mesh, .materialCount = 1, .materials = &material};
+    assert(WorldRendererTestBatchEligible(&model));
+    mesh.vaoId = 0;
+    assert(!WorldRendererTestBatchEligible(&model));
+    mesh.vaoId = 13;
+    unsigned short index = 0;
+    mesh.indices = &index;
+    assert(!WorldRendererTestBatchEligible(&model));
+    mesh.indices = NULL;
+    diffuse.color = RED;
+    assert(!WorldRendererTestBatchEligible(&model));
+    diffuse.color = WHITE;
+    model.meshCount = 2;
+    assert(!WorldRendererTestBatchEligible(&model));
+    WorldRendererBeginSurfaceBatch();
+    WorldRendererEndSurfaceBatch();
+}
+
 int main(void)
 {
+    TestSurfaceBatch();
     TestMaterialProfiles();
     TestEveryTextureHasValidMaterialProfile();
     TestLightingSanitization();
