@@ -2361,8 +2361,30 @@ static void TestNatureBatch(void)
     FreeMeshData(&reload);
 }
 
+static void TestCubeUploadPacing(void)
+{
+    MeshJob job = {.cubeGrid = true, .lod = CHUNK_LOD_QUARTER};
+    CubeCoverageStatus coverage = {0};
+    assert(!DeferCubeLodUpload(&job, NULL, 1.0));
+    assert(!DeferCubeLodUpload(&job, &coverage, .064));
+    assert(DeferCubeLodUpload(&job, &coverage, .065));
+    coverage.saturated = true;
+    job.lod = CHUNK_LOD_HALF;
+    assert(!DeferCubeLodUpload(&job, &coverage, .199));
+    assert(DeferCubeLodUpload(&job, &coverage, .200));
+    job.priority = true;
+    assert(!DeferCubeLodUpload(&job, &coverage, 1.0));
+    job.priority = false;
+    job.lod = CHUNK_LOD_EXACT;
+    assert(!DeferCubeLodUpload(&job, &coverage, 1.0));
+    job.lod = CHUNK_LOD_HALF;
+    job.cubeGrid = false;
+    assert(!DeferCubeLodUpload(&job, &coverage, 1.0));
+}
+
 int main(void)
 {
+    TestCubeUploadPacing();
     TestNatureBatch();
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();

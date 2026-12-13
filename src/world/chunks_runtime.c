@@ -688,6 +688,15 @@ static bool SubmitMeshJob(Chunk *chunk, ChunkSection *section, bool priority)
     return true;
 }
 
+/* Soft limit for background uploads only. Saturated footprints need a
+ * larger share of the frame to finish their longer queue of distant LODs. */
+bool DeferCubeLodUpload(const MeshJob *job, const struct CubeCoverageStatus *coverage,
+                       double spentMs)
+{
+    return coverage && job->cubeGrid && !job->priority && job->lod != CHUNK_LOD_EXACT &&
+           spentMs >= (coverage->saturated ? 0.200 : 0.065);
+}
+
 void ProcessFinishedMeshJobs(double uploadBudgetMs)
 {
     int uploaded = 0;
@@ -695,10 +704,8 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
     if (!isfinite(uploadBudgetMs) || uploadBudgetMs < 0.0) {
         uploadBudgetMs = 0.0;
     }
-    /* Reserve the full batch for saturated coverage and interactive work.
-     * Pace background LOD uploads on smaller footprints to avoid bursts. */
     CubeCoverageStatus coverage;
-    bool paceCoarse = ChunksLastCubeCoverage(&coverage) && !coverage.saturated;
+    const CubeCoverageStatus *footprint = ChunksLastCubeCoverage(&coverage) ? &coverage : NULL;
     double spentMs = 0;
     while (uploaded < MAX_MESH_REBUILDS_PER_FRAME) {
         pthread_mutex_lock(&genMutex);
@@ -707,8 +714,7 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
             pthread_mutex_unlock(&genMutex);
             break;
         }
-        bool deferCoarse = paceCoarse && job->cubeGrid && !job->priority &&
-                           job->lod != CHUNK_LOD_EXACT && spentMs >= 0.065;
+        bool deferCoarse = DeferCubeLodUpload(job, footprint, spentMs);
         if (uploaded > 0 && (deferCoarse || ChunkNowMs() - startedMs >= uploadBudgetMs)) {
             streamingStats.uploadBudgetDeferrals++;
             ChunkDiagnosticsRecordReasonAtLocked(

@@ -14,6 +14,8 @@ What works today: both legacy-map and cube-grid implement one topology-neutral `
 
 The [Homeworld V8 replay](tests/test_homeworld_v8_e2e.sh) checks [three spawns](docs/visual/homeworld-v8-spawns.jpg), walking, travel across face boundaries, and fresh-process recovery of a cell edit. Save and load notifications count the same serialized edits.
 
+Saturated cube coverage paces background LOD uploads after 0.200 ms of accumulated work. Exact and priority meshes keep the full upload budget.
+
 Contiguous surface draws share texture and shader bindings within each pass. The [render comparison](docs/visual/homeworld-v8-render-check.dsl) captures the final colour, albedo and shadow views at fixed simulation frames.
 
 Ferns and shrubs follow the weather wind. Kelp responds to simulated wind drift and freezes with the simulation. The colour and shadow shaders use the same simulation phase and root weights. The [underwater replay](docs/visual/pine-bay-current.dsl) checks moving blades, pause, rain and shadow changes. See [cropped frames](docs/visual/pine-bay-current.jpg).

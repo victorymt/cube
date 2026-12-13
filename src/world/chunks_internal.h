@@ -142,6 +142,10 @@ typedef struct MeshJob {
     bool hasLodFloraMesh;
 } MeshJob;
 
+struct CubeCoverageStatus;
+bool DeferCubeLodUpload(const MeshJob *job, const struct CubeCoverageStatus *coverage,
+                       double spentMs);
+
 typedef struct ChunkStreamingFocus {
     int currentCx;
     int currentCz;
