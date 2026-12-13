@@ -20,13 +20,13 @@
 
 worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线程数由 `ChunkWorkerCountForCpu` 决定：显式请求为正时截到 `MAX_CHUNK_WORKER_THREADS`（8）；自动模式下在线 CPU 数不超过 2 就只开 1 个，否则取一半、下限 2、上限 8。同一个池既跑生成又跑网格，worker 每次取活时在 `preferMesh` 之间交替，优先级网格任务永远先取。
 
-输入在提交时拷贝成完整快照。`MeshJob` 自带 `blocks`、`waterVolumes` 与 `boundary` 三块数据，`PrepareMeshJob` 在锁外的主线程里 `memcpy` 出 section 内容，再用 `CaptureSurfaceBoundary` 或 `CaptureCubeBoundary` 采样一圈 halo。`chunks_cube_mesh.c` 的注释写明 halo 只采样一次、worker 不追指针，所以驱逐列不会让任务输入失效。
+输入在提交时拷贝成完整快照。`MeshJob` 自带 `blocks`、`waterVolumes` 与 `boundary` 三块数据，主线程在 `SubmitMeshJob` 持有 `genMutex` 时调用 `PrepareMeshJob`，用 `memcpy` 出 section 内容，再用 `CaptureSurfaceBoundary` 或 `CaptureCubeBoundary` 采样一圈 halo。母星按垂直跨度查询上、中、下三个区段，保留已解析空气、未知格和水量的区别。worker 只读取快照，驱逐列不会让任务输入失效。
 
 完成结果要过三道身份检查才允许生效：`chunk->generation`、`section->dirtyStamp` 与 cube 世界代次 `cubeWorldGeneration`。`UploadMeshJob` 逐项比对任务快照与当前槽位，不匹配就丢弃网格并把 section 留在 dirty 状态，等下一次调度。`dirtyStamp` 在每次 `MarkChunkDirty*` 时自增，避免“任务构建期间又被编辑”的丢改动竞态。
 
 主线程先恢复方块编辑，整列进入索引或分段标记为已解析后，再发出加载通知。母星和行星都依靠这一步回放流体增量。若跳过通知，熔岩旁的水池会在读档时恢复为空气，后续蒸发量也会改变。`test_cube_generation` 验证通知时序，`volcano_water_contact` 对照读档前后的水量、温度和凝固结果。
 
-上传有明确预算。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（10）个任务；超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
+`RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、岸边干湿状态、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
 

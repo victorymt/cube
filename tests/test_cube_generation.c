@@ -1551,6 +1551,24 @@ static void TestCubeMeshHalo(void)
         int x = cell.u % CHUNK_SIZE + (edge == 0 ? -1 : edge == 1 ? 1 : 0);
         int z = cell.v % CHUNK_SIZE + (edge == 2 ? -1 : edge == 3 ? 1 : 0);
         assert(halo.known[x+1][9][z+1] && halo.blocks[x+1][9][z+1] == BLOCK_GLASS);
+        Chunk *other = FindCubeChunk(neighbor);
+        int nx = across.u % CHUNK_SIZE, nz = across.v % CHUNK_SIZE;
+        assert(ChunkSetLocalBlock(other, nx, -1, nz, BLOCK_WATER));
+        assert(ChunkSetLocalWaterVolume(other, nx, -1, nz, 3));
+        assert(ChunkSetLocalBlock(other, nx, SURFACE_SECTION_HEIGHT, nz, BLOCK_GLASS));
+        CaptureCubeBoundary(&halo, key, 0);
+        assert(halo.known[x+1][0][z+1] && halo.volumes[x+1][0][z+1] == 3);
+        assert(halo.blocks[x+1][SURFACE_SECTION_HEIGHT+1][z+1] == BLOCK_GLASS);
+        if (face == 0 && edge == 0) {
+            /* Even an allocated section outside the valid radial interval
+             * cannot make out-of-world blocks visible to a mesh job. */
+            assert(ChunkGetSection(other, SURFACE_SECTION_MIN_Y-1, true));
+            assert(ChunkGetSection(other, SURFACE_SECTION_MAX_Y_EXCLUSIVE, true));
+            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MIN_Y);
+            assert(!halo.known[x+1][0][z+1]);
+            CaptureCubeBoundary(&halo, key, SURFACE_SECTION_MAX_Y_EXCLUSIVE-1);
+            assert(!halo.known[x+1][SURFACE_SECTION_HEIGHT+1][z+1]);
+        }
         assert(ChunksReleaseCubeColumn(neighbor));
         CaptureCubeBoundary(&halo, key, 0);
         assert(!halo.known[x+1][9][z+1]);

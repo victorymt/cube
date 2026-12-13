@@ -5,6 +5,26 @@
 
 #include <math.h>
 
+/* Each column of the snapshot crosses at most three sections. Resolve each
+ * vertical span once, including known air that has no allocated section. */
+static void CopyBoundarySpan(SurfaceBoundarySnapshot *snapshot,
+                             int x, int z, const Chunk *neighbor, int lx, int lz,
+                             int sy, int firstY, int endY, int snapshotY)
+{
+    const ChunkSection *section = sy >= SURFACE_SECTION_MIN_Y && sy < SURFACE_SECTION_MAX_Y_EXCLUSIVE
+        ? ChunkGetSectionConst(neighbor, sy) : NULL;
+    if (!section && !ChunkTerrainSectionIsResolved(neighbor, sy)) return;
+    for (int y = firstY; y < endY; y++, snapshotY++) {
+        BlockType block = section ? (BlockType)section->blocks[lx][y][lz] : BLOCK_AIR;
+        int index = (lx * SURFACE_SECTION_HEIGHT + y) * CHUNK_SIZE + lz;
+        snapshot->blocks[x][snapshotY][z] = (unsigned short)block;
+        snapshot->known[x][snapshotY][z] = 1;
+        snapshot->volumes[x][snapshotY][z] = section && section->waterVolumes
+            ? section->waterVolumes[index]
+            : (block == BLOCK_WATER ? WATER_VOLUME_CAPACITY : 0u);
+    }
+}
+
 // The halo is sampled once on the main thread. Workers never follow pointers
 // into resident columns, so eviction cannot invalidate a mesh job's input.
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
@@ -31,23 +51,14 @@ void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
         const Chunk *neighbor = FindCubeChunk(neighborKey);
         if (!neighbor || neighbor->cubeWorldGeneration != WorldCurrentGeneration()) continue;
         int lx = cell.u % CHUNK_SIZE, lz = cell.v % CHUNK_SIZE;
-        for (int y = -1; y <= SURFACE_SECTION_HEIGHT; y++) {
-            if (x >= 0 && x < CHUNK_SIZE && z >= 0 && z < CHUNK_SIZE &&
-                y >= 0 && y < SURFACE_SECTION_HEIGHT) continue;
-            int radial = sectionY * SURFACE_SECTION_HEIGHT + y;
-            int sy = SurfaceSectionYFromBlockY(radial);
-            BlockType block = BLOCK_AIR;
-            if (!ChunkTryGetLocalBlock(neighbor, lx, radial, lz, &block) &&
-                !ChunkTerrainSectionIsResolved(neighbor, sy)) continue;
-            snapshot->blocks[x+1][y+1][z+1] = (unsigned short)block;
-            snapshot->known[x+1][y+1][z+1] = 1;
-            const ChunkSection *section = ChunkGetSectionConst(neighbor, sy);
-            int index = (lx * SURFACE_SECTION_HEIGHT + SurfaceSectionLocalYFromBlockY(radial)) * CHUNK_SIZE + lz;
-            snapshot->volumes[x+1][y+1][z+1] =
-                section && section->waterVolumes
-                    ? section->waterVolumes[index]
-                    : (block == BLOCK_WATER ? WATER_VOLUME_CAPACITY : 0u);
+        CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY-1,
+                         SURFACE_SECTION_HEIGHT-1, SURFACE_SECTION_HEIGHT, 0);
+        if (x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE) {
+            CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY,
+                             0, SURFACE_SECTION_HEIGHT, 1);
         }
+        CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY+1,
+                         0, 1, SURFACE_SECTION_HEIGHT+1);
     }
 }
 

@@ -732,10 +732,13 @@ void RebuildDirtyChunkMeshes(Vector3 focusPosition)
     WorldToChunkLocal((int)floorf(focusPosition.x), (int)floorf(focusPosition.z),
                       &focusCx, &focusCz, &localX, &localZ);
 
-    MeshCandidate candidates[MAX_MESH_SUBMITS_PER_FRAME] = { 0 };
+    MeshCandidate candidates[MAX_MESH_REBUILDS_PER_FRAME] = { 0 };
     int candidateCount = 0;
     int focusSectionY = FloorDivInt((int)floorf(focusPosition.y), SURFACE_SECTION_HEIGHT);
-    int submissionLimit = MAX_MESH_SUBMITS_PER_FRAME;
+    /* Match worker intake to the bounded upload batch. Without workers the
+     * main thread also builds each mesh, so keep the smaller fallback. */
+    int submissionLimit = genWorkerThreadsStarted ? MAX_MESH_REBUILDS_PER_FRAME
+                                                 : MAX_SYNC_MESH_REBUILDS_PER_FRAME;
     MeshPendingLookup pending = { 0 };
     if (genWorkerThreadsStarted != 0u) {
         int availableSlots = 0;

@@ -261,7 +261,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "61c5ad12858fb2e13a19e94dc7363ab329153268",
+        "commit": "a5b0ee2e8dcdaa907e659dc16d31d36917705205",
         "date": "2026-12-13"
       }
     },

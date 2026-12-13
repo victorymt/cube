@@ -857,6 +857,22 @@ static void TestSingleChunkUsesSingleJobAndNearestFirst(void)
     assert(ChunksTestMeshJobSlot(2) == 0);
 }
 
+static void TestMeshBatchRespectsFreeSlots(void)
+{
+    ChunksTestResetScheduler();
+    for (int i = 0; i < MAX_CHUNK_MESH_JOBS - 2; i++) {
+        ChunksTestSeedMeshJob(i, i + 3, i + 3, 0, 0, false);
+    }
+    for (int i = 0; i < 3; i++) ChunksTestConfigureChunk(i, 2-i, 0, true, true);
+    RebuildDirtyChunkMeshes((Vector3){0});
+    ChunkStreamingStats stats = ChunksGetStreamingStats();
+    assert(stats.meshSubmitted == 2 && stats.meshQueueFullEvents == 0);
+    assert(ChunksTestMeshJobSlot(MAX_CHUNK_MESH_JOBS - 2) == 2);
+    assert(ChunksTestMeshJobSlot(MAX_CHUNK_MESH_JOBS - 1) == 1);
+    assert(ChunksTestChunkDirty(0));
+    ChunksTestResetScheduler();
+}
+
 static void TestFullQueueLeavesDirtyChunkForLater(void)
 {
     ChunksTestResetScheduler();
@@ -2270,6 +2286,7 @@ int main(void)
     TestMeshJobsIncludeLodIdentityAndPrioritizeExactUpgrades();
     TestMeshJobPayloadUsesLodAccessoryPolicy();
     TestSingleChunkUsesSingleJobAndNearestFirst();
+    TestMeshBatchRespectsFreeSlots();
     TestFullQueueLeavesDirtyChunkForLater();
     TestReusedLowSlotsDoNotStarveOlderJobs();
     TestPriorityMeshJobsBypassBackgroundWork();
