@@ -1,4 +1,5 @@
 #include "app/game_inventory.h"
+#include "world/home_nature.h"
 #include "presentation/inventory_ui.h"
 #include "app/game_player_input.h"
 #include "raylib.h"
@@ -1424,6 +1425,7 @@ static void GameStopSimulationAndSave(GameRuntime *game)
 static void GameReleaseWorldAndPresentation(GameRuntime *game)
 {
     ChunksShutdownGenThread();
+    HomeNatureUnload();
     WorldRenderFrameShutdown();
     UnloadAllChunks();
     UnloadAllSpaceChunks();

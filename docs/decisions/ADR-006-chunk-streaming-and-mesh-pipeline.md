@@ -18,6 +18,8 @@
 
 地形生成、网格构建与贪心合并全部在后台 worker 池里做纯 CPU 计算，主线程只做三件事：提交带快照的任务、消费完成结果、在预算内上传网格。
 
+母星装饰由主线程在会话开始时从 `assets/models/homeworld/nature.glb` 读取。校验失败时释放整个模型库并输出加载数量 0。线程池只读已经转换的模型，按种子、面和格坐标取样。在精细网格曲面投影前，异步任务和同步重建都调用 `AppendHomeNature`。模型三角形计入实体网格，随所在区段一起上传、绘制与释放。粗网格不包含这些装饰。
+
 worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线程数由 `ChunkWorkerCountForCpu` 决定：显式请求为正时截到 `MAX_CHUNK_WORKER_THREADS`（8）；自动模式下在线 CPU 数不超过 2 就只开 1 个，否则取一半、下限 2、上限 8。同一个池既跑生成又跑网格，worker 每次取活时在 `preferMesh` 之间交替，优先级网格任务永远先取。
 
 输入在提交时拷贝成完整快照。`MeshJob` 自带 `blocks`、`waterVolumes` 与 `boundary` 三块数据，主线程在 `SubmitMeshJob` 持有 `genMutex` 时调用 `PrepareMeshJob`，用 `memcpy` 出 section 内容，再用 `CaptureSurfaceBoundary` 或 `CaptureCubeBoundary` 采样一圈 halo。母星按垂直跨度查询上、中、下三个区段，保留已解析空气、未知格和水量的区别。worker 只读取快照，驱逐列不会让任务输入失效。

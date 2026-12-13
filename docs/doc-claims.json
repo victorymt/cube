@@ -47,7 +47,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "9af672c1748a22e78a9191929a16c830867c0e6e",
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
         "date": "2026-12-13"
       }
     },
@@ -65,7 +65,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "1e3499d669bbb20f92704cda99c54272f5a404a5",
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
         "date": "2026-12-13"
       }
     },
@@ -136,7 +136,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "9af672c1748a22e78a9191929a16c830867c0e6e",
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
         "date": "2026-12-13"
       }
     },
@@ -163,8 +163,8 @@
         "make test-clean-root"
       ],
       "verifiedAt": {
-        "commit": "57008d4abbd1290ce72623e8f4d4439d1c83c03e",
-        "date": "2026-12-03"
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
+        "date": "2026-12-13"
       }
     },
     "docs/decisions/ADR-002-plugin-abi-and-services.md": {
@@ -261,7 +261,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "3ee68e2b53499fa9cf6cbfd7f9dbbe6cf4cabaf7",
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
         "date": "2026-12-13"
       }
     },
@@ -1234,8 +1234,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "01abf69841f7fb3fccb041cfddcc214471ab74bf",
-        "date": "2026-12-03"
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
+        "date": "2026-12-13"
       }
     },
     "docs/architecture/28-camera-refactor-implementation-2026-11-13.md": {

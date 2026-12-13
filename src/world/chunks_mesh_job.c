@@ -78,6 +78,9 @@ void BuildMeshJobPayload(MeshJob *job)
     }
 
     if (job->cubeGrid) {
+        if (exact && job->hasMesh)
+            AppendHomeNature(&job->mesh, job->cubeKey, job->sectionY, job->natureSeed,
+                             job->blocks, (const unsigned char *)job->waterVolumes, &job->boundary);
         if (exact && !job->hasWaterMesh && !job->hasFloraMesh)
             job->buriedEdges = BuriedEdges(&job->mesh, job->cx, job->cz);
         if (job->hasMesh) CurveCubeMeshData(&job->mesh, job->cubeKey, job->sectionY);
@@ -227,6 +230,9 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
             faces, &boundary, &lodFloraMesh);
 
     if (chunk->cubeGrid) {
+        if (lod == CHUNK_LOD_EXACT && hasSolid && WorldTerrainMode() == TERRAIN_VARIED)
+            AppendHomeNature(&solidMesh, chunk->cubeKey, section->sectionY, WorldGetSeed(),
+                             section->blocks, section->waterVolumes, &boundary);
         if (lod == CHUNK_LOD_EXACT)
             section->buriedEdges = hasWater || hasFlora ? 0 :
                 BuriedEdges(&solidMesh, chunk->cx, chunk->cz);

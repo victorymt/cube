@@ -155,8 +155,8 @@ test-one:
 # The default CFLAGS carry no -Werror, but CI passes its own flags with it, so a
 # warning in production code passed locally and failed on CI. Sweeping src here
 # makes the local run agree with CI.
-test-werror:
-	@CC='$(CC)' sh tests/test_werror.sh
+test-werror: $(RAYLIB_HEADER_STAMP)
+	@CC='$(CC)' RAYLIB_INCLUDE='$(RAYLIB_SRC_DIR)/src' sh tests/test_werror.sh
 
 # The four numbers documented as invariants must be measured, not printed. This
 # runs the benchmark and checks them; it also rejects a return to a literal sync
@@ -213,7 +213,7 @@ test-probe-tool:
 test-declarations-backlog:
 	@sh tests/test_declarations.sh --strict || true
 
-test-headers:
+test-headers: $(RAYLIB_HEADER_STAMP)
 	@set -eu; \
 	for header in $(PUBLIC_HEADERS); do \
 		include=$${header#src/}; \
@@ -403,7 +403,7 @@ benchmark-chunks: $(CHUNK_BENCHMARK_TARGET)
 	./$(CHUNK_BENCHMARK_TARGET)
 
 release-linux: all plugins
-	@set -eu; version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev); out="dist/voxelcraft-linux-$${version}"; rm -rf "$${out}" "$${out}.tar.gz"; mkdir -p "$${out}"; cp $(TARGET) README.md "$${out}/"; mkdir -p "$${out}/assets"; cp -R assets/fonts assets/audio assets/LICENSES.md "$${out}/assets/"; if test -n "$(PLUGIN_TARGETS)"; then mkdir -p "$${out}/plugins"; cp $(PLUGIN_TARGETS) "$${out}/plugins/"; fi; printf '%s\n' "Voxelcraft Linux build $${version}" > "$${out}/BUILD.txt"; tar -czf "$${out}.tar.gz" -C dist "$$(basename "$${out}")"; sha256sum "$${out}.tar.gz" > "$${out}.tar.gz.sha256"; printf 'release=%s\narchive=%s.tar.gz\n' "$${version}" "$${out}";
+	@set -eu; version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev); out="dist/voxelcraft-linux-$${version}"; rm -rf "$${out}" "$${out}.tar.gz"; mkdir -p "$${out}"; cp $(TARGET) README.md "$${out}/"; mkdir -p "$${out}/assets"; mkdir -p "$$out/assets/models/homeworld"; cp assets/models/homeworld/nature.glb "$$out/assets/models/homeworld/"; cp -R assets/fonts assets/audio assets/LICENSES.md "$${out}/assets/"; if test -n "$(PLUGIN_TARGETS)"; then mkdir -p "$${out}/plugins"; cp $(PLUGIN_TARGETS) "$${out}/plugins/"; fi; printf '%s\n' "Voxelcraft Linux build $${version}" > "$${out}/BUILD.txt"; tar -czf "$${out}.tar.gz" -C dist "$$(basename "$${out}")"; sha256sum "$${out}.tar.gz" > "$${out}.tar.gz.sha256"; printf 'release=%s\narchive=%s.tar.gz\n' "$${version}" "$${out}";
 
 release-check:
 	$(MAKE) clean
@@ -413,7 +413,7 @@ release-check:
 	$(MAKE) release-linux
 	$(MAKE) $(SAVE_IO_TEST_TARGET)
 	./$(SAVE_IO_TEST_TARGET)
-	@set -eu; archive=$$(find dist -maxdepth 1 -name 'voxelcraft-linux-*.tar.gz' | sort | tail -n 1); test -n "$${archive}"; tar -tzf "$${archive}" | grep -q '/voxelcraft$$'; tar -tzf "$${archive}" | grep -q '/README.md$$'; tar -tzf "$${archive}" | grep -q '/assets/fonts/FSEX302-alt.ttf$$'; tar -tzf "$${archive}" | grep -q '/assets/LICENSES.md$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/rain.ogg$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/water.ogg$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/cave.ogg$$'; sha256sum -c "$${archive}.sha256"; printf '%s\n' 'release check passed'
+	@set -eu; archive=$$(find dist -maxdepth 1 -name 'voxelcraft-linux-*.tar.gz' | sort | tail -n 1); test -n "$${archive}"; tar -tzf "$${archive}" | grep -q '/voxelcraft$$'; tar -tzf "$${archive}" | grep -q '/README.md$$'; tar -tzf "$${archive}" | grep -q '/assets/fonts/FSEX302-alt.ttf$$'; tar -tzf "$${archive}" | grep -q '/assets/LICENSES.md$$'; tar -tzf "$$archive" | grep -q '/assets/models/homeworld/nature.glb$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/rain.ogg$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/water.ogg$$'; tar -tzf "$${archive}" | grep -q '/assets/audio/cave.ogg$$'; sha256sum -c "$${archive}.sha256"; printf '%s\n' 'release check passed'
 
 clean:
 	@sh scripts/clean-build.sh '$(BUILD_ROOT)'

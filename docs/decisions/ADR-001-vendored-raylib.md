@@ -20,6 +20,8 @@
 
 解包后会应用 `third_party/raylib-wayland-framebuffer-scale.patch`。Raylib 6.0 只在“Wayland 已启用且 X11 未启用”时关闭 `GLFW_SCALE_FRAMEBUFFER`；本项目同时编译双后端，因此原条件在 Hyprland 的缩放显示器上不会成立。补丁把条件改为只检查 `_GLFW_WAYLAND`，使 Raylib 的窗口、framebuffer 与 Wayland 指针坐标保持同一尺度，避免 UI 绘制矩形和真实鼠标命中区域按不同比例计算。补丁摘要保存在 raylib 源码目录的 stamp 中；补丁变化会强制重建静态库。
 
+`test-headers` 和 `test-werror` 都等待内置头文件就绪。后者接收本次构建根目录下的 `RAYLIB_INCLUDE`，避免并行冷构建读到系统旧版或其他测试的头文件。
+
 库落在 `$(BUILD_ROOT)/raylib` 而不是 `$(BUILD_DIR)`：raylib 的编译选项与外层变体的 sanitizer、coverage 选项无关，一个 build root 只编一次库，各变体分别链接。
 
 编译 raylib 的 recipe 用 `env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL` 剥掉外层的构建变量。命令行传入的 `CFLAGS` 会同时经环境变量和 `MAKEFLAGS` 到达递归 make，而 raylib 的 Makefile 用不带 `override` 的 `CFLAGS =` 赋值，会丢掉自己的 `-D_GLFW_X11` 等定义，最终在 `-Werror` 或 “Cannot disable Wayland and X11 at the same time” 处失败。

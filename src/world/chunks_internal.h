@@ -87,6 +87,7 @@ typedef struct MeshJob {
     int cz;
     int sectionY;
     ChunkLodLevel lod;
+    uint32_t natureSeed;
     uint32_t sectionStamp;
     uint32_t chunkGeneration;
     uint64_t queueSequence;
@@ -314,6 +315,9 @@ bool BuildChunkLodWaterHeightfieldMeshData(
                                     [SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     int chunkX, int chunkZ, ChunkLodLevel lod,
     const SurfaceBoundarySnapshot *boundary, Mesh *outMesh);
+int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
+                     uint32_t seed, const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
+                     const unsigned char *volumes, const SurfaceBoundarySnapshot *boundary);
 void BuildMeshJobPayload(MeshJob *job);
 bool BuildChunkSurfaceWaterMeshDataWithSnapshot(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],

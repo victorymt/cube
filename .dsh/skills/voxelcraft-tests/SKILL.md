@@ -252,6 +252,9 @@ persistence, shared formats or other cross-component changes. `test-clean-root`
 and `test-ci` stay at merge/release boundaries and must not become the default
 response to every small fix.
 
+`make test-werror` waits for the vendored raylib headers under the selected
+`BUILD_ROOT`. Run it through Make for an isolated or cold build.
+
 Collision changes need two layers: enumerate the relevant block-catalog shapes
 in the unit test (including zero-height decorations and a solid control), then
 exercise the scripted movement path in the matching Hyprland scene. Do not infer

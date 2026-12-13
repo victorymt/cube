@@ -6,6 +6,8 @@
 
 `app` 在 `GameRuntimeInit` 选择窗口模式，`GameOpenSession` 在创建图形上下文前应用。鼠标捕获与指针移动统一经过 `game_window.h`，隐藏会话保留渲染循环并跳过音频设备初始化。
 
+`app` 在启动区块线程前读取母星 GLB，在线程退出后释放。`world` 只读模型三角形，用任务中的种子和地形快照合并到精细网格，再做曲面投影。装饰沿用实体网格的上传、阴影与回收流程，不增加碰撞体或存档记录。
+
 ## 目录与组件
 
 生产代码全部位于 `src/` 下的七个目录，每个目录就是一个构建组件，由 `mk/components.mk` 的 `COMPONENT_NAMES` 枚举，各生成一个独立静态归档 `build/<variant>/modules/<name>.a`。

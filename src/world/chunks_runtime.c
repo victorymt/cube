@@ -577,6 +577,7 @@ static void PrepareMeshJob(MeshJob *job, const Chunk *chunk,
     job->cz = chunk->cz;
     job->sectionY = section->sectionY;
     job->lod = lod;
+    job->natureSeed = chunk->cubeGrid && WorldTerrainMode() == TERRAIN_VARIED ? WorldGetSeed() : 0;
     job->sectionStamp = section->dirtyStamp;
     job->chunkGeneration = chunk->generation;
     job->queueSequence = ++nextMeshQueueSequence;

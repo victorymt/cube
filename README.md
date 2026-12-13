@@ -50,6 +50,10 @@ Current work, open blockers, and the activation target: see [STATUS.md](STATUS.m
   blooms, living canopies, luminous pods, spore caps, vent chimneys, and
   chemosynthetic mats. Ground cover is non-colliding, while stems and large
   structures remain solid and participate in flora wind/deformation rendering
+- Homeworld ground details come from [editable Blender models](assets/models/homeworld/nature.blend).
+  The shipped GLB is ready to use. Rebuild both files with
+  `blender --background --factory-startup --python-exit-code 1 --python assets/models/homeworld/build_nature.py`
+  and verify with `python3 assets/models/homeworld/check_nature.py`.
 - Torch block with dynamic point lighting: place torches and nearby block
   faces brighten in a radius, effective at night and underground
 - Particle effects on block break/place

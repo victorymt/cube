@@ -19,8 +19,8 @@ cd "$repository"
 : "${CC:=cc}"
 CFLAGS=${WERROR_CFLAGS:--std=c99 -Wall -Wextra -Werror -O2 -pthread}
 
-raylib_include=
-if [ -d build/raylib ]; then
+raylib_include=${RAYLIB_INCLUDE:-}
+if [ -z "$raylib_include" ] && [ -d build/raylib ]; then
     raylib_include=$(find build/raylib -maxdepth 3 -type d -name src -print |
         head -n 1)
 fi

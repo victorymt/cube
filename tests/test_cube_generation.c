@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "world/chunks_internal.h"
+#include "world/home_nature.h"
 #include "world/terrain_cube.h"
 #include "world/terrain_cube_flora.h"
 #include "world/chunks_cube.h"
@@ -2218,8 +2219,58 @@ static void TestCubeModelResidency(void)
     free(a.waterVolumes);
 }
 
+static Mesh NatureFloor(uint32_t seed, ChunkLodLevel lod, BlockType ground)
+{
+    MeshJob job = {.cubeGrid = true, .cubeKey = {0, SURFACE_FACE_POS_X, 117, 110},
+                   .cx = 117, .cz = 110, .sectionY = 6, .lod = lod, .natureSeed = seed};
+    for (int x = 0; x < CHUNK_SIZE; x++) for (int z = 0; z < CHUNK_SIZE; z++)
+        job.blocks[x][4][z] = ground;
+    BuildMeshJobPayload(&job);
+    assert(job.hasMesh && !job.hasWaterMesh && !job.hasFloraMesh);
+    free(job.floraInstances);
+    return job.mesh;
+}
+
+static void TestNatureBatch(void)
+{
+    assert(!HomeNatureLoad("assets/models/homeworld/missing.glb"));
+    Mesh bare = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
+    Mesh distant = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
+    assert(HomeNatureLoad(HOME_NATURE_PATH) >= 10);
+    Mesh batch = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
+    assert(batch.vertexCount > bare.vertexCount);
+    assert(!memcmp(batch.vertices, bare.vertices, bare.vertexCount * 3 * sizeof(float)));
+    for (int i = bare.vertexCount; i < batch.vertexCount; i++) {
+        assert(isfinite(batch.vertices[3*i]) && batch.vertices[3*i+1] > 4 && batch.vertices[3*i+1] < 7);
+        assert(batch.colors[4*i+3] == 255);
+        assert(batch.texcoords2[2*i] >= .6f && batch.texcoords2[2*i] <= 1);
+    }
+    Mesh coarse = NatureFloor(1448040515, CHUNK_LOD_HALF, BLOCK_GRASS);
+    assert(coarse.vertexCount == distant.vertexCount);
+    assert(!memcmp(coarse.vertices, distant.vertices, coarse.vertexCount * 3 * sizeof(float)));
+    Mesh flat = NatureFloor(0, CHUNK_LOD_EXACT, BLOCK_GRASS);
+    Mesh replaced = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_BRICK);
+    assert(flat.vertexCount == bare.vertexCount && replaced.vertexCount == bare.vertexCount);
+    HomeNatureUnload();
+    HomeNatureUnload();
+    assert(HomeNatureLoad(HOME_NATURE_PATH) >= 10);
+    Mesh reload = NatureFloor(1448040515, CHUNK_LOD_EXACT, BLOCK_GRASS);
+    assert(batch.vertexCount == reload.vertexCount);
+    assert(!memcmp(batch.vertices, reload.vertices, batch.vertexCount * 3 * sizeof(float)));
+    assert(!memcmp(batch.colors, reload.colors, batch.vertexCount * 4));
+    HomeNatureUnload();
+    FreeMeshData(&bare);
+    FreeMeshData(&batch);
+    FreeMeshData(&coarse);
+    FreeMeshData(&distant);
+    FreeMeshData(&flat);
+    FreeMeshData(&replaced);
+    FreeMeshData(&reload);
+}
+
 int main(void)
 {
+    TestNatureBatch();
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();

@@ -39,6 +39,7 @@ CHUNKS_FEATURE_SRC := \
 	src/world/chunks_greedy_mesh.c \
 	src/world/chunks_lod.c \
 	src/world/chunks_lod_mesh.c \
+	src/world/home_nature.c \
 	src/world/chunks_mesh_job.c \
 	src/world/chunks_mesh_scratch.c \
 	src/world/chunks_mesh.c \

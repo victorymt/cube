@@ -1,3 +1,4 @@
+#include "world/home_nature.h"
 #include "app/game_internal.h"
 #include "app/game_debug.h"
 #include "app/game_debug_trace.h"
@@ -67,6 +68,9 @@ bool GameOpenSession(GameRuntime *game, int screenWidth, int screenHeight)
         return false;
     }
 
+    int prototypes = HomeNatureLoad(HOME_NATURE_PATH);
+    if (!prototypes || game->debugControlEnabled || game->perfMode)
+        fprintf(stderr, "HOME_NATURE models=%d path=%s\n", prototypes, HOME_NATURE_PATH);
     SetExitKey(KEY_NULL);
     // Normal play follows the compositor clock. DSL runs retain their fixed
     // 60 Hz frame schedule, while performance runs remain uncapped.
