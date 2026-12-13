@@ -43,7 +43,7 @@ execution plan](../docs/cube-migration-execution-plan.md).
 | U5 | Design and implement bounded surface residency tiers | Near collision/edit data, mid-distance mesh data and far-distance simplified data have explicit ownership and limits; no capacity increase is accepted without three-run evidence and memory measurements | Complete |
 | U6 | Make runtime lifecycle ownership more explicit | World and surface create/reset/load/unload ownership is documented and covered; `GameStart` delegates by lifecycle boundary; worker shutdown and save/load ordering remain verified | Complete |
 | U7 | Unify visual atmosphere and material response | Shared sky, exposure, cloud, water and fog parameters produce consistent lighting across weather and surface scenes; visual comparisons include cost and fallback paths | Complete |
-| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Verification in progress |
+| U8 | Close migration and refresh project documentation | M5.4 and M6 gates are run and recorded; stale claims are corrected; remaining failures and deferred planet work are explicit | Complete with G4 failure recorded |
 
 ## Execution order
 
@@ -51,8 +51,7 @@ Complete U0 before implementation. U1 is a small test-and-documentation repair
 that makes the existing regression route useful again. U2 and U3 establish
 visual and performance evidence before U4 or U5 changes rendering or residency.
 U6 can proceed independently after the current migration ownership paths are
-mapped. U7 depends on the visual scene set. U8 closes the cube migration only
-after its required gates have current evidence.
+mapped. U7 depends on the visual scene set. U8 records the migration decision. Sign-off requires all five gates to pass.
 
 Every stage is committed separately after its acceptance checks pass. A stage
 that fails a required gate records the raw artifacts and the failure before
@@ -236,6 +235,13 @@ the same comparisons. The measurements predate the M6 cleanup and fluid fix.
 activation gate, restricted the legacy adapter to planets and added consumer
 boundary tests. The Homeworld water replay now covers evaporation, unloading,
 cooling and V30 restoration independently of the desert planet visual route.
+
+The [final audit](../docs/cube-migration-execution-plan.md#m64-run-the-final-migration-gate)
+records the commands, exit codes, failure reproductions and artifact paths.
+Normal, clean-root and sanitizer runs each reported 142 passes and zero failures.
+All 15 graphics scripts passed after freezing the saved-water check before load.
+The serial matrix passed 31 cases plus the CGA seam. All 383 runtime fields
+resolved. U0–U8 have been executed. G4 remains the outstanding migration gate.
 
 ## Deferred scope
 

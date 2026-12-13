@@ -39,7 +39,7 @@ Execution state:
 | M3 | complete | V30 persists topology, canonical pose and complete cell edits. |
 | M4 | complete | Homeworld consumers use the surface contract and new Homeworld worlds default to cube-grid. |
 | M5 | G4 failed | M5.3.1 restored CGA parity. M5.4 repeated all seven sites and the resource route on 2026-12-13. |
-| M6 | Verification in progress | The Homeworld activation gate and legacy adapter path are retired. G4 remains open. |
+| M6 | G5 passed | The Homeworld activation gate and legacy adapter path are retired. G4 remains open. |
 
 This plan deliberately does not migrate planets. The surface interfaces and
 V30 records are body-addressed so a later planet plan can reuse them, but no
@@ -842,11 +842,54 @@ removal of its map adapter are deferred.
 
 #### M6.4: run the final migration gate
 
-Run the complete normal, sanitizer, header, architecture, documentation, DSL,
-V30, surface-topology, polar and Hyprland graphics gates. Record every command,
-exit status and artifact, and list unknown or failed checks explicitly. Update
-`STATUS.md` and close G1-G5. Commit
-`test(cube): verify the completed Homeworld migration`.
+The 2026-12-13 audit covers runtime changes through `9e3a51c` and the
+documentation in `892cb91`. The following artifacts are local to
+`.review/u8-verify/`. Each graphics log names its isolated scene directories.
+The performance evidence is versioned separately under M5.4.
+
+| Command | Exit | Evidence |
+| --- | ---: | --- |
+| `make -j10 test` | 0 | `final-normal.log` |
+| `make -j8 test-clean-root` | 0 | `final-clean.log` |
+| `make -j10 test-sanitize` | 0 | `final-sanitize.log` with ASan, leak detection and UBSan |
+| `make -j8 components plugins test-architecture test-headers test-cube-save-reload test-surface-cube test-debug-cli test-debug-stdin-protocol test-dsl-authority test-benchmark-invariants` | 0 | `final-extra.log` |
+| `make -s benchmark-chunks` | 0 | `benchmark.log` for invariants only |
+| `python3 scripts/coupling-report.py` | 0 | `final-coupling.log` |
+| `make test-one TEST=test_save_io` | 0 | `final-save.log` |
+| `make test-one TEST=test_surface_contract` | 0 | `contract.log` |
+| `make test-one TEST=test_cube_generation` | 0 | `column.log` |
+| `make test-one TEST=test_fluid_cube` | 0 | `fluid.log` |
+| `make -j8 voxelcraft test-one TEST=test_lava` | 0 | `lava2.log` |
+| `make test-e2e` | 0 | `recheck-e2e.log` includes debug graphics and both V30 fresh-process routes |
+| `make test-v30-cell-reload-e2e` | 0 | `cell-final.log` |
+| `make test-polar-e2e` | 0 | `final-test-polar-e2e.log` |
+| `make test-surface-topology-e2e` | 0 | `final-test-surface-topology-e2e.log` |
+| `make test-cube-fluid-face-edge-e2e` | 0 | `final-test-cube-fluid-face-edge-e2e.log` |
+| `scripts/run-scene.sh volcano_menu` | 0 | `final-menu.log` |
+| `bash tests/test_volcano_e2e.sh build/normal/voxelcraft volcano_water_contact` | 0 | `water-visible.log`, `water-visible/` and `visible.jpg` |
+| `make test-cube-surface-matrix-e2e` | 0 | `serial-test-cube-surface-matrix-e2e.log`, `matrix-summary.tsv` and `seam-summary.tsv` |
+| `make docs-probe` | 0 | `serial-docs-probe.log` |
+| `make check-docs` | 0 | `final-docs.log` |
+
+**Gate decisions.** G1 passed the gameplay and geometry replays. G2 passed V30
+round trips, rollback and rejection checks. G3 passed the consumer tests,
+including cross-face water, contact, tree generation and CGA. G5 passed the
+architecture, build, documentation and Hyprland gates. G4 remains failed on
+its three-run evidence. The graphics matrix covers visual and functional
+behavior and does not supersede the performance measurements.
+
+The original contact replay exited 3 at an unloaded wall (`water-before.log`).
+The body-zero assertion failed before the fix (`lava-before.log`). The first
+post-fix `make test-e2e` exited 2 at the flower check (`final-test-e2e.log`).
+The diagnostic replay recorded 128 units loaded after the water left the
+flower (`cell-before/`). Pausing before load preserved all 128 units in the
+flower (`cell-paused/`). The complete rerun passed without weakening the
+volume check. The first graphics batch was interrupted with exit 130 after
+the matrix printed its summary.
+
+The architecture check limits backend references in consumers. The include
+report still shows mutual dependencies between ecology and space and between
+space and world. Splitting those interfaces remains separate work.
 
 ## 5. Deferred work
 

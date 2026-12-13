@@ -6,7 +6,7 @@ Updated 2026-12-13. See the [runtime and visual upgrade plan](todo/11-runtime-vi
 
 ## Current work
 
-**Homeworld cube-grid migration. The December M5.4 rerun failed G4.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
+**Homeworld passes G1–G3 and G5. G4 performance still blocks migration sign-off.** The active sequence and gates live in the [Homeworld cube migration execution plan](docs/cube-migration-execution-plan.md). Planets remain on the legacy backend for this plan.
 
 What works today: both legacy-map and cube-grid implement one topology-neutral `SurfaceContract`; the active contract owns the only long-lived cube generation context, and the installed policy selects a backend per surface. A fresh normal Homeworld now starts on cube-grid, while planets remain on legacy-map/1. The player lands, walks, picks and edits through the contract, physical coverage drives cube streaming, and cube edits round-trip through V30. Cube-grid has continuous poses, explicit cell/chunk identity, an immutable v9 base generator, shared projected geometry, physical coverage enumeration, and runtime adapters covering generation, in-memory edits, budgeted admission, mesh projection, and render bounds. `ChunksUpdateCubeCoverage` plans retention, eviction, duplicate absorption, stale replacement and nearest-first submission from one physical candidate list before mutating the fixed 625-slot pool. Cube LOD selection now uses the same physical patch distance as admission and draw culling; the main and shadow passes only draw the latest admitted set. `stream.cube.observation_sequence`, target-LOD readiness/missing-section counts and `render.coverage.*` distinguish scheduler observation, target readiness, visibility and actual model submission. M2 aligned cube mesh vertices and frustum bounds with the same section anchor frame, eliminating the remaining vertical stretch in the deterministic Hyprland wall replay. `WorldSurfaceSampleAt` is now the consumer-facing column sample for elevation, waterline, bathymetry, slope and both Home/planet biome identity.
 
@@ -38,6 +38,8 @@ The [draw breakdown after ground cover](docs/performance/homeworld-draw-2026-11-
 The scene profiler's queue and synchronous-rebuild budgets read the sampling window, not process lifetime: `queue_capacity_target` fails only on a sustained queue-full state and `sync_rebuild_target` compares `sample_sync_rebuilds`. Lifetime queue peaks stay in the report as context. Reports from before this change recorded those budgets with a peak-versus-array-size comparison that could not fail, so their `pass` is not the same statement.
 
 ## Verified
+
+- 2026-12-13: [M6.4 verification](docs/cube-migration-execution-plan.md#m64-run-the-final-migration-gate) passed normal, isolated clean-root, sanitizer, architecture, V30, polar, cross-face fluid and Hyprland graphics checks. The serial surface matrix covered 31 cases plus the CGA seam. The runtime documentation probe resolved all 383 fields.
 
 - 2026-12-13: [M6.0–M6.3](docs/cube-migration-execution-plan.md#m6-close-g5) retired the activation command, restricted the map adapter to planets and added negative architecture fixtures. G4 still blocks migration sign-off.
 
