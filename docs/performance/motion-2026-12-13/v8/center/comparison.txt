@@ -1,0 +1,19 @@
+perf-compare: baseline  3 report(s) under docs/performance/motion-2026-12-13/baseline/center
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/v8/center
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.583     3.173        6.652      0.069  within noise
+cpu_update_p95_ms               4.023     0.661        4.065      0.042  within noise
+cpu_draw_p95_ms                 3.015     2.195        3.053      0.038  within noise
+upload_p95_ms                   0.071     0.002        0.072      0.001  within noise
+gpu_frame_p95_ms                2.626     1.722        2.558     -0.068  within noise
+first_settled_frame           210.000     4.000      214.000      4.000  within noise
+generation_submitted          368.000     0.000      368.000      0.000  no baseline variation
+mesh_submitted               1836.000     5.000     1841.000      5.000  within noise
+mesh_canceled                  71.000     1.000      108.000     37.000  regression
+uploaded_meshes              1765.000     4.000     1733.000    -32.000  improvement
+instrumented_draw_calls    166792.000   555.000   166343.000   -449.000  within noise
+estimated_mesh_bytes_peak 21348480.000     0.000 26391768.000 5043288.000  no baseline variation
+process_peak_rss_bytes   442789888.000 6606848.000 453259264.000 10469376.000  regression
+
+perf-compare: 13 metric(s) compared, 2 regression(s)

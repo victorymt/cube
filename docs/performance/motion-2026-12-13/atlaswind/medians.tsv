@@ -1,0 +1,2 @@
+site	cpu_frame_p95_ms	cpu_update_p95_ms	cpu_draw_p95_ms	upload_p95_ms	gpu_frame_p95_ms	first_settled_frame	generation_submitted	mesh_submitted	mesh_canceled	uploaded_meshes	instrumented_draw_calls	estimated_mesh_bytes_peak	process_peak_rss_bytes
+distance4	4.327 (1.288)	2.196 (0.606)	2.047 (0.694)	0.000 (0.000)	1.392 (0.445)	35.000 (17.000)	92.000 (0.000)	346.000 (46.000)	78.000 (51.000)	268.000 (97.000)	45000.000 (0.000)	14051232.000 (0.000)	424099840.000 (4243456.000)

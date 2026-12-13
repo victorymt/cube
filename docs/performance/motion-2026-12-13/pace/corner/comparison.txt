@@ -1,0 +1,19 @@
+perf-compare: baseline  3 report(s) under docs/performance/motion-2026-12-13/baseline/corner
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/pace/corner
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               14.486     0.522       10.445     -4.041  improvement
+cpu_update_p95_ms               6.978     0.085        6.947     -0.031  within noise
+cpu_draw_p95_ms                 8.536     0.736        4.113     -4.423  improvement
+upload_p95_ms                   0.208     0.013        0.192     -0.016  improvement
+gpu_frame_p95_ms                7.810     0.653        3.399     -4.411  improvement
+first_settled_frame           224.000     2.000      244.000     20.000  regression
+generation_submitted          663.000     0.000      663.000      0.000  no baseline variation
+mesh_submitted               3856.000     5.000     3849.000     -7.000  improvement
+mesh_canceled                  60.000     8.000       57.000     -3.000  within noise
+uploaded_meshes              3796.000    13.000     3789.000     -7.000  within noise
+instrumented_draw_calls    680497.000  1591.000   669741.000 -10756.000  improvement
+estimated_mesh_bytes_peak 80303424.000     0.000 73021560.000 -7281864.000  no baseline variation
+process_peak_rss_bytes   570138624.000 7389184.000 561278976.000 -8859648.000  improvement
+
+perf-compare: 13 metric(s) compared, 1 regression(s)

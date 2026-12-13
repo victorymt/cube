@@ -1,0 +1,3 @@
+site	cpu_frame_p95_ms	cpu_update_p95_ms	cpu_draw_p95_ms	upload_p95_ms	gpu_frame_p95_ms	first_settled_frame	generation_submitted	mesh_submitted	mesh_canceled	uploaded_meshes	instrumented_draw_calls	estimated_mesh_bytes_peak	process_peak_rss_bytes
+corner	10.445 (0.160)	6.947 (0.024)	4.113 (0.139)	0.192 (0.002)	3.399 (0.175)	244.000 (2.000)	663.000 (0.000)	3849.000 (14.000)	57.000 (3.000)	3789.000 (14.000)	669741.000 (1435.000)	73021560.000 (0.000)	561278976.000 (13602816.000)
+seam	8.827 (0.169)	6.251 (0.118)	3.020 (0.063)	0.197 (0.005)	2.402 (0.080)	298.000 (2.000)	723.000 (0.000)	4493.000 (9.000)	94.000 (8.000)	4400.000 (2.000)	172579.000 (81.000)	53554368.000 (0.000)	523386880.000 (1323008.000)

@@ -1,0 +1,19 @@
+perf-compare: baseline  3 report(s) under docs/performance/motion-2026-12-13/baseline/distance4
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/atlas/distance4
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                3.005     0.034        4.892      1.887  regression
+cpu_update_p95_ms               1.696     0.010        2.391      0.695  regression
+cpu_draw_p95_ms                 1.347     0.024        2.588      1.241  regression
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                0.931     0.120        1.783      0.852  regression
+first_settled_frame            34.000     1.000       33.000     -1.000  within noise
+generation_submitted           92.000     0.000       92.000      0.000  no baseline variation
+mesh_submitted                348.000     7.000      353.000      5.000  within noise
+mesh_canceled                  70.000     4.000      143.000     73.000  regression
+uploaded_meshes               277.000     4.000      232.000    -45.000  improvement
+instrumented_draw_calls     45000.000     0.000    45000.000      0.000  no baseline variation
+estimated_mesh_bytes_peak 13283136.000     0.000 14843592.000 1560456.000  no baseline variation
+process_peak_rss_bytes   420835328.000 1835008.000 431112192.000 10276864.000  regression
+
+perf-compare: 13 metric(s) compared, 6 regression(s)

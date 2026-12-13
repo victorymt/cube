@@ -1,0 +1,8 @@
+7.3.8-arch1-1
+Model name:                              AMD Ryzen 9 7845HX with Radeon Graphics
+crw-rw-rw- 1 root render 226, 128 Dec 13 09:33 /dev/dri/renderD128
+crw-rw-rw- 1 root render 226, 129 Dec 13 09:33 /dev/dri/renderD129
+powersave
+power
+0
+1

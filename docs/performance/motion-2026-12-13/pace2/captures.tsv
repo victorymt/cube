@@ -1,0 +1,7 @@
+site	run	sha256	coverage.cube.requested	coverage.cube.admitted	coverage.cube.ready	coverage.cube.saturated	coverage.cube.local_terrain_ready	render.coverage.main_target_lod_missing_sections	render.coverage.main_visible_sections	render.coverage.main_drawn_sections	render.coverage.main_solid_triangles	render.coverage.main_water_triangles	render.coverage.main_flora_triangles
+corner	1	14c2d0c9b71b1cc4fe304a5ded28bbd25424274038411fcae97a10d762cc8dac	1342	625	625	true	true	0	1714	1101	406946	41306	588
+corner	2	ae27a45011212e8c8fd577c23df98a16cdce9a93d862911eef5423939d45f0bd	1342	625	625	true	true	0	1714	1101	406946	41306	588
+corner	3	9143ae216b491747bb23949e4ffe298e61bf054a2a3bf2f4a59428b738f96f54	1342	625	625	true	true	0	1714	1101	406946	41306	588
+seam	1	6a86666fed6c5eba7424ce64395523f58ecfdf750249667fbee938f8fc7f4c30	942	625	625	true	true	0	525	308	104396	2162	0
+seam	2	46d6878b7111df34f528948cf30d71cadfdfd9abe803bf01b68951447a7164d0	942	625	625	true	true	0	525	308	104396	2162	0
+seam	3	6e42d6544aa00c4205647b5dbac91a41d8be154fcd63fce7d4516bb890a15956	942	625	625	true	true	0	525	308	104396	2162	0

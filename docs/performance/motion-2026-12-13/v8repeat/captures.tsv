@@ -1,0 +1,1 @@
+site	run	sha256	coverage.cube.requested	coverage.cube.admitted	coverage.cube.ready	coverage.cube.saturated	coverage.cube.local_terrain_ready	render.coverage.main_target_lod_missing_sections	render.coverage.main_visible_sections	render.coverage.main_drawn_sections	render.coverage.main_solid_triangles	render.coverage.main_water_triangles	render.coverage.main_flora_triangles

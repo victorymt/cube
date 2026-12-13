@@ -1,0 +1,10 @@
+repeat	cpu_frame_p95_ms=6.577 > 4.261 × 1.05, upload_p95_ms=0.437 > 0.350 × 1.05
+center	estimated_mesh_bytes_peak=26391768 > 21348480 × 1.10
+distance8	cpu_frame_p95_ms=5.990 > 4.288 × 1.05, estimated_mesh_bytes_peak=24124248 > 19080960 × 1.10
+distance4	estimated_mesh_bytes_peak=17159064 > 13283136 × 1.10
+seam	cpu_frame_p95_ms=14.739 > 11.261 × 1.05, cpu_draw_p95_ms=8.338 > 8, upload_p95_ms=0.370 > 0.236 × 1.05
+corner	cpu_frame_p95_ms=17.912 > 16.7, cpu_frame_p95_ms=17.912 > 14.486 × 1.05, cpu_draw_p95_ms=11.741 > 8, upload_p95_ms=0.241 > 0.208 × 1.05
+pole	cpu_frame_p95_ms=8.528 > 5.816 × 1.05, first_settled_frame=325 > 300
+empty	cpu_frame_p95_ms=8.061 > 6.204 × 1.05, first_settled_frame=326 > 300
+side	cpu_frame_p95_ms=7.109 > 6.657 × 1.05, estimated_mesh_bytes_peak=41357592 > 37321152 × 1.10
+rain	estimated_mesh_bytes_peak=41357592 > 37321152 × 1.10

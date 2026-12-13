@@ -1,0 +1,19 @@
+perf-compare: baseline  3 report(s) under docs/performance/motion-2026-12-13/baseline/seam
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/pace/seam
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms               11.261     3.322        8.827     -2.434  within noise
+cpu_update_p95_ms               6.477     0.149        6.251     -0.226  improvement
+cpu_draw_p95_ms                 5.518     3.447        3.020     -2.498  within noise
+upload_p95_ms                   0.236     0.035        0.197     -0.039  improvement
+gpu_frame_p95_ms                4.851     2.885        2.402     -2.449  within noise
+first_settled_frame           277.000     1.000      298.000     21.000  regression
+generation_submitted          723.000     0.000      723.000      0.000  no baseline variation
+mesh_submitted               4515.000    18.000     4493.000    -22.000  improvement
+mesh_canceled                 117.000    16.000       94.000    -23.000  improvement
+uploaded_meshes              4405.000    15.000     4400.000     -5.000  within noise
+instrumented_draw_calls    174898.000   226.000   172579.000  -2319.000  improvement
+estimated_mesh_bytes_peak 59435328.000     0.000 53554368.000 -5880960.000  no baseline variation
+process_peak_rss_bytes   527675392.000 6950912.000 523386880.000 -4288512.000  within noise
+
+perf-compare: 13 metric(s) compared, 1 regression(s)

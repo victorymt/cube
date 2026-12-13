@@ -1,0 +1,10 @@
+repeat	PASS
+center	PASS
+distance8	PASS
+distance4	PASS
+seam	PASS
+corner	upload_p95_ms=0.242 > 0.208 × 1.05
+pole	PASS
+empty	PASS
+side	PASS
+rain	PASS

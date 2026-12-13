@@ -1,0 +1,19 @@
+perf-compare: baseline  3 report(s) under docs/performance/motion-2026-12-13/baseline/rain
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/v8/rain
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_frame_p95_ms                6.684     0.249        6.627     -0.057  within noise
+cpu_update_p95_ms               2.651     0.045        2.629     -0.022  within noise
+cpu_draw_p95_ms                 4.075     0.190        4.024     -0.051  within noise
+upload_p95_ms                   0.000     0.000        0.000      0.000  no baseline variation
+gpu_frame_p95_ms                4.160     0.066        4.166      0.006  within noise
+first_settled_frame             0.000     0.000        0.000      0.000  no baseline variation
+generation_submitted          243.000     0.000      243.000      0.000  no baseline variation
+mesh_submitted               1192.000     9.000     1192.000      0.000  within noise
+mesh_canceled                  19.000     5.000       15.000     -4.000  within noise
+uploaded_meshes              1178.000     9.000     1177.000     -1.000  within noise
+instrumented_draw_calls    346935.000    21.000   346944.000      9.000  within noise
+estimated_mesh_bytes_peak 37321152.000     0.000 41357592.000 4036440.000  no baseline variation
+process_peak_rss_bytes   467435520.000 7368704.000 479887360.000 12451840.000  regression
+
+perf-compare: 13 metric(s) compared, 1 regression(s)
