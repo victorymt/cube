@@ -7,17 +7,35 @@ designed for the active Hyprland session.
 
 ## Prerequisites
 
+### Window and input isolation
+
+`--debug-script`, `--debug-stdin` and `--perf` select a hidden, silent window
+before raylib initializes. Either performance path option also selects the
+performance route. `--debug-hidden` explicitly selects this mode. Use
+`--debug-visible` to watch a script or interact with the game. Repeated or
+conflicting mode flags exit with code 2. Launching the game normally or with
+only a resolution or trace option keeps its visible window and audio.
+
+Hidden sessions use the regular OpenGL renderer with MSAA. On Wayland the
+bundled GLFW creates an EGL context without a desktop shell role and skips
+buffer presentation. `render.vsync` still reports the requested hint. DSL
+frames keep their 60 Hz schedule until a profile removes the cap. A hidden
+session never opens the audio device, captures or warps the desktop pointer,
+or retries window creation visibly. `input manual` cannot reveal a hidden
+window. The `GAME_WINDOW` log line records the backend, framebuffer size and
+OpenGL renderer. A graphical session is still required.
+
 ### CGA structure previews
 
 From the repository root, build with `make`, then open one of these scenes:
 
 ```sh
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_house.dsl
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_mineshaft.dsl
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_dungeon.dsl
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_desert_temple.dsl
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_classical_complex.dsl
-build/normal/voxelcraft --debug-resolution 1280x720 --debug-script tests/scenes/cga_classical_complex_review.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_house.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_mineshaft.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_dungeon.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_desert_temple.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_classical_complex.dsl
+build/normal/voxelcraft --debug-visible --debug-resolution 1280x720 --debug-script tests/scenes/cga_classical_complex_review.dsl
 ```
 
 These scenes use the default new-world seed `1448040515`, select varied terrain,
@@ -112,8 +130,7 @@ history replay that captures nothing is not a failure.
 
 Run it from an active Hyprland/Wayland session. `WAYLAND_DISPLAY` must name a
 socket below `XDG_RUNTIME_DIR`, and the session must provide a usable GPU. The
-debug runner opens a real window; it does not use X11, Xvfb, or a software
-rendering fallback. The project's graphical smoke test therefore requires the
+debug runner uses a hidden GPU window by default. The project's graphical smoke test therefore requires the
 same session:
 
 ```sh
@@ -361,7 +378,7 @@ The final top-level statement determines whether a file is a batch:
 
 | Source | Completion | Process behavior |
 | --- | --- | --- |
-| `--debug-script` file whose final statement is not `exit` | normal completion or DSL error | The executor stops and the game remains running. With `--debug-stdin`, the next block can be submitted. Without stdin, the window remains open until its normal close path. |
+| `--debug-script` file whose final statement is not `exit` | normal completion or DSL error | With `--debug-stdin`, the next block can be submitted. A visible session stays open. A hidden script without stdin exits with code 0 on completion or 3 on DSL error. |
 | `--debug-script` file whose final top-level statement is `exit` | `exit N` | The process exits with code `N` and does not hand off to stdin. |
 | batch file with a parse/runtime/command/assert/wait failure | error | The process exits with code `3`. |
 | stdin block ending in `exit [N]` | `exit N` | The process exits with code `N`. |
@@ -373,6 +390,7 @@ rejected by the DSL; use `exit` so the exit code and batch semantics are
 explicit. Invalid script options and unreadable script files fail startup with
 exit code `2`.
 
+Hidden stdin sessions exit at EOF (code 3 for an unterminated block).
 When stdin is used, send one source line at a time. A `repeat` block remains
 buffered until its matching `}` arrives. Closing stdin while a block is still
 open reports an unterminated block; it does not silently execute a partial
@@ -687,6 +705,7 @@ Runtime values are sampled when an expression is evaluated:
 | `target.block` | string | Target block name, or `air` when there is no hit |
 | `render.debug_mode` | string | Active world-surface render debug mode, `final` by default |
 | `render.monitor_refresh_hz` | number | Current monitor refresh rate reported by the window backend |
+| `render.window_isolated` | bool | Hidden native window with no focus, normal cursor mode and no active audio device |
 | `render.vsync` | bool | Whether the window backend accepted the VSync window flag |
 | `block.catalog_count` | number | All ordinary/natural and color block identities |
 | `block.natural_count` | number | Block identities in the natural range, including Stage 06 flora |

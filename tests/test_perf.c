@@ -177,6 +177,7 @@ int main(void)
     assert(FileContains(report, "baseline_cpu_target=pass"));
     assert(FileContains(report, "mesh_queue_peak=3"));
     assert(FileContains(report, "perf_version=3"));
+    assert(FileContains(report, "window_mode=visible"));
     assert(FileContains(report, "stability_frames=2"));
     assert(FileContains(report, "estimated_mesh_bytes_final=9000"));
     assert(FileContains(report, "worker_threads_started_peak=2"));
@@ -193,6 +194,16 @@ int main(void)
     assert(FileContains(report, "resource_bytes_kind=estimated_public_mesh_buffers"));
     assert(FileContains(report, "baseline_resource_target=pass"));
     assert(!FileContains(report, "slow_draw_frames="));
+    PerfShutdown();
+
+    file = fopen(baseline, "a");
+    assert(file);
+    fputs("window_mode=hidden\n", file);
+    assert(fclose(file) == 0);
+    PerfConfigure(true, report, baseline);
+    RunFrames(TestResources(9000), streaming);
+    assert(!PerfReportPassed());
+    assert(FileContains(report, "baseline_status=window_mode_mismatch"));
     PerfShutdown();
 
     assert(PerfStartSceneSample(report, 678u, 12));

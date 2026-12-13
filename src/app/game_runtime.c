@@ -134,6 +134,10 @@ static bool ParsePerfArgs(int argc, char **argv, char *reportPath,
  * game.c is under a 1500-line hotspot limit. */
 bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) {
   if (!runtime) return false;
+  if (runtime->windowMode == GAME_WINDOW_INVALID) {
+    fprintf(stderr, "Choose --debug-hidden or --debug-visible once, without a value.\n");
+    return false;
+  }
   if (runtime->debugResolutionInvalid) {
     fprintf(stderr,
             "Invalid or repeated --debug-resolution option; expected "
@@ -175,10 +179,26 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
  * ignore it, so it is rejected instead. */
 static const char *const kKnownOptions[] = {
     "--perf", "--perf-report", "--perf-baseline",
+    "--debug-hidden", "--debug-visible",
     "--debug-stdin", "--debug-script", "--debug-trace",
     "--debug-trace-frames", "--debug-resolution", "--plugin-dir",
     "--chunk-workers"
 };
+
+GameWindowMode GameWindowResolve(int argc, char **argv, bool automated) {
+  GameWindowMode mode = automated ? GAME_WINDOW_HIDDEN : GAME_WINDOW_VISIBLE;
+  bool explicitMode = false;
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--debug-hidden") == 0) mode = GAME_WINDOW_HIDDEN;
+    else if (strcmp(argv[i], "--debug-visible") == 0) mode = GAME_WINDOW_VISIBLE;
+    else if (strncmp(argv[i], "--debug-hidden=", 15) == 0 ||
+             strncmp(argv[i], "--debug-visible=", 16) == 0) return GAME_WINDOW_INVALID;
+    else continue;
+    if (explicitMode) return GAME_WINDOW_INVALID;
+    explicitMode = true;
+  }
+  return mode;
+}
 
 void GameRuntimePrintHelp(void) {
   puts("Usage: voxelcraft [options]\nAccepted options:");
@@ -415,6 +435,8 @@ void GameRuntimeInit(GameRuntime *runtime, int argc, char **argv) {
       &runtime->debugScriptPathInvalid);
   runtime->debugControlEnabled =
       runtime->debugStdinEnabled || runtime->debugScriptEnabled;
+  runtime->windowMode = GameWindowResolve(
+      argc, argv, runtime->debugControlEnabled || runtime->perfMode);
   if (runtime->debugControlEnabled) signal(SIGPIPE, SIG_IGN);
   runtime->debugTraceEnabled = ParseDebugTraceArgs(
       argc, argv, runtime->debugTracePath, sizeof(runtime->debugTracePath),

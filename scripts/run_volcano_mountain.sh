@@ -9,6 +9,6 @@ ln -s "$repo/assets" "$runtime/assets"
 printf 'Volcano demo world and log: %s\n' "$runtime"
 printf 'The game stays open after generation. Use the normal movement controls to explore.\n'
 cd "$runtime"
-exec "$repo/build/normal/voxelcraft" --debug-resolution "${VOLCANO_TEST_RESOLUTION:-1280x900}" \
+exec "$repo/build/normal/voxelcraft" --debug-visible --debug-resolution "${VOLCANO_TEST_RESOLUTION:-1280x900}" \
     --debug-script "$repo/tests/scenes/volcano_live.dsl" \
     --debug-trace "$runtime/trace.jsonl" > "$runtime/game.log" 2>&1

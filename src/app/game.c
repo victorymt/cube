@@ -263,7 +263,7 @@ static bool GameUpdateStartScreen(GameRuntime *game, float dt,
         game->paused = false;
         game->screen = SCREEN_PLAYING;
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
         GameNoticePost(
             WorldTerrainMode() == TERRAIN_FLAT
                 ? TextFormat("Flat world seed %u. Press I to import.",
@@ -290,7 +290,7 @@ static void GameUpdateAlbum(GameRuntime *game)
         game->albumOpen = true;
         PlayerHaltMotion(&game->player);
         game->cursorReleased = false;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
     }
 
     AlbumUiEvent albumEvent = AlbumUiUpdate();
@@ -321,7 +321,7 @@ static void GameUpdateAlbum(GameRuntime *game)
         }
         if (!game->paused && !game->cursorReleased &&
             !game->importDialog.open) {
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
         if (placedPath) {
             ImportImageAsBlocks(placedPath, &game->player,
@@ -336,7 +336,7 @@ static void GameUpdateAlbum(GameRuntime *game)
         }
         if (!game->paused && !game->cursorReleased &&
             !game->importDialog.open) {
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
     }
 }
@@ -354,13 +354,13 @@ static void GameUpdatePauseAndBiologyAtlas(GameRuntime *game)
         game->biologyAtlasOpen = false;
         biologyAtlasClosed = true;
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
     }
     if (game->biologyAtlasOpen && !biologyAtlasClosed &&
         IsKeyPressed(KEY_B)) {
         game->biologyAtlasOpen = false;
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
     } else if (!game->biologyAtlasOpen && !game->importDialog.open &&
                !game->paused && !game->albumOpen &&
                !game->landingTransition.active && !game->cursorReleased &&
@@ -369,7 +369,7 @@ static void GameUpdatePauseAndBiologyAtlas(GameRuntime *game)
         game->biologyAtlasSlot = EvolutionCatalogFirstSpeciesSlot();
         PlayerHaltMotion(&game->player);
         game->cursorReleased = true;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
     }
     if (!game->cursorReleased && IsKeyPressed(KEY_E)) {
         GameInventorySetOpen(game, true);
@@ -407,9 +407,9 @@ static void GameUpdateViewModes(GameRuntime *game)
         game->cursorReleased = !game->cursorReleased;
         if (game->cursorReleased) {
             PlayerHaltMotion(&game->player);
-            EnableCursor();
+            GameWindowCaptureCursor(game->windowMode, false);
         } else {
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
     }
     if (!game->landingTransition.active && !HomeWorldMapIsOpen() &&
@@ -435,7 +435,7 @@ static void GameUpdateViewModes(GameRuntime *game)
                          GameSurfaceMapDaylight(game));
         PlayerHaltMotion(&game->player);
         game->cursorReleased = true;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
         openedHomeMap = true;
     }
     if (!openedHomeMap && HomeWorldMapIsOpen()) {
@@ -443,7 +443,7 @@ static void GameUpdateViewModes(GameRuntime *game)
                            GameSurfaceMapDaylight(game));
         if (!HomeWorldMapIsOpen()) {
             game->cursorReleased = false;
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
     }
     if (!homeMapWasOpen && !game->landingTransition.active &&
@@ -454,7 +454,7 @@ static void GameUpdateViewModes(GameRuntime *game)
         StarMapOpen();
         PlayerHaltMotion(&game->player);
         game->cursorReleased = true;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
     }
     if (StarMapIsOpen()) {
         SolarSystemDef destination = { 0 };
@@ -466,11 +466,11 @@ static void GameUpdateViewModes(GameRuntime *game)
             PlayerApplyActorBody(&game->player, &ship);
             StarMapClose();
             game->cursorReleased = false;
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
         if (!StarMapIsOpen()) {
             game->cursorReleased = false;
-            DisableCursor();
+            GameWindowCaptureCursor(game->windowMode, true);
         }
     }
     if (!game->paused && !game->albumOpen && !game->importDialog.open &&
@@ -555,7 +555,7 @@ static void GameUpdateGameplayShortcuts(GameRuntime *game,
         game->entitiesWorldActive = WorldIsSurfaceActive();
         game->entitiesWorldDimension = WorldCurrentSurfaceId();
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
         game->autoSaveTimer = AUTO_SAVE_INTERVAL_SECONDS;
         /* Loading can replace a ready surface with one whose regional
          * history is still pending. Gate this frame's remaining edits. */
@@ -1005,7 +1005,7 @@ static void GameApplyPauseMenuResult(GameRuntime *game,
     }
     if (actions->resume) {
         game->paused = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
     }
     if (actions->saveWorld) {
         // Ship state can be saved even when no parking spot is available.
@@ -1021,7 +1021,7 @@ static void GameApplyPauseMenuResult(GameRuntime *game,
         }
         game->screen = SCREEN_START;
         AudioSetEnvironment(NULL);
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
     }
     if (actions->saveAndQuit) {
         GameSyncHomeDaylight(game);
@@ -1062,7 +1062,7 @@ static void GameApplyImportDialogResult(GameRuntime *game,
     if (dialogWasOpen) {
         game->importDialog.open = false;
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
     }
 }
 
@@ -1106,7 +1106,7 @@ static void GameRenderBiologyAtlas(GameRuntime *game)
     if (output.closeRequested) {
         game->biologyAtlasOpen = false;
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
     }
 }
 
@@ -1343,7 +1343,7 @@ static void GameStartPresentation(GameRuntime *game)
 {
     ParticlesInit();
     GameEffectsReset();
-    AudioInit();
+    if (game->windowMode == GAME_WINDOW_VISIBLE) AudioInit();
     AudioSetVolumes(game->settings.masterVolume,
                     game->settings.ambientVolume,
                     game->settings.musicVolume);
@@ -1363,7 +1363,7 @@ static void GameStartProfileWorld(GameRuntime *game)
     game->screen = SCREEN_PLAYING;
     game->autoSaveEnabled = false;
     game->showHelp = false;
-    DisableCursor();
+    GameWindowCaptureCursor(game->windowMode, true);
     PerfSetMetadata(
         WorldGetSeed(), CameraRenderDistanceForHeight(
             game->player.position.y + EYE_HEIGHT));
@@ -1390,8 +1390,8 @@ static void GameStopSimulationAndSave(GameRuntime *game)
 {
     EcologyPopulationCancelWorker();
     EcologyPopulationStopWorker();
-    if (!game->perfMode && !game->debugControlEnabled &&
-        game->screen == SCREEN_PLAYING) {
+    if (game->windowMode == GAME_WINDOW_VISIBLE && !game->perfMode &&
+        !game->debugControlEnabled && game->screen == SCREEN_PLAYING) {
         if (game->landingTransition.active) {
             game->landingTransition.elapsed = game->landingTransition.duration;
             LandingTransitionUpdate(&game->landingTransition, &game->player,
@@ -1402,7 +1402,8 @@ static void GameStopSimulationAndSave(GameRuntime *game)
             GameSaveMap(&game->player);
         }
     }
-    if (!game->debugControlEnabled) GameSettingsSave(&game->settings);
+    if (!game->debugControlEnabled && game->windowMode == GAME_WINDOW_VISIBLE)
+        GameSettingsSave(&game->settings);
 }
 
 static void GameReleaseWorldAndPresentation(GameRuntime *game)
@@ -1420,7 +1421,7 @@ static void GameReleaseWorldAndPresentation(GameRuntime *game)
     ShipCleanup();
     HomeWorldMapUnload();
     GameEffectsReset();
-    AudioShutdown();
+    if (game->windowMode == GAME_WINDOW_VISIBLE) AudioShutdown();
     UiFontShutdown();
     AlbumUiCleanup();
     GamePluginsShutdown(game);

@@ -86,7 +86,7 @@ static void GameDebugToggleSurfaceMap(GameRuntime *game)
     if (HomeWorldMapIsOpen()) {
         HomeWorldMapClose();
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
         DebugControlReply(&game->debugControl,
                           "DEBUG_CONTROL map closed\n");
         return;
@@ -103,7 +103,7 @@ static void GameDebugToggleSurfaceMap(GameRuntime *game)
     HomeWorldMapOpen(game->player.position, daylight);
     PlayerHaltMotion(&game->player);
     game->cursorReleased = true;
-    EnableCursor();
+    GameWindowCaptureCursor(game->windowMode, false);
     DebugControlReply(&game->debugControl, "DEBUG_CONTROL map open\n");
 }
 static MapMarkerSurface GameDebugMarkerSurface(void)
@@ -567,8 +567,8 @@ static void GameDebugToggleEvolutionAtlas(GameRuntime *game)
     game->biologyAtlasOpen = !game->biologyAtlasOpen;
     game->biologyAtlasSlot = EvolutionCatalogFirstSpeciesSlot();
     game->cursorReleased = game->biologyAtlasOpen;
-    if (game->biologyAtlasOpen) EnableCursor();
-    else DisableCursor();
+    if (game->biologyAtlasOpen) GameWindowCaptureCursor(game->windowMode, false);
+    else GameWindowCaptureCursor(game->windowMode, true);
     DebugControlReply(&game->debugControl,
                       "DEBUG_CONTROL evolution atlas %s species=%d\n",
                       game->biologyAtlasOpen ? "open" : "closed",
@@ -732,7 +732,7 @@ static GameDebugDispatchResult GameDebugDispatchPersistenceCommand(
                 game->entitiesWorldActive = WorldIsSurfaceActive();
                 game->entitiesWorldDimension = WorldCurrentSurfaceId();
                 game->cursorReleased = false;
-                DisableCursor();
+                GameWindowCaptureCursor(game->windowMode, true);
             }
             DebugControlReply(&game->debugControl,
                               "DEBUG_CONTROL load result=%s\n",
@@ -785,7 +785,7 @@ static GameDebugDispatchResult GameDebugDispatchMapCommand(
         game->entitiesWorldActive = true;
         game->entitiesWorldDimension = WorldCurrentSurfaceId();
         game->cursorReleased = false;
-        DisableCursor();
+        GameWindowCaptureCursor(game->windowMode, true);
         DebugControlReply(
             &game->debugControl,
             "DEBUG_CONTROL surface debug ok world=%s seed=%u\n",
@@ -1016,7 +1016,7 @@ static GameDebugDispatchResult GameDebugDispatchEvolutionCommand(
             game->debugControl.previewWidth, game->debugControl.previewAppendages,
             game->debugControl.previewSilhouette != 0);
         game->biologyAtlasOpen = true;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
         DebugControlReply(&game->debugControl, "DEBUG_CONTROL evolution preview ok\n");
         return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_EVOLUTION_ATLAS:
@@ -1688,6 +1688,9 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
             return GameDebugDslNumber(
                 outValue, GetMonitorRefreshRate(GetCurrentMonitor()));
         }
+        if (strcmp(name, "render.window_isolated") == 0) {
+            return GameDebugDslBool(outValue, GameWindowIsolated());
+        }
         if (strcmp(name, "render.vsync") == 0) {
             return GameDebugDslBool(
                 outValue, IsWindowState(FLAG_VSYNC_HINT));
@@ -1951,7 +1954,8 @@ bool GameDebugScriptLoad(GameRuntime *game)
     free(source);
     if (!parsed) {
         GameDebugDslReportError(game, game->debugScriptPath, &error);
-        if (batchIntent) {
+        if (batchIntent || (game->windowMode == GAME_WINDOW_HIDDEN &&
+                            !game->debugStdinEnabled)) {
             game->processExitCode = 3;
             return false;
         }
@@ -1988,6 +1992,11 @@ static void GameDebugDslConsumeStdin(GameRuntime *game)
                      "unterminated stdin DSL block at EOF");
             GameDebugDslReportError(game, "stdin", &error);
             GameDebugDslResetInput(game);
+            game->processExitCode = 3;
+        }
+        if (game->windowMode == GAME_WINDOW_HIDDEN) {
+            game->processExitRequested = true;
+            game->quitRequested = true;
         }
         return;
     }
@@ -2046,7 +2055,8 @@ static bool GameDebugDslStep(GameRuntime *game)
     bool startRequested = game->debugDslStartRequested;
     if (result == DEBUG_DSL_STEP_RUNNING) return startRequested;
 
-    bool batch = game->debugDslBatch && !game->debugDslFromStdin;
+    bool finishScript = game->windowMode == GAME_WINDOW_HIDDEN && !game->debugStdinEnabled;
+    bool batch = (game->debugDslBatch || finishScript) && !game->debugDslFromStdin;
     bool fromStdin = game->debugDslFromStdin;
     if (result == DEBUG_DSL_STEP_ERROR) {
         GameDebugDslReportError(
@@ -2073,6 +2083,7 @@ static bool GameDebugDslStep(GameRuntime *game)
         &game->debugControl, "DEBUG_SCRIPT complete source=%s\n",
         fromStdin ? "stdin" : game->debugScriptPath);
     GameDebugScriptStop(game);
+    if (finishScript) game->quitRequested = true;
     return startRequested;
 }
 

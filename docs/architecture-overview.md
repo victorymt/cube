@@ -4,6 +4,8 @@
 
 决策背后的取舍记在 [ADR 集](decisions/README.md)，阶段实现与验证证据记在 [架构记录索引](architecture/README.md)。三者冲突时，边界以本文与 ADR 为准，当前状态以 `STATUS.md` 为准。
 
+`app` 在 `GameRuntimeInit` 选择窗口模式，`GameOpenSession` 在创建图形上下文前应用。鼠标捕获与指针移动统一经过 `game_window.h`，隐藏会话保留渲染循环并跳过音频设备初始化。
+
 ## 目录与组件
 
 生产代码全部位于 `src/` 下的七个目录，每个目录就是一个构建组件，由 `mk/components.mk` 的 `COMPONENT_NAMES` 枚举，各生成一个独立静态归档 `build/<variant>/modules/<name>.a`。

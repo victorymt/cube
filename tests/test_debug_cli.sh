@@ -45,6 +45,12 @@ assert_output_contains() {
 run_case 0 "standalone help" --help
 assert_output_contains "available options" "--debug-resolution" --help
 
+assert_output_contains "hidden mode help" "--debug-hidden" --help
+assert_output_contains "visible mode help" "--debug-visible" --help
+run_case 2 "conflicting window modes" --debug-visible --debug-hidden
+run_case 2 "repeated window mode" --debug-hidden --debug-hidden
+run_case 2 "unexpected window mode value" --debug-hidden=false
+
 run_case 2 "resolution below minimum" --debug-resolution 319x240
 assert_output_contains "resolution error message" \
     "Invalid or repeated --debug-resolution option" \

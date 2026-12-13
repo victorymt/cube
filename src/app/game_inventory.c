@@ -14,8 +14,8 @@ bool GameInventorySetOpen(GameRuntime *game, bool open)
     game->inventory.drag = -1;
     PlayerHaltMotion(&game->player);
     game->cursorReleased = open;
-    if (open) EnableCursor();
-    else DisableCursor();
+    if (open) GameWindowCaptureCursor(game->windowMode, false);
+    else GameWindowCaptureCursor(game->windowMode, true);
     return true;
 }
 
@@ -49,7 +49,7 @@ bool GameInventoryDebug(GameRuntime *game, const char *command)
     if (!bar && strcmp(area,"grid")!=0) return false;
     if (index<0 || index>=(bar ? HOTBAR_SIZE : 50)) return false;
     Vector2 pointer=InventoryUiSlotCenter(index,bar);
-    SetMousePosition((int)pointer.x,(int)pointer.y);
+    GameWindowMovePointer(game->windowMode, pointer);
     InventoryUiUpdate(&game->inventory,game->hotbar,(InventoryUiInput){
         .pointer=pointer,.pressed=press,.released=!press,.hotbarKey=-1});
     return true;

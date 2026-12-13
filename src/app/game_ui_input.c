@@ -103,7 +103,7 @@ static UiEventResult GameUiRoutePlaying(void *context,
         game->paused = true;
         PlayerHaltMotion(&game->player);
         game->cursorReleased = false;
-        EnableCursor();
+        GameWindowCaptureCursor(game->windowMode, false);
         route->result->pauseMenuSettings = PauseMenuSettingsSnapshot(game);
         route->result->pauseMenuSettingsValid = true;
         return UI_EVENT_HANDLED;
@@ -123,7 +123,7 @@ static UiEventResult GameUiRoutePlaying(void *context,
         if (game->importDialog.open) {
             game->cursorReleased = true;
             PlayerHaltMotion(&game->player);
-            EnableCursor();
+            GameWindowCaptureCursor(game->windowMode, false);
         }
         return UI_EVENT_HANDLED;
     }

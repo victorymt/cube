@@ -40,7 +40,7 @@ Options:
                           probe scenes; the file is copied, not modified.
   --append-dsl TEXT       Extra DSL lines appended after the scene.
   --no-trace              Do not write trace.jsonl.
-  --interactive           Do not append `exit 0`; leave the window open.
+  --interactive           Show the game and do not append `exit 0`.
   --force                 Allow writing into a non-empty --run-dir.
   -h, --help              Show this help.
 
@@ -254,6 +254,8 @@ if [[ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)"
     git_dirty=true
 fi
 
+window_mode=hidden
+if ((interactive)); then window_mode=visible; fi
 trace_args=()
 if ((trace)); then
     trace_args=(--debug-trace "$run_dir/trace.jsonl")
@@ -262,7 +264,7 @@ fi
 set +e
 (
     cd "$run_dir"
-    timeout "${timeout_seconds}s" "$binary" \
+    exec timeout --kill-after=5s "${timeout_seconds}s" "$binary" "--debug-$window_mode" \
         --debug-resolution "$resolution" \
         --debug-script "$run_dir/scene.dsl" \
         "${trace_args[@]}"
@@ -311,6 +313,7 @@ binary=$binary
 resolution=$resolution
 timeout_seconds=$timeout_seconds
 render_environment=$render_environment
+window_mode=$window_mode
 run_dir=$run_dir
 status=$status
 capture_count=$capture_count

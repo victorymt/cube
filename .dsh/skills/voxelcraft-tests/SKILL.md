@@ -14,6 +14,8 @@ metadata:
 
 这条规则有一部分已经是机械检查：`tests/test_declarations.sh`（挂在 `make test` 的 `test-declarations`）要求每个 `tests/test_*.c` 在第一个 `#include` 之前有实质说明（≥ 8 词），并检查登记清单是否与实际欠账一致。它**不能**判断说明是否属实——那仍是评审问题，见 §4。
 
+图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
+
 相机和 world-query 边界应优先用 fake backend 测：`test_camera` 不链接 Player、ship、terrain 或 interaction 实现，避免测试通过只是因为同一条耦合链仍被链接。
 
 迁移 geometry/collision 时同时测试 neutral API 和兼容 facade；例如 `test_player_collision` 直接调用 `WorldActorResolveMotion`，再验证 Player 包装入口。

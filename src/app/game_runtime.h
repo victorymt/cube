@@ -11,6 +11,7 @@
 #include "gameplay/camera_world.h"
 #include "presentation/environment_runtime.h"
 #include "app/game_settings.h"
+#include "app/game_window.h"
 #include "app/game_stream_audit.h"
 #include "app/input_source.h"
 #include "app/game_debug_trace.h"
@@ -171,6 +172,7 @@ typedef struct GameRuntime {
   int debugLeftTargetZ;
   int chunkWorkerCount;
 
+  GameWindowMode windowMode;
   bool perfMode;
   /* A `stream profile` sample is in flight: VSync is off and the perf
    * collector is filling its window. Kept outside GameStreamAuditState

@@ -68,6 +68,7 @@ typedef enum PerfBaselineStatus {
     PERF_BASELINE_OK = 0,
     PERF_BASELINE_UNREADABLE,
     PERF_BASELINE_SCHEMA_MISMATCH,
+    PERF_BASELINE_WINDOW_MISMATCH,
     PERF_BASELINE_INCOMPLETE
 } PerfBaselineStatus;
 
@@ -298,11 +299,22 @@ static PerfBaselineStatus PerfReadBaseline(const char *path,
     if (!file) return PERF_BASELINE_UNREADABLE;
     *baseline = (PerfBaseline){ 0 };
     char line[192];
+    // Reports predating the hidden backend always used a visible window.
+    bool hidden = false;
     bool haveVersion = false;
     bool haveCpu = false;
     bool haveUpload = false;
     bool haveMeshBytes = false;
     while (fgets(line, sizeof(line), file)) {
+        if (strncmp(line, "window_mode=", 12) == 0) {
+            line[strcspn(line, "\r\n")] = 0;
+            hidden = strcmp(line + 12, "hidden") == 0;
+            if (!hidden && strcmp(line + 12, "visible") != 0) {
+                fclose(file);
+                return PERF_BASELINE_INCOMPLETE;
+            }
+            continue;
+        }
         char key[96];
         double value = 0.0;
         if (sscanf(line, " %95[^=]=%lf", key, &value) != 2) continue;
@@ -327,6 +339,7 @@ static PerfBaselineStatus PerfReadBaseline(const char *path,
     if (!haveVersion || baseline->version != PERF_VERSION) {
         return PERF_BASELINE_SCHEMA_MISMATCH;
     }
+    if (hidden != IsWindowHidden()) return PERF_BASELINE_WINDOW_MISMATCH;
     return haveCpu && haveUpload && haveMeshBytes ? PERF_BASELINE_OK
                                                   : PERF_BASELINE_INCOMPLETE;
 }
@@ -335,6 +348,7 @@ static const char *PerfBaselineStatusName(PerfBaselineStatus status)
 {
     switch (status) {
     case PERF_BASELINE_OK: return "ok";
+    case PERF_BASELINE_WINDOW_MISMATCH: return "window_mode_mismatch";
     case PERF_BASELINE_UNREADABLE: return "unreadable";
     case PERF_BASELINE_SCHEMA_MISMATCH: return "schema_mismatch";
     case PERF_BASELINE_INCOMPLETE: return "incomplete";
@@ -567,6 +581,7 @@ static void PerfWriteReport(PerfStreamingStats streaming)
         return;
     }
     fprintf(file, "perf_version=%d\n", PERF_VERSION);
+    fprintf(file, "window_mode=%s\n", IsWindowHidden() ? "hidden" : "visible");
     fprintf(file, "seed=%u\n", collector.seed);
     fprintf(file, "route_frames=%d\n", PERF_WARMUP_FRAMES + PERF_SAMPLE_FRAMES);
     fprintf(file, "effective_render_distance=%d\n", collector.effectiveRenderDistance);

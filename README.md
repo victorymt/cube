@@ -378,6 +378,9 @@ include user save files.
 Run a deterministic performance route with `build/normal/voxelcraft --perf`. Use
 `--perf-report PATH` to choose the key/value report and `--perf-baseline PATH`
 to enforce the 5% CPU/GPU/upload and estimated live-mesh regression gates.
+The route runs hidden by default. Reports record `window_mode`. The baseline
+check rejects cross-mode comparisons, treating older unmarked reports as
+visible. Use `--debug-visible` for deliberate foreground debugging.
 Performance reports use schema v3; older baselines are rejected and must be
 recaptured. Resource stability is measured after chunk generation, meshing, and
 uploads settle. Mesh byte fields estimate public raylib `Mesh` buffers and are
@@ -404,12 +407,13 @@ completes without `exit` or after a non-batch error stops its executor. A file
 whose final top-level statement is `exit` owns the process and does not hand
 off to stdin; success returns the requested code, while an earlier DSL failure
 returns a nonzero code. A top-level `exit [CODE]` submitted through stdin also
-ends the process. Once a non-batch file has loaded, completion or DSL failure
-leaves the game running (and, when `--debug-stdin` is present, ready for the
-next stdin block). Invalid script options and unreadable files fail startup.
+ends the process. A hidden file-only run also exits when the script finishes.
+Hidden stdin sessions exit at EOF. Invalid script options and unreadable files fail startup.
 Both modes use a fixed 60 FPS debug clock and disable autosave.
 
-Debug runs open a real window in the active Hyprland/Wayland session. Ensure
+DSL runs create a hidden, silent OpenGL window in the active Hyprland/Wayland
+session. Use `--debug-visible` for manual interaction or `--debug-hidden` to
+force background operation. Normal play remains visible. Ensure
 `WAYLAND_DISPLAY` names a socket below `XDG_RUNTIME_DIR` before starting the
 binary; the graphical E2E test uses the same session GPU. See the
 [full Debug DSL reference](docs/debug-dsl.md) for the grammar, command

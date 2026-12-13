@@ -13,6 +13,8 @@ metadata:
 
 缺能力就扩展 DSL，**不要改用 hyprctl 或桌面截图**。扩完必须更新 `docs/debug-dsl.md`。固定视点的性能采样使用 `stream profile`，并等待 `perf.report_written`。跨面方块回归可用 `cell inspect address FACE U V RADIAL` 读取固定格，再断言 `cell.known` 和 `cell.block`。
 
+脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
+
 ## 先决定你要加的是哪一类
 
 | 你要的 | 改哪里 |

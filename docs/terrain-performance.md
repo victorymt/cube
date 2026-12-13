@@ -5,6 +5,8 @@ below is the only part of this page that stays current; every number is a
 snapshot of the host it ran on, and elapsed times are only comparable within one
 host and one session.
 
+`benchmark-chunks` runs without a window. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

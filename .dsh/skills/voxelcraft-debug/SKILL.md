@@ -15,6 +15,8 @@ metadata:
 
 真实 Hyprland/Wayland 会话，`WAYLAND_DISPLAY` 指向 `XDG_RUNTIME_DIR` 下的 socket，有可用 GPU。没有 Xvfb、没有软件渲染回退。先 `make` 出 `build/normal/voxelcraft`。
 
+自动运行默认隐藏且静音，`--interactive` 用于主动打开可见窗口。查看 `game.log` 的 `GAME_WINDOW` 行核对实际渲染器。
+
 ## 两种跑法，都走同一个脚本
 
 - `scripts/run-scene.sh <scene>`：人和 CI 的入口。

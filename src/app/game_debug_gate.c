@@ -11,8 +11,8 @@ void GameDebugApplyPauseCommand(GameRuntime *game)
     game->paused = game->debugControl.pauseEnabled;
     PlayerHaltMotion(&game->player);
     game->cursorReleased = false;
-    if (game->paused) EnableCursor();
-    else DisableCursor();
+    if (game->paused) GameWindowCaptureCursor(game->windowMode, false);
+    else GameWindowCaptureCursor(game->windowMode, true);
     DebugControlReply(&game->debugControl,
                       "DEBUG_CONTROL pause enabled=%d\n",
                       game->paused ? 1 : 0);

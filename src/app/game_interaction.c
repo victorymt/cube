@@ -437,7 +437,7 @@ static void GameOpenAlbumFromWorld(GameRuntime *game)
     game->albumOpen = true;
     PlayerHaltMotion(&game->player);
     game->cursorReleased = false;
-    EnableCursor();
+    GameWindowCaptureCursor(game->windowMode, false);
 }
 
 static void GameUseNetherPortal(GameRuntime *game)
