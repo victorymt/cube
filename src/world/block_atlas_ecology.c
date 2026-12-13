@@ -252,19 +252,19 @@ static Color TreeFoliagePixel(BlockTexture texture, int x, int y,
         light = (Color){ 155, 178, 77, 245 };
         break;
     case TEX_SPRUCE_NEEDLES:
-        twig = y % 5 == 3 && x > 1;
-        gap = ((x + y * 3 + (int)(hash % 3u)) % 9) < 2;
-        dark = (Color){ 24, 61, 43, 245 };
-        mid = (Color){ 36, 83, 54, 245 };
-        light = (Color){ 62, 111, 70, 245 };
+    case TEX_PINE_NEEDLES: {
+        // Overlapping sprays with small windows between them.
+        bool pine = texture == TEX_PINE_NEEDLES;
+        if (pine) x = 15 - x;
+        twig = PixelNearSegment(x, y, 3.5f, 10.5f, 9.5f, 7.5f, 0.4f);
+        gap = PixelInEllipse(x, y, 3, 3, 2.2f, 1.1f) ||
+              PixelInEllipse(x, y, 12, 6, 1.2f, 2.2f) ||
+              PixelInEllipse(x, y, 7, 13, 2.1f, 1.5f) || hash % 29u == 0;
+        dark = pine ? (Color){ 31, 82, 55, 245 } : (Color){ 22, 70, 60, 245 };
+        mid = pine ? (Color){ 54, 114, 64, 245 } : (Color){ 36, 99, 74, 245 };
+        light = pine ? (Color){ 93, 143, 73, 245 } : (Color){ 77, 136, 82, 245 };
         break;
-    case TEX_PINE_NEEDLES:
-        twig = PixelNearSegment(x, y, 0.5f, 13.5f, 15.0f, 5.0f, 0.34f);
-        gap = ((x * 5 + y + (int)(hash % 7u)) % 11) < 3;
-        dark = (Color){ 31, 76, 48, 245 };
-        mid = (Color){ 48, 104, 59, 245 };
-        light = (Color){ 79, 128, 72, 245 };
-        break;
+    }
     case TEX_WILLOW_LEAVES:
         twig = x % 5 == 2 && y > 2;
         gap = ((x * 7 + y * 2 + (int)(hash % 5u)) % 15) < 3;
@@ -277,8 +277,9 @@ static Color TreeFoliagePixel(BlockTexture texture, int x, int y,
     }
     if (gap && !twig) return TransparentPixel();
     if (twig) return OrganicColor((Color){ 82, 73, 46, 245 }, 5, hash);
-    int tone = (x * 3 + y * 5 + (int)(hash % 5u)) % 9;
-    return OrganicColor(tone < 2 ? light : tone < 6 ? mid : dark, 6, hash);
+    int spray = (x + y / 2) / 4;
+    int tone = (y + spray * 3 + x / 3 + (int)(hash % 2u)) % 7;
+    return OrganicColor(tone < 2 ? light : tone < 5 ? mid : dark, 4, hash);
 }
 
 static Color BigBluestemPixel(int x, int y, unsigned int hash)

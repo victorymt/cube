@@ -42,13 +42,13 @@ Color GeologyAtlasPixel(BlockTexture texture, int x, int y,
                                         hash);
         }
         return color;
-    case TEX_BASALT:
-        color = AtlasColorWithNoise(
-            (x % 4 == 0) ? (Color){ 42, 44, 49, 255 }
-                         : (Color){ 66, 69, 74, 255 },
-            13, hash);
-        if ((hash % 17u) == 0u) color = (Color){ 91, 91, 94, 255 };
-        return color;
+    case TEX_BASALT: {
+        int joint = x + (y > 6) - (y > 11);
+        Color face = joint == 4 || (joint == 12 && y < 9)
+            ? (Color){ 34, 39, 54, 255 } : (Color){ 52, 61, 76, 255 };
+        if (hash % 19u == 0) face = (Color){ 80, 88, 99, 255 };
+        return AtlasColorWithNoise(face, 6, hash);
+    }
     case TEX_COPPER_ORE:
         color = AtlasColorWithNoise((Color){ 116, 120, 122, 255 }, 18,
                                     hash);
@@ -74,21 +74,20 @@ Color GeologyAtlasPixel(BlockTexture texture, int x, int y,
         if ((hash % 19u) == 0u) color = (Color){ 218, 211, 199, 255 };
         return color;
     case TEX_LIMESTONE:
-        color = AtlasColorWithNoise((Color){ 188, 183, 157, 255 }, 12,
-                                    hash);
-        if ((y + (int)(hash % 2u)) % 6 == 0) {
-            color = AtlasColorWithNoise((Color){ 157, 153, 133, 255 }, 8,
-                                        hash);
+    case TEX_SHALE: {
+        // Short, offset bedding planes break up straight stripes on cliff faces.
+        int bed = y + (x > 4) - (x > 10);
+        bool seam = (bed == 4 && x < 9) || (bed == 12 && x > 6);
+        if (texture == TEX_LIMESTONE) {
+            color = seam ? (Color){ 164, 134, 101, 255 }
+                         : (Color){ 200, 177, 139, 255 };
+            if (hash % 21u == 0) color = (Color){ 228, 207, 170, 255 };
+        } else {
+            color = seam || (bed == 8 && x > 2 && x < 13)
+                ? (Color){ 52, 65, 78, 255 } : (Color){ 81, 97, 111, 255 };
         }
-        if ((hash % 29u) == 0u) color = (Color){ 220, 215, 188, 255 };
-        return color;
-    case TEX_SHALE:
-        color = AtlasColorWithNoise((Color){ 75, 82, 86, 255 }, 12, hash);
-        if (y % 4 == 0 || (y + (int)(hash % 3u)) % 7 == 0) {
-            color = AtlasColorWithNoise((Color){ 48, 55, 59, 255 }, 7,
-                                        hash);
-        }
-        return color;
+        return AtlasColorWithNoise(color, 7, hash);
+    }
     case TEX_MARBLE: {
         int vein = (x * 2 + y + (int)(hash % 7u)) % 13;
         color = AtlasColorWithNoise((Color){ 211, 211, 205, 255 }, 8,

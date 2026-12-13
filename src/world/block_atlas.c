@@ -101,18 +101,24 @@ static Color NaturalAtlasPixel(BlockTexture texture, int x, int y,
                                unsigned int hash)
 {
     switch (texture) {
-    case TEX_GRASS_TOP: {
-        Color color = AtlasColorWithNoise((Color){ 84, 170, 67, 255 }, 18,
-                                          hash);
-        if ((hash % 11u) == 0u) color = (Color){ 119, 199, 82, 255 };
-        return color;
-    }
-    case TEX_GRASS_SIDE:
-        if (y < 5 + (int)(hash % 3u)) {
-            return AtlasColorWithNoise((Color){ 88, 169, 70, 255 }, 15,
-                                       hash);
+    case TEX_GRASS_TOP:
+    case TEX_GRASS_SIDE: {
+        // Stagger short tufts. Carry their colour over the lip of the sod.
+        int row = y / 2;
+        int clump = ((x + (row & 1) * 2) & 15) / 4;
+        unsigned int tuft = AtlasHash3D(TEX_GRASS_TOP, clump, row);
+        if (texture == TEX_GRASS_SIDE &&
+            y >= 4 + (int)(AtlasHash3D(0, x / 2, 0) % 3u)) {
+            return AtlasColorWithNoise((Color){ 116, 76, 46, 255 }, 12, hash);
         }
-        return AtlasColorWithNoise((Color){ 121, 79, 45, 255 }, 17, hash);
+        static const Color grass[] = {
+            { 69, 119, 53, 255 }, { 83, 132, 54, 255 },
+            { 92, 141, 59, 255 }, { 102, 148, 61, 255 }
+        };
+        Color base = grass[tuft % 4u];
+        if ((hash % 17u) == 0) base = (Color){ 128, 162, 68, 255 };
+        return AtlasColorWithNoise(base, 5, hash);
+    }
     case TEX_DIRT: {
         Color color = AtlasColorWithNoise((Color){ 121, 77, 43, 255 }, 22,
                                           hash);

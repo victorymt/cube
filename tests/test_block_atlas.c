@@ -9,7 +9,7 @@
 #include "core/config.h"
 
 static const uint64_t EXPECTED_TILE_HASHES[] = {
-    UINT64_C(0x4098031764733f2c), UINT64_C(0xf9e47e1b7a79d992),
+    UINT64_C(0x95ed5ccef3d08ddd), UINT64_C(0x979641ea3bcbe356),
     UINT64_C(0x0f6179a413939355), UINT64_C(0x12ee0b6c08104e80),
     UINT64_C(0x45aa05a5e8339248), UINT64_C(0xebdac5c7e392d198),
     UINT64_C(0xd347a00e1d636ee9), UINT64_C(0x5144e7cf57d41a4b),
@@ -166,10 +166,10 @@ static const uint64_t EXPECTED_TILE_HASHES[] = {
     UINT64_C(0x9f27afe7ef0acfef),
     UINT64_C(0xf6391e5e7d71dbe4), UINT64_C(0xebb232b5ce43d7f2),
     UINT64_C(0xbd283f90b2b797d7), UINT64_C(0x9a35ed39f98c128d),
-    UINT64_C(0xf2fc9320537028bb), UINT64_C(0xb1a379f2060abff5),
+    UINT64_C(0xf2fc9320537028bb), UINT64_C(0x87cd14f8e25e155b),
     UINT64_C(0xbb6d0595bf0e67b9), UINT64_C(0xb8359a06a2e459f9),
-    UINT64_C(0xc1f215fba22bc5c2), UINT64_C(0x2495b5fbe7f4da56),
-    UINT64_C(0x5a63afcfc7b1339f), UINT64_C(0xbab23cb047322244),
+    UINT64_C(0xc1f215fba22bc5c2), UINT64_C(0x812d6bf3ae3f6ded),
+    UINT64_C(0xd7986a9f4f902be0), UINT64_C(0xbab23cb047322244),
     UINT64_C(0x55eb24c82745247c), UINT64_C(0x93409ea0dd64f45b),
     UINT64_C(0x8f40964fa1b32f95), UINT64_C(0x82265c28c7fb6564),
     UINT64_C(0x79ec777cdff62840), UINT64_C(0xfdfe007771ef12f1),
@@ -202,14 +202,14 @@ static const uint64_t EXPECTED_TILE_HASHES[] = {
     UINT64_C(0x75cc6460c15bef1f), UINT64_C(0x9b2d08199cef434a),
     UINT64_C(0xe66301a4e7ead52a), UINT64_C(0x0a2f63a8705a7245),
     UINT64_C(0x063a504a4aa2e7cd), UINT64_C(0x4349d06fa064bfc8),
-    UINT64_C(0xb8315059ba5dd531), UINT64_C(0x3278788ee7c6d48f),
-    UINT64_C(0xc79faf2b17adb7df), UINT64_C(0xbd5bb48218e0424b),
+    UINT64_C(0xb8bc2781870ec493), UINT64_C(0x3278788ee7c6d48f),
+    UINT64_C(0xc79faf2b17adb7df), UINT64_C(0x57d33b6fb2497f28),
     UINT64_C(0xa213749d93d44626), UINT64_C(0xba75c12164483636),
-    UINT64_C(0x1bbe5539f9b3b495), UINT64_C(0x9d536620bf882513),
-    UINT64_C(0x6e77200e4bdcd21f), UINT64_C(0x937683607933ea57),
+    UINT64_C(0x7302029b04649d4c), UINT64_C(0x9d536620bf882513),
+    UINT64_C(0x6e77200e4bdcd21f), UINT64_C(0xcb7c2a4b123d469f),
     UINT64_C(0x8ba1877314287811), UINT64_C(0x77f9a65141d0bf4a),
-    UINT64_C(0xc69f2eb375ab31fc), UINT64_C(0xd45566d0001e1c69),
-    UINT64_C(0x84af97b6be73425d), UINT64_C(0xda4031e8e54fbf51),
+    UINT64_C(0xe9a62169b1c0e25e), UINT64_C(0xd45566d0001e1c69),
+    UINT64_C(0x84af97b6be73425d), UINT64_C(0x5618d5b062f89dd9),
     UINT64_C(0x9ae198fa3fd2213b), UINT64_C(0x02a0b210708bc0ac),
     UINT64_C(0x2309ca4287b4db64), UINT64_C(0x28888e636b42c8f4),
     UINT64_C(0xdd38ef86ad20cf06), UINT64_C(0x33a8d986eebf1e2d),
@@ -319,7 +319,7 @@ static void AssertPixelContract(Image image)
         }
     }
     uint64_t atlas = HashRegion(image, 0, 0, image.width, image.height);
-    if (atlas != UINT64_C(0x39593aa9222f5d69)) {
+    if (atlas != UINT64_C(0x3134f791b80f7b7c)) {
         fprintf(stderr, "atlas digest: got 0x%016llx\n",
                 (unsigned long long)atlas);
         matched = false;
@@ -455,6 +455,26 @@ static void AssertBotanicalSilhouettes(Image image)
          index < sizeof(groundCovers) / sizeof(groundCovers[0]); index++) {
         assert(CountDistinctVisibleColors(
                    image, AtlasSourceRect(groundCovers[index])) >= 3);
+    }
+}
+
+static void AssertNeedleCoverage(Image image)
+{
+    const BlockTexture needles[] = { TEX_SPRUCE_NEEDLES, TEX_PINE_NEEDLES };
+    for (size_t i = 0; i < sizeof(needles) / sizeof(needles[0]); i++) {
+        Rectangle tile = AtlasSourceRect(needles[i]);
+        int gaps = 0;
+        for (int y = 0; y < ATLAS_TILE_SIZE; y++) {
+            int twig = 0;
+            for (int x = 0; x < ATLAS_TILE_SIZE; x++) {
+                Color c = GetImageColor(image, (int)tile.x + x, (int)tile.y + y);
+                gaps += c.a == 0;
+                twig += c.a && c.r > c.g;
+            }
+            assert(twig < ATLAS_TILE_SIZE / 2);
+        }
+        int area = ATLAS_TILE_SIZE * ATLAS_TILE_SIZE;
+        assert(gaps >= area / 16 && gaps <= area / 5);
     }
 }
 
@@ -835,6 +855,7 @@ int main(void)
     AssertTransparentArtwork(first);
     AssertBotanicalSilhouettes(first);
     AssertBotanicalMaterials(first);
+    AssertNeedleCoverage(first);
     assert(HashRegion(first, 0, 0, first.width, first.height) ==
            HashRegion(second, 0, 0, second.width, second.height));
     UnloadImage(second);
