@@ -261,7 +261,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "91a8135a57ced040b8e452a20c098177565d6343",
+        "commit": "3ee68e2b53499fa9cf6cbfd7f9dbbe6cf4cabaf7",
         "date": "2026-12-13"
       }
     },
@@ -565,6 +565,16 @@
         "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
         "date": "2026-11-13"
       }
+    },
+    "docs/performance/motion-2026-12-13/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/motion-2026-12-13/baseline/medians.tsv",
+        "docs/performance/motion-2026-12-13/v75/medians.tsv",
+        "docs/performance/motion-2026-12-13/v75/repeat/comparison.txt",
+        "docs/visual/pine-bay-motion.dsl"
+      ]
     },
     "docs/performance/forest-2026-12-13/README.md": {
       "tier": "record",

@@ -1017,6 +1017,60 @@ static void TestCrossFaceDirtyPropagation(void)
     Reset();
 }
 
+static void TestSealedCubeBoundaryAvoidsNeighborRebuild(void)
+{
+    Reset();
+    SurfaceCubeChunkKey west = {0, SURFACE_FACE_POS_Y, 100, 100};
+    SurfaceCubeChunkKey east;
+    assert(SurfaceCubeChunkNeighbor(west, SURFACE_CUBE_U_PLUS, &east, NULL));
+    chunks[0] = (Chunk){.loaded = true, .spherical = true, .cubeGrid = true,
+        .cubeKey = west, .cubeWorldGeneration = WorldCurrentGeneration()};
+    chunks[1] = (Chunk){.loaded = true, .spherical = true, .cubeGrid = true,
+        .cubeKey = east, .cubeWorldGeneration = WorldCurrentGeneration(),
+        .targetLod = CHUNK_LOD_EXACT};
+    ChunkSection *source = ChunkGetSection(&chunks[0], 0, true);
+    ChunkSection *target = ChunkGetSection(&chunks[1], 0, true);
+    assert(source && target);
+    for (int x = 0; x < CHUNK_SIZE; x++)
+        for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
+            for (int z = 0; z < CHUNK_SIZE; z++)
+                source->blocks[x][y][z] = target->blocks[x][y][z] = BLOCK_STONE;
+    target->dirty = false;
+    target->exactModelReady = true;
+    target->exactModelStamp = target->dirtyStamp;
+    MeshJob job = {.cubeGrid = true, .cubeKey = east, .cx = east.u, .cz = east.v,
+                   .lod = CHUNK_LOD_EXACT};
+    memcpy(job.blocks, target->blocks, sizeof(job.blocks));
+    BuildMeshJobPayload(&job);
+    assert(!job.hasMesh && job.buriedEdges == 15);
+    target->buriedEdges = job.buriedEdges;
+    ChunkIndexInsert(&chunks[0]);
+    ChunkIndexInsert(&chunks[1]);
+
+    MarkCubeColumnBoundariesChanged(&chunks[0]);
+    assert(!target->dirty);
+
+    /* A vertical opening one block in exposes a quad touching the edge.
+     * It must recompute AO even if both side walls are still solid. */
+    job.blocks[0][8][8] = BLOCK_AIR;
+    BuildMeshJobPayload(&job);
+    assert(job.hasMesh && !(job.buriedEdges & (1u << SURFACE_CUBE_U_MINUS)));
+    assert(job.buriedEdges & (1u << SURFACE_CUBE_U_PLUS));
+    FreeMeshData(&job.mesh);
+    target->buriedEdges = job.buriedEdges;
+    MarkCubeColumnBoundariesChanged(&chunks[0]);
+    assert(target->dirty);
+    target->dirty = false;
+    target->exactModelStamp = target->dirtyStamp;
+    target->buriedEdges = 15;
+
+    /* An exposed cell makes the halo meaningful again. */
+    source->blocks[CHUNK_SIZE - 1][0][0] = BLOCK_AIR;
+    MarkCubeColumnBoundariesChanged(&chunks[0]);
+    assert(target->dirty);
+    Reset();
+}
+
 static WorldBlockAddress Address(uint32_t body, SurfaceFace face, int u, int v, int y)
 {
     return (WorldBlockAddress){.dimension = body ? WORLD_DIMENSION_PLANET : WORLD_DIMENSION_HOME,
@@ -2195,6 +2249,7 @@ int main(void)
     TestFailedAndStaleResults();
     TestQueuedCancellationAndCapacity();
     TestCrossFaceDirtyPropagation();
+    TestSealedCubeBoundaryAvoidsNeighborRebuild();
     TestWorkerQueue();
     TestPoleWorkerGeneration();
     TestSeamWorkerGeneration();

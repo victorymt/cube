@@ -68,8 +68,7 @@ static bool ReleaseCubeResident(Chunk *chunk)
     if (!chunk || !chunk->cubeGrid || (!chunk->loaded && !chunk->generating))
         return false;
     SurfaceCubeChunkKey key = chunk->cubeKey;
-    for (int i = 0; i < chunk->sectionCount; i++)
-        MarkGeneratedSectionAndNeighborsDirty(chunk, chunk->sections[i]->sectionY);
+    MarkCubeColumnBoundariesChanged(chunk);
     ChunkIndexRemove(chunk);
     chunk->generation++;
     if (!chunk->generation) chunk->generation = 1;

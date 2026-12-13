@@ -1,0 +1,7 @@
+site	run	sha256	coverage.cube.requested	coverage.cube.admitted	coverage.cube.ready	coverage.cube.saturated	coverage.cube.local_terrain_ready	render.coverage.main_target_lod_missing_sections	render.coverage.main_visible_sections	render.coverage.main_drawn_sections	render.coverage.main_solid_triangles	render.coverage.main_water_triangles	render.coverage.main_flora_triangles
+center	1	fd577f76f34a75bbcee0a1eac7bc7718cd2650b3ad03d2cab943358420ff1be1	328	328	328	false	true	0	458	258	36858	740	22074
+center	2	52f3d1ab5ff07e7d69d0645733e3b120a1359eda1fc979055b1788d5e4df3194	328	328	328	false	true	0	458	258	36858	740	22074
+center	3	52f3d1ab5ff07e7d69d0645733e3b120a1359eda1fc979055b1788d5e4df3194	328	328	328	false	true	0	458	258	36858	740	22074
+corner	1	231f5d780e9df7fdd6be97d12c0cc27205e22f86ecad80018c3b3e14a7f1e46a	1342	625	625	true	true	0	1714	1101	399274	41306	588
+corner	2	11d91b237a1cdf1c0428e9b9fdf89528a69da0bef13d6b347513c7401754d1e5	1342	625	625	true	true	0	1714	1101	399274	41306	588
+corner	3	231f5d780e9df7fdd6be97d12c0cc27205e22f86ecad80018c3b3e14a7f1e46a	1342	625	625	true	true	0	1714	1101	399274	41306	588

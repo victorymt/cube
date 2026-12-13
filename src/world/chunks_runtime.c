@@ -463,6 +463,7 @@ static bool UploadMeshJob(MeshJob *job)
                 &job->mesh, job->hasMesh, false, job->solidUpload, true);
             section->exactModelReady = true;
             section->exactModelStamp = job->sectionStamp;
+            section->buriedEdges = job->buriedEdges;
         } else {
             section->packedLodModel = ReplaceChunkModel(
                 &section->lodModel, &section->hasLodModel,

@@ -1,0 +1,15 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/corner
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/baseline/corner
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_draw_p95_ms                 7.499     5.870        8.536      1.037  within noise
+cpu_frame_p95_ms               13.363     6.302       14.486      1.123  within noise
+gpu_frame_p95_ms                6.876     5.264        7.810      0.934  within noise
+upload_p95_ms                   0.217     0.018        0.208     -0.009  within noise
+estimated_mesh_bytes_peak 80284032.000     0.000 80303424.000  19392.000  no baseline variation
+process_peak_rss_bytes   568631296.000 9973760.000 570138624.000 1507328.000  within noise
+
+metric                         budget    candidate  verdict
+cpu_draw_p95_ms                     8        8.536  over budget
+
+perf-compare: 6 metric(s) compared, 0 regression(s)

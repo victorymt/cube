@@ -843,8 +843,8 @@ void CompleteChunkGenJob(ChunkGenJob *job)
     if (!chunk->cubeGrid) {
         MarkChunkAndHorizontalNeighborsDirty(chunk->cx, chunk->cz);
     } else {
-        for (int i = 0; i < chunk->sectionCount; i++)
-            MarkGeneratedSectionAndNeighborsDirty(chunk, chunk->sections[i]->sectionY);
+        for (int i = 0; i < chunk->sectionCount; i++) MarkSectionDirty(chunk->sections[i]);
+        MarkCubeColumnBoundariesChanged(chunk);
     }
     ReleaseChunkGenJob(job);
 }

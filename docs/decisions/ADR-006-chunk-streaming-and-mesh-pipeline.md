@@ -24,6 +24,8 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 完成结果要过三道身份检查才允许生效：`chunk->generation`、`section->dirtyStamp` 与 cube 世界代次 `cubeWorldGeneration`。`UploadMeshJob` 逐项比对任务快照与当前槽位，不匹配就丢弃网格并把 section 留在 dirty 状态，等下一次调度。`dirtyStamp` 在每次 `MarkChunkDirty*` 时自增，避免“任务构建期间又被编辑”的丢改动竞态。
 
+立方体整列进入和移除时，`MarkCubeColumnBoundariesChanged` 按相邻面的返回边检查精细网格。只有两侧边界均为不透明完整方块、相邻网格已就绪且没有顶点触边、两列都没有树木结构、目标网格没有水面和植被时才能保留旧网格。触边顶点可能读取相邻列的环境遮蔽。局部编辑和分段生成继续按原路径递增修订号。
+
 主线程先恢复方块编辑，整列进入索引或分段标记为已解析后，再发出加载通知。母星和行星都依靠这一步回放流体增量。若跳过通知，熔岩旁的水池会在读档时恢复为空气，后续蒸发量也会改变。`test_cube_generation` 验证通知时序，`volcano_water_contact` 对照读档前后的水量、温度和凝固结果。
 
 `RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。未饱和时，普通远景任务在本帧累计上传达到 0.065 ms 后延到下一帧，首个任务始终可以执行。近景、优先任务和饱和区域沿用总预算。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。

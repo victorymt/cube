@@ -1,8 +1,26 @@
 #include "world/chunks_internal.h"
 
+/* Before projection the vertices are in face coordinates. A parallel face
+ * touching the border can read the outside cell for corner AO even when
+ * the outward-facing quad itself is hidden. Keep all such edges sensitive. */
+static unsigned char BuriedEdges(const Mesh *solid, int cx, int cz)
+{
+    unsigned edges = 15;
+    for (int i = 0; edges && i < solid->vertexCount; i++) {
+        float x = solid->vertices[3*i] - cx * CHUNK_SIZE;
+        float z = solid->vertices[3*i+2] - cz * CHUNK_SIZE;
+        if (x <= 0) edges &= ~(1u << SURFACE_CUBE_U_MINUS);
+        if (x >= CHUNK_SIZE) edges &= ~(1u << SURFACE_CUBE_U_PLUS);
+        if (z <= 0) edges &= ~(1u << SURFACE_CUBE_V_MINUS);
+        if (z >= CHUNK_SIZE) edges &= ~(1u << SURFACE_CUBE_V_PLUS);
+    }
+    return (unsigned char)edges;
+}
+
 void BuildMeshJobPayload(MeshJob *job)
 {
     if (!job) return;
+    job->buriedEdges = 0;
     static const int faces[6][3] = {
         { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 },
         { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 }
@@ -60,6 +78,8 @@ void BuildMeshJobPayload(MeshJob *job)
     }
 
     if (job->cubeGrid) {
+        if (exact && !job->hasWaterMesh && !job->hasFloraMesh)
+            job->buriedEdges = BuriedEdges(&job->mesh, job->cx, job->cz);
         if (job->hasMesh) CurveCubeMeshData(&job->mesh, job->cubeKey, job->sectionY);
         if (job->hasWaterMesh) CurveCubeMeshData(&job->waterMesh, job->cubeKey, job->sectionY);
         if (job->hasFloraMesh) CurveCubeMeshData(&job->floraMesh, job->cubeKey, job->sectionY);
@@ -207,6 +227,9 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
             faces, &boundary, &lodFloraMesh);
 
     if (chunk->cubeGrid) {
+        if (lod == CHUNK_LOD_EXACT)
+            section->buriedEdges = hasWater || hasFlora ? 0 :
+                BuriedEdges(&solidMesh, chunk->cx, chunk->cz);
         if (hasSolid) CurveCubeMeshData(&solidMesh, chunk->cubeKey, section->sectionY);
         if (hasWater) CurveCubeMeshData(&waterMesh, chunk->cubeKey, section->sectionY);
         if (hasFlora) CurveCubeMeshData(&floraMesh, chunk->cubeKey, section->sectionY);

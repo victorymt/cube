@@ -1,0 +1,15 @@
+perf-compare: baseline  3 report(s) under docs/performance/hidden-2026-12-13/repeat
+perf-compare: candidate 3 report(s) under docs/performance/motion-2026-12-13/baseline/repeat
+
+metric                       baseline    spread    candidate      delta  verdict
+cpu_draw_p95_ms                 0.778     0.038        1.415      0.637  regression
+cpu_frame_p95_ms                3.550     0.266        4.261      0.711  regression
+gpu_frame_p95_ms                1.144     0.058        1.230      0.086  regression
+upload_p95_ms                   0.356     0.038        0.350     -0.006  within noise
+estimated_mesh_bytes_peak 17112192.000     0.000 17112192.000      0.000  no baseline variation
+process_peak_rss_bytes   410345472.000 14270464.000 438738944.000 28393472.000  regression
+
+metric                         budget    candidate  verdict
+cpu_draw_p95_ms                     8        1.415  under budget
+
+perf-compare: 6 metric(s) compared, 4 regression(s)

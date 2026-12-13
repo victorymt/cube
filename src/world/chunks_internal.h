@@ -116,6 +116,7 @@ typedef struct MeshJob {
     FloraVisualInstance *floraInstances;
     int floraInstanceCount;
     bool hasMesh;
+    unsigned char buriedEdges;
     bool hasWaterMesh;
     bool hasFloraMesh;
     bool hasLodFloraMesh;
@@ -233,6 +234,7 @@ void ChunkDiagnosticsRecordReasonAt(const char *reason, int cx,
                                     int sectionY, int cz, bool hasSection);
 void ChunkDiagnosticsResetReasonLocked(void);
 void MarkGeneratedSectionAndNeighborsDirty(Chunk *chunk, int sectionY);
+void MarkCubeColumnBoundariesChanged(Chunk *chunk);
 ChunkLodLevel ChunkLodSanitize(ChunkLodLevel lod);
 bool ChunkSectionLodReady(const ChunkSection *section, ChunkLodLevel lod);
 void ChunkReleaseExactModels(ChunkSection *section);

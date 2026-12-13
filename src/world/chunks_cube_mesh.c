@@ -6,6 +6,47 @@
 
 #include <math.h>
 
+static bool OpaqueEdge(const ChunkSection *section, SurfaceCubeEdge edge)
+{
+    int side = edge == SURFACE_CUBE_U_PLUS || edge == SURFACE_CUBE_V_PLUS
+        ? CHUNK_SIZE - 1 : 0;
+    bool fixedX = edge == SURFACE_CUBE_U_MINUS || edge == SURFACE_CUBE_U_PLUS;
+    for (int i = 0; i < CHUNK_SIZE; i++) {
+        int x = fixedX ? side : i, z = fixedX ? i : side;
+        for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++) {
+            BlockType block = section->blocks[x][y][z];
+            if (block != BLOCK_STONE && !BlockUsesGreedyCubeMesh(block)) return false;
+        }
+    }
+    return true;
+}
+
+/* Arrival and eviction replace unknown cells (solid for exact face culling)
+ * with a known edge or vice versa. Only skip a sealed pair with no exposed
+ * AO corners. Edits and partial-section changes always invalidate normally. */
+void MarkCubeColumnBoundariesChanged(Chunk *chunk)
+{
+    for (int e = 0; e < 4; e++) {
+        SurfaceCubeChunkKey key;
+        SurfaceCubeEdge back;
+        if (!SurfaceCubeChunkNeighbor(chunk->cubeKey, e, &key, &back)) continue;
+        Chunk *neighbor = FindCubeChunk(key);
+        if (!neighbor) continue;
+        for (int i = 0; i < chunk->sectionCount; i++) {
+            ChunkSection *source = chunk->sections[i];
+            ChunkSection *target = ChunkGetSection(neighbor, source->sectionY, false);
+            if (!target) continue;
+            if (chunk->floraStructureCount == 0 &&
+                neighbor->floraStructureCount == 0 &&
+                neighbor->targetLod == CHUNK_LOD_EXACT && !target->dirty &&
+                (target->buriedEdges & (1u << back)) &&
+                ChunkSectionLodReady(target, CHUNK_LOD_EXACT) &&
+                OpaqueEdge(source, e) && OpaqueEdge(target, back)) continue;
+            MarkSectionDirty(target);
+        }
+    }
+}
+
 /* Each column of the snapshot crosses at most three sections. Resolve each
  * vertical span once, including known air that has no allocated section. */
 static void CopyBoundarySpan(SurfaceBoundarySnapshot *snapshot,

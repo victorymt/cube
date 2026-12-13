@@ -36,6 +36,7 @@ typedef struct ChunkSection {
     double dirtySinceMs;
     bool hasModel;
     bool exactModelReady;
+    unsigned char buriedEdges;
     uint32_t exactModelStamp;
     bool hasLodModel;
     bool lodModelReady;
