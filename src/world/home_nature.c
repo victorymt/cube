@@ -222,9 +222,13 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
                      const unsigned char *volumes, const SurfaceBoundarySnapshot *boundary)
 {
     if (!variants[0] || sectionY < 0 || key.bodyId || !seed || !mesh->vertexCount) return 0;
+    // Keep multi-cell props inside this snapshot, including both ends of
+    // fallen timber. A cell selected earlier in scan order always wins.
+    bool occupied[CHUNK_SIZE][CHUNK_SIZE] = {0};
     Placement list[CHUNK_SIZE*CHUNK_SIZE];
     int count = 0, additional = 0;
     for (int x = 0; x < CHUNK_SIZE; x++) for (int z = 0; z < CHUNK_SIZE; z++) {
+        if (occupied[x][z]) continue;
         int u = key.u * CHUNK_SIZE + x, v = key.v * CHUNK_SIZE + z;
         uint32_t h = Scatter(seed, key.face, u, v);
         unsigned family;
@@ -273,13 +277,18 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
             NatureKind kind = root ? ROOT : Woodland(family, distance == 0,
                                                       slope || Stone(block), damp, h);
             if (Stone(block) && kind == MOSS) kind = SCREE;
-            if (kind == LOG && (!nearby || blocks[x-dx][y][z-dz] != block ||
+            if (kind == LOG && (!nearby || occupied[x-dx][z-dz] || occupied[x+dx][z+dz] ||
+                (volumes && (volumes[((x-dx)*SURFACE_SECTION_HEIGHT+above)*CHUNK_SIZE+z-dz] ||
+                             volumes[((x+dx)*SURFACE_SECTION_HEIGHT+above)*CHUNK_SIZE+z+dz])) ||
+                blocks[x-dx][y][z-dz] != block ||
                 blocks[x+dx][y][z+dz] != block || blocks[x-dx][above][z-dz] ||
                 blocks[x+dx][above][z+dz])) kind = BRANCH;
             if (coast) kind = Coast(block, family, distance == 0, water > 0, h >> 8);
             if (block == BLOCK_SNOW) kind = BRANCH;
             if (!water && Stone(block) && nearby && distance == 0 && level < 32 &&
                 blocks[x+dx][y][z+dz] == BLOCK_AIR && !blocks[x+dx][above][z+dz]) kind = VINE;
+            if (kind == LOG) occupied[x-dx][z-dz] = occupied[x+dx][z+dz] = true;
+            occupied[x][z] = true;
             float yaw = angle * PI * .5f;
             const Prototype *model = &library[kind][(h >> 16) % variants[kind]];
             float scale = root ? .98f : .78f + .20f*(h >> 24)/255;

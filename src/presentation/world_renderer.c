@@ -592,7 +592,10 @@ static Texture2D MakeMaterialAtlas(bool normalMap)
 
 static void BindNatureMotion(Shader shader, const WorldLightingState *state)
 {
-    Vector4 params = {state->natureWind.x, state->natureWind.y, state->naturePhase, state->waveStrength};
+    // Surface wave strength eases on presentation frames, even while paused.
+    // Kelp needs both phase and amplitude to follow the simulation clock.
+    float drift = Clamp(Vector2LengthSqr(state->natureWind), 0, 1);
+    Vector4 params = {state->natureWind.x, state->natureWind.y, state->naturePhase, drift};
     SetShaderValue(shader, GetShaderLocation(shader, "natureMotion"), &params, SHADER_UNIFORM_VEC4);
 }
 
