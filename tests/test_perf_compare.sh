@@ -192,6 +192,53 @@ if "$tool" "$scratch/base" "$scratch/hidden" > /dev/null 2>&1; then
     fail 'mixed sample group accepted'
 fi
 
+# Distinguish a rejected input (2) from a regression (1) and a pass (0).
+expect_status() {
+    wanted=$1
+    shift
+    status=0
+    "$tool" "$@" >"$scratch/result" 2>&1 || status=$?
+    if [ "$status" != "$wanted" ]; then
+        fail "expected status $wanted, got $status for $*"
+    fi
+}
+
+for malformed in 1e 1.2.3 NaN -Inf; do
+    expect_status 2 "$scratch/base" "$scratch/better" --budget "cpu_draw_p95_ms=$malformed"
+    mkdir -p "$scratch/bad"
+    write_report "$scratch/bad/1.keyvalue" "$malformed"
+    expect_status 2 "$scratch/base" "$scratch/bad"
+    grep -q '1.keyvalue.*cpu_draw_p95_ms' "$scratch/result" || fail 'missing invalid report context'
+done
+expect_status 2 "$scratch/base" "$scratch/better" --metric cpu_draw_p95_ms --metric typo --fail-on-regression
+expect_status 2 "$scratch/one" "$scratch/better" --fail-on-regression
+write_report "$scratch/nogpu/2.keyvalue" 10.000
+expect_status 0 "$scratch/base" "$scratch/nogpu" --metric gpu_frame_p95_ms
+grep -q 'not comparable.*1/2' "$scratch/result" || fail 'partial metric silently compared'
+expect_status 2 "$scratch/base" "$scratch/nogpu" --metric gpu_frame_p95_ms --fail-on-regression
+
+# A stable baseline (repeated identical samples) has a measured spread of zero.
+write_report "$scratch/one/2.keyvalue" 10.000
+write_report "$scratch/one/3.keyvalue" 10.000
+expect_status 1 "$scratch/one" "$scratch/worse" --fail-on-regression
+expect_status 0 "$scratch/one" "$scratch/one" --fail-on-regression
+
+# Exact decimals, including scientific notation, must survive until the verdict.
+mkdir "$scratch/precise"
+write_report "$scratch/precise/1.keyvalue" 2e1
+write_report "$scratch/precise/2.keyvalue" 10.1501
+write_report "$scratch/precise/3.keyvalue" 9
+expect_status 1 "$scratch/base" "$scratch/precise" --fail-on-regression --budget cpu_draw_p95_ms=10.15
+grep -q 'cpu_draw_p95_ms.*10.1501.*regression.*11.000' "$scratch/result" || fail 'incorrect median, spread or rounded verdict'
+grep -q 'cpu_draw_p95_ms.*over budget' "$scratch/result" || fail 'rounded before checking budget'
+for report in "$scratch/precise"/*.keyvalue; do
+    printf 'drawXms=1\ndraw.ms=2\n' >>"$report"
+done
+expect_status 0 "$scratch/precise" "$scratch/precise" --metric draw.ms
+grep -q 'draw.ms *2.000' "$scratch/result" || fail 'metric lookup was not literal'
+echo 'draw.ms=3' >>"$scratch/precise/1.keyvalue"
+expect_status 2 "$scratch/precise" "$scratch/precise" --metric draw.ms
+
 if [ "$failures" -gt 0 ]; then
     printf 'test_perf_compare: %d failure(s)\n' "$failures" >&2
     exit 1

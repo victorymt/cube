@@ -1664,6 +1664,7 @@
       "trackCode": true,
       "anchors": [
         "scripts/perf-compare.sh",
+        "scripts/perf_compare.py",
         "tests/test_perf_compare.sh",
         "AGENTS.md"
       ],

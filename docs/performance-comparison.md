@@ -41,15 +41,12 @@ spread had already been forgotten.
 scripts/perf-compare.sh <baseline-dir> <candidate-dir> [options]
 ```
 
-Each directory is searched for `*.keyvalue` files that hold a perf metric, so a
-single run directory, a profile root with `<label>/run<N>/` beneath it, or a
-directory of archived reports all work. Every report on one side is one process
-sample, and the side's value is the median of those samples.
+The shell entry point uses Python 3 and its standard library. It searches each directory recursively for `scene-perf.keyvalue` and archived `*.keyvalue` files with `perf_version` or a frame or draw p95 field. Keep one workload per directory. Each file represents one process. The table compares medians.
 
 | Option | Effect |
 |---|---|
 | `--metric NAME` | limit the report to one metric (repeatable) |
-| `--budget NAME=VALUE` | add a budget column (repeatable) |
+| `--budget NAME=VALUE` | show a separate budget verdict (repeatable) |
 | `--fail-on-regression` | exit 1 when any metric regresses beyond the noise band |
 | `--label TEXT` | print a heading above the table |
 
@@ -61,9 +58,7 @@ scripts/perf-compare.sh \
 
 ## What it prints
 
-`baseline`, `spread`, `candidate`, `delta` and a verdict. The spread is maximum
-minus minimum over the baseline samples, which is what a handful of processes
-actually supports — not a standard deviation dressed up as one.
+`baseline` and `candidate` are medians. `spread` and `cand.spread` show the maximum minus the minimum on each side. The verdict compares `delta` (candidate minus baseline) with the baseline spread. `samples` gives the number of reports containing the metric over the total on each side. For example, `3/3,2/3` means one candidate report lacks that metric.
 
 | Verdict | Meaning |
 |---|---|
@@ -71,12 +66,9 @@ actually supports — not a standard deviation dressed up as one.
 | `regression` | the candidate is slower by more than the baseline spread |
 | `improvement` | the candidate is faster by more than the baseline spread |
 | `baseline is a single run; no variation to judge against` | one process proves nothing about noise |
-| `not comparable (missing on one side)` | a metric absent from one side is skipped, never treated as zero |
+| `not comparable (missing samples)` | at least one report lacks this metric, so the entire row is skipped |
 
-A delta equal to the spread counts as noise: the comparison is inclusive, so a
-change has to strictly exceed the known variation before it is called anything.
-The tests pin that boundary, because shifting it by an epsilon would otherwise go
-unnoticed.
+A delta equal to the spread counts as noise. Repeated identical baseline values give a measured spread of zero. A single baseline value gives no estimate of variation. The comparator uses decimal arithmetic before formatting results, including values in scientific notation.
 
 ## Budgets
 
@@ -85,14 +77,12 @@ unnoticed.
 a candidate 0.05 ms inside a budget whose spread is 0.15 ms has not shown that it
 is inside, and calling it a pass would repeat the mistake the tool exists to stop.
 
-## Limits
+## Exit codes and evidence
 
-A gate that could compare nothing refuses to report a pass: a mistyped `--metric`
-leaves every row not comparable, and exiting 0 there would look like a clean run.
-For the same reason `--budget` requires a number.
+| Code | Meaning |
+| --- | --- |
+| `0` | Report produced. With `--fail-on-regression`, no compared metric regressed. |
+| `1` | At least one compared metric regressed with `--fail-on-regression`. Budget verdicts are informational. |
+| `2` | Invalid input, including duplicate or malformed requested values. A gate also rejects mismatched modes, a single baseline run and missing samples for any requested metric or budget. |
 
-The tool compares two sets of reports. It does not decide which scene to run, how
-many runs are enough for a given effect size, or whether the metric being measured
-is the right one. `make test-perf-compare` covers the verdicts themselves; a run
-with fewer than three processes per side is reported as tentative rather than
-refused, because a quick look is still useful as long as it says what it is.
+A quick comparison with fewer than three runs on either side is tentative. Collect at least three independent runs per side for a performance claim. Run `make test-perf-compare` to check the verdicts and exit codes with synthetic reports.

@@ -17,7 +17,7 @@ Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-
 
 ## Developer tools
 
-On 2026-12-15 the [scene runner](docs/debug-dsl.md) replayed `volcano_menu` on Wayland with an extra assertion before its final exit. Both captures produced reports.
+On 2026-12-15 the [scene runner](docs/debug-dsl.md) replayed `volcano_menu` on Wayland with an extra assertion before its final exit. Both captures produced reports. The [performance comparator](docs/performance-comparison.md) passed the synthetic regression tests, including missing samples and zero baseline spread.
 
 ## Activation target
 
