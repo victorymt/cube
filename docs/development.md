@@ -1,0 +1,105 @@
+# Voxelcraft developer guide
+
+Run commands from the repository root. Start with the [player guide](../README.md#run) to launch a world. For code changes, check the [component boundaries](architecture-overview.md) and the [project instructions](../AGENTS.md).
+
+## Build options
+
+Run `make prerequisites` to see missing tools and the install command for your machine. Package lists live in [mk/deps.mk](../mk/deps.mk). `make` builds the game. `make run` also starts it. To inspect command-line options without starting a window, run `build/normal/voxelcraft --help`.
+
+The [Makefile](../Makefile) pins the raylib release and SHA-256 digest. [mk/raylib.mk](../mk/raylib.mk) verifies, patches and builds it with both GLFW display backends. The game links this static library even if a system copy is installed. See [ADR-001](decisions/ADR-001-vendored-raylib.md) for the rationale.
+
+For offline builds, copy the release tarball to `<BUILD_ROOT>/raylib/raylib-<RAYLIB_VERSION>.tar.gz` before running `make`. The checksum applies to local copies too. **`make clean` removes the managed build root, including the archive.** Keep a copy elsewhere if you need to rebuild offline.
+
+| Make variable | Default | Use |
+| --- | --- | --- |
+| `BUILD_ROOT` | `build` | Isolate the entire build, including raylib. |
+| `BUILD_VARIANT` | `normal` | Separate game and test objects for `normal`, `ci`, `sanitize` and `coverage` builds. Variants under one root share raylib. |
+| `RAYLIB_VERSION`, `RAYLIB_SHA256` | Pinned in the Makefile | Update together when changing the release. An empty digest disables verification for that build. |
+| `CC`, `CFLAGS`, `LDFLAGS` | See Makefile | Select the compiler and flags for the project. The raylib sub-build uses its own flags. |
+| `TEST_TIMEOUT_SECONDS`, `TEST_ENTITY_ECOLOGY_TIMEOUT_SECONDS` | `120`, `900` | Set the general per-binary timeout and the longer entity ecology timeout. |
+| `SANITIZER_LEAKS` | `1` | Set to `0` for a local sanitizer run under `ptrace` if leak detection cannot run. |
+| `CLEAN_ROOT` | `build/clean-root` | Parent of the temporary clean build. The target removes its own child directory and preserves existing files. |
+| `UV_CACHE_DIR` | uv default | Select a writable cache for the offline animal scenarios. |
+
+## Components and plugins
+
+[Module discovery](../mk/modules.mk) and the [component manifest](../mk/components.mk) map sources to archives under `build/<variant>/modules/`. Use `make component-world` for one archive or `make components` for all of them. Include `voxelcraft` when you also need the executable.
+
+```sh
+make -j4 voxelcraft plugins
+build/normal/voxelcraft --plugin-dir build/normal/plugins
+```
+
+Omit `--plugin-dir` to play without extensions. The [plugin guide](../plugins/README.md) covers the manifest, load order, lifecycle callbacks and versioned services. The [architecture tests](../tests/test_architecture.sh) check module placement, public headers and shared state.
+
+## Choosing tests
+
+Choose the smallest check that exercises the change. Add a focused regression test if the existing cases miss it. Test names come from [mk/tests.mk](../mk/tests.mk).
+
+| Change or goal | Command |
+| --- | --- |
+| Documentation only | `make check-docs` and `make docs-probe` when runtime names or commands change |
+| One module | `make test-one TEST=test_player_collision` with the relevant test name |
+| Player-visible behavior | Add the matching [graphics route](#graphics-and-scene-replay) |
+| Shared header, build graph, scheduling, save format or cross-module contract | `make test` |
+| Before merging or releasing | `make test-clean-root` |
+| Compiler checks, sanitizer suite and clean build together | `make test-ci` from a clean worktree |
+| Address and undefined behavior sanitizers | `make test-sanitize` |
+| Coverage | `make test-coverage` with `gcovr` for XML and HTML under `build/coverage/` |
+| Cross-system deterministic replay | `make test-simulation-replay` |
+| Probe location, DSL parser and performance comparison tools | `make test-probe-tool test-dsl-authority test-perf-compare` |
+
+`make release-check` cleans the build root, runs regular and sanitizer tests, rebuilds the Linux package and validates the archive and checksum. Find the versioned tarball and SHA-256 file under `dist/`. The package includes assets and the player README. Saves stay outside the archive.
+
+## Graphics and scene replay
+
+Use an active Hyprland session with a Wayland socket under `XDG_RUNTIME_DIR`. The default hidden run still needs the session GPU. Build first, then use [the scene runner](../scripts/run-scene.sh) to keep saves, settings, screenshots and traces in a separate directory.
+
+```sh
+make
+scripts/run-scene.sh --scene-file docs/visual/pine-bay-windmill.dsl
+```
+
+Inspect the printed run directory and its `manifest.txt`. The [windmill scene](visual/pine-bay-windmill.dsl) asserts window isolation. Keep it hidden. Use `--interactive` with a scene intended for manual exploration.
+
+| Scenario | Target |
+| --- | --- |
+| Short controls and rendering smoke test | `make test-debug-graphics-e2e` |
+| Chunk diagnostics and plugin reports | `make test-chunk-diagnostics-e2e` |
+| Polar movement | `make test-polar-e2e` |
+| Projected walls and decoration collisions | `make test-cube-vertical-geometry-e2e` and `make test-cube-decorative-collision-e2e` |
+| Surface transitions and rejected save headers | `make test-surface-topology-e2e` |
+| Fresh-process Homeworld restore and cell edits | `make test-cube-v30-reload-e2e` and `make test-v30-cell-reload-e2e` |
+| Combined gameplay and graphics suite | `make test-e2e` |
+
+For a custom scene, follow the [complete DSL example](debug-dsl.md#complete-example). Use `--debug-script PATH` for a file or `--debug-stdin` for a live session. Check [process lifetime](debug-dsl.md#process-and-stdin-lifetime) before combining them. The [DSL reference](debug-dsl.md) covers trace sampling, commands, typed fields and troubleshooting. Extend it alongside any new debug command.
+
+## Performance
+
+`build/normal/voxelcraft --perf --perf-report PATH` runs a deterministic route. `--perf-baseline PATH` checks a compatible report from the same window mode. Mesh bytes estimate raylib buffers. They do not measure driver VRAM. Use `make -s benchmark-chunks` for the [mesh benchmark](terrain-performance.md) in isolation.
+
+For a comparison, keep the renderer, site and workload fixed. Save three independent runs per side. Follow the [comparison procedure](performance-comparison.md) and select a matching [archived baseline](performance/README.md). When a counter needs more detail, use the [probe driver](../tools/probe/README.md) to verify the sampled location.
+
+## Homeworld assets
+
+The shipped GLB files work without Blender. The following commands regenerate both the editable Blender source and the runtime model. Save any manual changes to [nature.blend](../assets/models/homeworld/nature.blend) or [windmill.blend](../assets/models/homeworld/windmill.blend) first.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python assets/models/homeworld/build_nature.py
+python3 assets/models/homeworld/check_nature.py
+bash tests/test_home_nature_e2e.sh
+```
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python assets/models/homeworld/build_windmill.py
+make test-one TEST=test_windmill
+python3 tests/test_windmill_e2e.py
+```
+
+See the [landscape plan](../todo/12-natural-landscapes.md#风车复拍) for camera positions and comparison images.
+
+## Documentation and hooks
+
+`make hooks` installs the [pre-commit hook](../tools/git-hooks/pre-commit) in this clone. It checks the staged tree with `make check-docs`. Changes under `src/`, `mk/` or to the Makefile also trigger `make docs-probe` in a Wayland session. With `SKIP_DOCS_PROBE=1` or no session, the hook reports a skipped runtime check.
+
+Follow the [documentation rules](documentation-rules.md) when adding a page or resolving a stale document warning. Register the page in [doc-claims.json](doc-claims.json) and link it from the [documentation index](README.md) or the relevant topic index.

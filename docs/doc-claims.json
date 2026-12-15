@@ -14,7 +14,9 @@
   "indexes": [
     "README.md",
     "STATUS.md",
+    "docs/README.md",
     "docs/architecture/README.md",
+    "docs/performance/README.md",
     "todo/00-roadmap.md",
     "docs/documentation-rules.md"
   ],
@@ -102,6 +104,32 @@
         "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
         "date": "2026-11-13"
       }
+    },
+    "docs/README.md": {
+      "tier": "index",
+      "trackCode": false,
+      "anchors": ["docs", "todo/00-roadmap.md"],
+      "recipes": ["make check-docs"]
+    },
+    "docs/performance/README.md": {
+      "tier": "index",
+      "trackCode": false,
+      "anchors": ["docs/performance", "docs/performance-comparison.md"],
+      "recipes": ["make check-docs"]
+    },
+    "docs/development.md": {
+      "tier": "contract",
+      "trackCode": true,
+      "anchors": [
+        "Makefile",
+        "mk/deps.mk",
+        "mk/raylib.mk",
+        "mk/components.mk",
+        "plugins/manifest.mk",
+        "scripts/run-scene.sh",
+        "tools/git-hooks/pre-commit"
+      ],
+      "recipes": ["make check-docs"]
     },
     "docs/architecture/README.md": {
       "tier": "index",
