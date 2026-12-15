@@ -31,7 +31,11 @@ bool SurfaceContractSampleFromTerrain(
         .bathymetryMaterial = bathymetry.material,
         .biome = terrain->biome,
         .planetBiome = planetBiome,
-        .hasPlanetBiome = hasPlanetBiome
+        .hasPlanetBiome = hasPlanetBiome,
+        .riverCorridor = terrain->landform.kind == LANDFORM_RIVER ||
+                         terrain->landform.kind == LANDFORM_DRY_CHANNEL ||
+                         terrain->landform.kind == LANDFORM_FLOODPLAIN ||
+                         terrain->landform.kind == LANDFORM_TERRACE
     };
     return true;
 }

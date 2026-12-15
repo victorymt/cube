@@ -47,6 +47,8 @@ typedef struct SurfaceContractSample {
     Biome biome;
     PlanetBiome planetBiome;
     bool hasPlanetBiome;
+    bool woodedStand;  // Broad Homeworld tree cover, independent of individual roots.
+    bool riverCorridor;  // Channel, floodplain or river terrace, including dry beds.
 } SurfaceContractSample;
 
 typedef struct SurfaceCoverageCandidate {

@@ -22,7 +22,8 @@ typedef struct HorizonPoint {
     Vector3 planet;
     float ground, sea;
     Biome biome;
-    bool wet, rock;
+    bool wet, rock, wooded, river;
+    float slope;
     Vector3 normal;
 } HorizonPoint;
 
@@ -43,6 +44,7 @@ static HorizonGrid grids[2];
 static HorizonGrid *active, *pending;
 static uint64_t generation;
 static Vector3 lastOrigin;
+static uint64_t anchorId;
 
 void ResetSurfaceHorizon(void)
 {
@@ -120,6 +122,8 @@ static bool SampleGrid(HorizonGrid *grid, Vector3 origin,
             *point = (HorizonPoint){ .x = x, .z = z, .valid = true,
                 .planet = Vector3Scale(up, SURFACE_RADIUS_BLOCKS + (wet ? sea : ground)),
                 .ground = ground, .sea = sea, .biome = sample.biome, .wet = wet,
+                .wooded = sample.woodedStand, .river = sample.riverCorridor,
+                .slope = sample.slope,
                 .rock = sample.bathymetryMaterial == BATHYMETRY_MATERIAL_ROCK };
             if (wet) point->normal = up;
         }
@@ -183,10 +187,14 @@ static HorizonVertex Project(HorizonRing *ring, HorizonPoint *point,
     if (range <= radius*0.42f) return (HorizonVertex){ 0 };
     float diffuse = fmaxf(0, Vector3DotProduct(TerrainNormal(ring, point), sun));
     float daylight = Clamp(light->ambientStrength*0.58f + light->directStrength*diffuse*0.48f, 0.1f, 1);
-    Color base = ColorLerp(BLACK, WaterColor(point->sea - point->ground), daylight);
+
     float distance = sqrtf(range*range + (p.y-camera.y)*(p.y-camera.y));
     float haze = 1 - expf(-fmaxf(distance - light->fogStart, 0)*light->fogDensity);
-    Color color = ColorLerp(base, light->fogColor, haze);
+    Color color = { 0 };
+    if (point->wet) {
+        Color base = ColorLerp(BLACK, WaterColor(point->sea - point->ground), daylight);
+        color = ColorLerp(base, light->fogColor, haze);
+    }
     p.x += camera.x;
     p.z += camera.z;
     Vector3 datum = p;
@@ -225,27 +233,80 @@ static void EmitWall(Vector3 a, Vector3 b, float low, float high, Color color)
     rlVertex3f(a.x, a.y+low, a.z);
     rlVertex3f(b.x, b.y+low, b.z);
     rlVertex3f(b.x, b.y+high, b.z);
-    rlVertex3f(a.x, a.y+low, a.z);
-    rlVertex3f(b.x, b.y+high, b.z);
     rlVertex3f(a.x, a.y+high, a.z);
 }
 
-static Color LandColor(const HorizonPoint *source, float height)
+static Color LandColor(const HorizonPoint *source, float height, float grade, float detail)
 {
     if (source->rock) return (Color){ 115, 113, 108, 255 };
     if (source->biome == BIOME_SNOW || (source->biome == BIOME_MOUNTAIN && height >= 166))
         return (Color){ 222, 231, 231, 255 };
-    if (source->biome == BIOME_MOUNTAIN && height >= 126) return (Color){ 139, 137, 134, 255 };
-    if (source->biome == BIOME_DESERT || height <= source->sea+3) return (Color){ 210, 188, 136, 255 };
+    if (source->river) return grade > .28f ? (Color){ 140, 130, 111, 255 }
+                                           : (Color){ 112, 139, 72, 255 };
+    // Exposed strata on steep scarps, grass in shallow mountain saddles.
+    if ((source->biome == BIOME_MOUNTAIN && height + 4*detail >= 126) ||
+        grade > .78f + .22f*detail || source->slope > .85f) {
+        int bed = (int)height % 13;
+        return bed < 2 ? (Color){ 103, 106, 109, 255 } :
+               bed < 5 ? (Color){ 158, 151, 137, 255 } : (Color){ 133, 132, 129, 255 };
+    }
+    if (source->biome == BIOME_DESERT) return (Color){ 210, 188, 136, 255 };
     if (source->biome == BIOME_SWAMP) return (Color){ 94, 111, 65, 255 };
-    if (source->biome == BIOME_FOREST) return (Color){ 53, 109, 70, 255 };
+    if (source->wooded || source->biome == BIOME_FOREST) return (Color){ 79, 135, 67, 255 };
     return (Color){ 119, 161, 72, 255 };
 }
 
 static Color Lit(Color albedo, ReliefPoint p, float shade, Color fog)
 {
-    Color base = ColorLerp(BLACK, albedo, Clamp(p.daylight*shade, 0.1f, 1));
-    return ColorLerp(base, fog, p.haze);
+    float light = Clamp(p.daylight*shade, .1f, 1)*(1-p.haze);
+    return (Color){ albedo.r*light + fog.r*p.haze, albedo.g*light + fog.g*p.haze,
+                    albedo.b*light + fog.b*p.haze, 255 };
+}
+
+// Two visible sides and the cap of a distant crown. All offsets are
+// relative to the stepped surface, including the buried overlap skirt.
+static void CrownLayer(Vector3 p, Vector3 camera, float half, float low, float high,
+                       Color leaves, ReliefPoint light, Color fog)
+{
+    float dx = camera.x < p.x ? -half : half;
+    float dz = camera.z < p.z ? -half : half;
+    Vector3 front = { p.x+dx, p.y, p.z+dz };
+    Vector3 side = { p.x+dx, p.y, p.z-dz };
+    Vector3 end = { p.x-dx, p.y, p.z+dz };
+    EmitWall(front, side, low, high, Lit(leaves, light, .63f, fog));
+    EmitWall(front, end, low, high, Lit(leaves, light, .82f, fog));
+    Color cap = Lit(leaves, light, 1.12f, fog);
+    rlColor4ub(cap.r, cap.g, cap.b, 255);
+    rlVertex3f(front.x, p.y+high, front.z);
+    rlVertex3f(side.x, p.y+high, side.z);
+    rlVertex3f(end.x, p.y+high, side.z);
+    rlVertex3f(end.x, p.y+high, end.z);
+}
+
+static bool HasTree(const HorizonPoint *source, float y, int level, uint32_t noise)
+{
+    if (level >= COARSE_LEVEL || source->wet || source->rock || source->river ||
+        y <= source->sea+3 || y >= 166 || source->biome == BIOME_DESERT ||
+        (source->biome == BIOME_MOUNTAIN && y >= 126)) return false;
+    bool dense = source->wooded || source->biome == BIOME_FOREST;
+    unsigned threshold = dense ? 39 : 8;
+    return (noise & 255) < (threshold << level);
+}
+
+static void EmitTree(ReliefPoint center, Vector3 nw, Vector3 ne, Vector3 sw, Vector3 se,
+                     float y, int level, uint32_t noise, Vector3 camera, Color fog)
+{
+    // Jitter within the projected tile so the trunk follows its slope even
+    // across a cube edge. Avoid trees on collapsed seam triangles.
+    float u = .17f + ((noise >> 8) & 15)*.044f;
+    float v = .17f + ((noise >> 12) & 15)*.044f;
+    Vector3 p = Vector3Lerp(Vector3Lerp(nw, ne, u), Vector3Lerp(sw, se, u), v);
+    float h = 6 + ((noise >> 16) & 7);
+    float half = 1.2f + .38f*level + ((noise >> 20) & 3)*.23f;
+    Color leaves = noise & (1u << 19) ? (Color){ 38, 103, 74, 255 } : (Color){ 65, 120, 60, 255 };
+    CrownLayer(p, camera, .55f, y-.75f, y+2, (Color){ 85, 66, 47, 255 }, center, fog);
+    CrownLayer(p, camera, half, y+2, y+h*.69f, leaves, center, fog);
+    CrownLayer(p, camera, half*.52f, y+h*.69f, y+h, leaves, center, fog);
 }
 
 // At the change from four to two tiles, pairs of fine edge segments
@@ -255,68 +316,134 @@ static float EdgeTop(ReliefPoint a, ReliefPoint b, int index, int tiles, bool co
     return Top(Interpolate(a, b, coarse ? (index <= 2 ? .25f : .75f) : (index-.5f)/tiles));
 }
 
+// Cache only terrain properties. Position, fog, illumination and the inner
+// overlap skirt follow the camera each frame. The rolling slot is keyed by
+// the cell in the active tangent frame and by its snapped ring boundaries.
+typedef struct ReliefTile {
+    float height;
+    Color top, wall;
+    uint32_t tree;
+} ReliefTile;
+
+typedef struct ReliefPatch {
+    uint64_t anchor;
+    int x, z, edges;
+    ReliefTile tiles[MAX_TILES][MAX_TILES];
+    float west[MAX_TILES], north[MAX_TILES], east[MAX_TILES], south[MAX_TILES];
+} ReliefPatch;
+
+static ReliefPatch patches[LEVELS][SIDE-1][SIDE-1];
+
+static ReliefPatch *PreparePatch(HorizonVertex a, HorizonVertex b, HorizonVertex c,
+                                 HorizonVertex d, int level, int x, int z, int tiles)
+{
+    HorizonRing *ring = &active->rings[level];
+    int gx = ring->cx + x - HALF - 1, gz = ring->cz + z - HALF - 1;
+    ReliefPatch *patch = &patches[level][(unsigned)gz % (SIDE-1)][(unsigned)gx % (SIDE-1)];
+    int edges = (x == 1) | ((z == 1) << 1) | ((x == SIDE-1) << 2) | ((z == SIDE-1) << 3);
+    if (level+1 < LEVELS && ring[1].ready) edges |= 16;
+    if (patch->anchor == anchorId && patch->x == gx && patch->z == gz && patch->edges == edges)
+        return patch;
+    patch->anchor = anchorId;
+    patch->x = gx;
+    patch->z = gz;
+    patch->edges = edges;
+    bool seam = level == COARSE_LEVEL-1;
+    for (int k = 0; k < tiles; k++) {
+        patch->west[k] = EdgeTop(a.relief, c.relief, k+1, tiles, seam && x == 1);
+        patch->north[k] = EdgeTop(a.relief, b.relief, k+1, tiles, seam && z == 1);
+        patch->east[k] = EdgeTop(b.relief, d.relief, k+1, tiles, seam && x == SIDE-1);
+        patch->south[k] = EdgeTop(c.relief, d.relief, k+1, tiles, seam && z == SIDE-1);
+    }
+    uint32_t seed = (uint32_t)gx*73856093u ^ (uint32_t)gz*19349663u;
+    for (int j = 0; j < tiles; j++) {
+        float v = (j+.5f)/tiles;
+        ReliefPoint left = Interpolate(a.relief, c.relief, v);
+        ReliefPoint right = Interpolate(b.relief, d.relief, v);
+        for (int i = 0; i < tiles; i++) {
+            float u = (i+.5f)/tiles;
+            ReliefPoint center = Interpolate(left, right, u);
+            float dx = right.ground - left.ground;
+            float dz = Lerp(c.relief.ground-a.relief.ground, d.relief.ground-b.relief.ground, u);
+            float grade = fmaxf(fabsf(dx), fabsf(dz))/(STEP << level);
+            uint32_t noise = (seed + (unsigned)(j*tiles+i))*2654435761u;
+            noise ^= noise >> 16;
+            noise *= 2246822519u;
+            noise ^= noise >> 13;
+            float detail = (float)(noise >> 24)/255 - .5f;
+            if (center.ground > center.water + 2)
+                center.ground += detail*fminf(3.5f, grade*(STEP << level)*1.3f/tiles);
+            float y = Top(center), depth = center.water - center.ground;
+            Color base;
+            uint32_t tree = 0;
+            const HorizonPoint *source = v < .5f ? (u < .5f ? a.source : b.source)
+                                                  : (u < .5f ? c.source : d.source);
+            if (depth > .5f) base = WaterColor(depth);
+            else if (!source->river && !source->rock && source->biome != BIOME_SNOW &&
+                     y <= center.water + 3.5f + detail && grade < .78f) {
+                // Keep the sediment strip distinct from the adjacent upland.
+                base = (Color){ 220, 194, 131, 255 };
+            } else {
+                // Blend land colours alone. Mixing in wet corner colours
+                // smears the waterline across a whole hillside.
+                Color north = ColorLerp(LandColor(a.source, y, grade, detail),
+                                        LandColor(b.source, y, grade, detail), u);
+                Color south = ColorLerp(LandColor(c.source, y, grade, detail),
+                                        LandColor(d.source, y, grade, detail), u);
+                base = ColorLerp(north, south, v);
+                if (!(edges & 15) && grade < .45f && HasTree(source, y, level, noise)) tree = noise;
+                base = ColorLerp(BLACK, base, tree ? .75f : .93f + .14f*detail);
+            }
+            Color wall = ColorLerp(base, (Color){ 109, 101, 90, 255 }, .54f);
+            patch->tiles[j][i] = (ReliefTile){ y, base, wall, tree };
+        }
+    }
+    return patch;
+}
+
 static void EmitRelief(HorizonVertex a, HorizonVertex b, HorizonVertex c, HorizonVertex d,
-                       Color fog, int level, int x, int z)
+                       Color fog, int level, int x, int z, Vector3 camera)
 {
     if (a.source->wet && b.source->wet && c.source->wet && d.source->wet) {
-        Emit(a); Emit(c); Emit(d);
-        Emit(a); Emit(d); Emit(b);
+        Emit(a); Emit(c); Emit(d); Emit(b);
         return;
     }
     int tiles = level < COARSE_LEVEL ? MAX_TILES : MAX_TILES/2;
-    bool seam = level == COARSE_LEVEL-1;
+    ReliefPatch *patch = PreparePatch(a, b, c, d, level, x, z, tiles);
     ReliefPoint rows[2][MAX_TILES+1];
-    float previous[MAX_TILES];
-    // Stable in the grid frame while moving. A small variation in the
-    // rounding threshold breaks long parallel contour lines on slopes.
-    uint32_t seed = (uint32_t)a.source->x*73856093u ^ (uint32_t)a.source->z*19349663u;
     for (int j = 0; j <= tiles; j++) {
         float t = (float)j/tiles;
         ReliefPoint left = Interpolate(a.relief, c.relief, t);
         ReliefPoint right = Interpolate(b.relief, d.relief, t);
         ReliefPoint *row = rows[j%2], *prev = rows[1-j%2];
-        float west = 0;
         for (int i = 0; i <= tiles; i++) {
             row[i] = Interpolate(left, right, (float)i/tiles);
             if (!i || !j) continue;
             ReliefPoint nw = prev[i-1], ne = prev[i], sw = row[i-1], se = row[i];
-            ReliefPoint north = Interpolate(nw, ne, .5f), south = Interpolate(sw, se, .5f);
-            ReliefPoint center = Interpolate(north, south, .5f);
-            uint32_t noise = (seed + (unsigned)(j*tiles+i))*2654435761u;
-            noise ^= noise >> 16;
-            noise *= 2246822519u;
-            float detail = (float)(noise >> 24)/255 - .5f;
-            float relief = fabsf(nw.ground - se.ground) + fabsf(ne.ground - sw.ground);
-            if (center.ground > center.water + 2)
-                center.ground += detail*fminf(2.5f, relief*.65f);
-            float y = Top(center);
-            const HorizonPoint *source = j <= tiles/2 ? (i <= tiles/2 ? a.source : b.source)
-                                                       : (i <= tiles/2 ? c.source : d.source);
-            float depth = center.water - center.ground;
-            Color base = depth > .5f ? WaterColor(depth) : LandColor(source, y);
-            float variation = depth > .5f ? 1 : .96f + .18f*detail;
-            Color top = Lit(base, center, variation, fog);
+            ReliefPoint center = { .daylight = (nw.daylight+ne.daylight+sw.daylight+se.daylight)*.25f,
+                                   .haze = (nw.haze+ne.haze+sw.haze+se.haze)*.25f };
+            ReliefTile tile = patch->tiles[j-1][i-1];
+            float y = tile.height;
+            Color top = Lit(tile.top, center, 1, fog);
             rlColor4ub(top.r, top.g, top.b, 255);
             rlVertex3f(nw.base.x, nw.base.y+y, nw.base.z);
             rlVertex3f(sw.base.x, sw.base.y+y, sw.base.z);
             rlVertex3f(se.base.x, se.base.y+y, se.base.z);
-            rlVertex3f(nw.base.x, nw.base.y+y, nw.base.z);
-            rlVertex3f(se.base.x, se.base.y+y, se.base.z);
             rlVertex3f(ne.base.x, ne.base.y+y, ne.base.z);
-            // At a lattice boundary both patches meet at the same edge
-            // midpoint height, including collapsed edges between rings.
-            Color wall = ColorLerp(base, (Color){ 109, 101, 90, 255 }, .65f - .48f*center.haze);
-            Color sideX = Lit(wall, center, .68f + .3f*center.haze, fog);
-            Color sideZ = Lit(wall, center, .82f + .17f*center.haze, fog);
-            float westY = i > 1 ? west : EdgeTop(a.relief, c.relief, j, tiles, seam && x == 1);
-            float northY = j > 1 ? previous[i-1] : EdgeTop(a.relief, b.relief, i, tiles, seam && z == 1);
-            EmitWall(nw.base, sw.base, y, westY, sideX);
-            EmitWall(nw.base, ne.base, y, northY, sideZ);
-            if (i == tiles) EmitWall(ne.base, se.base, y,
-                EdgeTop(b.relief, d.relief, j, tiles, seam && x == SIDE-1), sideX);
-            if (j == tiles) EmitWall(sw.base, se.base, y,
-                EdgeTop(c.relief, d.relief, i, tiles, seam && z == SIDE-1), sideZ);
-            west = previous[i-1] = y;
+            if (tile.tree) EmitTree(center, nw.base, ne.base, sw.base, se.base,
+                                    y, level, tile.tree, camera, fog);
+            float west = i > 1 ? patch->tiles[j-1][i-2].height : patch->west[j-1];
+            float north = j > 1 ? patch->tiles[j-2][i-1].height : patch->north[i-1];
+            if (west != y || (i == tiles && patch->east[j-1] != y)) {
+                Color side = Lit(tile.wall, center, .68f + .3f*center.haze, fog);
+                EmitWall(nw.base, sw.base, y, west, side);
+                if (i == tiles) EmitWall(ne.base, se.base, y, patch->east[j-1], side);
+            }
+            if (north != y || (j == tiles && patch->south[i-1] != y)) {
+                Color side = Lit(tile.wall, center, .82f + .17f*center.haze, fog);
+                EmitWall(nw.base, ne.base, y, north, side);
+                if (j == tiles) EmitWall(sw.base, se.base, y, patch->south[i-1], side);
+            }
         }
     }
 }
@@ -337,6 +464,7 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
         Vector3DistanceSqr(view.origin, lastOrigin) > 64*64) {
         ResetSurfaceHorizon();
         active = StartGrid(grids, view);
+        anchorId++;
         generation = WorldCurrentGeneration();
     } else if (!pending && travel > 512*512) {
         // Keep the old plane sliding while the next anchor fills in. Only
@@ -348,6 +476,7 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
     SampleGrid(active, view.origin, contract, &budget);
     if (pending && SampleGrid(pending, view.origin, contract, &budget)) {
         active = pending;
+        anchorId++;
         pending = NULL;
     }
     float radius = (float)distanceChunks * CHUNK_SIZE;
@@ -394,11 +523,11 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
                 if (!drawing) {
                     rlDrawRenderBatchActive();
                     rlDisableBackfaceCulling();
-                    rlBegin(RL_TRIANGLES);
+                    rlBegin(RL_QUADS);
                     PerfRecordDrawCall(PERF_DRAW_SOLID);
                     drawing = true;
                 }
-                EmitRelief(prev[i-1], prev[i], row[i-1], row[i], lighting->fogColor, level, i, j);
+                EmitRelief(prev[i-1], prev[i], row[i-1], row[i], lighting->fogColor, level, i, j, camera);
             }
         }
     }

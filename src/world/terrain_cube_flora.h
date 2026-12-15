@@ -14,6 +14,9 @@ typedef struct TerrainCubeHomeTree {
     HomeTreeShapeBounds bounds;
 } TerrainCubeHomeTree;
 
+// Broad stand density only. Individual trees still require a suitable substrate and spacing.
+bool TerrainCubeWoodedStand(const TerrainCubeColumn *column, uint32_t seed);
+
 // Resolves the complete deterministic home-tree decision for one canopy root.
 // The root's radial component is ignored; rootAddress.radial in the result is
 // the first trunk block. This performs biome, soil, density and spacing checks.

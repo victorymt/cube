@@ -4,6 +4,7 @@
 #include "world/chunks.h"
 #include "world/chunks_internal.h"
 #include "world/surface_contract_factory.h"
+#include "world/surface_contract_internal.h"
 #include "world/surface_topology.h"
 #include "world/world_cube.h"
 #include "world/world_surface_snapshot.h"
@@ -175,6 +176,9 @@ static void AssertWorldCellFacade(const SurfaceContract *contract,
     assert(worldSample.seaLevel == directSample.seaLevel);
     assert(worldSample.waterSurface == directSample.waterSurface);
     assert(worldSample.slope == directSample.slope);
+    assert(worldSample.woodedStand == directSample.woodedStand);
+    assert(worldSample.riverCorridor == directSample.riverCorridor);
+    if (expectedPlanetBiome || directSample.waterDepth) assert(!directSample.woodedStand);
     assert(worldSample.seabedY == directSample.seabedY);
     assert(worldSample.waterDepth == directSample.waterDepth);
     assert(worldSample.bathymetryZone == directSample.bathymetryZone);
@@ -598,8 +602,22 @@ static void TestMixedPolicyAndTransaction(void)
     SurfaceContractRelease(planetContract);
 }
 
+static void AssertRiverCorridor(void)
+{
+    SurfaceTerrainSample terrain = { .elevation = 95, .seaLevel = 80 };
+    for (int k = LANDFORM_UPLAND; k <= LANDFORM_TERRACE; ++k) {
+        terrain.landform.kind = (LandformKind)k;
+        SurfaceContractSample sample;
+        assert(SurfaceContractSampleFromTerrain(&terrain, false, PLANET_BIOME_PLAINS, &sample));
+        assert(sample.riverCorridor == (k == LANDFORM_RIVER || k == LANDFORM_DRY_CHANNEL ||
+                                        k == LANDFORM_FLOODPLAIN || k == LANDFORM_TERRACE));
+        assert(!sample.waterDepth && !sample.woodedStand);
+    }
+}
+
 int main(void)
 {
+    AssertRiverCorridor();
     TestAddressIdentity();
     TestLegacyContract();
     TestCubeContract();

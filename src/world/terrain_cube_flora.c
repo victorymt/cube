@@ -32,7 +32,7 @@ static uint32_t CubeFloraHash(SurfaceAddress root, uint32_t salt,
 
 /* Broad stands follow spherical coordinates, independent of the face and
  * chunk that happens to be generating a branch or understory cell. */
-static bool WoodedStand(const TerrainCubeColumn *column, uint32_t seed)
+bool TerrainCubeWoodedStand(const TerrainCubeColumn *column, uint32_t seed)
 {
     const SurfaceTerrainSample *s = &column->terrain;
     float limit;
@@ -54,7 +54,7 @@ static bool StandRoot(const TerrainCubeColumn *column, uint32_t seed, uint32_t h
     if (biome == BIOME_MOUNTAIN && hash % 149u == 0) return true;
     if (biome == BIOME_PLAINS && hash % 131u == 0) return true;
     if (biome == BIOME_FOREST && hash % 47u == 0) return true;
-    return (hash % 47u == 0 || hash % 67u == 0) && WoodedStand(column, seed);
+    return (hash % 47u == 0 || hash % 67u == 0) && TerrainCubeWoodedStand(column, seed);
 }
 
 static int HomeTreeCrownRadius(FloraTaxonId taxonId)
@@ -273,7 +273,7 @@ static BlockType StandCover(const TerrainCubeColumn *column, BlockType substrate
                             uint32_t seed, uint32_t hash)
 {
     const SurfaceTerrainSample *s = &column->terrain;
-    if (substrate != BLOCK_GRASS || !WoodedStand(column, seed))
+    if (substrate != BLOCK_GRASS || !TerrainCubeWoodedStand(column, seed))
         return TerrainHomeGroundCover(s, substrate, hash);
 
     float patch = TerrainDirectionalNoise(seed, column->direction, .064f, 983u);

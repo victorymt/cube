@@ -1,0 +1,33 @@
+Selected sites: performance only. Full G4 capture coverage was not checked.
+perf-compare: baseline  3 report(s) under docs/performance/landscape-2026-12-15/baseline/side
+perf-compare: candidate 3 report(s) under docs/performance/landscape-2026-12-15/candidate/side
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                4.042     0.063        3.521     -0.521  improvement            0.008  3/3,3/3
+cpu_update_p95_ms               1.618     0.017        1.613     -0.005  within noise           0.002  3/3,3/3
+cpu_draw_p95_ms                 2.450     0.045        1.923     -0.527  improvement            0.016  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                1.598     0.002        1.553     -0.045  improvement            0.007  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 49319760.000     0.000 47770464.000 -1549296.000  improvement            0.000  3/3,3/3
+process_peak_rss_bytes   489631744.000 17944576.000 489086976.000 -544768.000  within noise     3330048.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 0 regression(s)
+
+perf-compare: baseline  3 report(s) under docs/performance/landscape-2026-12-15/baseline/high
+perf-compare: candidate 3 report(s) under docs/performance/landscape-2026-12-15/candidate/high
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                4.408     0.047        3.948     -0.460  improvement            0.293  3/3,3/3
+cpu_update_p95_ms               1.890     0.012        1.885     -0.005  within noise           0.101  3/3,3/3
+cpu_draw_p95_ms                 2.556     0.039        2.095     -0.461  improvement            0.193  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                2.263     0.030        2.337      0.074  regression             0.169  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 58710288.000     0.000 56748888.000 -1961400.000  improvement            0.000  3/3,3/3
+process_peak_rss_bytes   503095296.000 7573504.000 502210560.000 -884736.000  within noise     2842624.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 1 regression(s)
+
+side	PASS
+high	PASS

@@ -48,6 +48,11 @@ def verify(root):
     slope = frames[1].crop((40, 370, 310, 460)).convert('L')
     rows = ImageChops.difference(slope.crop((0, 1, 270, 90)), slope.crop((0, 0, 270, 89)))
     assert sum(rows.histogram()[10:]) > 1000, 'missing rock terraces'
+    # The far bank lies beyond the streamed chunks. Plain grass alone
+    # leaves this region without the dark greens of the canopy.
+    crowns = frames[1].crop((585, 350, 730, 390))
+    canopy = (crowns.getpixel((x, y)) for y in range(crowns.height) for x in range(crowns.width))
+    assert sum(g > r + 17 and g > b + 3 and r < 130 for r, g, b in canopy) > 250, 'missing far woodland'
     shore = frames[1].crop((580, 392, 689, 426))
     pixels = [shore.getpixel((x, y)) for y in range(shore.height) for x in range(shore.width)]
     assert sum(r > b + 18 and g > b + 15 for r, g, b in pixels) > 80, 'missing sand'

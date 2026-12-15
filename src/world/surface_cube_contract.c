@@ -8,6 +8,7 @@
 #include "world/surface_cube.h"
 #include "world/surface_pose.h"
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_flora.h"
 #include "world/world_cube.h"
 
 #include <stdlib.h>
@@ -385,9 +386,12 @@ static bool CubeSampleAt(const SurfaceContract *contract,
         TerrainCubeContextSnapshot(cube->context);
     bool planet = snapshot &&
         snapshot->context.kind == WORLD_SURFACE_PLANET;
-    return SurfaceContractSampleFromTerrain(
-        &column.terrain, planet,
-        planet ? column.planet.biome : PLANET_BIOME_PLAINS, outSample);
+    if (!SurfaceContractSampleFromTerrain(&column.terrain, planet,
+        planet ? column.planet.biome : PLANET_BIOME_PLAINS, outSample)) return false;
+    outSample->woodedStand = snapshot && snapshot->context.kind == WORLD_SURFACE_HOME &&
+        TerrainCubeContextMode(cube->context) == TERRAIN_VARIED && !outSample->waterDepth &&
+        TerrainCubeWoodedStand(&column, snapshot->context.seed);
+    return true;
 }
 
 static SurfaceRegionHandle CubeRegionForAddress(

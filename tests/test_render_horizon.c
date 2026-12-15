@@ -17,7 +17,9 @@ static uint64_t generation = 1;
 static int samples, vertices, draws;
 static unsigned faces;
 static bool drawing, twoSided, coastline;
-static int walls;
+static int walls, crowns;
+static uint64_t brightness;
+static bool trees, river;
 static Matrix projection = { .m15 = 1 };
 Matrix rlGetMatrixProjection(void) { return projection; }
 Matrix rlGetMatrixModelview(void) { return MatrixIdentity(); }
@@ -37,7 +39,8 @@ bool SurfaceContractSampleAt(const SurfaceContract *contract, SurfaceAddress a,
     assert(SurfaceAddressIsValid(a) && a.bodyId == world.bodyId);
     faces |= 1u << a.face;
     samples++;
-    *out = (SurfaceContractSample){ .elevation = 90, .seaLevel = 80, .biome = BIOME_FOREST };
+    *out = (SurfaceContractSample){ .elevation = 90, .seaLevel = 80, .biome = trees ? BIOME_PLAINS : BIOME_DESERT,
+        .woodedStand = trees, .riverCorridor = river };
     if (coastline && a.face == SURFACE_FACE_POS_X) {
         *out = (SurfaceContractSample){ .elevation = 60, .seaLevel = 80,
             .waterDepth = 20, .waterSurface = 81 };
@@ -48,18 +51,20 @@ void PerfRecordDrawCall(PerfDrawKind kind) { assert(kind == PERF_DRAW_SOLID); dr
 void rlDrawRenderBatchActive(void) { assert(!drawing); }
 void rlDisableBackfaceCulling(void) { twoSided = true; }
 void rlEnableBackfaceCulling(void) { twoSided = false; }
-void rlBegin(int mode) { assert(!drawing && mode == RL_TRIANGLES); drawing = true; }
+void rlBegin(int mode) { assert(!drawing && mode == RL_QUADS); drawing = true; }
 void rlEnd(void) { assert(drawing); drawing = false; }
 void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a)
 {
     assert(r && g && b && a == 255);
+    brightness += r + g + b;
 }
 void rlVertex3f(float x, float y, float z)
 {
     assert(drawing && twoSided && isfinite(x) && isfinite(y) && isfinite(z));
-    assert(y < 91);
+    assert(y < 104);
+    if (y >= 91) crowns++;
     static Vector3 first;
-    if (vertices % 3 == 0) first = (Vector3){ x, y, z };
+    if (vertices % 4 == 0) first = (Vector3){ x, y, z };
     else if (first.x == x && first.z == z && fabsf(first.y-y) >= 1) walls++;
     vertices++;
 }
@@ -91,8 +96,17 @@ int main(void)
     camera.x += 2;
     DrawSurfaceHorizon(camera, 8, &light);
     assert(samples == initialSamples && draws == oldDraws+1);
-    assert(vertices > 20000 && vertices % 6 == 0);
+    assert(vertices > 20000 && vertices % 4 == 0);
     int allVertices = vertices;
+    // Reusing a patch must keep the illumination dynamic.
+    brightness = vertices = 0;
+    DrawSurfaceHorizon(camera, 8, &light);
+    uint64_t day = brightness;
+    brightness = vertices = 0;
+    light.ambientStrength = .25f;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(vertices == allVertices && brightness < day && samples == initialSamples);
+    light.ambientStrength = .7f;
     // Restrict the clip volume to one side of the camera in world space.
     projection = (Matrix){ .m0 = 1.0f/512, .m12 = 1.0f - camera.x/512, .m15 = 1 };
     vertices = 0;
@@ -118,7 +132,24 @@ int main(void)
         assert(samples - before <= 80 && vertices > 20000);
     }
     assert(samples >= 2*initialSamples);
-    assert(!walls);
+    assert(!walls && !crowns);
+    // A stand on the plains extends above the original cap. The same
+    // sampled ground in a river corridor must not sprout any crowns.
+    trees = true;
+    for (int pass = 0; pass < 2; pass++) {
+        river = pass != 0;
+        ResetSurfaceHorizon();
+        for (int i = 0; i < 60; i++) DrawSurfaceHorizon(camera, 8, &light);
+        crowns = vertices = 0;
+        DrawSurfaceHorizon(camera, 8, &light);
+        assert(river ? crowns == 0 : crowns > 100);
+        int count = crowns;
+        crowns = vertices = 0;
+        DrawSurfaceHorizon(camera, 8, &light);
+        assert(crowns == count);
+    }
+    river = trees = false;
+    walls = 0;
     // A sea/land boundary must have actual vertical faces. The old smooth
     // horizon drew the entire coast as sloping triangles.
     coastline = true;

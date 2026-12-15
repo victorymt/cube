@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Pine Bay woodland and riverbanks.** The [comparison](docs/visual/pine-bay-landscape.jpg) pairs the previous terrain on the left with the updated ridge, cube edge, coast and [river outlet](docs/visual/pine-bay-river.dsl) on the right. The horizon uses the same broad woodland pattern as local trees. Individual distant crowns are estimates. The renderer caches terrain heights and materials while updating fog, light and projection each frame. The [replay](tests/test_distant_terrain_e2e.py) checks for woodland across the bay and a distinct sand strip beside water.
+
 **Pine Bay cliffs and shorelines.** The [same-camera comparison](docs/visual/pine-bay-voxels.jpg) shows the old view on the left and the new one on the right. The middle row shows the rock bands on the right headland. Coarse chunks preserve individual column heights and merge matching exposed rock layers. Beyond those chunks, the renderer estimates steps and shoreline materials from the existing five sampling grids. Distant steps have no collision or editable blocks. The [replay](tests/test_distant_terrain_e2e.py) checks for rock terraces and sand next to water across the bay.
 
 **Pine Bay cloud flight.** The [comparison](docs/visual/pine-bay-cloud-flight.jpg) shows the previous sky on the left and the updated sky on the right. The [flight test](tests/test_cloud_flight_e2e.py) checks for a lingering white band in clear skies and horizontal stripes inside cumulus, then checks the view above the clouds and in rain.
@@ -22,15 +24,20 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
-| Terrain detail | [Three runs per version](docs/performance/voxels-2026-12-15/comparison.txt) exceeded relative CPU frame and mesh memory budgets at both sites. Only the high view had a CPU increase larger than baseline variation. | Reduce repeated work on distant tiles and measure the cost of exposed walls separately. |
+| Terrain detail | Both sites passed the [comparison with the previous build](docs/performance/landscape-2026-12-15/comparison.txt). CPU frame p95 and peak mesh estimates still exceeded [the budgets before stepped terrain](docs/performance/landscape-2026-12-15/original.txt). The coastal CPU difference fell within the original variation. | Check the remaining cost of exposed walls and repeat the high view GPU measurement. |
 | Landmark expansion | Corner upload p95 exceeded the relative budget in both runs. The second difference fell within baseline variation. | Compare upload batches at the corner. The final capture had no landmark draws. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
 
-The [coast](docs/performance/voxels-2026-12-15/candidate/side/scene.dsl) and [high view](docs/performance/voxels-2026-12-15/candidate/high/scene.dsl) ran in hidden 1280×720 Wayland windows on a [Ryzen 9 7845HX](docs/performance/voxels-2026-12-15/environment) and [RTX 5060 Laptop GPU](docs/performance/voxels-2026-12-15/gpu.csv). At effective distance 12 the high view's CPU frame p95 rose from 3.203 to 4.380 ms, with three-run ranges of 0.064 and 0.067 ms. Estimated peak mesh sizes rose from 36.31 to 58.71 MB there and from 35.52 to 49.32 MB on the coast at effective distance 10. Mesh sizes were identical across repeats for each build and site.
+The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and [high view](docs/performance/landscape-2026-12-15/candidate/high/scene.dsl) ran in hidden 1280×720 Wayland windows on a [Ryzen 9 7845HX](docs/performance/landscape-2026-12-15/environment) and [RTX 5060 Laptop GPU](docs/performance/landscape-2026-12-15/gpu.csv). Each build ran three times per site in [alternating order](docs/performance/landscape-2026-12-15/order). Values below are medians with the maximum minus minimum in parentheses, comparing the first stepped horizon with the woodland update. Mesh estimates exclude the terrain cache. Process peak RSS differences fell within baseline variation.
+
+| Site and effective distance | CPU frame p95 in ms | GPU frame p95 in ms | Estimated mesh peak in MB |
+| --- | --- | --- | --- |
+| Coast, 10 | 4.042 (0.063) → 3.521 (0.008) | 1.598 (0.002) → 1.553 (0.007) | 49.32 (0) → 47.77 (0) |
+| High, 12 | 4.408 (0.047) → 3.948 (0.293) | 2.263 (0.030) → 2.337 (0.169) | 58.71 (0) → 56.75 (0) |
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 81 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 82 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

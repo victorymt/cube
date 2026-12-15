@@ -950,7 +950,10 @@ two chunks, capped at 12. On Varied Homeworld, five nested grids sample
 the generated surface at strides of 8, 16, 32, 64 and 128 blocks. The
 outer grid spans 2,048 blocks on either side of its centre in the tangent
 plane. Curvature, intervening terrain and weather limit the visible range.
-Only the local chunks show individual trees and player edits.
+The inner three grids estimate woodland silhouettes using the same stand
+pattern as nearby vegetation. Individual tree positions, collisions and
+player edits come from local chunks. The [river replay](visual/pine-bay-river.dsl)
+checks a wet river cell and records four views of the outlet.
 
 Run `python3 tests/test_distant_terrain_e2e.py` to replay the
 [Pine Bay skyline](visual/pine-bay-distance.dsl) at both distance settings,
