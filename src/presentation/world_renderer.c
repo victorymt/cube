@@ -44,6 +44,7 @@ typedef struct WorldRendererResources {
     Shader surfaceShader;
     Shader waterShader;
     Shader shadowShader;
+    Shader horizonShader;
     Texture2D materialAtlas;
     Texture2D normalAtlas;
     RenderTexture2D shadowTarget;
@@ -132,6 +133,12 @@ static const char *worldVertexShader =
     "    float n = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));\n" \
     "    if ((n < lodCoverage.x) != (lodCoverage.y > 0.0)) discard;\n" \
     "}\n"
+
+static const char *horizonFragmentShader =
+    "#version 330\n"
+    LOD_COVERAGE_GLSL
+    "in vec4 fragColor; out vec4 finalColor;\n"
+    "void main() { applyLodCoverage(); finalColor = fragColor; }\n";
 
 static const char *worldFragmentShader =
     "#version 330\n"
@@ -739,6 +746,7 @@ void WorldRendererShutdown(void)
     UnloadWorldShader(resources.surfaceShader);
     UnloadWorldShader(resources.waterShader);
     UnloadWorldShader(resources.shadowShader);
+    UnloadWorldShader(resources.horizonShader);
     resources = (WorldRendererResources){ 0 };
 }
 
@@ -756,6 +764,7 @@ bool WorldRendererInit(GraphicsQuality quality)
                                                   waterFragmentShader);
     resources.shadowShader = LoadShaderFromMemory(shadowVertexShader,
                                                    shadowFragmentShader);
+    resources.horizonShader = LoadShaderFromMemory(NULL, horizonFragmentShader);
     ConfigureShaderLocations(&resources.surfaceShader);
     ConfigureShaderLocations(&resources.shadowShader);
     ConfigureShaderLocations(&resources.waterShader);
@@ -1009,6 +1018,18 @@ void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass)
     ReleaseSurfaceBindings();
     Vector2 coverage = { exactFraction, (float)pass };
     SetShaderValue(shader, GetShaderLocation(shader, "lodCoverage"), &coverage, SHADER_UNIFORM_VEC2);
+}
+
+bool WorldRendererBeginHorizonFade(float fraction, bool incoming)
+{
+    Shader shader = resources.horizonShader;
+    if (!shader.id) return false;
+    int location = GetShaderLocation(shader, "lodCoverage");
+    if (location < 0) return false;
+    Vector2 coverage = { fraction, incoming ? 1 : -1 };
+    BeginShaderMode(shader);
+    SetShaderValue(shader, location, &coverage, SHADER_UNIFORM_VEC2);
+    return true;
 }
 
 void WorldRendererBeginSurfaceBatch(void)

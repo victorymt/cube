@@ -43,6 +43,8 @@ void WorldRendererBeginSurfaceBatch(void);
 void WorldRendererEndSurfaceBatch(void);
 // Positive selects exact fragments, negative selects coarse, zero resets.
 void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass);
+// Pair a successful call with EndShaderMode after flushing horizon quads.
+bool WorldRendererBeginHorizonFade(float fraction, bool incoming);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,

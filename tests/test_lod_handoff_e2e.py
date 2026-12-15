@@ -12,8 +12,9 @@ def verify(root):
     assert len(reports) == 72, root
     positions, changes = [], []
     # Three clumps which used to change from narrow proxies to full crowns
-    # in one frame. Ignore moving foreground leaves and the water highlights.
-    boxes = [(540, 341, 610, 396), (303, 350, 378, 393), (450, 326, 563, 363)]
+    # in one frame. The last box follows the distant island, away from birds over the ridge.
+    boxes = [(540, 341, 610, 396), (303, 350, 378, 393), (450, 326, 563, 363),
+             (566, 195, 690, 231)]
     last = None
     for path in reports:
         info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
@@ -24,8 +25,9 @@ def verify(root):
             assert frame.size == (960, 540)
             current = frame.convert('L').filter(ImageFilter.BoxBlur(2))
         if last is not None:
-            # Suppress individual texels and retain abrupt changes over an
-            # entire crown. The unblended replay peaks at 52–58 luminance units.
+            # Suppress individual texels and retain abrupt changes over a
+            # crown or headland. The old flight peaks at 52–58 for crowns
+            # and 45 for the island when the horizon rings move.
             delta = ImageChops.difference(current, last).filter(ImageFilter.BoxBlur(3))
             for box in boxes:
                 peak = delta.crop(box).getextrema()[1]

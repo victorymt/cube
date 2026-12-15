@@ -3,6 +3,7 @@
  * The mock draw sink checks geometry, leaving shading to the Pine Bay E2E.
  * Source: todo/12-natural-landscapes.md, V7.1. */
 #include "presentation/render_horizon.h"
+#include "presentation/world_renderer.h"
 #include "core/perf.h"
 #include "world/world_surface_snapshot.h"
 #include "world/world_state.h"
@@ -16,6 +17,30 @@ static WorldSurfaceContext world = { .active = true, .kind = WORLD_SURFACE_HOME 
 static uint64_t generation = 1;
 static int samples, vertices, draws;
 static unsigned faces;
+static bool shaderActive, expectIncoming;
+static float fade;
+static int fadePairs;
+
+bool WorldRendererBeginHorizonFade(float fraction, bool incoming)
+{
+    assert(!shaderActive && incoming == expectIncoming);
+    assert(fraction > 0 && fraction < 1);
+    if (incoming) {
+        assert(fraction == fade);
+        fadePairs++;
+    }
+    fade = fraction;
+    expectIncoming = !incoming;
+    shaderActive = true;
+    return true;
+}
+
+void EndShaderMode(void)
+{
+    assert(shaderActive);
+    shaderActive = false;
+}
+
 static bool drawing, twoSided, coastline;
 static int walls, crowns;
 static uint64_t brightness;
@@ -121,9 +146,31 @@ int main(void)
     camera.x += 16;
     DrawSurfaceHorizon(camera, 8, &light);
     // At +18 the two innermost rings both move by two columns.
-    assert(samples == initialSamples + 80);
+    assert(samples == initialSamples + 80 && !fadePairs);
     DrawSurfaceHorizon(camera, 8, &light);
     assert(samples == initialSamples + 2*2*33);
+    assert(fadePairs == 1 && fade < .1f);
+    float start = fade;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(fade > start);
+    // The two spare rows retain the previous footprint during reversal.
+    camera.x -= 16;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(fade == start && fadePairs == 3);
+    oldDraws = draws;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(draws == oldDraws+1 && fadePairs == 3 && !shaderActive);
+    camera.x += 16;
+    for (int i = 0; i < 19; i++) {
+        float previous = fade;
+        oldDraws = draws;
+        DrawSurfaceHorizon(camera, 8, &light);
+        assert(draws == oldDraws+2 && (!i || fade > previous));
+    }
+    assert(fade > .9f && !expectIncoming);
+    oldDraws = draws;
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(draws == oldDraws+1 && !shaderActive);
     for (int i = 0; i < 620; i++) {
         int before = samples;
         camera.x += 1;
@@ -157,11 +204,13 @@ int main(void)
     camera.x = 2047;
     for (int i = 0; i < 60; i++) DrawSurfaceHorizon(camera, 8, &light);
     assert(walls > 0);
-    int beforeReset = samples;
+    camera.x += 10;
+    DrawSurfaceHorizon(camera, 8, &light);
+    int beforeReset = samples, beforePairs = fadePairs;
     generation++;
     vertices = 0;
     DrawSurfaceHorizon(camera, 8, &light);
-    assert(samples == beforeReset + 80 && vertices < 1000);
+    assert(samples == beforeReset + 80 && vertices < 1000 && fadePairs == beforePairs);
     ResetSurfaceHorizon();
     puts("Horizon sampling, seam traversal and generation reset passed");
 }

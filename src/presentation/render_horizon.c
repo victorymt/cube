@@ -1,5 +1,6 @@
 #include "presentation/render_horizon.h"
 
+#include "presentation/world_renderer.h"
 #include "core/config.h"
 #include "core/perf.h"
 #include "world/world_surface_snapshot.h"
@@ -14,7 +15,7 @@
 // from half a chunk near the player to eight chunks at the outer edge.
 // Two spare rows keep the old footprint intact while the next one fills.
 enum { HALF = 16, SIDE = 2*HALF + 1, CACHE = SIDE + 2, LEVELS = 5,
-       STEP = CHUNK_SIZE/2, SAMPLES_PER_FRAME = 80 };
+       STEP = CHUNK_SIZE/2, SAMPLES_PER_FRAME = 80, FADE_FRAMES = 20 };
 
 typedef struct HorizonPoint {
     int x, z;
@@ -36,6 +37,7 @@ typedef struct HorizonRing {
 } HorizonRing;
 
 typedef struct HorizonGrid {
+    uint64_t anchor;
     SurfaceFrame frame;
     HorizonRing rings[LEVELS];
 } HorizonGrid;
@@ -46,9 +48,16 @@ static uint64_t generation;
 static Vector3 lastOrigin;
 static uint64_t anchorId;
 
+// Sampling keeps rolling during a fade. Freeze both footprints, including
+// their edge samples, so a later strip cannot overwrite the outgoing coast.
+static HorizonGrid snapshots[2];
+static HorizonGrid *shown, *outgoing;
+static int fadeFrame;
+
 void ResetSurfaceHorizon(void)
 {
-    active = pending = NULL;
+    active = pending = shown = outgoing = NULL;
+    fadeFrame = 0;
 }
 
 static Color WaterColor(float depth)
@@ -70,6 +79,7 @@ static bool Matches(const HorizonPoint *point, int x, int z)
 static HorizonGrid *StartGrid(HorizonGrid *grid, SurfaceFrame frame)
 {
     memset(grid, 0, sizeof(*grid));
+    grid->anchor = ++anchorId;
     grid->frame = frame;
     return grid;
 }
@@ -334,17 +344,17 @@ typedef struct ReliefPatch {
 
 static ReliefPatch patches[LEVELS][SIDE-1][SIDE-1];
 
-static ReliefPatch *PreparePatch(HorizonVertex a, HorizonVertex b, HorizonVertex c,
+static ReliefPatch *PreparePatch(HorizonGrid *grid, HorizonVertex a, HorizonVertex b, HorizonVertex c,
                                  HorizonVertex d, int level, int x, int z, int tiles)
 {
-    HorizonRing *ring = &active->rings[level];
+    HorizonRing *ring = &grid->rings[level];
     int gx = ring->cx + x - HALF - 1, gz = ring->cz + z - HALF - 1;
     ReliefPatch *patch = &patches[level][(unsigned)gz % (SIDE-1)][(unsigned)gx % (SIDE-1)];
     int edges = (x == 1) | ((z == 1) << 1) | ((x == SIDE-1) << 2) | ((z == SIDE-1) << 3);
     if (level+1 < LEVELS && ring[1].ready) edges |= 16;
-    if (patch->anchor == anchorId && patch->x == gx && patch->z == gz && patch->edges == edges)
+    if (patch->anchor == grid->anchor && patch->x == gx && patch->z == gz && patch->edges == edges)
         return patch;
-    patch->anchor = anchorId;
+    patch->anchor = grid->anchor;
     patch->x = gx;
     patch->z = gz;
     patch->edges = edges;
@@ -401,7 +411,7 @@ static ReliefPatch *PreparePatch(HorizonVertex a, HorizonVertex b, HorizonVertex
     return patch;
 }
 
-static void EmitRelief(HorizonVertex a, HorizonVertex b, HorizonVertex c, HorizonVertex d,
+static void EmitRelief(HorizonGrid *grid, HorizonVertex a, HorizonVertex b, HorizonVertex c, HorizonVertex d,
                        Color fog, int level, int x, int z, Vector3 camera)
 {
     if (a.source->wet && b.source->wet && c.source->wet && d.source->wet) {
@@ -409,7 +419,7 @@ static void EmitRelief(HorizonVertex a, HorizonVertex b, HorizonVertex c, Horizo
         return;
     }
     int tiles = level < COARSE_LEVEL ? MAX_TILES : MAX_TILES/2;
-    ReliefPatch *patch = PreparePatch(a, b, c, d, level, x, z, tiles);
+    ReliefPatch *patch = PreparePatch(grid, a, b, c, d, level, x, z, tiles);
     ReliefPoint rows[2][MAX_TILES+1];
     for (int j = 0; j <= tiles; j++) {
         float t = (float)j/tiles;
@@ -448,45 +458,49 @@ static void EmitRelief(HorizonVertex a, HorizonVertex b, HorizonVertex c, Horizo
     }
 }
 
-void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
-                        const WorldLightingState *lighting)
+static bool SameFootprint(const HorizonGrid *a, const HorizonGrid *b)
 {
-    WorldSurfaceContext context = WorldCurrentSurfaceContext();
-    if (!lighting || lighting->underwaterAmount > 0.01f || !context.active ||
-        context.kind != WORLD_SURFACE_HOME || WorldTerrainMode() != TERRAIN_VARIED ||
-        distanceChunks < 1) return;
-    const SurfaceContract *contract = WorldCurrentSurfaceContract();
-    if (!contract) return;
-    SurfaceFrame view = SurfaceFrameAtMapCoordinates(context.bodyId,
-        context.originX + camera.x, context.originZ + camera.z, 0);
-    float travel = active ? Vector3DistanceSqr(view.origin, active->frame.origin) : 0;
-    if (!active || generation != WorldCurrentGeneration() || travel > 1024*1024 ||
-        Vector3DistanceSqr(view.origin, lastOrigin) > 64*64) {
-        ResetSurfaceHorizon();
-        active = StartGrid(grids, view);
-        anchorId++;
-        generation = WorldCurrentGeneration();
-    } else if (!pending && travel > 512*512) {
-        // Keep the old plane sliding while the next anchor fills in. Only
-        // publish complete replacements, never a sweep of half-drawn rows.
-        pending = StartGrid(active == grids ? grids + 1 : grids, view);
+    if (a->anchor != b->anchor) return false;
+    for (int i = 0; i < LEVELS; ++i) {
+        const HorizonRing *r = &a->rings[i], *s = &b->rings[i];
+        if (r->cx != s->cx || r->cz != s->cz) return false;
     }
-    lastOrigin = view.origin;
-    int budget = SAMPLES_PER_FRAME;
-    SampleGrid(active, view.origin, contract, &budget);
-    if (pending && SampleGrid(pending, view.origin, contract, &budget)) {
-        active = pending;
-        anchorId++;
-        pending = NULL;
+    return true;
+}
+
+static void PublishGrid(bool complete)
+{
+    // During initial loading, display each available ring immediately.
+    if (!shown) {
+        if (active->rings[LEVELS-1].ready) {
+            shown = snapshots;
+            *shown = *active;
+        }
+        return;
     }
-    float radius = (float)distanceChunks * CHUNK_SIZE;
-    Vector3 sun = Vector3Subtract(SurfaceFrameLocalToPlanet(&view, lighting->sunDirection),
-                                  view.origin);
-    Matrix clip = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    if (outgoing) {
+        // A quick reversal retraces the same mask. For continued motion,
+        // finish this pair before picking up the newest sampled footprint.
+        if (SameFootprint(active, outgoing)) {
+            if (--fadeFrame > 0) return;
+            shown = outgoing;
+        } else if (++fadeFrame < FADE_FRAMES) return;
+        outgoing = NULL;
+    }
+    if (!complete || SameFootprint(active, shown)) return;
+    outgoing = shown;
+    shown = shown == snapshots ? snapshots + 1 : snapshots;
+    *shown = *active;
+    fadeFrame = 1;
+}
+
+static void DrawHorizonGrid(HorizonGrid *grid, SurfaceFrame view, Matrix clip, Vector3 camera,
+                            Vector3 sun, float radius, const WorldLightingState *lighting)
+{
     HorizonVertex rows[2][SIDE];
     bool drawing = false;
     for (int level = 0; level < LEVELS; level++) {
-        HorizonRing *ring = &active->rings[level];
+        HorizonRing *ring = &grid->rings[level];
         if (!ring->ready) break;
         HorizonRing *inner = level ? ring - 1 : NULL;
         int left = inner ? (inner->cx - HALF)/2 : 0;
@@ -527,7 +541,8 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
                     PerfRecordDrawCall(PERF_DRAW_SOLID);
                     drawing = true;
                 }
-                EmitRelief(prev[i-1], prev[i], row[i-1], row[i], lighting->fogColor, level, i, j, camera);
+                EmitRelief(grid, prev[i-1], prev[i], row[i-1], row[i],
+                           lighting->fogColor, level, i, j, camera);
             }
         }
     }
@@ -536,4 +551,56 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
         rlDrawRenderBatchActive();
         rlEnableBackfaceCulling();
     }
+}
+
+void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
+                        const WorldLightingState *lighting)
+{
+    WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (!lighting || lighting->underwaterAmount > 0.01f || !context.active ||
+        context.kind != WORLD_SURFACE_HOME || WorldTerrainMode() != TERRAIN_VARIED ||
+        distanceChunks < 1) return;
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    if (!contract) return;
+    SurfaceFrame view = SurfaceFrameAtMapCoordinates(context.bodyId,
+        context.originX + camera.x, context.originZ + camera.z, 0);
+    float travel = active ? Vector3DistanceSqr(view.origin, active->frame.origin) : 0;
+    if (!active || generation != WorldCurrentGeneration() || travel > 1024*1024 ||
+        Vector3DistanceSqr(view.origin, lastOrigin) > 64*64) {
+        ResetSurfaceHorizon();
+        active = StartGrid(grids, view);
+        generation = WorldCurrentGeneration();
+    } else if (!pending && travel > 512*512) {
+        // Keep the old plane sliding while the next anchor fills in. Only
+        // publish complete replacements, never a sweep of half-drawn rows.
+        pending = StartGrid(active == grids ? grids + 1 : grids, view);
+    }
+    lastOrigin = view.origin;
+    int budget = SAMPLES_PER_FRAME;
+    bool complete = SampleGrid(active, view.origin, contract, &budget);
+    if (pending && SampleGrid(pending, view.origin, contract, &budget)) {
+        active = pending;
+        complete = true;
+        pending = NULL;
+    }
+    float radius = (float)distanceChunks * CHUNK_SIZE;
+    Vector3 sun = Vector3Subtract(SurfaceFrameLocalToPlanet(&view, lighting->sunDirection),
+                                  view.origin);
+    Matrix clip = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    PublishGrid(complete);
+    if (outgoing) {
+        float t = (float)fadeFrame / FADE_FRAMES;
+        float fraction = t*t*(3-2*t);
+        if (WorldRendererBeginHorizonFade(fraction, false)) {
+            DrawHorizonGrid(outgoing, view, clip, camera, sun, radius, lighting);
+            EndShaderMode();
+            if (WorldRendererBeginHorizonFade(fraction, true)) {
+                DrawHorizonGrid(shown, view, clip, camera, sun, radius, lighting);
+                EndShaderMode();
+                return;
+            }
+        }
+        outgoing = NULL;
+    }
+    DrawHorizonGrid(shown ? shown : active, view, clip, camera, sun, radius, lighting);
 }
