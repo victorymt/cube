@@ -10,6 +10,7 @@ Use this index to find plans, acceptance criteria and dated stage records. For a
 | Runtime foundations | [U0–U8 rendering, residency and simulation boundaries](11-runtime-visual-upgrade.md) |
 | Landscape and asset sequence | [V0–V8 natural landscapes](12-natural-landscapes.md) and [priorities after V8](12-natural-landscapes.md#v8-之后的优先级) |
 | Animated landmarks | [Windmill replay](12-natural-landscapes.md#风车复拍) and [corner measurements](../docs/performance/windmill-2026-12-13/README.md) |
+| Subdivided blocks | [Shared shape and interaction design](15-subvoxel-system.md) and [interactive cross sections](../docs/subvoxel.html) |
 | Microvoxels | [V9.0 rock experiment](../docs/performance/rocks-2026-12-13/README.md), [integration criteria](13-microvoxels.md#阶段与工作量) and [editing and persistence](13-microvoxels.md#交互与存档) |
 | Acceptance | [G4 budgets](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) and [performance archive](../docs/performance/README.md) |
 

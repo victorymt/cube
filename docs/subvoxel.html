@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一格之内 · 体素剖面实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ec;color:#173e38;font:16px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:920px;padding:24px 16px 40px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:28px;letter-spacing:.04em;margin:0}small{font-size:13px;color:#576d67}p{margin:8px 0 14px}nav{margin:15px 0}
+button{font:inherit;color:inherit;border:1px solid #b7c7bf;border-radius:9px;background:transparent;padding:8px 10px;cursor:pointer}
+nav button{flex:1}button[aria-pressed=true]{background:#17473f;border-color:#17473f;color:white}
+.grid{display:grid;grid-template-columns:1.28fr 1fr;gap:20px;align-items:start}canvas{width:100%;display:block;border-radius:9px}
+#slice{cursor:crosshair;touch-action:manipulation}output{font-weight:650}label{display:block;margin-top:10px}
+input{width:100%;margin:0;accent-color:#177561;height:32px}section{min-width:0}.note{border-top:1px solid #b7c7bf;padding-top:12px;color:#405b56;font-size:14px}
+#hit{color:#a03519}#undo{padding:5px 10px;font-size:14px}button:disabled{opacity:.45}#info{font-size:14px}
+@media(max-width:650px){.grid{display:block}main{padding-top:15px}h1{font-size:24px}#model{max-height:31vh;object-fit:contain;background:#e1ebe5}#slice{max-width:340px;margin:auto}section+section{margin-top:8px}p{font-size:14px}}
+</style>
+<main>
+<header><h1>一格之内</h1><small>VOXELCRAFT　/　设计原型</small></header>
+<nav aria-label="样品"><button>树干</button><button>带孔岩石</button><button>窗墙</button></nav>
+<div class="grid"><section>
+<canvas width="960" height="720" id="model" aria-label="细分体素立体图，底面粗线间隔一格"></canvas>
+<label><span class="row"><span id="parameter"></span><output id="widthText"></output></span><input type="range" id="width" min="2" max="20" value="12"></label>
+<label><span class="row">剖面高度<output id="levelText"></output></span><input type="range" id="level" min="0" max="23" value="10"></label>
+<div class="row" id="info"><span id="count"></span><button id="undo" disabled>撤销一笔</button></div>
+</section><section>
+<p class="row"><b>水平切片</b><output id="hit" aria-live="polite"></output></p>
+<canvas width="720" height="720" id="slice" aria-label="点击切片内的细格添加或移除材料"></canvas>
+<label>射线左右位置<input type="range" id="probe" min="0" max="23" value="12"></label>
+<small>粗线间隔 1 格，细线间隔 1/8 格，形状按细格中心采样。红线从下方射入。点击细格挖掉或补上材料，观察命中点。切换样品或调整宽度会重置编辑。</small>
+</section></div>
+<p class="note">每个样品占用同一个 3 × 3 × 3 格的试验空间。立体图、切片和射线读取同一份数据。这里演示局部直角坐标下的几何规则，游戏中的球面投影、角色碰撞与存档仍待接入。</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const N = 8, side = N*3;
+// Parent cell coordinates and local sample offsets are separate. The sample
+// scene uses nonnegative coordinates. Air is zero and owns no storage.
+class Volume {
+  cells = new Map();
+  get(x,y,z) {
+    if ([x,y,z].some(i => i < 0 || i >= side)) return 0;
+    return this.cells.get(this.key(x,y,z))?.[this.offset(x,y,z)] ?? 0;
+  }
+  key(x,y,z) { return (x>>3) + 3*((z>>3)+3*(y>>3)); }
+  offset(x,y,z) { return x%N + N*(z%N + N*(y%N)); }
+  set(x,y,z,m) {
+    const key=this.key(x,y,z);
+    let tile=this.cells.get(key);
+    if (!tile && !m) return;
+    if (!tile) this.cells.set(key, tile=new Uint16Array(N**3));
+    tile[this.offset(x,y,z)]=m;
+    if (!m && !tile.some(Boolean)) this.cells.delete(key);
+  }
+  ray(x,y) {
+    for (let z=side-1; z>=0; z--) if (this.get(x,y,z)) return z;
+    return -1;
+  }
+}
+const shapes=[
+  {name:'离地 1.25 格处的目标直径',width:12,color:[160,95,53],inside(x,y,z,w){
+    const r=w/2*(1+.025*(10-y)+.045*Math.max(0,6-y));
+    return Math.hypot(x,z)<=r*(1+.20*Math.max(0,1-y/6)*Math.cos(5*Math.atan2(z,x)));
+  }},
+  {name:'贯穿孔目标直径',width:6,color:[115,137,146],inside(x,y,z,w){
+    return Math.hypot(x,1.2*z,.95*(y-8))<11+.5*Math.cos(x+z) && Math.hypot(x,y-10)>w/2;
+  }},
+  {name:'窗洞目标宽度',width:10,color:[185,110,81],inside(x,y,z,w){
+    return Math.abs(z)<2 && (y<6 || y>=18 || Math.abs(x)>=w/2);
+  }}
+];
+let volume,selected,historyEdits=[];
+const buttons=[...document.querySelectorAll('nav button')];
+function generate(){
+  historyEdits=[];volume=new Volume();
+  for(let y=0;y<side;y++) for(let z=0;z<side;z++) for(let x=0;x<side;x++) {
+    if(shapes[selected].inside(x-11.5,y+.5,z-11.5,+$('width').value)) volume.set(x,y,z,selected+1);
+  }
+  draw();
+}
+function select(i){
+  selected=i;
+  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',i===k));
+  $('parameter').textContent=shapes[i].name;
+  $('width').value=shapes[i].width;
+  $('level').value=10;$('probe').value=12;
+  generate();
+}
+function drawModel(){
+  const g=$('model').getContext('2d');
+  const point=(x,y,z)=>[480+19*(x-12)-11*(z-12),550-17*y+4*(x-12)+8*(z-12)];
+  function polygon(vertices,color){
+    g.beginPath(); for(const v of vertices)g.lineTo(...point(...v));g.closePath();
+    g.fillStyle=g.strokeStyle=color;g.fill();g.lineWidth=1;g.stroke();
+  }
+  g.fillStyle='#e1ebe5';g.fillRect(0,0,960,720);
+  for(let i=0;i<24;i+=8) for(let j=0;j<24;j+=8)
+    polygon([[i,0,j],[i+8,0,j],[i+8,0,j+8],[i,0,j+8]],(i+j)%16?'#aac6b3':'#92b5a3');
+  for(let y=0;y<side;y++) for(let z=0;z<side;z++) for(let x=0;x<side;x++) {
+    const material=volume.get(x,y,z);
+    if(!material) continue;
+    const color=shapes[material-1].color;
+    const tint=f=>'rgb('+color.map(c=>Math.round(c*f*(.94+((x*47+y*7+z*37)%13)/100))).join(',')+')';
+    const a=x+1,b=y+1,c=z+1;
+    if(!volume.get(x,y,c))polygon([[x,y,c],[a,y,c],[a,b,c],[x,b,c]],tint(.94));
+    if(!volume.get(a,y,z))polygon([[a,y,z],[a,y,c],[a,b,c],[a,b,z]],tint(.70));
+    if(!volume.get(x,b,z))polygon([[x,b,z],[a,b,z],[a,b,c],[x,b,c]],tint(1.22));
+  }
+  const h=+$('level').value+.5;
+  polygon([[0,h,0],[24,h,0],[24,h,24],[0,h,24]],'rgba(255,199,65,.21)');
+  g.strokeStyle='#af6910';g.lineWidth=2;g.stroke();
+}
+function drawSlice(){
+  const g=$('slice').getContext('2d'), y=+$('level').value, x=+$('probe').value;
+  const z=volume.ray(x,y), t=720/side;
+  g.fillStyle='#fffef8';g.fillRect(0,0,720,720);
+  for(let j=0;j<side;j++)for(let i=0;i<side;i++) {
+    const m=volume.get(i,y,j);
+    if(m){g.fillStyle=`rgb(${shapes[m-1].color.join(',')})`;g.fillRect(t*i,t*j,t,t);}
+  }
+  for(let i=0;i<=side;i++){
+    g.beginPath();g.moveTo(0,t*i);g.lineTo(720,t*i);g.moveTo(t*i,0);g.lineTo(t*i,720);
+    g.lineWidth=i%N?1:5;g.strokeStyle=i%N?'#173e3844':'#173e38ce';g.stroke();
+  }
+  const u=t*(x+.5),v=t*(z+1);
+  g.beginPath();g.moveTo(u,720);g.lineTo(u,v);g.lineWidth=10;g.strokeStyle='white';g.stroke();
+  g.lineWidth=5;g.strokeStyle='#df4222';g.stroke();
+  g.beginPath();g.arc(u,v,10,0,2*Math.PI);g.fillStyle='#df4222';g.fill();
+  $('hit').textContent=z<0?'穿过整个样品':`命中距离 ${(side-1-z)/N} 格`;
+}
+function draw(){
+  $('widthText').textContent=+$('width').value/N+' 格';
+  $('levelText').textContent=(+$('level').value+.5)/N+' 格';
+  $('count').textContent=`已占用 ${volume.cells.size} / 27 个大格`;
+  $('undo').disabled=!historyEdits.length;
+  drawModel();drawSlice();
+}
+buttons.forEach((b,i)=>b.onclick=()=>select(i));
+$('width').oninput=generate;$('level').oninput=draw;$('probe').oninput=drawSlice;
+$('slice').onclick=e=>{
+  const bounds=e.currentTarget.getBoundingClientRect();
+  const x=Math.floor((e.clientX-bounds.left)*side/bounds.width), y=+$('level').value;
+  const z=Math.floor((e.clientY-bounds.top)*side/bounds.height);
+  if(x<0 || z<0 || x>=side || z>=side) return;
+  const old=volume.get(x,y,z);historyEdits.push([x,y,z,old]);
+  volume.set(x,y,z,old?0:selected+1);draw();
+};
+$('undo').onclick=()=>{if(historyEdits.length){volume.set(...historyEdits.pop());draw();}};
+select(0);
+</script>
+</html>

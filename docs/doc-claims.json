@@ -340,6 +340,20 @@
         "make check-docs"
       ]
     },
+    "todo/15-subvoxel-system.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "docs/subvoxel.html",
+        "docs/cube-contract.md",
+        "src/world/world_cell.h",
+        "src/world/surface_geometry.h",
+        "src/world/cube_raycast.c",
+        "src/world/home_tree_shape.h",
+        "src/world/surface_far.c"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "todo/14-distant-voxel-lod.md": {
       "tier": "plan",
       "trackCode": false,
