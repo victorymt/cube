@@ -832,6 +832,15 @@ int main(void)
         { "render debug lod-material", RENDER_DEBUG_MODE_LOD_MATERIAL },
         { "render debug lod-root", RENDER_DEBUG_MODE_LOD_ROOT },
         { "render debug lod-owner", RENDER_DEBUG_MODE_LOD_OWNER },
+        { "render debug lod-2", RENDER_DEBUG_MODE_LOD_2 },
+        { "render debug lod-4", RENDER_DEBUG_MODE_LOD_4 },
+        { "render debug lod-8", RENDER_DEBUG_MODE_LOD_8 },
+        { "render debug lod-adaptive", RENDER_DEBUG_MODE_LOD_ADAPTIVE },
+        { "render debug lod-adaptive-depth", RENDER_DEBUG_MODE_LOD_ADAPTIVE_DEPTH },
+        { "render debug lod-adaptive-material", RENDER_DEBUG_MODE_LOD_ADAPTIVE_MATERIAL },
+        { "render debug lod-adaptive-root", RENDER_DEBUG_MODE_LOD_ADAPTIVE_ROOT },
+        { "render debug lod-adaptive-owner", RENDER_DEBUG_MODE_LOD_ADAPTIVE_OWNER },
+        { "render debug lod-level", RENDER_DEBUG_MODE_LOD_LEVEL },
         { "render debug shadow", RENDER_DEBUG_MODE_SHADOW }
     };
     for (unsigned i = 0; i < sizeof(validDebugModes) / sizeof(validDebugModes[0]); i++) {

@@ -937,6 +937,8 @@ render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
 render debug lod-reference|lod-depth|lod-material|lod-root|lod-owner
+render debug lod-2|lod-4|lod-8|lod-adaptive|lod-level
+render debug lod-adaptive-depth|lod-adaptive-material|lod-adaptive-root|lod-adaptive-owner
 world time PHASE
 world time auto
 ```
@@ -1007,6 +1009,19 @@ constant. The other views use a single sample per pixel. Decode PNG bytes as
 | `lod-material` | Block type, including water |
 | `lod-root` | Low 24 bits of the owning root address hash, for visual comparison only |
 | `lod-owner` | One plus the row-major index of the source chunk on the current face |
+
+`lod-2`, `lod-4` and `lod-8` force a single representative column per
+2×2, 4×4 or 8×8 group. These views deliberately expose losses at mixed
+shores and crowns. `lod-adaptive` keeps walls, trees, gaps and mixed tops
+at cell resolution. It merges matching caps only when the estimated projected
+curvature error is below 1.5 pixels. `lod-level` returns the selected span
+1, 2, 4 or 8. `lod-adaptive-depth`, `lod-adaptive-material`,
+`lod-adaptive-root` and `lod-adaptive-owner` use the same encoding as their
+reference counterparts. Owner IDs identify source chunks, not draw counts.
+
+Run `python3 tests/test_surface_lod_e2e.py` to compare the fixed camera,
+[edited bridge](visual/pine-bay-lod-bridge.dsl) and [low return flight](visual/pine-bay-lod-flight.dsl).
+The flight scene records color. The test replays it twice with material IDs.
 
 `render rock` places a process-local sample in the surface pass.
 `X Y Z` is the minimum world-space corner. `SIZE` is the edge in metres

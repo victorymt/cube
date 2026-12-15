@@ -466,6 +466,51 @@ static void TestCubeHydrologySamples(void)
     HydrologyRuntimeGlobalFree();
 }
 
+static void TestLodTopology(void)
+{
+    // Adjacent flat columns can merge all the way to 8. A bridge over a
+    // channel, a pillar, a tree or missing height data veto every ancestor.
+    for (int fixture = 0; fixture < 6; fixture++) {
+        SurfaceLodPatch *patch = calloc(1, sizeof(*patch));
+        assert(patch);
+        patch->width = 8;
+        patch->columns = calloc(64, sizeof(*patch->columns));
+        patch->runs = calloc(64*5, sizeof(*patch->runs));
+        assert(patch->columns && patch->runs);
+        for (int i = 0; i < 64; i++) {
+            SurfaceLodRun *r = patch->runs + i*5;
+            r[0] = (SurfaceLodRun){0, 6, BLOCK_STONE, 0, 0};
+            r[1] = (SurfaceLodRun){6, 16, BLOCK_AIR, 0, 0};
+            unsigned n = 2;
+            if (i == 0) {
+                if (fixture == 1) {
+                    r[0].top = 2;
+                    r[1] = (SurfaceLodRun){2, 3, BLOCK_AIR, 255, 0};
+                    r[2] = (SurfaceLodRun){3, 5, BLOCK_AIR, 0, 0};
+                    r[3] = (SurfaceLodRun){5, 6, BLOCK_STONE, 0, 0};
+                    r[4] = (SurfaceLodRun){6, 16, BLOCK_AIR, 0, 0};
+                    n = 5;
+                } else if (fixture == 2) r[0].top = r[1].bottom = 10;
+                else if (fixture == 3) r[0].root = 1;
+                else if (fixture == 4) r[1].bottom++;
+                else if (fixture == 5) r[0] = (SurfaceLodRun){0, 6, BLOCK_AIR, 255, 0};
+            }
+            patch->columns[i] = (SurfaceLodColumn){i*5,n};
+        }
+        assert(SurfaceLodBuildLevels(patch));
+        for (int i = 1; i < SURFACE_LOD_LEVELS; i++)
+            assert(patch->levels[i][0].uniform == (fixture == 0));
+        assert(patch->levels[2][1].uniform);
+        if (fixture == 1) {
+            SurfaceLodColumn bridge = patch->levels[0][0].column;
+            assert(SurfaceLodMaterial(SurfaceLodAt(patch, bridge, 2)) == BLOCK_WATER);
+            assert(SurfaceLodMaterial(SurfaceLodAt(patch, bridge, 4)) == BLOCK_AIR);
+            assert(SurfaceLodMaterial(SurfaceLodAt(patch, bridge, 5)) == BLOCK_STONE);
+        }
+        SurfaceLodRelease(patch);
+    }
+}
+
 static void TestLodSnapshot(const SurfaceContract *contract)
 {
     SurfaceAddress anchor = {0, SURFACE_FACE_POS_X, 1856, 1792, 0};
@@ -527,6 +572,7 @@ static void TestCubeContract(void)
 
     TestCubeHydrologySamples();
     TestLodSnapshot(contract);
+    TestLodTopology();
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
         0, 100.0f, 100.0f, 8);

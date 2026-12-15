@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Pine Bay adaptive voxel sample.** The [comparison](docs/visual/pine-bay-lod-sample.jpg) shows normal gameplay, the frozen reference, the adaptive view and the selected span. The [regression](tests/test_surface_lod_e2e.py) checks material IDs for the edited bridge and 120 pairs of low-flight frames. At the fixed camera only 30,771 of 507,273 visible samples used merged caps. Tree geometry and side walls stay at full resolution.
+
 **Pine Bay voxel reference.** The [sample](docs/visual/pine-bay-lod-sample.dsl) captures the normal frame, a frozen 512×512 surface, depth, material, tree ownership and source chunks. The [normal and reference views](docs/visual/pine-bay-lod-reference.jpg) share a camera. The two reference frames matched pixel for pixel at 1280×720. The diagnostic pass uses simplified lighting and water. Normal gameplay still uses the ring horizon.
 
 **Smoother changes in terrain and tree detail.** On cube surfaces the previous terrain, crowns and shadows stay visible while the new detail level fades in. Reversing direction reverses the fade. The [Pine Bay flight](docs/visual/pine-bay-handoff.dsl) and [72-frame check](tests/test_lod_handoff_e2e.py) track three groups of trees and the far shore during the approach. When the sampling grid moves, the previous and incoming coastlines follow the same live camera through a 20-frame transition. At local view distances of five chunks or more, land and water blend into the completed horizon over the outer fifth of the radius.
@@ -28,7 +30,7 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
-| Terrain continuity | The [fixed camera](docs/visual/pine-bay-lod-identity.jpg) shows different tree positions and shoreline shapes at different local distances after loading settles. | Compare against the same voxel data with blending disabled in [Pine Bay](todo/14-distant-voxel-lod.md). |
+| Terrain continuity | The [fixed camera](docs/visual/pine-bay-lod-identity.jpg) shows different tree positions and shoreline shapes at different local distances after loading settles. | Transfer the [Pine Bay sample](todo/14-distant-voxel-lod.md) to streaming local chunks and repeat the checks with gameplay materials. |
 | Terrain detail | Both sites passed the [comparison with the previous build](docs/performance/landscape-2026-12-15/comparison.txt). CPU frame p95 and peak mesh estimates still exceeded [the budgets before stepped terrain](docs/performance/landscape-2026-12-15/original.txt). The coastal CPU difference fell within the original variation. | Check the remaining cost of exposed walls and repeat the high view GPU measurement. |
 | Landmark expansion | Corner upload p95 exceeded the relative budget in both runs. The second difference fell within baseline variation. | Compare upload batches at the corner. The final capture had no landmark draws. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
@@ -42,7 +44,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 85 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 87 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

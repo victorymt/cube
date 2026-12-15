@@ -19,6 +19,15 @@ typedef enum RenderDebugMode {
     RENDER_DEBUG_MODE_LOD_MATERIAL,
     RENDER_DEBUG_MODE_LOD_ROOT,
     RENDER_DEBUG_MODE_LOD_OWNER,
+    RENDER_DEBUG_MODE_LOD_2,
+    RENDER_DEBUG_MODE_LOD_4,
+    RENDER_DEBUG_MODE_LOD_8,
+    RENDER_DEBUG_MODE_LOD_ADAPTIVE,
+    RENDER_DEBUG_MODE_LOD_ADAPTIVE_DEPTH,
+    RENDER_DEBUG_MODE_LOD_ADAPTIVE_MATERIAL,
+    RENDER_DEBUG_MODE_LOD_ADAPTIVE_ROOT,
+    RENDER_DEBUG_MODE_LOD_ADAPTIVE_OWNER,
+    RENDER_DEBUG_MODE_LOD_LEVEL,
     RENDER_DEBUG_MODE_COUNT
 } RenderDebugMode;
 
@@ -37,6 +46,15 @@ static inline const char *RenderDebugModeName(RenderDebugMode mode)
     case RENDER_DEBUG_MODE_LOD_MATERIAL: return "lod-material";
     case RENDER_DEBUG_MODE_LOD_ROOT: return "lod-root";
     case RENDER_DEBUG_MODE_LOD_OWNER: return "lod-owner";
+    case RENDER_DEBUG_MODE_LOD_2: return "lod-2";
+    case RENDER_DEBUG_MODE_LOD_4: return "lod-4";
+    case RENDER_DEBUG_MODE_LOD_8: return "lod-8";
+    case RENDER_DEBUG_MODE_LOD_ADAPTIVE: return "lod-adaptive";
+    case RENDER_DEBUG_MODE_LOD_ADAPTIVE_DEPTH: return "lod-adaptive-depth";
+    case RENDER_DEBUG_MODE_LOD_ADAPTIVE_MATERIAL: return "lod-adaptive-material";
+    case RENDER_DEBUG_MODE_LOD_ADAPTIVE_ROOT: return "lod-adaptive-root";
+    case RENDER_DEBUG_MODE_LOD_ADAPTIVE_OWNER: return "lod-adaptive-owner";
+    case RENDER_DEBUG_MODE_LOD_LEVEL: return "lod-level";
     case RENDER_DEBUG_MODE_COUNT: break;
     }
     return "final";

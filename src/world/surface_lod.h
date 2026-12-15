@@ -17,10 +17,21 @@ typedef struct SurfaceLodColumn {
     unsigned first, count;
 } SurfaceLodColumn;
 
+// Forced views use a whole child column, so no radial spans are averaged
+// together. Only uniform exposed caps are eligible for adaptive replacement.
+typedef struct SurfaceLodNode {
+    SurfaceLodColumn column;
+    unsigned cap;
+    bool uniform;
+} SurfaceLodNode;
+
+enum { SURFACE_LOD_LEVELS = 4 };
+
 typedef struct SurfaceLodPatch {
     SurfaceAddress origin;
     int width; // includes the neighbour ring
     SurfaceLodColumn *columns;
+    SurfaceLodNode *levels[SURFACE_LOD_LEVELS];
     SurfaceLodRun *runs;
     SurfaceAddress *roots;
     unsigned runCount, rootCount;
@@ -31,4 +42,6 @@ SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width);
 void SurfaceLodRelease(SurfaceLodPatch *patch);
 const SurfaceLodRun *SurfaceLodAt(const SurfaceLodPatch *patch,
                                   SurfaceLodColumn column, int radial);
+bool SurfaceLodBuildLevels(SurfaceLodPatch *patch);
+BlockType SurfaceLodMaterial(const SurfaceLodRun *run);
 #endif

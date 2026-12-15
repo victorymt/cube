@@ -9,6 +9,7 @@
 void SurfaceLodRelease(SurfaceLodPatch *patch)
 {
     if (!patch) return;
+    for (int i = 0; i < SURFACE_LOD_LEVELS; i++) free(patch->levels[i]);
     free(patch->roots);
     free(patch->runs);
     free(patch->columns);
@@ -140,4 +141,87 @@ SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width)
     if (ok) return patch;
     SurfaceLodRelease(patch);
     return NULL;
+}
+
+BlockType SurfaceLodMaterial(const SurfaceLodRun *run)
+{
+    if (!run) return BLOCK_AIR;
+    if (run->water) return BLOCK_WATER;
+    return WorldCellBlockIsPlant(run->block) ? BLOCK_AIR : run->block;
+}
+
+static SurfaceLodNode Leaf(const SurfaceLodPatch *patch, SurfaceLodColumn column)
+{
+    SurfaceLodNode node = {.column=column, .cap=UINT32_MAX, .uniform=true};
+    bool gap = false;
+    for (unsigned i = column.first; i < column.first+column.count; i++) {
+        const SurfaceLodRun *run = patch->runs+i;
+        if (i > column.first && patch->runs[i-1].top != run->bottom) node.uniform = false;
+        if (!SurfaceLodMaterial(run)) {
+            gap = true;
+            continue;
+        }
+        // A bridge, an isolated edit, or any tree retains its complete mesh.
+        if (gap || run->root) node.uniform = false;
+        node.cap = i;
+    }
+    if (node.cap == UINT32_MAX || node.cap+1 == column.first+column.count)
+        node.uniform = false;
+    return node;
+}
+
+static bool SameCap(const SurfaceLodRun *a, const SurfaceLodRun *b)
+{
+    return a->top == b->top && SurfaceLodMaterial(a) == SurfaceLodMaterial(b) &&
+        a->water == b->water && (!a->water || a->bottom == b->bottom);
+}
+
+static SurfaceLodNode Parent(const SurfaceLodPatch *patch, const SurfaceLodNode *nw,
+                             int stride)
+{
+    const SurfaceLodNode *children[] = {nw, nw+1, nw+stride, nw+stride+1};
+    bool uniform = true;
+    int best = 0, bestCost = INT32_MAX;
+    // Pick the lowest total height/material disagreement, with a stable tie
+    // break in face order. Keep this diagnostic approximation out of mixed coasts.
+    for (int i = 0; i < 4; i++) {
+        if (!children[i]->uniform) uniform = false;
+        if (children[i]->cap == UINT32_MAX) continue;
+        const SurfaceLodRun *a = patch->runs + children[i]->cap;
+        int cost = 0;
+        for (int j = 0; j < 4; j++) {
+            if (children[j]->cap == UINT32_MAX) continue;
+            const SurfaceLodRun *b = patch->runs + children[j]->cap;
+            if (!SameCap(a,b)) uniform = false;
+            cost += abs(a->top-b->top) + (SurfaceLodMaterial(a) != SurfaceLodMaterial(b));
+        }
+        if (cost < bestCost) {
+            bestCost = cost;
+            best = i;
+        }
+    }
+    SurfaceLodNode result = *children[best];
+    result.uniform = uniform;
+    return result;
+}
+
+bool SurfaceLodBuildLevels(SurfaceLodPatch *patch)
+{
+    if (!patch || !patch->columns || patch->width <= 0 || patch->width % 8 ||
+        patch->width > SURFACE_FACE_BLOCKS) return false;
+    for (int level = 0; level < SURFACE_LOD_LEVELS; level++) {
+        int width = patch->width >> level;
+        if (patch->levels[level]) continue;
+        SurfaceLodNode *nodes = calloc(width*width, sizeof(*nodes));
+        if (!nodes) return false;
+        patch->levels[level] = nodes;
+        for (int z = 0; z < width; z++) {
+            for (int x = 0; x < width; x++) {
+                int i = z*width+x;
+                nodes[i] = !level ? Leaf(patch, patch->columns[i]) :
+                    Parent(patch, patch->levels[level-1] + 4*z*width + 2*x, 2*width);
+            }
+        }
+    }
+    return true;
 }

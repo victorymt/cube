@@ -1,4 +1,4 @@
-# Pine Bay. Fixed camera, changing local distance. Compare effective distances in reports.
+# Pine Bay. Compare the old view, reference, forced steps, then adaptive surface.
 terrain varied
 world seed 1448040515
 start
@@ -31,6 +31,33 @@ render debug lod-owner
 wait frames 3
 screenshot
 render debug lod-reference
+wait frames 3
+screenshot
+render debug lod-2
+wait frames 3
+screenshot
+render debug lod-4
+wait frames 3
+screenshot
+render debug lod-8
+wait frames 3
+screenshot
+render debug lod-adaptive
+wait frames 3
+screenshot
+render debug lod-adaptive-depth
+wait frames 3
+screenshot
+render debug lod-adaptive-material
+wait frames 3
+screenshot
+render debug lod-adaptive-root
+wait frames 3
+screenshot
+render debug lod-adaptive-owner
+wait frames 3
+screenshot
+render debug lod-level
 wait frames 3
 screenshot
 render debug final
