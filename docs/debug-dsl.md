@@ -400,6 +400,8 @@ lines to the debug control buffer size (2047 bytes of text).
 
 ## Offline checks
 
+Search the field catalog with `./dev dsl fields stream.surface`. Run `./dev dsl editor` to generate a standalone VS Code extension in a new directory. The generator prints the path and leaves editor settings untouched. Start an extension development window from the checkout with `code --extensionDevelopmentPath="$(./dev dsl editor)" .` and open a `.dsl` file. The extension offers highlighting, snippets, command and field completion and field descriptions on hover. Regenerate after command or field changes.
+
 Run `./dev dsl check` to scan `tests/scenes` and `docs/visual`, or pass files and directories. A C compiler builds the engine parser in a temporary directory. The checker validates syntax, literal command arguments, literal frame and count limits, duplicate declarations and field names against the documented and context-specific names. It checks names in source order, including skipped branches. Interpolation expressions are parsed, but final expanded arguments, runtime availability and computed values require a live replay.
 
 `./dev scene run volcano_menu --trace-frames` enables per-frame sampling in the isolated runner. Open the file printed by `./dev trace latest` to inspect sample values and captures. See the [developer CLI](development.md#developer-cli) for comparisons and reproduction bundles.

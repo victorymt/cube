@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from . import affected, batch, dsl, report, world
+from . import affected, artifacts, batch, dsl, editor, report, world
 from .common import ROOT, RUNNER, run_scene
 
 
@@ -67,6 +67,15 @@ def parser():
     language = top.add_parser('dsl', help='DSL 工具').add_subparsers(dest='action', required=True)
     check = leaf(language, 'check', '离线检查场景或目录', dsl.check)
     check.add_argument('files', nargs='*', type=Path)
+    lookup = leaf(language, 'fields', '查询运行时字段和说明', editor.lookup)
+    lookup.add_argument('query', nargs='?', default='')
+    generate = leaf(language, 'editor', '生成独立的 VS Code 扩展目录', editor.generate)
+    generate.add_argument('-o', '--output', type=Path, help='新的扩展目录')
+    store = top.add_parser('artifacts', help='管理隔离回放目录').add_subparsers(dest='action', required=True)
+    leaf(store, 'list', '列出回放状态、大小和时间', artifacts.manage)
+    clean = leaf(store, 'clean', '预览可清理的已完成回放，保留存档与未知文件', artifacts.manage)
+    clean.add_argument('--days', type=int, required=True, help='保留最近 N 天的回放')
+    clean.add_argument('--apply', action='store_true', help='删除符合条件的回放')
     coord = leaf(top, 'coord', '查询方块所在区块、方向与跨面邻居', world.run)
     for name in ('face', 'u', 'v'):
         coord.add_argument(name, type=int)
@@ -91,6 +100,8 @@ def main():
     args = parser().parse_args()
     try:
         return args.fn(args)
+    except BrokenPipeError:
+        return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'dev: {error}', file=sys.stderr)
         return 2

@@ -10,7 +10,8 @@ from .common import ROOT
 def catalog():
     names = {}
     active = False
-    for line in (ROOT / 'docs/debug-dsl.md').read_text().splitlines():
+    doc = (ROOT / 'docs/debug-dsl.md').read_text()
+    for line in doc.splitlines():
         if line.startswith('## '):
             active = bool(re.search(r'runtime (namespace|field)|运行时', line, re.I))
         if active and line.startswith('|'):
@@ -19,8 +20,9 @@ def catalog():
                 for name in map(str.strip, span.split(',')):
                     if re.fullmatch(r'[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*', name):
                         names[name] = ' · '.join(c.strip() for c in cells[2:-1])
+    if not names:
+        raise ValueError('DSL namespace tables missing')
     # Context-specific resolvers also have fields outside the probe tables.
-    doc = (ROOT / 'docs/debug-dsl.md').read_text()
     for name in re.findall(r'`(player\.manual_input|(?:landform|geology)\.[a-z_]+)`', doc):
         names.setdefault(name, 'Context-specific field · docs/debug-dsl.md')
     for module in ['game_debug_volcano_history', 'game_debug_deposition']:
@@ -30,8 +32,6 @@ def catalog():
     for prefix in ('inventory', 'remainder'):
         for material in ('ash', 'basalt', 'obsidian', 'scoria', 'pumice', 'rhyolite'):
             names[f'geology.{prefix}_{material}'] = 'Geology inventory · number'
-    if not names:
-        raise ValueError('DSL namespace tables missing')
     return names
 
 

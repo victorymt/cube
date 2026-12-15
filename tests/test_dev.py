@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -118,6 +119,56 @@ class Dev(unittest.TestCase):
         self.assertIn('volcano_menu', out)
         self.assertNotIn('passed', out)
         self.dev('scene', 'batch', 'volcano_menu', '-o', path, status=2)
+
+    def test_artifacts(self):
+        runs = self.tmp / 'work/runs'
+
+        def create(name):
+            folder = runs / f'run-{name}'
+            folder.mkdir(parents=True)
+            (folder / '.complete').write_text('voxelcraft-dev-v1\n')
+            (folder / 'manifest.txt').write_text(f'format=voxelcraft-run\nrun_dir={folder}\nok=true\n')
+            return folder
+
+        target = self.tmp / 'private'
+        target.write_text('keep')
+        eligible = create('eligible')
+        (eligible / 'assets').symlink_to(self.tmp)
+        (eligible / 'screenshots').mkdir()
+        (eligible / 'screenshots/voxelcraft_20261215_094212_000.png').write_bytes(b'png')
+        (create('save') / 'voxelcraft_save.txt').write_bytes(b'save')
+        (create('unknown') / 'notes').write_text('keep')
+        (create('shots') / 'screenshots').symlink_to(self.tmp)
+        (create('invalid') / '.complete').write_text('other')
+        (create('wrong') / 'manifest.txt').write_text('format=voxelcraft-run\nrun_dir=/tmp\nok=true\n')
+        (runs / 'run-link').symlink_to(self.tmp)
+        (runs / 'run-unfinished').mkdir()
+        before = set(runs.iterdir())
+        self.assertIn('protected', self.dev('artifacts', 'list'))
+        self.assertIn('dry-run', self.dev('artifacts', 'clean', '--days', '0'))
+        self.dev('artifacts', 'clean', '--days', '1', '--apply')
+        self.assertEqual(set(runs.iterdir()), before)
+        self.dev('artifacts', 'clean', '--days', '0', '--apply')
+        self.assertEqual(set(runs.iterdir()), before - {eligible})
+        self.assertEqual(target.read_text(), 'keep')
+        runs.rename(runs.parent / 'moved')
+        runs.symlink_to(runs.parent / 'moved')
+        self.dev('artifacts', 'clean', '--days', '0', '--apply', status=2)
+
+    def test_editor(self):
+        self.assertIn('stream.surface_ready\tbool', self.dev('dsl', 'fields', 'stream.surface'))
+        ext = Path(self.dev('dsl', 'editor').strip())
+        self.dev('dsl', 'editor', '-o', ext, status=2)
+        package = json.loads((ext / 'package.json').read_text())
+        for key in ('grammars', 'snippets'):
+            json.loads((ext / package['contributes'][key][0]['path']).read_text())
+        snippets = json.loads((ext / 'snippets.json').read_text())
+        for index, snippet in enumerate(snippets.values()):
+            source = re.sub(r'\$\{\d+:([^}]+)\}', r'\1', '\n'.join(snippet['body']))
+            (ext / f'{index}.dsl').write_text(source)
+        self.dev('dsl', 'check', ext)
+        subprocess.run(['node', '--check', ext / 'extension.js'], check=True)
+        subprocess.run(['node', ROOT / 'tests/dev_editor.cjs', ext], check=True)
 
 
 if __name__ == '__main__':

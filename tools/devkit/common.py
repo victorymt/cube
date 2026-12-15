@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get('CUBE_DEV_HOME', ROOT / '.cubetest')).absolute()
 RUNS = HOME / 'runs'
 RUNNER = ROOT / 'scripts/run-scene.sh'
+MARKER = b'voxelcraft-dev-v1\n'
 
 
 def fields(path):
@@ -15,7 +16,8 @@ def fields(path):
 
 def runs():
     return sorted((p for p in RUNS.glob('run-*') if not p.is_symlink() and p.is_dir()
-                   and (p / '.complete').is_file() and (p / 'manifest.txt').is_file()),
+                   and not (p / '.complete').is_symlink() and (p / '.complete').is_file()
+                   and not (p / 'manifest.txt').is_symlink() and (p / 'manifest.txt').is_file()),
                   key=lambda p: (p / '.complete').stat().st_mtime_ns, reverse=True)
 
 
@@ -53,7 +55,8 @@ def run_scene(args, scene):
         cmd += ['--', scene]
     status = subprocess.run(cmd).returncode
     if (folder / 'manifest.txt').is_file():
-        (folder / '.complete').write_text('voxelcraft-dev-v1\n')
+        with (folder / '.complete').open('xb') as marker:
+            marker.write(MARKER)
     elif not any(folder.iterdir()):
         folder.rmdir()
     return status, folder

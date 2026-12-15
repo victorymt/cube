@@ -51,7 +51,7 @@ def affected(args):
         if p.endswith('.dsl') and (ROOT / p).is_file():
             suggest('./dev dsl check ' + shlex.quote(p))
             suggest('./dev scene run ' + shlex.quote(p))
-        if p in ('dev', 'tests/test_dev.py') or p.startswith('tools/devkit/'):
+        if p in ('dev', 'tests/test_dev.py', 'tests/dev_editor.cjs') or p.startswith('tools/devkit/'):
             suggest('python3 tests/test_dev.py')
         if p in ('scripts/run-scene.sh', 'tests/test_run_scene.py'):
             suggest('python3 tests/test_run_scene.py')
