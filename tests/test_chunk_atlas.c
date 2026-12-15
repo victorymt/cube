@@ -1284,8 +1284,9 @@ static void AssertChunkLodHeightfieldContracts(void)
     assert(ChunksTestBuildLodHeightfieldMeshData(
         rightBlocks, 1, 0, CHUNK_LOD_QUARTER,
         &rightBoundary, &quarter));
-    AssertMeshWellFormed(&half, 576);
-    AssertMeshWellFormed(&quarter, 192);
+    // Three exposed risers across the chunk. No skirts inside solid ground.
+    AssertMeshWellFormed(&half, (8*8 + 3*CHUNK_SIZE)*6);
+    AssertMeshWellFormed(&quarter, (4*4 + 3*CHUNK_SIZE)*6);
 
     float minU = INFINITY;
     float maxU = -INFINITY;
@@ -1313,22 +1314,14 @@ static void AssertChunkLodHeightfieldContracts(void)
         assert(fabsf(leftY - rightY) < 0.001f);
     }
     assert(MeshMaximumYAt(&half, (float)CHUNK_SIZE, 0.0f) > 0.0f);
-    bool halfHasSkirtBottom = false;
-    bool quarterHasSkirtBottom = false;
-    for (int vertex = 0; vertex < half.vertexCount; vertex++) {
-        if (fabsf(half.vertices[vertex * 3] - (float)CHUNK_SIZE) < 0.001f &&
-            fabsf(half.vertices[vertex * 3 + 1]) < 0.001f) {
-            halfHasSkirtBottom = true;
+    for (int i = 0; i < 2; i++) {
+        const Mesh *mesh = i ? &quarter : &half;
+        for (int v = 0; v < mesh->vertexCount; v++) {
+            float y = mesh->vertices[3*v+1];
+            assert(y == floorf(y) && y >= 3 && y <= 5);
+            assert(fabsf(mesh->normals[3*v+1]) + fabsf(mesh->normals[3*v+2]) == 1);
         }
     }
-    for (int vertex = 0; vertex < quarter.vertexCount; vertex++) {
-        if (fabsf(quarter.vertices[vertex * 3] - (float)CHUNK_SIZE) < 0.001f &&
-            fabsf(quarter.vertices[vertex * 3 + 1]) < 0.001f) {
-            quarterHasSkirtBottom = true;
-        }
-    }
-    assert(halfHasSkirtBottom);
-    assert(quarterHasSkirtBottom);
 
     Mesh exact = { 0 };
     assert(!ChunksTestBuildLodHeightfieldMeshData(
@@ -1347,6 +1340,23 @@ static void AssertChunkLodHeightfieldContracts(void)
     assert(!ChunksTestBuildLodHeightfieldMeshData(
         empty, 0, 0, CHUNK_LOD_HALF, &emptyBoundary, &emptyMesh));
     assert(emptyMesh.vertices == NULL);
+    // A one-block pillar inside a coarse tile must keep its flat cap and
+    // two distinct side materials. The next section can hide only the cap.
+    for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
+        empty[1][y][1] = y < 3 ? BLOCK_STONE : BLOCK_SAND;
+    for (int ceiling = 0; ceiling < 2; ceiling++) {
+        emptyBoundary.blocks[2][SURFACE_SECTION_HEIGHT+1][2] = ceiling ? BLOCK_STONE : BLOCK_AIR;
+        Mesh pillar = { 0 };
+        assert(ChunksTestBuildLodHeightfieldMeshData(
+            empty, 0, 0, CHUNK_LOD_QUARTER, &emptyBoundary, &pillar));
+        AssertMeshWellFormed(&pillar, (9-ceiling)*6);
+        for (int v = 0; v < pillar.vertexCount; v++) {
+            float x = pillar.vertices[3*v], z = pillar.vertices[3*v+2];
+            assert((x == 1 || x == 2) && (z == 1 || z == 2));
+            if (ceiling) assert(pillar.normals[3*v+1] == 0);
+        }
+        FreeTestMesh(&pillar);
+    }
     FreeTestMesh(&half);
     FreeTestMesh(&quarter);
 }

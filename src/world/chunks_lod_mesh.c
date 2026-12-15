@@ -33,11 +33,6 @@ static ChunkLodColumn ChunkLodColumnAt(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     const SurfaceBoundarySnapshot *boundary, int lx, int lz)
 {
-    BlockType above = BLOCK_AIR;
-    if (ChunkLodBlockAt(blocks, boundary, lx, SURFACE_SECTION_HEIGHT,
-                        lz, &above) && BlockUsesGreedyCubeMesh(above)) {
-        return (ChunkLodColumn){ 0 };
-    }
     for (int y = SURFACE_SECTION_HEIGHT - 1; y >= 0; y--) {
         BlockType type = BLOCK_AIR;
         if (ChunkLodBlockAt(blocks, boundary, lx, y, lz, &type) &&
@@ -50,47 +45,6 @@ static ChunkLodColumn ChunkLodColumnAt(
         }
     }
     return (ChunkLodColumn){ 0 };
-}
-
-static ChunkLodColumn ChunkLodVertexAt(
-    const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
-    const SurfaceBoundarySnapshot *boundary, int vx, int vz)
-{
-    ChunkLodColumn result = { 0 };
-    float heightSum = 0.0f;
-    int count = 0;
-    for (int dz = -1; dz <= 0; dz++) {
-        for (int dx = -1; dx <= 0; dx++) {
-            ChunkLodColumn sample = ChunkLodColumnAt(
-                blocks, boundary, vx + dx, vz + dz);
-            if (!sample.valid) continue;
-            heightSum += sample.height;
-            if (!result.valid || sample.height > result.height) {
-                result = sample;
-            }
-            count++;
-        }
-    }
-    if (count > 0) result.height = heightSum / (float)count;
-    return result;
-}
-
-static ChunkLodColumn ChunkLodCellMaterial(
-    const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
-    const SurfaceBoundarySnapshot *boundary, int x, int z, int step)
-{
-    ChunkLodColumn result = { 0 };
-    for (int dz = 0; dz < step; dz++) {
-        for (int dx = 0; dx < step; dx++) {
-            ChunkLodColumn sample = ChunkLodColumnAt(
-                blocks, boundary, x + dx, z + dz);
-            if (sample.valid &&
-                (!result.valid || sample.height > result.height)) {
-                result = sample;
-            }
-        }
-    }
-    return result;
 }
 
 static bool ChunkLodWaterAt(
@@ -234,52 +188,12 @@ static void ChunkLodEmitTop(ChunkMeshEmitter *emitter, int worldX, int worldZ,
                      (float)step, (float)step);
 }
 
-static void ChunkLodEmitSkirt(ChunkMeshEmitter *emitter, int face,
-                              int worldX, int worldZ, int step,
-                              float firstHeight, float secondHeight,
-                              BlockType type)
+static void EmitLodRectangle(ChunkMeshEmitter *emitter, int face, int x, int y,
+                             int z, int width, int height, BlockType type)
 {
-    float x0 = (float)worldX;
-    float z0 = (float)worldZ;
-    float x1 = x0 + (float)step;
-    float z1 = z0 + (float)step;
-    Vector3 corners[6] = { 0 };
-    Vector3 normal = { 0 };
-    if (face == 1) {
-        normal = (Vector3){ -1.0f, 0.0f, 0.0f };
-        corners[0] = (Vector3){ x0, 0.0f, z0 };
-        corners[1] = (Vector3){ x0, 0.0f, z1 };
-        corners[2] = (Vector3){ x0, secondHeight, z1 };
-        corners[3] = corners[0];
-        corners[4] = corners[2];
-        corners[5] = (Vector3){ x0, firstHeight, z0 };
-    } else if (face == 0) {
-        normal = (Vector3){ 1.0f, 0.0f, 0.0f };
-        corners[0] = (Vector3){ x1, 0.0f, z1 };
-        corners[1] = (Vector3){ x1, 0.0f, z0 };
-        corners[2] = (Vector3){ x1, firstHeight, z0 };
-        corners[3] = corners[0];
-        corners[4] = corners[2];
-        corners[5] = (Vector3){ x1, secondHeight, z1 };
-    } else if (face == 5) {
-        normal = (Vector3){ 0.0f, 0.0f, -1.0f };
-        corners[0] = (Vector3){ x1, 0.0f, z0 };
-        corners[1] = (Vector3){ x0, 0.0f, z0 };
-        corners[2] = (Vector3){ x0, firstHeight, z0 };
-        corners[3] = corners[0];
-        corners[4] = corners[2];
-        corners[5] = (Vector3){ x1, secondHeight, z0 };
-    } else {
-        normal = (Vector3){ 0.0f, 0.0f, 1.0f };
-        corners[0] = (Vector3){ x0, 0.0f, z1 };
-        corners[1] = (Vector3){ x1, 0.0f, z1 };
-        corners[2] = (Vector3){ x1, secondHeight, z1 };
-        corners[3] = corners[0];
-        corners[4] = corners[2];
-        corners[5] = (Vector3){ x0, firstHeight, z1 };
-    }
-    ChunkLodEmitFace(emitter, corners, normal, type, face, (float)step,
-                     fmaxf(firstHeight, secondHeight));
+    Vector3 corners[6], normal;
+    GreedyFaceGeometry(face, x, y, z, width, height, corners, &normal);
+    ChunkLodEmitFace(emitter, corners, normal, type, face, width, height);
 }
 
 bool BuildChunkLodHeightfieldMeshData(
@@ -291,57 +205,59 @@ bool BuildChunkLodHeightfieldMeshData(
     int step = ChunkLodStep(lod);
     if (step == 0 || CHUNK_SIZE % step != 0) return false;
 
-    int gridSize = CHUNK_SIZE / step;
-    ChunkLodColumn vertices[CHUNK_SIZE / 2 + 1][CHUNK_SIZE / 2 + 1] = { 0 };
-    for (int gz = 0; gz <= gridSize; gz++) {
-        for (int gx = 0; gx <= gridSize; gx++) {
-            vertices[gx][gz] = ChunkLodVertexAt(
-                blocks, boundary, gx * step, gz * step);
+    // Keep one height per actual column, including the transported halo.
+    // A solid ceiling hides a top but can still leave a cliff face exposed.
+    ChunkLodColumn columns[CHUNK_SIZE + 2][CHUNK_SIZE + 2];
+    bool covered[CHUNK_SIZE][CHUNK_SIZE] = { 0 };
+    for (int x = -1; x <= CHUNK_SIZE; x++) {
+        for (int z = -1; z <= CHUNK_SIZE; z++) {
+            ChunkLodColumn c = ChunkLodColumnAt(blocks, boundary, x, z);
+            columns[x+1][z+1] = c;
+            if (x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE) continue;
+            BlockType above;
+            covered[x][z] = !c.valid || (c.height == SURFACE_SECTION_HEIGHT &&
+                ChunkLodBlockAt(blocks, boundary, x, SURFACE_SECTION_HEIGHT, z, &above) &&
+                BlockUsesGreedyCubeMesh(above));
         }
     }
 
-    ChunkMeshEmitter emitter = {
-        .mesh = outMesh,
-        .dynamicCapacity = true
-    };
-    for (int gz = 0; gz < gridSize && !emitter.failed; gz++) {
-        for (int gx = 0; gx < gridSize && !emitter.failed; gx++) {
-            int x = gx * step;
-            int z = gz * step;
-            ChunkLodColumn material = ChunkLodCellMaterial(
-                blocks, boundary, x, z, step);
-            ChunkLodColumn cellVertices[4] = {
-                vertices[gx][gz], vertices[gx + 1][gz],
-                vertices[gx][gz + 1], vertices[gx + 1][gz + 1]
-            };
-            if (!material.valid || !cellVertices[0].valid ||
-                !cellVertices[1].valid || !cellVertices[2].valid ||
-                !cellVertices[3].valid) {
-                continue;
+    ChunkMeshEmitter emitter = { .mesh = outMesh, .dynamicCapacity = true };
+    for (int z = 0; z < CHUNK_SIZE && !emitter.failed; z++) {
+        for (int x = 0; x < CHUNK_SIZE && !emitter.failed; x++) {
+            ChunkLodColumn c = columns[x+1][z+1];
+            if (!c.valid) continue;
+            int wx = chunkX * CHUNK_SIZE + x, wz = chunkZ * CHUNK_SIZE + z;
+            // Limit merges to the LOD tile to bound curvature error. Split
+            // at every step or change of material, even a one-cell outcrop.
+            if (!covered[x][z]) {
+                int width = step - x % step, length = 0;
+                for (int dz = 0; dz < step - z % step; dz++) {
+                    int dx = 0;
+                    for (; dx < width; dx++) {
+                        ChunkLodColumn next = columns[x+dx+1][z+dz+1];
+                        if (covered[x+dx][z+dz] || next.type != c.type ||
+                            next.height != c.height) break;
+                    }
+                    if (dz == 0) width = dx;
+                    if (dx < width) break;
+                    length++;
+                }
+                for (int dx = 0; dx < width; dx++)
+                    for (int dz = 0; dz < length; dz++) covered[x+dx][z+dz] = true;
+                EmitLodRectangle(&emitter, 2, wx, (int)c.height-1, wz, width, length, c.type);
             }
-            int worldX = chunkX * CHUNK_SIZE + x;
-            int worldZ = chunkZ * CHUNK_SIZE + z;
-            ChunkLodEmitTop(&emitter, worldX, worldZ, step,
-                            cellVertices, material.type);
-            if (gx == 0) {
-                ChunkLodEmitSkirt(&emitter, 1, worldX, worldZ, step,
-                                  cellVertices[0].height,
-                                  cellVertices[2].height, material.type);
-            }
-            if (gx == gridSize - 1) {
-                ChunkLodEmitSkirt(&emitter, 0, worldX, worldZ, step,
-                                  cellVertices[1].height,
-                                  cellVertices[3].height, material.type);
-            }
-            if (gz == 0) {
-                ChunkLodEmitSkirt(&emitter, 5, worldX, worldZ, step,
-                                  cellVertices[0].height,
-                                  cellVertices[1].height, material.type);
-            }
-            if (gz == gridSize - 1) {
-                ChunkLodEmitSkirt(&emitter, 4, worldX, worldZ, step,
-                                  cellVertices[2].height,
-                                  cellVertices[3].height, material.type);
+            // Only draw exposed drops. Read each stratum from the column
+            // so sand caps and thin rock beds don't cover the whole wall.
+            static const int sides[][3] = { {1,0,0}, {-1,0,1}, {0,1,4}, {0,-1,5} };
+            for (int i = 0; i < 4; i++) {
+                int y = (int)columns[x+1+sides[i][0]][z+1+sides[i][1]].height;
+                while (y < c.height) {
+                    int start = y;
+                    BlockType type = blocks[x][y++][z];
+                    while (y < c.height && blocks[x][y][z] == type) y++;
+                    if (BlockUsesGreedyCubeMesh(type))
+                        EmitLodRectangle(&emitter, sides[i][2], wx, start, wz, 1, y-start, type);
+                }
             }
         }
     }
