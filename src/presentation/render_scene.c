@@ -149,6 +149,54 @@ WaterRenderDebugInfo WorldRenderWaterDebugSnapshot(void)
     return worldWaterDebugSnapshot;
 }
 
+// A section can gain or lose geometry (including all foliage) at the
+// handoff. Count the actual draws, but count the section just once.
+static bool DrawSurfaceGeometry(const SurfaceRenderItem *item, ChunkLodLevel lod,
+                                Color tint, bool shadow)
+{
+    bool fade = item->previousCoverage > 0 && WorldRendererIsReady() &&
+                WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL;
+    bool submitted = false;
+    ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
+    for (int previous = 0; previous <= (int)fade; previous++) {
+        const Model *solid = previous ? item->previousSolid : item->solid;
+        const Model *flora = previous ? item->previousFlora : item->flora;
+        if (!solid && !flora) continue;
+        if (fade) {
+            bool exact = lod == CHUNK_LOD_EXACT;
+            float fraction = exact ? 1 - item->previousCoverage : item->previousCoverage;
+            WorldRendererSetLodCoverage(shadow, fraction, exact != previous ? 1 : -1);
+        }
+        if (solid) {
+            if (shadow) {
+                WorldRendererDrawShadowModelTransformed(solid, item->transform);
+                stats->shadowSolidDraws++;
+                AddModelTriangles(&stats->shadowSolidTriangles, solid);
+            } else {
+                PerfRecordDrawCall(PERF_DRAW_SOLID);
+                WorldRendererDrawModelTransformed(solid, item->transform, tint, false);
+                stats->mainSolidDraws++;
+                AddModelTriangles(&stats->mainSolidTriangles, solid);
+            }
+        }
+        if (flora) {
+            if (shadow) {
+                WorldRendererDrawShadowModelTransformedTwoSided(flora, item->transform);
+                stats->shadowFloraDraws++;
+                AddModelTriangles(&stats->shadowFloraTriangles, flora);
+            } else {
+                PerfRecordDrawCall(PERF_DRAW_FLORA);
+                WorldRendererDrawModelTransformedTwoSided(flora, item->transform, tint);
+                stats->mainFloraDraws++;
+                AddModelTriangles(&stats->mainFloraTriangles, flora);
+            }
+        }
+        submitted = true;
+    }
+    if (fade) WorldRendererSetLodCoverage(shadow, 0, 0);
+    return submitted;
+}
+
 static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 {
     if (!worldFrameDrawSurfaceChunks) return;
@@ -206,25 +254,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
                 }
             }
             stableOrder++;
-              const Model *solidModel = item->solid;
-            if (solidModel) {
-                PerfRecordDrawCall(PERF_DRAW_SOLID);
-                worldFrameRenderCoverage.mainSolidDraws++;
-                AddModelTriangles(&worldFrameRenderCoverage.mainSolidTriangles,
-                                  solidModel);
-                submitted = true;
-                WorldRendererDrawModelTransformed(
-                      solidModel, item->transform, tint, false);
-            }
-              if (item->flora) {
-                PerfRecordDrawCall(PERF_DRAW_FLORA);
-                worldFrameRenderCoverage.mainFloraDraws++;
-                AddModelTriangles(&worldFrameRenderCoverage.mainFloraTriangles,
-                                    item->flora);
-                submitted = true;
-                WorldRendererDrawModelTransformedTwoSided(
-                      item->flora, item->transform, tint);
-            }
+            if (DrawSurfaceGeometry(item, chunk->activeLod, tint, false)) submitted = true;
             if (submitted) worldFrameRenderCoverage.mainDrawnSections++;
         }
     }
@@ -486,27 +516,8 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                 worldFrameRenderCoverage.shadowVisibleSections++;
                 if (!item->ready)
                     worldFrameRenderCoverage.shadowTargetLodMissingSections++;
-                bool submitted = false;
-                const Model *solidModel = item->solid;
-                if (solidModel) {
-                    WorldRendererDrawShadowModelTransformed(
-                        solidModel, item->transform);
-                    worldFrameRenderCoverage.shadowSolidDraws++;
-                    AddModelTriangles(
-                        &worldFrameRenderCoverage.shadowSolidTriangles,
-                        solidModel);
-                    submitted = true;
-                }
-                if (item->flora) {
-                    WorldRendererDrawShadowModelTransformedTwoSided(
-                        item->flora, item->transform);
-                    worldFrameRenderCoverage.shadowFloraDraws++;
-                    AddModelTriangles(
-                        &worldFrameRenderCoverage.shadowFloraTriangles,
-                        item->flora);
-                    submitted = true;
-                }
-                if (submitted) worldFrameRenderCoverage.shadowDrawnSections++;
+                if (DrawSurfaceGeometry(item, chunk->activeLod, WHITE, true))
+                    worldFrameRenderCoverage.shadowDrawnSections++;
             }
         }
         WorldRendererEndSurfaceBatch();

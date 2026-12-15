@@ -123,8 +123,19 @@ static const char *worldVertexShader =
     "    gl_Position = mvp*vec4(pos, 1.0);\n"
     "}\n";
 
+// One fixed screen-space threshold for both representations. The two
+// passes cover complementary samples and retain regular depth writes.
+#define LOD_COVERAGE_GLSL \
+    "uniform vec2 lodCoverage;\n" \
+    "void applyLodCoverage() {\n" \
+    "    if (lodCoverage.y == 0.0) return;\n" \
+    "    float n = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));\n" \
+    "    if ((n < lodCoverage.x) != (lodCoverage.y > 0.0)) discard;\n" \
+    "}\n"
+
 static const char *worldFragmentShader =
     "#version 330\n"
+    LOD_COVERAGE_GLSL
     "in vec2 fragTexCoord;\n"
     "in vec2 fragLighting;\n"
     "in vec4 fragColor;\n"
@@ -191,6 +202,7 @@ static const char *worldFragmentShader =
     "    vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
+    "    applyLodCoverage();\n"
     "    if (texel.a < 0.08) discard;\n"
     "    vec4 material = textureGrad(texture1, atlasUv, atlasDx, atlasDy);\n"
     "    vec3 sampledNormal = textureGrad(texture2, atlasUv, atlasDx, atlasDy).xyz*2.0 - 1.0;\n"
@@ -425,6 +437,7 @@ static const char *shadowVertexShader =
 
 static const char *shadowFragmentShader =
     "#version 330\n"
+    LOD_COVERAGE_GLSL
     "in vec2 fragTexCoord; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
     "out vec4 finalColor;\n"
     GREEDY_ATLAS_COORDINATES_GLSL
@@ -434,6 +447,7 @@ static const char *shadowFragmentShader =
     "}\n"
     "void main() { vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
+    "    applyLodCoverage();\n"
     "    if (textureGrad(texture0,atlasUv,atlasDx,atlasDy).a*colDiffuse.a < 0.08) discard;\n"
     "    finalColor = vec4(packDepth(gl_FragCoord.z), 1.0); }\n";
 
@@ -986,6 +1000,15 @@ static void ReleaseSurfaceBindings(void)
     rlActiveTextureSlot(0);
     rlDisableShader();
     surfaceBatch.shader = 0;
+}
+
+void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass)
+{
+    Shader shader = shadow ? resources.shadowShader : resources.surfaceShader;
+    if (!shader.id) return;
+    ReleaseSurfaceBindings();
+    Vector2 coverage = { exactFraction, (float)pass };
+    SetShaderValue(shader, GetShaderLocation(shader, "lodCoverage"), &coverage, SHADER_UNIFORM_VEC2);
 }
 
 void WorldRendererBeginSurfaceBatch(void)

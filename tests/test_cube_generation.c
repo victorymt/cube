@@ -2242,6 +2242,54 @@ static void TestCubeCellSelectionGeometry(void)
         camera, 0, 0, NULL));
 }
 
+static void TestCubeLodHandoff(void)
+{
+    ChunkSection section = { .sectionY = 5, .dirtyStamp = 9,
+        .exactModelReady = true, .exactModelStamp = 9, .hasModel = true, .hasFloraModel = true,
+        .lodModelLevel = CHUNK_LOD_HALF, .lodModelReady = true, .lodModelStamp = 9,
+        .hasLodModel = true, .hasLodFloraModel = true, .lodFloraModelLevel = CHUNK_LOD_HALF };
+    ChunkSection *sections[] = { &section };
+    Chunk chunk = { .loaded = true, .cubeGrid = true, .spherical = true, .lodInitialized = true,
+        .cubeKey = {0, SURFACE_FACE_POS_X, 0, 64}, .sections = sections, .sectionCount = 1,
+        .activeLod = CHUNK_LOD_HALF, .targetLod = CHUNK_LOD_EXACT };
+    SurfaceRenderItem item = { 0 };
+    Vector3 camera = {2, 84, 4};
+    ChunkRefreshActiveLod(&chunk);
+    assert(chunk.lodFadeRemaining == CHUNK_LOD_FADE_TICKS && section.lodModelReady);
+    float last = 1;
+    for (int i = 0; i <= CHUNK_LOD_FADE_TICKS; ++i) {
+        chunk.lodFadeRemaining = CHUNK_LOD_FADE_TICKS-i;
+        // Upload completion callbacks must not advance or restart a fade.
+        if (chunk.lodFadeRemaining) ChunkRefreshActiveLod(&chunk);
+        assert(SurfaceRenderItemPrepare(&item, 0, &chunk, &section, camera, 0, 0));
+        assert(item.solid == &section.model && item.flora == &section.floraModel);
+        assert(item.previousCoverage <= last && last-item.previousCoverage < .07f);
+        last = item.previousCoverage;
+        if (!chunk.lodFadeRemaining) break;
+        assert(item.previousSolid == &section.lodModel && item.previousFlora == &section.lodFloraModel);
+    }
+    assert(!item.previousSolid && !item.previousFlora && last == 0);
+    chunk.lodFadeRemaining = CHUNK_LOD_FADE_TICKS/4;
+    assert(SurfaceRenderItemPrepare(&item, 0, &chunk, &section, camera, 0, 0));
+    float before = item.previousCoverage;
+    chunk.targetLod = CHUNK_LOD_HALF;
+    ChunkRefreshActiveLod(&chunk);
+    assert(SurfaceRenderItemPrepare(&item, 0, &chunk, &section, camera, 0, 0));
+    assert(item.previousCoverage == 1-before && item.previousFlora == &section.floraModel);
+    section.dirtyStamp++;
+    assert(SurfaceRenderItemPrepare(&item, 0, &chunk, &section, camera, 0, 0));
+    assert(!item.previousSolid && !item.previousFlora && !item.previousCoverage);
+    section.lodFloraModelLevel = CHUNK_LOD_QUARTER;
+    assert(SurfaceRenderItemPrepare(&item, 0, &chunk, &section, camera, 0, 0));
+    assert(item.flora == &section.lodFloraModel);
+    // Empty model handles in the fixture must not be sent to the GPU.
+    section.hasModel = section.hasFloraModel = false;
+    section.lodModelStamp = section.dirtyStamp;
+    chunk.lodFadeRemaining = 0;
+    ChunkRefreshActiveLod(&chunk);
+    assert(!section.exactModelReady && section.lodModelReady);
+}
+
 static void TestCubeModelResidency(void)
 {
     ChunkSection a = { .dirtyStamp = 7, .exactModelReady = true, .exactModelStamp = 7,
@@ -2420,6 +2468,7 @@ int main(void)
     TestCubeCellSelectionGeometry();
     TestPhysicalCoverage();
     TestCubeModelResidency();
+    TestCubeLodHandoff();
     TestCubeLodUsesPhysicalCoverageDistance();
     TestCubeLodHistoryFollowsContinuousMotion();
     TestCubeCoverageFollowsDistantFocus();

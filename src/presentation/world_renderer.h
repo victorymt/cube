@@ -41,6 +41,8 @@ void WorldRendererPrepare(const WorldLightingState *state);
 /* Only contiguous surface draws may occur between these calls. */
 void WorldRendererBeginSurfaceBatch(void);
 void WorldRendererEndSurfaceBatch(void);
+// Positive selects exact fragments, negative selects coarse, zero resets.
+void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,

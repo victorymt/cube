@@ -9,6 +9,8 @@ typedef struct SurfaceRenderItem {
     Vector3 center;
     float radius;
     const Model *solid, *water, *flora;
+    const Model *previousSolid, *previousFlora;
+    float previousCoverage;
     uint32_t solidStamp, waterStamp, floraStamp;
     bool ready;
     bool valid;

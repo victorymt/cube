@@ -812,7 +812,7 @@ static void EmitTreeTier(ChunkMeshEmitter *emitter, SurfaceCubeChunkKey key,
     }
 }
 
-static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key, ChunkLodLevel lod,
+static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key,
                                  const FloraStructureInstance *trees, int count, Mesh *mesh)
 {
     ChunkMeshEmitter emitter = {.mesh = mesh, .dynamicCapacity = true};
@@ -825,7 +825,9 @@ static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key, ChunkLodLe
         if (height <= 0 || base >= layerY + SURFACE_SECTION_HEIGHT || tree->maxY < layerY) continue;
         bool conifer = tree->taxonId == FLORA_TAXON_SPRUCE || tree->taxonId == FLORA_TAXON_PINE;
         int crown = base + height / (conifer ? 3 : 2);
-        int divisor = lod == CHUNK_LOD_HALF ? 4 : 5;
+        // Both coarse levels share a model slot. Preserve the silhouette
+        // while an individual section switches between them.
+        const int divisor = 4;
         int ru = (tree->maxU - tree->minU + 1) / divisor;
         int rv = (tree->maxV - tree->minV + 1) / divisor;
         if (ru < 1) ru = 1;
@@ -868,7 +870,7 @@ bool BuildChunkLodFloraMeshData(
         return false;
     }
 
-    if (cubeKey) return BuildCubeTreeProxies(layerY, *cubeKey, lod, structures, structureCount, outMesh);
+    if (cubeKey) return BuildCubeTreeProxies(layerY, *cubeKey, structures, structureCount, outMesh);
 
     unsigned short proxyBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
                               [CHUNK_SIZE] = { 0 };

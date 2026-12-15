@@ -78,6 +78,8 @@ typedef struct ChunkSection {
     unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
 } ChunkSection;
 
+enum { CHUNK_LOD_FADE_TICKS = 24 };
+
 typedef struct Chunk {
     bool loaded;
     bool generating;
@@ -97,6 +99,7 @@ typedef struct Chunk {
     ChunkLodLevel targetLod;
     ChunkLodLevel activeLod;
     bool lodInitialized;
+    uint8_t lodFadeRemaining;  // Progress once per streaming update, never per upload.
     float floraActivity;
     float floraCapacity;
     float floraSampleTimer;

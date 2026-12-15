@@ -119,6 +119,16 @@ void ChunkRefreshActiveLod(Chunk *chunk)
             return;
         }
     }
+    // Only cross-fade two complete versions of the same geometry. A newly
+    // allocated column also starts as EXACT but has no outgoing models.
+    if (chunk->cubeGrid && (chunk->activeLod == CHUNK_LOD_EXACT) != (target == CHUNK_LOD_EXACT)) {
+        bool canFade = chunk->lodInitialized;
+        for (int i = 0; i < chunk->sectionCount && canFade; ++i)
+            canFade = ChunkSectionLodReady(chunk->sections[i], chunk->activeLod);
+        chunk->lodFadeRemaining = canFade ? CHUNK_LOD_FADE_TICKS - chunk->lodFadeRemaining : 0;
+    }
+    chunk->activeLod = target;
+    if (chunk->lodFadeRemaining) return;
     // A reversed transition can leave a partial second set even if active == target.
     // Retire only GPU resources and exact flora animation, never the voxel storage.
     if (chunk->cubeGrid) {
@@ -129,7 +139,6 @@ void ChunkRefreshActiveLod(Chunk *chunk)
             } else if (section->exactModelReady) ChunkReleaseExactModels(section);
         }
     }
-    chunk->activeLod = target;
 }
 
 const Model *ChunksSectionSolidModel(const Chunk *chunk,
@@ -217,11 +226,14 @@ void ChunksUpdateLodTargets(Vector3 focusPosition, bool coarseAllowed)
         if (chunk->lodInitialized && previous != next) {
             chunkLodTargetChanges++;
         }
+        if (!continuous) chunk->lodFadeRemaining = 0;
+        else if (chunk->lodFadeRemaining) chunk->lodFadeRemaining--;
         chunk->targetLod = next;
         chunk->activeLod = ChunkLodSanitize(chunk->activeLod);
-        chunk->lodInitialized = true;
+        chunk->lodInitialized = useHistory;
         QueueChunkLodTarget(chunk, next);
         ChunkRefreshActiveLod(chunk);
+        chunk->lodInitialized = true;
     }
 }
 

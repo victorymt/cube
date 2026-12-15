@@ -139,8 +139,20 @@ bool SurfaceRenderItemPrepare(SurfaceRenderItem *item, uint64_t frame,
         section->exactModelStamp : section->lodModelStamp;
     item->floraStamp = exact ? section->exactModelStamp : section->lodFloraModelStamp;
     item->flora = exact ? (section->hasFloraModel ? &section->floraModel : NULL) :
-        (section->hasLodFloraModel && section->lodFloraModelLevel == chunk->activeLod
+        (section->hasLodFloraModel && (chunk->cubeGrid || section->lodFloraModelLevel == chunk->activeLod)
             ? &section->lodFloraModel : NULL);
+    item->previousSolid = item->previousFlora = NULL;
+    item->previousCoverage = 0;
+    if (chunk->cubeGrid && chunk->lodFadeRemaining &&
+        ChunkSectionLodReady(section, CHUNK_LOD_EXACT) &&
+        ChunkSectionLodReady(section, section->lodModelLevel) && section->lodModelLevel != CHUNK_LOD_EXACT) {
+        item->previousSolid = exact ? (section->hasLodModel ? &section->lodModel : NULL)
+                                    : (section->hasModel ? &section->model : NULL);
+        item->previousFlora = exact ? (section->hasLodFloraModel ? &section->lodFloraModel : NULL)
+                                    : (section->hasFloraModel ? &section->floraModel : NULL);
+        float t = (float)chunk->lodFadeRemaining / CHUNK_LOD_FADE_TICKS;
+        item->previousCoverage = t*t*(3-2*t);
+    }
     return true;
 }
 
