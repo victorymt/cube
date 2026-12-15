@@ -23,7 +23,7 @@
 | 球面坐标、区块身份与存档 | [拓扑契约](cube-contract.md)、[存档事务](decisions/ADR-003-save-format-and-transactions.md)、[母星迁移与验收](cube-migration-execution-plan.md) |
 | 地形与生态 | [地貌设计](geographic-landforms-design.md)、[行星地貌](landform-planets.md)、[质量检查](landform-quality.md)、[水体与植物](../todo/10-water-plant-cell-followups.md) |
 | 气象与地质 | [大气模型](atmosphere-model.md)、[天气模拟](weather-simulation.md)、[火山活动](volcanic-activity-design.md) |
-| 渲染与资源 | [方块渲染流程图](block-render-pipeline.html)、[运行时与画面升级](../todo/11-runtime-visual-upgrade.md)、[自然景观](../todo/12-natural-landscapes.md)、[微体素试验](../todo/13-microvoxels.md) |
+| 渲染与资源 | [方块渲染流程图](block-render-pipeline.html)、[运行时与画面升级](../todo/11-runtime-visual-upgrade.md)、[自然景观](../todo/12-natural-landscapes.md)、[超远视距方案](../todo/14-distant-voxel-lod.md)、[微体素试验](../todo/13-microvoxels.md) |
 
 ## 历史资料
 

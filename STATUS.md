@@ -26,6 +26,7 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
+| Terrain continuity | The [fixed camera](docs/visual/pine-bay-lod-identity.jpg) shows different tree positions and shoreline shapes at different local distances after loading settles. | Compare against the same voxel data with blending disabled in [Pine Bay](todo/14-distant-voxel-lod.md). |
 | Terrain detail | Both sites passed the [comparison with the previous build](docs/performance/landscape-2026-12-15/comparison.txt). CPU frame p95 and peak mesh estimates still exceeded [the budgets before stepped terrain](docs/performance/landscape-2026-12-15/original.txt). The coastal CPU difference fell within the original variation. | Check the remaining cost of exposed walls and repeat the high view GPU measurement. |
 | Landmark expansion | Corner upload p95 exceeded the relative budget in both runs. The second difference fell within baseline variation. | Compare upload batches at the corner. The final capture had no landmark draws. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
@@ -39,7 +40,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 83 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 84 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

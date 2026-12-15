@@ -340,6 +340,19 @@
         "make check-docs"
       ]
     },
+    "todo/14-distant-voxel-lod.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "docs/cube-contract.md",
+        "docs/visual/pine-bay-lod-identity.dsl",
+        "src/world/terrain_cube_chunk.c",
+        "src/world/chunks_streaming.c",
+        "src/presentation/render_horizon.c",
+        "tests/test_lod_handoff_e2e.py"
+      ],
+      "recipes": ["make check-docs", "make docs-probe"]
+    },
     "todo/13-microvoxels.md": {
       "tier": "plan",
       "trackCode": false,
