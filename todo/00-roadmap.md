@@ -1,82 +1,54 @@
 # Voxelcraft world expansion roadmap
 
-This directory is the implementation and acceptance record for the long-term
-world-expansion work. A stage is planned here before implementation, updated as
-work progresses, verified, and then committed as one reviewable change.
-The [Homeworld cube migration execution plan](../docs/cube-migration-execution-plan.md)
-owns migration order and acceptance gates. The [Homeworld visual roadmap](12-natural-landscapes.md#v8-之后的优先级)
-sets the order for landscape and asset work after V8.
-
-## Current work
-
-Current state: see [STATUS.md](../STATUS.md).
-
-Dated snapshots and plans, kept for their planning evidence, not for current state: [progress report 2026-10-20](../docs/project-progress-2026-10-20.md), [historical cube activation plan](../docs/cube-activation-plan.md), [coupling review](../docs/architecture/21-coupling-review-2026-10-24.md).
+Use this index to find plans, acceptance criteria and dated stage records. For active work and unresolved issues, see [STATUS.md](../STATUS.md). For individual test runs, see the [verification log](../docs/history/verification-2026-12-13.md).
 
 ## Homeworld visual roadmap
 
-Build on [U0–U8](11-runtime-visual-upgrade.md) and [natural landscapes V0–V8](12-natural-landscapes.md).
-Keep the [G4 budgets](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence)
-throughout the following work.
-
-| Order | Scope | Decision |
-| --- | --- | --- |
-| 1 | [V9.0 coastal rock experiment](13-microvoxels.md#第一轮实验) | Compare V8, an extracted mesh and GPU traversal on the same walk. Record visual benefit and cost before expanding the asset pipeline. |
-| 2 | [V9.1–V9.5 selective integration](13-microvoxels.md#阶段与工作量) | Proceed only where the experiment supports the new path. Otherwise keep the mesh pipeline and move directly to the animated landmark. |
-| 3 | [Blender animated landmark](12-natural-landscapes.md#v8-之后的优先级) | Start with a windmill. Rigid components can use ordinary meshes regardless of the V9 result. |
-| 4 | [V9.6–V9.7 fine editing and persistence](13-microvoxels.md#交互与存档) | Schedule separately if a building or destruction mechanic requires it. |
+| Topic | Plan or evidence |
+| --- | --- |
+| Runtime foundations | [U0–U8 rendering, residency and simulation boundaries](11-runtime-visual-upgrade.md) |
+| Landscape and asset sequence | [V0–V8 natural landscapes](12-natural-landscapes.md) and [priorities after V8](12-natural-landscapes.md#v8-之后的优先级) |
+| Animated landmarks | [Windmill replay](12-natural-landscapes.md#风车复拍) and [corner measurements](../docs/performance/windmill-2026-12-13/README.md) |
+| Microvoxels | [V9.0 rock experiment](../docs/performance/rocks-2026-12-13/README.md), [integration criteria](13-microvoxels.md#阶段与工作量) and [editing and persistence](13-microvoxels.md#交互与存档) |
+| Acceptance | [G4 budgets](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) and [performance archive](../docs/performance/README.md) |
 
 ## Scope inventory
 
-Which areas have implementation behind them, and where each is recorded. This is an index into the records, not current state; what is open today lives in [STATUS.md](../STATUS.md).
+The [migration plan](../docs/cube-migration-execution-plan.md) defines the Homeworld gates. The [cube contract](../docs/cube-contract.md) owns version numbers, identities, ownership and capacity. The [early activation plan](../docs/cube-activation-plan.md) records the original proposals.
 
-| Scope | Status | Record |
-| --- | --- | --- |
-| Versioned Homeworld drainage, lakes, deposits and river terraces | Implemented; new worlds use terrain v11 (v8 terraces + v11 historical volcanic layers), v7/v6 retain their generation paths | [Landform design and boundaries](../docs/geographic-landforms-design.md) |
-| Per-planet generation strategies and surface-isolated landform runtime | Implemented; rivers, lakes, water and sediment feed planet terrain | [Surface-neutral landforms](../docs/landform-planets.md) |
-| Numerical landform quality gates | Passed in the 2026-10-07 fixtures; not a global visual guarantee | [Quality review](../docs/landform-quality.md) |
-| Polar ground coverage | Open — see [STATUS.md](../STATUS.md) | [Cube contract capacity table](../docs/cube-contract.md) |
-| Cube-grid coordinates, immutable v9 base generation, chunk keys, shared geometry and physical coverage | Implemented and tested; new Homeworlds default to cube-grid while planets remain legacy | [Cube-grid contract and next steps](../docs/surface-cube.md) |
-| Cube-grid worker queue adapter | Implemented: retained immutable inputs, cube column/section jobs, stale-result rejection and cleanup | [Runtime stage 1](../docs/surface-cube.md#runtime-stage-1-generation-queue-adapter-2026-10-14) |
-| Cube-grid edits and column admission | Implemented: face/body-addressed in-memory edits, completion replay, column/section requests and explicit release | [Runtime stage 2](../docs/surface-cube.md#runtime-stage-2-cube-edits-and-column-admission-2026-10-14) |
-| Cube-grid physical admission and mesh projection | Implemented: budgeted spherical-cap admission, exact cross-face mesh halos, projected meshes and render bounds | [Runtime stage 3](../docs/surface-cube.md#runtime-stage-3-physical-admission-and-mesh-projection-2026-10-14) |
-| Cube runtime entry and player loop | Normal Homeworld startup, physical coverage, landing, walking, picking and persistent edits | [Migration execution plan](../docs/cube-migration-execution-plan.md) |
-| Cube mesh vertical stretch | Fixed and verified in M2; see [STATUS.md](../STATUS.md) | [Migration execution plan](../docs/cube-migration-execution-plan.md) |
-| Fluid on cube surfaces | Implemented: surface-addressed FLD3 edits, contract-driven section lookup and cross-face flow | [M4.2](../docs/cube-migration-execution-plan.md#m42-enable-cube-fluid) |
-| Topology descriptors and V30 save boundary | Implemented: per-surface topology, canonical pose, complete `WorldCell` edits, fresh-process cube restore and explicit V29 rejection | [Topology contract](../docs/surface-cube.md#topology-and-save-contract-v30) |
-| Chinese classical courtyard complex (2026-10-20) | Implemented: grammar v7, 73x81 south-facing walled compound with gatehouse, forecourt, side halls, raised main hall, roofs, bracket bands and courtyard details; preview E2E passes | [CGA voxel grammars](../docs/architecture/19-cga-voxel-grammar.md) |
-| Coriolis terrain bias | Disabled; requires polar visual acceptance and calibrated diagnostics first | [Physics boundary](../docs/landform-planets.md) |
-
-World saves now write and read V30 only; V29 and older require a new world. Regional
-ecology payload V7 and terrain generator v11 have independent version sequences.
-The authoritative version/identity/ownership/capacity tables live in the
-[cube activation contract](../docs/cube-contract.md).
-See [persistence boundaries](../docs/architecture/18-volcano-preview.md#state-and-persistence).
+| Scope | Implementation and acceptance records |
+| --- | --- |
+| Drainage, lakes, river terraces and deposits | [Landform design](../docs/geographic-landforms-design.md), [planet strategies](../docs/landform-planets.md) and [quality fixtures](../docs/landform-quality.md) |
+| Polar coverage | [Legacy grid limits](../docs/cube-contract.md), [six-face visual matrix](../docs/performance/cube-surface-matrix-2026-11-10.md) and [performance limits](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) |
+| Cube-grid foundations | [Generation queue](../docs/surface-cube.md#runtime-stage-1-generation-queue-adapter-2026-10-14), [edits and admission](../docs/surface-cube.md#runtime-stage-2-cube-edits-and-column-admission-2026-10-14) and [mesh projection](../docs/surface-cube.md#runtime-stage-3-physical-admission-and-mesh-projection-2026-10-14) |
+| Player movement, picking and wall geometry | [M2 core loop](../docs/cube-migration-execution-plan.md#m2-close-g1-core-cube-loop) |
+| Surface identity and persistence | [V30 save contract](../docs/surface-cube.md#topology-and-save-contract-v30) and [volcano state](../docs/architecture/18-volcano-preview.md#state-and-persistence) |
+| Cross-face fluid and vegetation | [M4.2 fluid](../docs/cube-migration-execution-plan.md#m42-enable-cube-fluid) and [water/plant stages](#waterplant-cell-work) |
+| Structures and courtyard generation | [CGA voxel grammars](../docs/architecture/19-cga-voxel-grammar.md) |
+| Coriolis terrain bias | [Physics boundary](../docs/landform-planets.md) |
 
 ## Completed stage records
 
-These statuses describe dated, bounded implementation work, not current visual
-acceptance. In particular, the original topology and polar protocol tests do not
-close the polar coverage defect above.
+Completion applies to the scope tested in each record. The original polar protocol checks covered input and traversal. The later visual matrix measured terrain coverage separately.
 
-| Stage | Scope | Acceptance record | Status |
-| --- | --- | --- | --- |
-| 01 | Local climate and weather foundation | [01](01-climate-weather-foundation.md) | Complete |
-| 02 | WMO cloud taxonomy and layered cloud fields | [02](02-cloud-taxonomy.md) | Complete |
-| 03 | Tornado lifecycle, forces, debris, and presentation | [03](03-tornadoes.md) | Complete |
-| 04 | Persistent wildfire, smoke, suppression, and recovery hooks | [04](04-wildfire.md) | Complete |
-| 05 | Geological and biological block expansion | [05](05-block-expansion.md) | Complete |
-| 06 | Tree and plant diversity with biome ecology | [06](06-tree-plant-diversity.md) | Complete |
-| 07 | Global planetary topology and seamless traversal | [07](07-global-planetary-topology.md) | Complete |
-| 08 | Cross-system integration, migration, and performance audit | [08](08-cross-system-integration.md) | Complete |
-| 09 | Renderer, mesh, and simulation performance optimization | [09](09-performance-optimization.md) | Complete |
-| 10 | Unified simulation clock and fixed-step scheduling | [architecture 00](../docs/architecture/00-simulation-clock.md) | Complete |
-| 11 | Solar geometry, radiation balance, and conserved atmosphere | [architecture 01](../docs/architecture/01-radiation-balance.md) | Complete |
-| 12 | Hydrology, groundwater, rivers, sediment, and erosion | [architecture 02](../docs/architecture/02-hydrology-model.md) | Complete |
-| 13 | Multi-scale ecology, nutrient cycles, and off-screen populations | [architecture 03](../docs/architecture/03-ecology-nutrients.md) | Complete |
-| 14 | Physics-driven wildfire, smoke, and supercell tornadoes | [architecture 04](../docs/architecture/04-hazard-physics.md) | Complete |
-| 15 | Character, structure, and optional survival/social physics | [architecture 05](../docs/architecture/05-character-structure-physics.md) | Complete |
-| 16 | Deterministic replay, graphics E2E, and performance gates | [architecture 06](../docs/architecture/06-deterministic-replay-and-ci.md) | Complete |
+| Stage | Scope | Acceptance record |
+| --- | --- | --- |
+| 01 | Local climate and weather foundation | [01](01-climate-weather-foundation.md) |
+| 02 | WMO cloud taxonomy and layered cloud fields | [02](02-cloud-taxonomy.md) |
+| 03 | Tornado lifecycle, forces, debris, and presentation | [03](03-tornadoes.md) |
+| 04 | Persistent wildfire, smoke, suppression, and recovery hooks | [04](04-wildfire.md) |
+| 05 | Geological and biological block expansion | [05](05-block-expansion.md) |
+| 06 | Tree and plant diversity with biome ecology | [06](06-tree-plant-diversity.md) |
+| 07 | Global planetary topology and seamless traversal | [07](07-global-planetary-topology.md) |
+| 08 | Cross-system integration, migration, and performance audit | [08](08-cross-system-integration.md) |
+| 09 | Renderer, mesh, and simulation performance optimization | [09](09-performance-optimization.md) |
+| 10 | Unified simulation clock and fixed-step scheduling | [architecture 00](../docs/architecture/00-simulation-clock.md) |
+| 11 | Solar geometry, radiation balance, and conserved atmosphere | [architecture 01](../docs/architecture/01-radiation-balance.md) |
+| 12 | Hydrology, groundwater, rivers, sediment, and erosion | [architecture 02](../docs/architecture/02-hydrology-model.md) |
+| 13 | Multi-scale ecology, nutrient cycles, and off-screen populations | [architecture 03](../docs/architecture/03-ecology-nutrients.md) |
+| 14 | Physics-driven wildfire, smoke, and supercell tornadoes | [architecture 04](../docs/architecture/04-hazard-physics.md) |
+| 15 | Character, structure, and optional survival/social physics | [architecture 05](../docs/architecture/05-character-structure-physics.md) |
+| 16 | Deterministic replay, graphics E2E, and performance gates | [architecture 06](../docs/architecture/06-deterministic-replay-and-ci.md) |
 
 ## Follow-on verification
 

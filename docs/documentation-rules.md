@@ -26,7 +26,11 @@ three others, and a reader could not tell which was current.
 | Document | Owns | Must not contain |
 | --- | --- | --- |
 | `STATUS.md` | What is true today, what is open, what was verified and when | Implementation narrative |
-| `README.md` | What the project is, how to build and run it, feature inventory | Current status, blockers |
+| `README.md` | Launch, controls, saves and features shipped with the Linux package | Current status, blockers |
+| `docs/README.md` | Task and topic navigation | Duplicated instructions |
+| `docs/development.md` | Build options, test selection, scene replay and packaging | Dated results |
+| `docs/performance/README.md` | Baseline selection and links to measurements | Live budget verdicts |
+| `docs/history/*.md` | Dated review reports and archived verification logs | Undated claims about current behavior |
 | `docs/*.md` | How a system works, its contracts, its design boundaries | Which parts are currently broken |
 | `docs/architecture/*.md` | Stage records: boundary, tests, dated evidence, known limits | Claims about today's state |
 | `todo/*.md` | Planned and accepted work, acceptance criteria, completed scope | Restated blockers |
@@ -70,8 +74,7 @@ The truth gate fails when:
 - a `pins` pattern no longer matches, so a quoted constant was changed under it;
 - a `contract`, `skill`, `index`, `meta`, or `truth` document cites a commit
   identifier that exists in this repository;
-- **a `trackCode` document has an anchor newer than its `verifiedAt`.** This is
-  the staleness detector: code moved, the document did not.
+- **a `trackCode` anchor is newer than both the document’s own commit and its `verifiedAt` commit.** An edit to the document counts as current during the working-tree check.
 
 ### When the truth gate reports a stale document
 
@@ -157,10 +160,7 @@ distinction is enforced: the truth gate knows each document's tier.
 ## Adding a document
 
 1. Decide which row of the ownership table it belongs to.
-2. Link it from an index: `docs/architecture/README.md` for a stage record,
-   `todo/00-roadmap.md` for planned work, `README.md` for user-facing material.
-   If a tool reads it instead of a link (a skill, `AGENTS.md`), declare
-   `entryPoint` in the registry.
+2. Link guides and historical reviews from [the documentation index](README.md), measurements from [the performance index](performance/README.md), stage records from [the architecture index](architecture/README.md) and plans from [the roadmap](../todo/00-roadmap.md). Keep player instructions in the [root README](../README.md). For tool entry points such as skills, declare `entryPoint` in the registry.
 3. Register it in `docs/doc-claims.json`: tier, anchors, recipes, and `pins` for
    any constant it quotes.
 4. Run `make check-docs` before committing, and `make docs-probe` if it documents

@@ -7,10 +7,17 @@
 2026-10-27（记录日期）
 
 ## 背景
-散文门禁 `scripts/check-docs.mjs` 只能发现文本层的毛病：相对链接指向不存在的文件、`#fragment` 没有对应标题、非 `STATUS.md` 的文档另立一个状态章节、段落逐字重复、写死会变化的数字。这些检查全绿的时候，文档仍可能整体描述一个已经不存在的软件，`docs/architecture/23-doc-truth-gate-2026-10-24.md` 记录了同一批发现的三个例子：ready 行少列了命令组、一张表被正文切断、某条性能断言指向一个链接都通不过的 make 目标。第二种失效是可达性：没有任何索引链过去的文档不会被任何流程重新读到。硬约束是门禁必须能放进 pre-commit 又不必启动游戏：`tools/git-hooks/pre-commit` 对每次提交无条件跑 `make check-docs`，只有暂存区里有 `src/`、`mk/` 或 `Makefile` 时才考虑 `make docs-probe`。
+`make check-docs` 在提交前检查暂存区里的文档。文本检查能发现断链、重复段落和过时的数字，却无法判断程序是否还支持文档中的命令。[早期检查记录](../architecture/23-doc-truth-gate-2026-10-24.md)列出了漏报案例。
 
 ## 决策
-把“文档是否仍然成立”从记忆搬到命令：`docs/doc-claims.json` 为每份受门禁约束的文档登记一条记录，字段是 `tier`、`trackCode`、`anchors`、`recipes`、`pins`、`probe`、`verifiedAt`、`entryPoint`；`scripts/check-docs-truth.mjs` 是通用检查器，加文档只是加数据。`tier` 决定文档可以断言什么，`contract` 不得引用本仓库的提交标识而 `record` 可以。陈旧检测不是启发式：对 `trackCode` 文档，检查器把每个 `anchors` 的最后一次提交时间与 `verifiedAt` 指向版本的提交时间比较，代码动了而文档没动就报 `stale document`，并在消息里直接打印要重跑的 `recipes`。运行时名字另走一层：`scripts/docs-probe.mjs` 把 `docs/debug-dsl.md` 运行时命名空间表里的名字逐个喂给真实二进制。
+
+[登记表](../doc-claims.json)记录每篇文档的用途、依赖文件和验证命令。`tier` 限定允许写入的内容。`contract` 只描述约定，`record` 可以引用提交标识来追溯实测结果。
+
+对启用 `trackCode` 的文档，检查器比较依赖文件和文档的最后提交时间。若 `verifiedAt` 指向更新的提交，检查器采用该提交的时间。依赖文件更新后，若文档未同步，检查器会报告 `stale document` 并列出复核命令。
+
+[文本检查配置](../../docs-check.config.json)中的 `volatileCountIgnore` 只豁免指定历史报告里的数量提示。例如，代码复核报告保留当时检查的文件数和问题数。链接、登记项和文档可达性仍须通过检查。
+
+`make docs-probe` 在游戏进程中逐项解析[运行时字段](../debug-dsl.md#runtime-namespaces)。提交钩子只在暂存改动涉及 `src/`、`mk/` 或 `Makefile` 时尝试运行探针。
 
 ## 备选方案
 ### 备选 1：给每份文档配一个专用校验脚本

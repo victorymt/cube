@@ -30,5 +30,6 @@
 以下记录保留了当时的代码范围、问题和判定。查某个问题是否仍然存在，请回到[项目状态](../STATUS.md)。
 
 - 迁移前的设计与评估见 [cube-grid 基础实现](surface-cube.md)、[早期激活计划](cube-activation-plan.md)和[拓扑审计](cube-audit-2026-10-22.md)。
+- [验证日志](history/verification-2026-12-13.md)按日期保留测试、失败和复测记录，覆盖 2026 年 10 月 24 日至 12 月 13 日。
 - 项目回顾见 [2026 年 10 月进展](project-progress-2026-10-20.md)和[程序化生成分析](procedural-generation-analysis-2026-11-12.md)。
-- 问题复核见[方块破坏后网格残留](../BUG_REPORT_2026-11-11_CUBE_BLOCK_BREAK.md)、[代码审查复核](../report-confirmed.md)和[景观改动复核](../report-landscape-2026-11-30.md)。
+- 问题复核见[方块破坏后网格残留](history/cube-block-break-2026-11-11.md)、[代码审查复核](history/code-review-2026-11-29.md)和[景观改动复核](history/landscape-review-2026-11-30.md)。
