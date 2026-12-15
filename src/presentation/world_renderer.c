@@ -47,7 +47,7 @@ typedef struct WorldRendererResources {
     Texture2D materialAtlas;
     Texture2D normalAtlas;
     RenderTexture2D shadowTarget;
-    RenderTexture2D opaqueDepth;
+    RenderTexture2D opaqueScene;
     Matrix lightMatrix;
     Vector3 shadowTargetPosition;
     Vector3 shadowRight;
@@ -268,14 +268,81 @@ static const char *waterFragmentShader =
     "uniform float directStrength; uniform float ambientStrength; uniform float fogDensity;\n"
     "uniform float fogStart; uniform float wetness; uniform float sceneTime;\n"
     "uniform float exposure; uniform float saturation; uniform float warmth;\n"
-    "uniform sampler2D texture2; uniform vec2 depthProjection;\n"
+    "uniform sampler2D texture2; uniform sampler2D texture3;\n"
+    "uniform vec2 depthProjection; uniform mat4 waterViewProjection;\n"
     "uniform float waveStrength; uniform float underwaterAmount;\n"
-    "uniform float underwaterDepth; uniform float causticStrength;\n"
     "out vec4 finalColor;\n"
     GREEDY_ATLAS_COORDINATES_GLSL
+    "vec2 hash22(vec2 p) {\n"
+    "    vec3 v = fract(p.xyx*vec3(0.1031,0.1030,0.0973));\n"
+    "    v += dot(v, v.yzx+33.33);\n"
+    "    return fract((v.xx+v.yz)*v.zy);\n"
+    "}\n"
+    "vec2 waves(vec2 p) {\n"
+    "    vec2 i = floor(p), f = fract(p);\n"
+    "    f = f*f*(3.0-2.0*f);\n"
+    "    return mix(mix(hash22(i), hash22(i+vec2(1,0)), f.x),\n"
+    "               mix(hash22(i+vec2(0,1)), hash22(i+1.0), f.x), f.y)*2.0-1.0;\n"
+    "}\n"
+    "// Filter short waves as their footprint approaches a pixel.\n"
+    "vec2 waterSlope(vec2 p, float footprint, float rain) {\n"
+    "    float t = sceneTime;\n"
+    "    vec2 swell = waves(p*vec2(0.32,0.58) + vec2(0.13,-0.32)*t);\n"
+    "    vec2 q = mat2(0.94,0.342,-0.342,0.94)*p;\n"
+    "    vec2 crest = waves(q*vec2(1.25,3.0) + swell*0.64 + vec2(-0.28,-1.1)*t);\n"
+    "    vec2 fine = waves(p*vec2(4.5,9.2) + crest*0.6 + vec2(0.48,-2.1)*t);\n"
+    "    vec2 slope = swell*0.56*(1.0-smoothstep(0.48,1.75,footprint));\n"
+    "    slope += crest*0.67*(1.0-smoothstep(0.12,0.55,footprint));\n"
+    "    slope += fine*0.43*(1.0-smoothstep(0.035,0.18,footprint));\n"
+    "    if (rain > 0.01 && footprint < 0.09) {\n"
+    "        vec2 cell = p*3.6;\n"
+    "        vec2 seed = hash22(floor(cell));\n"
+    "        float age = fract(t*1.9 + seed.x);\n"
+    "        vec2 delta = fract(cell)-0.5-(seed-0.5)*0.32;\n"
+    "        float r = length(delta);\n"
+    "        float ring = (r-age*0.38)*48.0;\n"
+    "        slope += rain*delta*7.0*sin(ring)*exp(-0.1*ring*ring)*(1.0-age)\n"
+    "                 *(1.0-smoothstep(0.025,0.09,footprint));\n"
+    "    }\n"
+    "    return slope*(0.055 + 0.105*waveStrength);\n"
+    "}\n"
+    "float sceneDepth(vec2 uv) {\n"
+    "    float d = textureLod(texture2, uv, 0.0).r;\n"
+    "    return -depthProjection.y/max(1.0 - 2.0*d - depthProjection.x, 0.000001);\n"
+    "}\n"
+    "// Trace upward into the opaque scene. Fade incomplete rays into the sky.\n"
+    "vec3 reflectedScene(vec3 dir, vec3 sky, float strength) {\n"
+    "    vec4 origin = waterViewProjection*vec4(fragPosition,1.0);\n"
+    "    vec4 stepDir = waterViewProjection*vec4(dir,0.0);\n"
+    "    float last = 0.0, end = 0.32;\n"
+    "    for (int i=0; i<10; i++) {\n"
+    "        vec4 clip = origin + stepDir*end;\n"
+    "        if (clip.w <= 0.0) break;\n"
+    "        vec2 uv = clip.xy/clip.w*0.5+0.5;\n"
+    "        if (any(greaterThan(abs(uv-0.5),vec2(0.5)))) break;\n"
+    "        if (sceneDepth(uv) < clip.w) {\n"
+    "            for (int j=0; j<4; j++) {\n"
+    "                float mid = (last+end)*0.5;\n"
+    "                vec4 probe = origin + stepDir*mid;\n"
+    "                vec2 pos = probe.xy/probe.w*0.5+0.5;\n"
+    "                if (sceneDepth(pos) < probe.w) { end=mid; uv=pos; } else last=mid;\n"
+    "            }\n"
+    "            float gap = origin.w + stepDir.w*end - sceneDepth(uv);\n"
+    "            vec2 edge = min(uv,1.0-uv);\n"
+    "            float weight = smoothstep(0.0,0.045,min(edge.x,edge.y));\n"
+    "            weight *= 1.0-smoothstep(0.12,0.42+0.05*end,gap);\n"
+    "            weight *= strength;\n"
+    "            return mix(sky, textureLod(texture3,uv,0.0).rgb, weight);\n"
+    "        }\n"
+    "        last = end;\n"
+    "        end = end*1.58+0.15;\n"
+    "    }\n"
+    "    return sky;\n"
+    "}\n"
     "void main() {\n"
     "    vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
+    "    float footprint = length(fwidth(fragPosition.xz));\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
     "    if (texel.a < 0.04) discard;\n"
     "    vec4 material = textureGrad(texture1, atlasUv, atlasDx, atlasDy);\n"
@@ -288,36 +355,54 @@ static const char *waterFragmentShader =
     "    float fog = 1.0 - exp(-max(distanceToCamera - fogStart, 0.0)*fogDensity);\n"
     "    vec3 base = texel.rgb*(ambientColor*ambientStrength + 0.34);\n"
     "    float alpha = texel.a;\n"
-    "    float reflection = 0.0;\n"
     "    if (water > 0.5) {\n"
-    "        // Reconstruct the distance along the view ray, including oblique views.\n"
-    "        float path = 8.0;\n"
-    "        if (depthProjection.y < 0.0) {\n"
-    "            float d = texelFetch(texture2, ivec2(gl_FragCoord.xy), 0).r;\n"
-    "            float bottom = -depthProjection.y/max(1.0 - 2.0*d - depthProjection.x, 0.000001);\n"
-    "            path = max(0.0, distanceToCamera*(bottom*gl_FragCoord.w - 1.0));\n"
-    "        }\n"
     "        float air = 1.0 - underwaterAmount;\n"
-    "        path *= air;\n"
-    "        vec2 p = fragPosition.xz;\n"
-    "        p += vec2(sin(p.y*0.27 + sceneTime*0.34), cos(p.x*0.35 - sceneTime*0.28))*1.8;\n"
-    "        float swell = sin(dot(p, vec2(0.43, 0.23)) + sceneTime*1.25);\n"
-    "        float crossWave = cos(dot(p, vec2(-0.19, 0.65)) - sceneTime*0.91);\n"
-    "        float ripple = sin(dot(p, vec2(1.6, 2.3)) + crossWave*2.0 + sceneTime*2.5);\n"
-    "        vec2 slope = vec2(swell + 0.42*ripple, crossWave - 0.33*ripple);\n"
-    "        normal = normalize(normal + vec3(slope.x, 0.0, slope.y)*(0.055 + waveStrength*0.16));\n"
-    "        float fresnel = pow(max(1.0 - abs(dot(normal, viewDir)), 0.0), 4.0);\n"
-    "        float deep = 1.0 - exp(-path*0.105);\n"
-    "        float rain = smoothstep(0.0, 0.65, wetness);\n"
-    "        vec3 sea = mix(vec3(0.09, 0.77, 0.67), vec3(0.018, 0.20, 0.40), deep);\n"
-    "        sea = mix(sea, vec3(0.12, 0.27, 0.34), rain*0.65);\n"
-    "        base = sea*(ambientColor*ambientStrength + 0.24*directStrength);\n"
-    "        base *= 1.0 + 0.032*swell + 0.035*crossWave + 0.044*ripple;\n"
-    "        float wash = (1.0 - smoothstep(0.0, 1.25, path))*air;\n"
-    "        base += vec3(0.56, 0.75, 0.74)*wash*(0.48 + 0.23*ripple)*directStrength;\n"
-    "        reflection = (0.06 + fresnel*0.64)*air;\n"
-    "        alpha = mix(0.36, 0.98, 1.0 - exp(-path*0.31)) + wash*0.25;\n"
-    "        alpha = mix(alpha, 1.0, fresnel*0.8);\n"
+    "        float rain = smoothstep(0.0,0.7,wetness);\n"
+    "        vec2 slope = waterSlope(fragPosition.xz, footprint, rain);\n"
+    "        float top = smoothstep(0.55,0.95,normal.y)*air;\n"
+    "        vec3 n = normalize(normal + vec3(slope.x,0.0,slope.y)*top);\n"
+    "        float facing = clamp(dot(n,viewDir),0.0,1.0);\n"
+    "        // Unresolved waves scatter the horizon reflection over a wider angle.\n"
+    "        float rough = smoothstep(0.16,1.5,footprint);\n"
+    "        float fresnel = 0.025 + mix(0.94,0.60,rough)*pow(1.0-facing,4.3);\n"
+    "        vec3 ray = reflect(-viewDir,n);\n"
+    "        vec3 sky = fogColor*mix(vec3(1.02),vec3(0.47,0.72,0.95),smoothstep(0.0,0.65,ray.y));\n"
+    "        vec3 reflected = sky;\n"
+    "        float path = 8.0;\n"
+    "        vec3 bed = vec3(0.0);\n"
+    "        bool resolved = depthProjection.y < 0.0;\n"
+    "        if (resolved) {\n"
+    "            vec2 uv = gl_FragCoord.xy/vec2(textureSize(texture2,0));\n"
+    "            path = max(0.0,distanceToCamera*(sceneDepth(uv)*gl_FragCoord.w-1.0));\n"
+    "            if (top > 0.5 && path < 45.0) {\n"
+    "                vec4 offset = waterViewProjection*vec4(slope.x,0.0,slope.y,0.0);\n"
+    "                vec2 bend = offset.xy - (uv*2.0-1.0)*offset.w;\n"
+    "                vec2 sampleUv = clamp(uv + bend*min(path,3.5)*gl_FragCoord.w*0.40,0.001,0.999);\n"
+    "                float refracted = distanceToCamera*(sceneDepth(sampleUv)*gl_FragCoord.w-1.0);\n"
+    "                // Keep above-water silhouettes out of the transmitted image.\n"
+    "                if (refracted > 0.0 && abs(refracted-path) < 2.0+path*0.6) {\n"
+    "                    path = refracted;\n"
+    "                    uv = sampleUv;\n"
+    "                }\n"
+    "                bed = textureLod(texture3,uv,0.0).rgb;\n"
+    "            }\n"
+    "            float strength = smoothstep(0.035,0.075,fresnel)*smoothstep(0.0,0.06,ray.y);\n"
+    "            strength *= 1.0-smoothstep(25.0,55.0,distanceToCamera);\n"
+    "            if (top > 0.5 && strength > 0.0) reflected = reflectedScene(ray,sky,strength);\n"
+    "        }\n"
+    "        vec3 light = (ambientColor*ambientStrength + 0.32*directStrength)*exposure;\n"
+    "        vec3 sea = mix(vec3(0.055,0.46,0.47),vec3(0.018,0.17,0.29),1.0-exp(-path*0.13));\n"
+    "        sea = mix(sea,vec3(0.085,0.23,0.28),rain*0.52)*light;\n"
+    "        // Wave faces tilted toward the viewer catch more skylight in deep water.\n"
+    "        sea *= 1.0 + clamp((facing-viewDir.y)*2.8,-0.18,0.26)*top;\n"
+    "        vec3 transmission = exp(-path*vec3(0.54,0.235,0.18));\n"
+    "        vec3 body = resolved && top > 0.5 ? mix(sea,bed,transmission) : sea;\n"
+    "        float glint = pow(max(dot(ray,lightDir),0.0),mix(520.0,120.0,waveStrength));\n"
+    "        reflected += sunColor*glint*directStrength*3.8;\n"
+    "        vec3 color = mix(body,reflected,fresnel*top);\n"
+    "        alpha = resolved && top > 0.5 ? 1.0 : mix(0.36,0.98,1.0-exp(-path*air*0.31));\n"
+    "        finalColor = vec4(mix(color,fogColor,clamp(fog,0.0,0.94)),alpha);\n"
+    "        return;\n"
     "    }\n"
     "    vec3 halfDir = normalize(viewDir + lightDir);\n"
     "    float highlight = pow(max(dot(normal, halfDir), 0.0), mix(72.0, 150.0, water))*directStrength;\n"
@@ -325,7 +410,6 @@ static const char *waterFragmentShader =
     "    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n"
     "    color = mix(vec3(luma), color, saturation);\n"
     "    color *= mix(vec3(1.0), vec3(1.08, 0.99, 0.90), warmth);\n"
-    "    color = mix(color, fogColor, reflection);\n"
     "    finalColor = vec4(mix(color, fogColor, clamp(fog, 0.0, 0.94)), alpha);\n"
     "}\n";
 
@@ -609,9 +693,8 @@ static void ConfigureShaderLocations(Shader *shader)
     if (!shader || shader->id == 0 || !shader->locs) return;
     shader->locs[SHADER_LOC_VERTEX_TEXCOORD02] =
         GetShaderLocationAttrib(*shader, "vertexTexCoord2");
-    /* DrawMesh binds textures through standard material-map slots. Keep the
-     * shadow sampler on the unused roughness slot so its texture is actually
-     * bound on the direct mesh path. */
+    // DrawMesh uses the roughness slot for the shadow map in the opaque
+    // pass and for resolved scene colour in the transparent pass.
     shader->locs[SHADER_LOC_MAP_ROUGHNESS] =
         GetShaderLocation(*shader, "texture3");
 }
@@ -635,7 +718,7 @@ static void UnloadWorldShader(Shader shader)
 
 void WorldRendererShutdown(void)
 {
-    if (resources.opaqueDepth.id) rlUnloadFramebuffer(resources.opaqueDepth.id);
+    if (resources.opaqueScene.id) UnloadRenderTexture(resources.opaqueScene);
     if (resources.shadowTarget.id != 0) UnloadRenderTexture(resources.shadowTarget);
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
@@ -744,9 +827,9 @@ uint64_t WorldRendererTextureBytes(void)
     uint64_t total = 0;
     if (resources.materialAtlas.id != 0) total += atlasBytes;
     if (resources.normalAtlas.id != 0) total += atlasBytes;
-    if (resources.opaqueDepth.depth.id) {
-        total += (uint64_t)resources.opaqueDepth.depth.width *
-                 (uint64_t)resources.opaqueDepth.depth.height * 4u;
+    if (resources.opaqueScene.depth.id) {
+        total += (uint64_t)resources.opaqueScene.depth.width *
+                 (uint64_t)resources.opaqueScene.depth.height * 8u;
     }
     if (resources.shadowReady) {
         uint64_t pixels = (uint64_t)resources.shadowMapSize *
@@ -867,8 +950,9 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
 {
     material.shader = shader;
     material.maps[MATERIAL_MAP_METALNESS].texture = resources.materialAtlas;
-    if (transparent && resources.opaqueDepth.depth.id) {
-        material.maps[MATERIAL_MAP_NORMAL].texture = resources.opaqueDepth.depth;
+    if (transparent && resources.opaqueScene.depth.id) {
+        material.maps[MATERIAL_MAP_NORMAL].texture = resources.opaqueScene.depth;
+        material.maps[MATERIAL_MAP_ROUGHNESS].texture = resources.opaqueScene.texture;
     } else if (!transparent) {
         material.maps[MATERIAL_MAP_NORMAL].texture = resources.normalAtlas;
         if (resources.shadowReady) {
@@ -948,8 +1032,9 @@ static bool DrawSurfaceSection(const Model *model, Matrix transform, Shader shad
         surfaceBatch.maps[0] = atlas;
         if (!shadow) {
             surfaceBatch.maps[1] = resources.materialAtlas.id;
-            surfaceBatch.maps[2] = transparent ? resources.opaqueDepth.depth.id : resources.normalAtlas.id;
-            if (!transparent && resources.shadowReady) surfaceBatch.maps[3] = resources.shadowTarget.texture.id;
+            surfaceBatch.maps[2] = transparent ? resources.opaqueScene.depth.id : resources.normalAtlas.id;
+            if (transparent) surfaceBatch.maps[3] = resources.opaqueScene.texture.id;
+            else if (resources.shadowReady) surfaceBatch.maps[3] = resources.shadowTarget.texture.id;
         }
         for (int i = 0; i < 4; i++) {
             if (!surfaceBatch.maps[i]) continue;
@@ -1051,35 +1136,45 @@ void WorldRendererDrawModelTransformedTwoSided(
     DrawModelTransformed(model, transform, fallbackTint, false, true);
 }
 
-// Resolve the opaque pass once, before blended draws. The depth attachment
-// belongs to the FBO and rlUnloadFramebuffer releases both together.
-static void CaptureOpaqueDepth(void)
+// Resolve colour and depth together before drawing any transparent sections.
+// UnloadRenderTexture releases the colour texture, depth attachment and FBO.
+static void CaptureOpaqueScene(void)
 {
-    RenderTexture2D *target = &resources.opaqueDepth;
+    RenderTexture2D *target = &resources.opaqueScene;
     int width = GetRenderWidth(), height = GetRenderHeight();
     if (width <= 0 || height <= 0 || rlGetActiveFramebuffer() != 0) return;
     if (target->depth.width != width || target->depth.height != height) {
-        if (target->id) rlUnloadFramebuffer(target->id);
+        if (target->id) UnloadRenderTexture(*target);
         *target = (RenderTexture2D){ .id = rlLoadFramebuffer(),
-            .depth = { .width = width, .height = height, .mipmaps = 1 } };
+            .depth = { .width = width, .height = height, .mipmaps = 1 },
+            .texture = { .width = width, .height = height, .mipmaps = 1,
+                         .format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 } };
         if (target->id) {
             target->depth.id = rlLoadTextureDepth(width, height, false);
             rlFramebufferAttach(target->id, target->depth.id, RL_ATTACHMENT_DEPTH,
                                 RL_ATTACHMENT_TEXTURE2D, 0);
-            if (!target->depth.id || !rlFramebufferComplete(target->id)) {
-                rlUnloadFramebuffer(target->id);
-                target->id = target->depth.id = 0;
+            target->texture.id = rlLoadTexture(NULL, width, height, target->texture.format, 1);
+            rlFramebufferAttach(target->id, target->texture.id, RL_ATTACHMENT_COLOR_CHANNEL0,
+                                RL_ATTACHMENT_TEXTURE2D, 0);
+            if (!target->depth.id || !target->texture.id || !rlFramebufferComplete(target->id)) {
+                UnloadRenderTexture(*target);
+                *target = (RenderTexture2D){0};
+            } else {
+                SetTextureFilter(target->texture, TEXTURE_FILTER_BILINEAR);
+                SetTextureWrap(target->texture, TEXTURE_WRAP_CLAMP);
             }
         }
     }
     if (!target->id) return;
     rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, target->id);
-    const int depthBufferBit = 0x00000100; // GL_DEPTH_BUFFER_BIT
-    rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, depthBufferBit);
+    const int opaqueMask = 0x00004000 | 0x00000100; // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
+    rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, opaqueMask);
     rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
     Matrix projection = rlGetMatrixProjection();
     Vector2 depth = { projection.m10, projection.m14 };
     Shader shader = resources.waterShader;
+    SetShaderValueMatrix(shader, GetShaderLocation(shader, "waterViewProjection"),
+                         MatrixMultiply(rlGetMatrixModelview(), projection));
     SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
                    &depth, SHADER_UNIFORM_VEC2);
 }
@@ -1087,7 +1182,7 @@ static void CaptureOpaqueDepth(void)
 void WorldRendererBeginWaterPass(void)
 {
     rlDrawRenderBatchActive();
-    if (resources.waterReady) CaptureOpaqueDepth();
+    if (resources.waterReady) CaptureOpaqueScene();
     rlEnableDepthTest();
     rlDisableDepthMask();
 }

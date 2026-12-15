@@ -1,0 +1,23 @@
+Tue Dec 15 14:36:23 +08 2026
+495bc605d06b672d9f9c069004c700f64f3bd7ffea82bef166f4f1e0ea5d228d  before
+09f0e264a198d6bb6f8d8d63eceac2735eea86021b4de31f84a6f34775fe4275  after
+model name	: AMD Ryzen 9 7845HX with Radeon Graphics
+powersave
+by-path
+card1
+card2
+renderD128
+renderD129
+wayland-1
+14:36:23 baseline side 1
+14:36:31 candidate side 1
+14:36:38 candidate side 2
+14:36:45 baseline side 2
+14:36:52 baseline side 3
+14:37:01 candidate side 3
+14:37:09 baseline rain 1
+14:37:16 candidate rain 1
+14:37:23 candidate rain 2
+14:37:30 baseline rain 2
+14:37:38 baseline rain 3
+14:37:45 candidate rain 3

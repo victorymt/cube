@@ -1,0 +1,33 @@
+Selected sites: performance only. Full G4 capture coverage was not checked.
+perf-compare: baseline  3 report(s) under docs/performance/water-2026-12-15/baseline/side
+perf-compare: candidate 3 report(s) under docs/performance/water-2026-12-15/candidate/side
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                2.829     1.863        2.839      0.010  within noise           0.563  3/3,3/3
+cpu_update_p95_ms               1.619     0.848        1.617     -0.002  within noise           0.202  3/3,3/3
+cpu_draw_p95_ms                 1.242     1.071        1.245      0.003  within noise           0.304  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                2.624     0.375        2.913      0.289  within noise           0.018  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 35522088.000     0.000 35522088.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   500613120.000 20242432.000 528633856.000 28020736.000  regression       29900800.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 1 regression(s)
+
+perf-compare: baseline  3 report(s) under docs/performance/water-2026-12-15/baseline/rain
+perf-compare: candidate 3 report(s) under docs/performance/water-2026-12-15/candidate/rain
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                2.881     0.016        2.891      0.010  within noise           0.039  3/3,3/3
+cpu_update_p95_ms               1.624     0.006        1.621     -0.003  within noise           0.011  3/3,3/3
+cpu_draw_p95_ms                 1.286     0.014        1.289      0.003  within noise           0.024  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                1.858     0.036        2.262      0.404  regression             0.132  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 35522088.000     0.000 35522088.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   480124928.000 13873152.000 470282240.000 -9842688.000  within noise     7729152.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 1 regression(s)
+
+side	PASS
+rain	PASS
