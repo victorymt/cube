@@ -827,6 +827,11 @@ int main(void)
         { "render debug ao", RENDER_DEBUG_MODE_AO },
         { "render debug diffuse", RENDER_DEBUG_MODE_DIFFUSE },
         { "render debug specular", RENDER_DEBUG_MODE_SPECULAR },
+        { "render debug lod-reference", RENDER_DEBUG_MODE_LOD_REFERENCE },
+        { "render debug lod-depth", RENDER_DEBUG_MODE_LOD_DEPTH },
+        { "render debug lod-material", RENDER_DEBUG_MODE_LOD_MATERIAL },
+        { "render debug lod-root", RENDER_DEBUG_MODE_LOD_ROOT },
+        { "render debug lod-owner", RENDER_DEBUG_MODE_LOD_OWNER },
         { "render debug shadow", RENDER_DEBUG_MODE_SHADOW }
     };
     for (unsigned i = 0; i < sizeof(validDebugModes) / sizeof(validDebugModes[0]); i++) {

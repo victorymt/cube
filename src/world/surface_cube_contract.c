@@ -602,3 +602,10 @@ SurfaceContract *SurfaceCubeContractCreate(
     contract->bodyId = snapshot->context.bodyId;
     return contract;
 }
+
+const TerrainCubeContext *SurfaceCubeContractTerrain(const SurfaceContract *contract)
+{
+    if (!contract || contract->ops != &cubeOps || !contract->implementation) return NULL;
+    const CubeContract *cube = contract->implementation;
+    return cube->context;
+}

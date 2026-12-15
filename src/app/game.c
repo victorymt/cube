@@ -79,6 +79,7 @@
 #include "ecology/ecology.h"
 #include "core/perf.h"
 #include "presentation/world_renderer.h"
+#include "presentation/render_lod.h"
 #include "world/world_lighting.h"
 #include "presentation/environment_presentation.h"
 #include "presentation/environment_runtime.h"
@@ -766,8 +767,7 @@ static void GameUpdateWorldJobs(GameRuntime *game, float dt)
     ParticlesUpdate(dt);
 }
 
-static void GameRenderBackground(GameRuntime *game,
-                                 const GameFrameView *frame)
+static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
 {
     ClearBackground(frame->skyTop);
     if (frame->environmentSample.distantTerrain) {
@@ -794,8 +794,7 @@ static void GameRenderBackground(GameRuntime *game,
     }
 }
 
-static void GameRenderWorldPass(GameRuntime *game,
-                                GameFrameView *frame)
+static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
 {
     PerfBeginGpuFrame();
     double stageStarted = game->debugTraceEnabled
@@ -911,8 +910,7 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
     }
 }
 
-static void GameRenderEvolutionPanel(GameRuntime *game,
-                                     const GameFrameView *frame)
+static void GameRenderEvolutionPanel(GameRuntime *game, const GameFrameView *frame)
 {
     EntityEvolutionDebugInfo aimedEvolution = { 0 };
     int evolutionDisplayEntity = frame->entityHit;
@@ -1140,27 +1138,27 @@ static void GameEndDrawing(GameRuntime *game, GameFrameView *frame)
     }
 }
 
-static void GameRenderFrame(GameRuntime *game,
-                            GameFrameView *frame)
+static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 {
     BeginDrawing();
-    GameRenderBackground(game, frame);
-    PerfMarkDrawStageComplete(PERF_STAGE_BACKGROUND);
-    GameRenderWorldPass(game, frame);
-
-    char shipHudSystem[48] = { 0 };
-    ShipHudState shipHud = { 0 };
-    float shipSpeed = GameBuildShipHud(
-        game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
-    GameRenderEnvironmentOverlays(game, frame, &shipHud);
-    GameRenderHud(game, frame, shipSpeed);
-    GameRenderBiologyAtlas(game);
-    HomeWorldMapDraw();
-    if (game->inventoryOpen) InventoryUiDraw(&game->inventory, game->hotbar);
-    DrawLandingTransitionOverlay(&game->landingTransition);
-    GameRenderPauseOverlay(game);
-    GamePluginsRender(game, frame ? frame->dt : 0.0f);
-    PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
+    if (!DrawLodSample(game->camera, WorldRendererDebugMode())) {
+        GameRenderBackground(game, frame);
+        PerfMarkDrawStageComplete(PERF_STAGE_BACKGROUND);
+        GameRenderWorldPass(game, frame);
+        char shipHudSystem[48] = { 0 };
+        ShipHudState shipHud = { 0 };
+        float shipSpeed = GameBuildShipHud(
+            game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
+        GameRenderEnvironmentOverlays(game, frame, &shipHud);
+        GameRenderHud(game, frame, shipSpeed);
+        GameRenderBiologyAtlas(game);
+        HomeWorldMapDraw();
+        if (game->inventoryOpen) InventoryUiDraw(&game->inventory, game->hotbar);
+        DrawLandingTransitionOverlay(&game->landingTransition);
+        GameRenderPauseOverlay(game);
+        GamePluginsRender(game, frame ? frame->dt : 0.0f);
+        PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
+    }
     GameEndDrawing(game, frame);
     PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }

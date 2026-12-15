@@ -14,6 +14,11 @@ typedef enum RenderDebugMode {
     RENDER_DEBUG_MODE_DIFFUSE,
     RENDER_DEBUG_MODE_SPECULAR,
     RENDER_DEBUG_MODE_SHADOW,
+    RENDER_DEBUG_MODE_LOD_REFERENCE,
+    RENDER_DEBUG_MODE_LOD_DEPTH,
+    RENDER_DEBUG_MODE_LOD_MATERIAL,
+    RENDER_DEBUG_MODE_LOD_ROOT,
+    RENDER_DEBUG_MODE_LOD_OWNER,
     RENDER_DEBUG_MODE_COUNT
 } RenderDebugMode;
 
@@ -27,6 +32,11 @@ static inline const char *RenderDebugModeName(RenderDebugMode mode)
     case RENDER_DEBUG_MODE_DIFFUSE: return "diffuse";
     case RENDER_DEBUG_MODE_SPECULAR: return "specular";
     case RENDER_DEBUG_MODE_SHADOW: return "shadow";
+    case RENDER_DEBUG_MODE_LOD_REFERENCE: return "lod-reference";
+    case RENDER_DEBUG_MODE_LOD_DEPTH: return "lod-depth";
+    case RENDER_DEBUG_MODE_LOD_MATERIAL: return "lod-material";
+    case RENDER_DEBUG_MODE_LOD_ROOT: return "lod-root";
+    case RENDER_DEBUG_MODE_LOD_OWNER: return "lod-owner";
     case RENDER_DEBUG_MODE_COUNT: break;
     }
     return "final";
@@ -49,8 +59,15 @@ static inline bool RenderDebugModeParse(const char *text, RenderDebugMode *mode)
         *mode = RENDER_DEBUG_MODE_SPECULAR;
     else if (strcmp(text, "shadow") == 0)
         *mode = RENDER_DEBUG_MODE_SHADOW;
-    else
+    else {
+        for (int i = RENDER_DEBUG_MODE_LOD_REFERENCE; i < RENDER_DEBUG_MODE_COUNT; i++) {
+            if (strcmp(text, RenderDebugModeName((RenderDebugMode)i)) == 0) {
+                *mode = (RenderDebugMode)i;
+                return true;
+            }
+        }
         return false;
+    }
     return true;
 }
 

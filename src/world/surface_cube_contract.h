@@ -10,4 +10,8 @@
 SurfaceContract *SurfaceCubeContractCreate(
     const WorldSurfaceSnapshot *snapshot, TerrainMode mode, uint64_t generation);
 
+/* Borrowed only while the contract is installed. */
+struct TerrainCubeContext;
+const struct TerrainCubeContext *SurfaceCubeContractTerrain(const SurfaceContract *contract);
+
 #endif

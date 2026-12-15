@@ -936,6 +936,7 @@ render pick SCREEN_X SCREEN_Y
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
+render debug lod-reference|lod-depth|lod-material|lod-root|lod-owner
 world time PHASE
 world time auto
 ```
@@ -984,6 +985,28 @@ transitions until changed; it is not saved in settings. Only the surface shader
 is affected: water, clouds, sky, planets and entities remain in their normal
 rendering modes. `shadow` visualizes shadow sampling; it does not disable the
 shadow pass.
+
+The `lod-` modes replace the entire frame with a frozen Homeworld sample.
+The first such frame synchronously generates a 512×512 area near the camera,
+plus one chunk of neighbours on the same face. It includes saved block edits
+at capture time. Return to `final` for a frame to discard the sample before
+recapturing edits or moving elsewhere. Changing worlds also discards it.
+Magenta indicates unavailable data or a different face. Stay inside the
+sample for comparisons. The visible outer edge is the end of the sample.
+
+`lod-reference` draws one column per cell with fixed directional lighting,
+opaque depth-tinted water and no blending, animation, HUD or sky effects.
+Small cutout plants are omitted and solid shapes use full voxels. Replay the
+[Pine Bay sample](visual/pine-bay-lod-sample.dsl) to hold camera and daylight
+constant. The other views use a single sample per pixel. Decode PNG bytes as
+`R + 256*G + 65536*B`. Black is background or no owner.
+
+| Mode | Value |
+| --- | --- |
+| `lod-depth` | Forward eye depth in 1/1024 block units |
+| `lod-material` | Block type, including water |
+| `lod-root` | Low 24 bits of the owning root address hash, for visual comparison only |
+| `lod-owner` | One plus the row-major index of the source chunk on the current face |
 
 `render rock` places a process-local sample in the surface pass.
 `X Y Z` is the minimum world-space corner. `SIZE` is the edge in metres

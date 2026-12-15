@@ -1,3 +1,4 @@
+#include "presentation/render_lod.h"
 #include "presentation/windmill.h"
 #include "presentation/render.h"
 #include "presentation/micro_rock.h"
@@ -262,6 +263,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 
 void WorldRenderFrameShutdown(void)
 {
+    ResetLodSample();
     memset(surfaceItems, 0, sizeof(surfaceItems));
     MicroRockShutdown();
     CoastalRockShutdown();

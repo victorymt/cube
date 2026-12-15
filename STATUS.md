@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Pine Bay voxel reference.** The [sample](docs/visual/pine-bay-lod-sample.dsl) captures the normal frame, a frozen 512×512 surface, depth, material, tree ownership and source chunks. The [normal and reference views](docs/visual/pine-bay-lod-reference.jpg) share a camera. The two reference frames matched pixel for pixel at 1280×720. The diagnostic pass uses simplified lighting and water. Normal gameplay still uses the ring horizon.
+
 **Smoother changes in terrain and tree detail.** On cube surfaces the previous terrain, crowns and shadows stay visible while the new detail level fades in. Reversing direction reverses the fade. The [Pine Bay flight](docs/visual/pine-bay-handoff.dsl) and [72-frame check](tests/test_lod_handoff_e2e.py) track three groups of trees and the far shore during the approach. When the sampling grid moves, the previous and incoming coastlines follow the same live camera through a 20-frame transition. At local view distances of five chunks or more, land and water blend into the completed horizon over the outer fifth of the radius.
 
 **Pine Bay woodland and riverbanks.** The [comparison](docs/visual/pine-bay-landscape.jpg) pairs the previous terrain on the left with the updated ridge, cube edge, coast and [river outlet](docs/visual/pine-bay-river.dsl) on the right. The horizon uses the same broad woodland pattern as local trees. Individual distant crowns are estimates. The renderer caches terrain heights and materials while updating fog, light and projection each frame. The [replay](tests/test_distant_terrain_e2e.py) checks for woodland across the bay and a distinct sand strip beside water.
@@ -40,7 +42,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 84 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 85 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

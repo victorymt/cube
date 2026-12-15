@@ -7,6 +7,8 @@ host and one session.
 
 `benchmark-chunks` runs without a window. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
 
+The `lod-` diagnostic views synchronously generate a separate frozen sample. Exclude these frames from gameplay timings. The normal terrain counters do not describe this pass.
+
 The chunk benchmark excludes the distant terrain drawn by the presentation layer. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
 
 Windmill models also live outside the chunk mesh allocator. Each submission adds two solid draws and 2,976 triangles per pass. Check `render.windmill.visible` and `render.windmill.shadows` in the screenshot report alongside the solid counters. The two models are shared across sites.

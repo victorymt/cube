@@ -2,6 +2,9 @@
  * the same identity, cell, adjacency, sampling, region and coverage semantics.
  * These tests also pin transactional contract installation and ownership. */
 #include "world/chunks.h"
+#include "world/surface_lod.h"
+#include "world/surface_cube_contract.h"
+#include "world/terrain_cube.h"
 #include "world/chunks_internal.h"
 #include "world/surface_contract_factory.h"
 #include "world/surface_contract_internal.h"
@@ -463,6 +466,50 @@ static void TestCubeHydrologySamples(void)
     HydrologyRuntimeGlobalFree();
 }
 
+static void TestLodSnapshot(const SurfaceContract *contract)
+{
+    SurfaceAddress anchor = {0, SURFACE_FACE_POS_X, 1856, 1792, 0};
+    WorldBlockAddress tower = {WORLD_DIMENSION_HOME, .at.surface = anchor};
+    tower.at.surface.radial = 1000;
+    assert(WorldCubeSetBlock(tower, BLOCK_BRICK));
+    assert(!SurfaceLodCapture(anchor, CHUNK_SIZE-1));
+    SurfaceLodPatch *patch = SurfaceLodCapture(anchor, CHUNK_SIZE);
+    assert(patch);
+    assert(SurfaceLodAt(patch, patch->columns[0], 1000)->block == BLOCK_BRICK);
+    assert(SurfaceLodAt(patch, patch->columns[0], 1001)->block == BLOCK_AIR);
+    assert(!SurfaceLodAt(patch, patch->columns[0], 900));
+    SurfaceCubeChunkKey key;
+    assert(SurfaceCubeChunkAt(anchor, &key));
+    Chunk source = {0};
+    assert(TerrainCubeGenerateChunk(SurfaceCubeContractTerrain(contract), key, &source));
+    for (int i = 0; i < source.resolvedTerrainSectionCount; i++) {
+        int sy = source.resolvedTerrainSectionYs[i];
+        const ChunkSection *section = ChunkGetSectionConst(&source, sy);
+        FloraStructureOwners owners;
+        FloraStructureOwnersBuild(&owners, section ? section->blocks : NULL,
+            sy*SURFACE_SECTION_HEIGHT, 0, 0, &key, source.floraStructures,
+            source.floraStructureCount);
+        for (int u = 0; u < CHUNK_SIZE; u++) {
+            for (int v = 0; v < CHUNK_SIZE; v++) {
+                SurfaceLodColumn column = patch->columns[v*CHUNK_SIZE + u];
+                for (int j = 0; j < SURFACE_SECTION_HEIGHT; j++) {
+                    int y = sy*SURFACE_SECTION_HEIGHT + j;
+                    WorldCell cell = ChunkGetLocalCell(&source, u, y, v);
+                    const SurfaceLodRun *run = SurfaceLodAt(patch, column, y);
+                    assert(run && run->block == cell.block && run->water == cell.waterVolume);
+                    int owner = owners.cells[u][j][v];
+                    if (owner < 0) assert(!run->root);
+                    else assert(run->root && SurfaceAddressEqual(patch->roots[run->root-1],
+                        source.floraStructures[owner].rootAddress));
+                }
+            }
+        }
+    }
+    ChunkClearBlockStorage(&source);
+    SurfaceLodRelease(patch);
+    WorldCubeClearEdits();
+}
+
 static void TestCubeContract(void)
 {
     ResetWorldMemory();
@@ -479,6 +526,7 @@ static void TestCubeContract(void)
     assert(WorldInstallSurfaceSnapshotWithContract(&snapshot, contract));
 
     TestCubeHydrologySamples();
+    TestLodSnapshot(contract);
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
         0, 100.0f, 100.0f, 8);

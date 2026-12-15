@@ -16,6 +16,8 @@ metadata:
 
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
+`make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。
+
 `test_windmill` 检查 GLB 轴心、选址和转速。运行 `python3 tests/test_windmill_e2e.py` 核对叶片与地面投影、暂停、强风停机和跨区返回。
 
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
