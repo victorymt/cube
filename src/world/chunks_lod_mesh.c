@@ -212,8 +212,16 @@ bool BuildChunkLodHeightfieldMeshData(
     for (int x = -1; x <= CHUNK_SIZE; x++) {
         for (int z = -1; z <= CHUNK_SIZE; z++) {
             ChunkLodColumn c = ChunkLodColumnAt(blocks, boundary, x, z);
+            if (x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE) {
+                // An unresolved halo is not an air shaft. Its arrival
+                // dirties the border, just as it does for exact meshes.
+                BlockType edge;
+                if (!ChunkLodBlockAt(blocks, boundary, x, 0, z, &edge))
+                    c.height = SURFACE_SECTION_HEIGHT;
+                columns[x+1][z+1] = c;
+                continue;
+            }
             columns[x+1][z+1] = c;
-            if (x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE) continue;
             BlockType above;
             covered[x][z] = !c.valid || (c.height == SURFACE_SECTION_HEIGHT &&
                 ChunkLodBlockAt(blocks, boundary, x, SURFACE_SECTION_HEIGHT, z, &above) &&
@@ -246,18 +254,37 @@ bool BuildChunkLodHeightfieldMeshData(
                     for (int dz = 0; dz < length; dz++) covered[x+dx][z+dz] = true;
                 EmitLodRectangle(&emitter, 2, wx, (int)c.height-1, wz, width, length, c.type);
             }
-            // Only draw exposed drops. Read each stratum from the column
-            // so sand caps and thin rock beds don't cover the whole wall.
-            static const int sides[][3] = { {1,0,0}, {-1,0,1}, {0,1,4}, {0,-1,5} };
-            for (int i = 0; i < 4; i++) {
-                int y = (int)columns[x+1+sides[i][0]][z+1+sides[i][1]].height;
-                while (y < c.height) {
+        }
+    }
+    // Merge consecutive wall strips only when the drop and every exposed
+    // stratum match. Hidden material behind a neighbour is immaterial.
+    static const int sides[][3] = { {1,0,0}, {-1,0,1}, {0,1,4}, {0,-1,5} };
+    for (int i = 0; i < 4 && !emitter.failed; i++) {
+        int dx = sides[i][0], dz = sides[i][1];
+        for (int slice = 0; slice < CHUNK_SIZE; slice++) {
+            for (int u = 0; u < CHUNK_SIZE; u++) {
+                int x = dx ? slice : u, z = dx ? u : slice;
+                int top = (int)columns[x+1][z+1].height;
+                int low = (int)columns[x+dx+1][z+dz+1].height;
+                if (low >= top) continue;
+                int width = 1;
+                for (; width < step - u % step; width++) {
+                    int nx = dx ? x : x+width, nz = dx ? z+width : z;
+                    if (columns[nx+1][nz+1].height != top ||
+                        columns[nx+dx+1][nz+dz+1].height != low) break;
+                    int y = low;
+                    while (y < top && blocks[x][y][z] == blocks[nx][y][nz]) y++;
+                    if (y < top) break;
+                }
+                for (int y = low; y < top;) {
                     int start = y;
                     BlockType type = blocks[x][y++][z];
-                    while (y < c.height && blocks[x][y][z] == type) y++;
+                    while (y < top && blocks[x][y][z] == type) y++;
                     if (BlockUsesGreedyCubeMesh(type))
-                        EmitLodRectangle(&emitter, sides[i][2], wx, start, wz, 1, y-start, type);
+                        EmitLodRectangle(&emitter, sides[i][2], chunkX*CHUNK_SIZE+x,
+                                         start, chunkZ*CHUNK_SIZE+z, width, y-start, type);
                 }
+                u += width-1;
             }
         }
     }

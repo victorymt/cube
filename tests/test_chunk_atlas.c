@@ -1285,8 +1285,8 @@ static void AssertChunkLodHeightfieldContracts(void)
         rightBlocks, 1, 0, CHUNK_LOD_QUARTER,
         &rightBoundary, &quarter));
     // Three exposed risers across the chunk. No skirts inside solid ground.
-    AssertMeshWellFormed(&half, (8*8 + 3*CHUNK_SIZE)*6);
-    AssertMeshWellFormed(&quarter, (4*4 + 3*CHUNK_SIZE)*6);
+    AssertMeshWellFormed(&half, (8*8 + 3*8)*6);
+    AssertMeshWellFormed(&quarter, (4*4 + 3*4)*6);
 
     float minU = INFINITY;
     float maxU = -INFINITY;
@@ -1340,6 +1340,19 @@ static void AssertChunkLodHeightfieldContracts(void)
     assert(!ChunksTestBuildLodHeightfieldMeshData(
         empty, 0, 0, CHUNK_LOD_HALF, &emptyBoundary, &emptyMesh));
     assert(emptyMesh.vertices == NULL);
+    // Unloaded neighbours must not produce walls on buried sections.
+    ChunkTestBoundarySnapshot unloaded = { 0 };
+    for (int x = 0; x < CHUNK_SIZE; x++) {
+        for (int z = 0; z < CHUNK_SIZE; z++) {
+            for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
+                empty[x][y][z] = BLOCK_STONE;
+            unloaded.known[x+1][SURFACE_SECTION_HEIGHT+1][z+1] = 1;
+            unloaded.blocks[x+1][SURFACE_SECTION_HEIGHT+1][z+1] = BLOCK_STONE;
+        }
+    }
+    assert(!ChunksTestBuildLodHeightfieldMeshData(
+        empty, 0, 0, CHUNK_LOD_QUARTER, &unloaded, &emptyMesh));
+    memset(empty, 0, sizeof(empty));
     // A one-block pillar inside a coarse tile must keep its flat cap and
     // two distinct side materials. The next section can hide only the cap.
     for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
