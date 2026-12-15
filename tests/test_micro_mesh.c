@@ -14,6 +14,38 @@ static void CheckEmpty(const MicroRock *rock)
     Mesh mesh = MicroRockExtract(rock);
     assert(!mesh.vertexCount && !mesh.triangleCount);
     assert(!mesh.vertices && !mesh.normals && !mesh.colors);
+    unsigned char *data;
+    assert(!MicroRockPack(rock, &data) && !data);
+}
+
+static void CheckPacked(const MicroRock *rock, const Mesh *original)
+{
+    unsigned char *data;
+    int size = MicroRockPack(rock, &data);
+    if (original->vertexCount / 6 > 16384) {
+        assert(!size && !data);
+        return;
+    }
+    assert(data && size > 0);
+    Mesh mesh = MicroRockUnpack(data, size, rock->n);
+    assert(mesh.indices && mesh.triangleCount == original->triangleCount);
+    assert(mesh.vertexCount == original->vertexCount / 6 * 4);
+    for (int i = 0; i < original->vertexCount; i++) {
+        int j = mesh.indices[i];
+        assert(j < mesh.vertexCount);
+        assert(!memcmp(mesh.vertices + 3*j, original->vertices + 3*i, 3*sizeof(float)));
+        assert(!memcmp(mesh.normals + 3*j, original->normals + 3*i, 3*sizeof(float)));
+        assert(!memcmp(mesh.colors + 4*j, original->colors + 4*i, 4));
+    }
+    RL_FREE(mesh.vertices);
+    RL_FREE(mesh.normals);
+    RL_FREE(mesh.colors);
+    RL_FREE(mesh.indices);
+    assert(!MicroRockUnpack(data, size-1, rock->n).vertices);
+    assert(!MicroRockUnpack(data, size, rock->n+1).vertices);
+    data[size-1] = 0;
+    assert(!MicroRockUnpack(data, size, rock->n).vertices);
+    RL_FREE(data);
 }
 
 // Expand each output rectangle back to unit faces. Every occupied-to-air
@@ -24,6 +56,7 @@ static int CheckSurface(const MicroRock *rock)
     assert(mesh.vertexCount > 0 && mesh.vertexCount % 6 == 0);
     assert(mesh.triangleCount*3 == mesh.vertexCount && !mesh.indices);
     assert(mesh.vertices && mesh.normals && mesh.colors);
+    CheckPacked(rock, &mesh);
     const int n = rock->n;
     unsigned char seen[32*32*32] = {0};
     for (int k = 0; k < mesh.vertexCount; k += 6) {

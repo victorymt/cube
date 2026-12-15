@@ -41,11 +41,24 @@ V7.5 至 V8 原估合计 18–31 人日，包含分阶段测试和调整。V7.6 
 | 已验证 | [V9.0 裂缝海岸岩石](../docs/performance/rocks-2026-12-13/README.md) | 保留静态网格样品。仅在玩家能看到开口的少数位置试用。正常游戏继续沿用 V8。 |
 | 已接入 | [松湾风车](../docs/visual/pine-bay-windmill.jpg)与[实机动画](../docs/visual/pine-bay-windmill.mp4) | [回放](../docs/visual/pine-bay-windmill.dsl)检查海上远景、林缘、近景、转轴、强风停转、暂停、阴影和跨区重载。后续水车、机械装置、可交互家具和飞船模块可以复用刚性部件方案。 |
 | 已复核 | [风车接入后角点复核](../docs/performance/corner-2026-12-15/README.md) | 当前版本通过角点单项预算。此前 CPU 超限未复现。扩大投放时复核上传与收敛。 |
-| 2 | 静态地标试制 | 离线压缩裂缝网格，做远景简化版本。正式投放前让地形光照、阴影与水体深度一致，复核接缝和角点。 |
+| 进行中 | [静态地标试制](../docs/visual/pine-bay-rock-lod.jpg) | 已完成离线压缩和远景简化。正式投放前让地形光照、阴影与水体深度一致，复核接缝、角点和重复路线。 |
 | 3 | [V9.1–V9.5 局部接入](13-microvoxels.md#阶段与工作量)，追加 15–28 人日 | 暂缓专用 GPU 资源管理。独立模型数量导致内存或上传瓶颈，或出现精细编辑需求时再评估。 |
 | 4 | [V9.6–V9.7 精细编辑与持久化](13-microvoxels.md#交互与存档)，追加 10–18 人日 | 仅在母星试用通过且有明确建造或破坏玩法时排入。以独立实例打孔、穿孔选取、碰撞和重启读档为完整验收。 |
 
 [V8 复测](../docs/performance/motion-2026-12-13/README.md#最终结果)中，接缝收敛中位数为 293 帧，极差 3 帧，距离上限仅 7 帧。新增资源首次跟随区段加载时就复测接缝、角点和重复路线。若超预算，先处理上传与回收，再扩大投放范围。保留既有自然资产和风动效果，动物、NPC 骨骼动画及其他行星另行规划。动态地标与后续动画的工时单列。
+
+### 裂缝岩石复拍
+
+用 `./dev scene run docs/visual/pine-bay-rock-lod.dsl` 查看松湾海岸的[四个镜头](../docs/visual/pine-bay-rock-lod.jpg)。画面依次为远景、走近时的中景、近景和退回时的同一中景。3 米岩石距离相机超过 15 米时切换远景，进入 12 米内恢复近景。两次中景的轮廓有差别，缓冲区只防止反复切换。`python3 tests/test_micro_rock_e2e.py` 在林地路线把每站的自动档轮廓与固定档逐像素对照，并用 GPU 步进检查孔洞和遮挡。
+
+[离线生成器](../assets/models/homeworld/build_rock.c)把相邻同材质表面合并，每个矩形占 6 字节。首次配置 `render rock lod` 时上传两档索引网格，实例共享网格，各自记录当前档位。调整岩石形状或调色板后，在完成默认构建的仓库中重新生成并提交两个 `.mrq` 文件。
+
+```sh
+cc -Isrc -Ibuild/raylib/raylib-6.0/src -std=c99 -O2 -ffunction-sections -fdata-sections \
+  assets/models/homeworld/build_rock.c src/presentation/micro_mesh.c src/presentation/micro_rock.c \
+  -Wl,--gc-sections -lm -o build/normal/build_rock
+build/normal/build_rock
+```
 
 ### 风车复拍
 

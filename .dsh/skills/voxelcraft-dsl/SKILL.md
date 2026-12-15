@@ -15,7 +15,7 @@ metadata:
 
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
-`render rock` 在现有 `render` 命令组内切换样品。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
+`render rock` 在现有 `render` 命令组内切换样品。用 `render rock lod final 241.1 83.25 269.5 3 1` 检查离线网格的远近切换，沿同一路线用 `mesh16` 和 `mesh32` 对照。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
 
 `render.windmill.*` 只写入截图报告。用 `weather force strong-wind 1 36000` 检查叶轮停转，用 `pause on` 核对模拟时钟冻结。
 

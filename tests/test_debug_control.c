@@ -847,10 +847,14 @@ int main(void)
     assert(DebugControlParseText(&geology, "render rock mesh16 timed 0 0 0 1 9") ==
            DEBUG_CONTROL_COMMAND_RENDER_ROCK);
     assert(!geology.rock.traverse && geology.rock.timed && geology.rock.resolution == 16);
+    assert(DebugControlParseText(&geology, "render rock lod final 1 2 3 3 1") ==
+           DEBUG_CONTROL_COMMAND_RENDER_ROCK);
+    assert(geology.rock.lod && !geology.rock.traverse && geology.rock.resolution == 32);
     assert(DebugControlParseText(&geology, "render rock off") == DEBUG_CONTROL_COMMAND_RENDER_ROCK);
     assert(geology.rock.count == 0);
     const char *invalidRocks[] = {
         "render rock off extra", "render rock dda64 final 1 2 3 4 1",
+        "render rock lod steps 1 2 3 4 1",
         "render rock v8 steps 0 0 0 1 1", "render rock mesh32 final nan 2 3 4 1",
         "render rock dda16 timed 0 0 0 0 1", "render rock v8 final 0 0 0 1 28",
         "render rock v8 normal 1 1 1 1 1 extra"

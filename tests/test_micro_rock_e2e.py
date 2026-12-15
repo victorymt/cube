@@ -64,6 +64,32 @@ def mask(folder, case):
     return ImageChops.darker(ImageChops.darker(r, b), ImageChops.invert(g)).point(lambda x: 255 if x > 240 else 0)
 
 
+def verify_lod(root):
+    # Visit the same midpoint in both directions. Each pass keeps the last
+    # detail level until the camera crosses the opposite threshold.
+    route = [(350, 'mesh32'), (359, 'mesh32'), (362, 'mesh16'),
+             (359, 'mesh16'), (350, 'mesh32')]
+    images = {}
+    for mode in ('mesh16', 'mesh32', 'lod'):
+        lines = ['fly on', f'render rock {mode} mask {ROCK} 1']
+        for z, _ in route:
+            lines.extend([f'teleport 210.85 109.8 {z} 3.141593 0',
+                          'wait until stream.cube.local_terrain_ready timeout 360', 'screenshot'])
+        folder = root / f'route-{mode}'
+        subprocess.run(['scripts/run-scene.sh', '--no-trace', '--scene-file', 'docs/visual/pine-bay-rock.dsl',
+                        '--append-dsl', '\n'.join(lines), '--run-dir', folder], check=True)
+        files = sorted((folder / 'screenshots').glob('*.png'))
+        assert len(files) == len(route)
+        images[mode] = []
+        for i, file in enumerate(files):
+            (folder / f'{i}-mask.png').symlink_to(file)
+            images[mode].append(mask(folder, i))
+    for i, (_, expected) in enumerate(route):
+        close, far = images['mesh32'][i], images['mesh16'][i]
+        assert ImageChops.difference(close, far).histogram()[255] > 10
+        assert not ImageChops.difference(images['lod'][i], images[expected][i]).getbbox(), (i, expected)
+
+
 def verify(root):
     poses = {}
     for path in PATHS:
@@ -116,3 +142,4 @@ if __name__ == '__main__':
     for path in PATHS:
         capture(root, path)
     verify(root)
+    verify_lod(root)

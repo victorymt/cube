@@ -21,6 +21,9 @@ bool MicroRockGenerate(MicroRock *rock, int n);
 /* CPU mesh arrays, triangle soup, position, normal, RGBA only. */
 Mesh MicroRockOriginal(void);
 Mesh MicroRockExtract(const MicroRock *rock);
+/* The caller owns packed bytes (RL_FREE) and unpacked indexed meshes. */
+int MicroRockPack(const MicroRock *rock, unsigned char **output);
+Mesh MicroRockUnpack(const unsigned char *data, int size, int n);
 
 /* One resource per active experiment. Camera and minimum corner use world
  * coordinates. size is the cube edge length. */

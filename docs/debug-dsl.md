@@ -978,7 +978,13 @@ shadow pass.
 or three overlapping grids (27). Each grid is centred on the given object,
 with spacing 1.05 times the edge and successive layers toward negative Z.
 `v8` fits the original Blender rock to the unit box. `mesh16` and `mesh32`
-extract the visible faces of the cracked volume. `dda16` and `dda32` traverse
+load baked indexed meshes of the cracked volume. `lod` loads both meshes
+once. Each instance starts at 32³ and switches to 16³ beyond five edge lengths
+from the camera to the box center. It switches back inside four edge lengths.
+The [coastal replay](visual/pine-bay-rock-lod.dsl) visits one intermediate
+view from both directions. `MICRO_ROCK_LOD` reports per-instance triangle
+counts for each level and the total buffer payload for both meshes.
+`dda16` and `dda32` traverse
 the same cells in the fragment shader and require `GL_ARB_gpu_shader5` for
 per-sample MSAA. A failed setup reports `rock_experiment_unavailable` and
 clears the sample. `render rock off` releases resources.

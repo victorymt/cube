@@ -10,7 +10,7 @@ typedef enum MicroView {
 typedef struct RockExperiment {
     float x, y, z, size;
     int resolution, count;
-    bool traverse, timed;
+    bool traverse, timed, lod;
     MicroView view;
 } RockExperiment;
 

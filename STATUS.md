@@ -4,7 +4,7 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
-**Prototype compact meshes for the cracked coastal rock.** The [corner recheck](docs/performance/corner-2026-12-15/README.md) passed the focused budget on December 15. Windmills appear on exposed ledges. The [Pine Bay replay](docs/visual/pine-bay-windmill.dsl) and [in-game clip](docs/visual/pine-bay-windmill.mp4) show the rotating sails. Follow the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级) for the next asset decisions.
+**Match the cracked rock to terrain lighting, shadows and water.** The [coastal prototype](docs/visual/pine-bay-rock-lod.jpg) now switches between baked near and distant meshes in [debug replay](docs/visual/pine-bay-rock-lod.dsl). The [image checks](tests/test_micro_rock_e2e.py) matched the expected detail at all five stops on the out-and-back route. The [corner recheck](docs/performance/corner-2026-12-15/README.md) passed the focused budget on December 15. Windmills appear on exposed ledges. The [Pine Bay replay](docs/visual/pine-bay-windmill.dsl) and [in-game clip](docs/visual/pine-bay-windmill.mp4) show the rotating sails. Follow the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级) for the next asset decisions.
 
 Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-12-13/README.md) favored offline meshes for static cracked rocks. GPU traversal remains a debug experiment.
 
@@ -17,7 +17,7 @@ Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 75 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 76 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

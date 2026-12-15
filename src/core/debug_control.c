@@ -1083,6 +1083,7 @@ static DebugControlCommand ParseRockExperiment(DebugControl *control, const char
         return DEBUG_CONTROL_COMMAND_INVALID;
     if (!strcmp(path, "mesh16") || !strcmp(path, "dda16")) rock.resolution = 16;
     else if (!strcmp(path, "mesh32") || !strcmp(path, "dda32")) rock.resolution = 32;
+    else if (!strcmp(path, "lod")) { rock.resolution = 32; rock.lod = true; }
     else if (strcmp(path, "v8")) return DEBUG_CONTROL_COMMAND_INVALID;
     rock.traverse = path[0] == 'd';
     if (!strcmp(view, "normal")) rock.view = MICRO_NORMAL;
