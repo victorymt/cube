@@ -122,6 +122,7 @@ assert world.seed == 1235
 - 仓库根直接跑游戏 → 覆盖用户存档/设置/截图。
 - 没设 `WAYLAND_DISPLAY` 或不在 Hyprland → e2e 直接失败；不要试图用 Xvfb。
 - 场景以 `input manual` 结尾 → 进程不退出；批处理要 `exit 0`，或明确这是交互运行。
+- 固定间隔复拍可用 `wait frames 60`，游戏暂停时仍按调试帧计数。需要确认加载完成时用 `wait until stream.surface_ready timeout 1800`。
 - `stream wait` 只保证附近表面。远景观测要先 `input 0 0 0 0 180` 再 `wait until player.input_frames == 0 timeout 1200`。
 - 没等到 `capture ok` 就读文件 → 读到旧图或空目录。
 - `make test` 末尾的 architecture 失败是边界违规，不是 flaky。

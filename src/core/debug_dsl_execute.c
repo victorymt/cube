@@ -36,15 +36,12 @@ struct DebugDslExecutor {
   DebugDslEnvironment *environment;
   DebugDslExecutionFrame frames[DEBUG_DSL_MAX_REPEAT_DEPTH + 1u];
   unsigned depth;
-  const DebugDslExpression *waitCondition;
-  size_t waitLine;
-  size_t waitColumn;
-  unsigned waitTimeout;
+  const DebugDslStatement *waiting;
+  unsigned waitFrames;
   unsigned waitElapsed;
   unsigned executionSteps;
   DebugDslError terminalError;
   DebugDslStepResult finalResult;
-  bool waiting;
   bool finished;
   bool failed;
   bool ownsEnvironment;
@@ -445,16 +442,17 @@ static bool DebugDslEvaluate(DebugDslExecutor *executor,
   return false;
 }
 
-static bool DebugDslNumberToUnsigned(DebugDslValue value, unsigned maximum,
+static bool DebugDslNumberToUnsigned(DebugDslValue value, unsigned minimum,
+                                     unsigned maximum,
                                      const char *description,
                                      unsigned *outValue, DebugDslError *error,
                                      size_t line, size_t column) {
-  if (value.type != DEBUG_DSL_VALUE_NUMBER || value.as.number < 0.0 ||
+  if (value.type != DEBUG_DSL_VALUE_NUMBER || value.as.number < (double)minimum ||
       value.as.number > (double)maximum ||
       floor(value.as.number) != value.as.number) {
     DebugDslSetError(error, DEBUG_DSL_ERROR_LIMIT, line, column,
-                     "%s must be an integer from 0 to %u", description,
-                     maximum);
+                     "%s must be an integer from %u to %u", description,
+                     minimum, maximum);
     return false;
   }
   *outValue = (unsigned)value.as.number;
@@ -657,26 +655,27 @@ static bool DebugDslNormalizeFrames(DebugDslExecutor *executor) {
 
 static DebugDslStepResult DebugDslExecutorWaitStep(DebugDslExecutor *executor,
                                                    DebugDslError *error) {
-  DebugDslValue condition = {0};
-  if (!DebugDslEvaluate(executor, executor->waitCondition, &condition, error)) {
-    return DebugDslExecutorFail(executor, error);
+  const DebugDslStatement *statement = executor->waiting;
+  bool atDeadline = executor->waitElapsed == executor->waitFrames;
+  if (!statement->as.wait.condition) {
+    if (atDeadline)
+      executor->waiting = NULL;
+    return DEBUG_DSL_STEP_RUNNING;
   }
+  DebugDslValue condition = {0};
+  if (!DebugDslEvaluate(executor, statement->as.wait.condition, &condition, error))
+    return DebugDslExecutorFail(executor, error);
   if (condition.type != DEBUG_DSL_VALUE_BOOL) {
-    DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, executor->waitLine,
-                     executor->waitColumn, "wait condition must be bool");
+    DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, statement->line,
+                     statement->column, "wait condition must be bool");
     return DebugDslExecutorFail(executor, error);
   }
   if (condition.as.boolean) {
-    executor->waiting = false;
-    executor->waitCondition = NULL;
-    return DEBUG_DSL_STEP_RUNNING;
-  }
-  executor->waitElapsed++;
-  if (executor->waitElapsed >= executor->waitTimeout) {
-    DebugDslSetError(error, DEBUG_DSL_ERROR_TIMEOUT, executor->waitLine,
-                     executor->waitColumn,
-                     "wait condition timed out after %u frames",
-                     executor->waitTimeout);
+    executor->waiting = NULL;
+  } else if (atDeadline) {
+    DebugDslSetError(error, DEBUG_DSL_ERROR_TIMEOUT, statement->line,
+                     statement->column, "wait condition timed out after %u frames",
+                     executor->waitFrames);
     return DebugDslExecutorFail(executor, error);
   }
   return DEBUG_DSL_STEP_RUNNING;
@@ -694,8 +693,10 @@ DebugDslStepResult DebugDslExecutorStep(DebugDslExecutor *executor,
   }
   if (executor->finished)
     return executor->finalResult;
-  if (executor->waiting)
+  if (executor->waiting) {
+    executor->waitElapsed++;
     return DebugDslExecutorWaitStep(executor, error);
+  }
   if (!DebugDslNormalizeFrames(executor)) {
     executor->finished = true;
     executor->finalResult = DEBUG_DSL_STEP_COMPLETE;
@@ -769,47 +770,23 @@ DebugDslStepResult DebugDslExecutorStep(DebugDslExecutor *executor,
     return DEBUG_DSL_STEP_RUNNING;
   }
   case DSL_STATEMENT_WAIT: {
-    DebugDslValue timeout = {0};
-    unsigned timeoutFrames = 0u;
-    if (!DebugDslEvaluate(executor, statement->as.wait.timeout, &timeout,
-                          error) ||
-        !DebugDslNumberToUnsigned(timeout, DEBUG_DSL_MAX_TIMEOUT_FRAMES,
-                                  "wait timeout", &timeoutFrames, error,
-                                  statement->line, statement->column)) {
+    DebugDslValue frames = {0};
+    const char *name = statement->as.wait.condition ? "wait timeout" : "wait frames";
+    if (!DebugDslEvaluate(executor, statement->as.wait.frames, &frames, error) ||
+        !DebugDslNumberToUnsigned(frames, 1u, DEBUG_DSL_MAX_TIMEOUT_FRAMES, name,
+                                  &executor->waitFrames, error, statement->line,
+                                  statement->column))
       return DebugDslExecutorFail(executor, error);
-    }
-    if (timeoutFrames == 0u) {
-      DebugDslSetError(error, DEBUG_DSL_ERROR_LIMIT, statement->line,
-                       statement->column,
-                       "wait timeout must be at least one frame");
-      return DebugDslExecutorFail(executor, error);
-    }
-    DebugDslValue condition = {0};
-    if (!DebugDslEvaluate(executor, statement->as.wait.condition, &condition,
-                          error)) {
-      return DebugDslExecutorFail(executor, error);
-    }
-    if (condition.type != DEBUG_DSL_VALUE_BOOL) {
-      DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, statement->line,
-                       statement->column, "wait condition must be bool");
-      return DebugDslExecutorFail(executor, error);
-    }
-    if (!condition.as.boolean) {
-      executor->waiting = true;
-      executor->waitCondition = statement->as.wait.condition;
-      executor->waitLine = statement->line;
-      executor->waitColumn = statement->column;
-      executor->waitTimeout = timeoutFrames;
-      executor->waitElapsed = 0u;
-    }
-    return DEBUG_DSL_STEP_RUNNING;
+    executor->waiting = statement;
+    executor->waitElapsed = 0u;
+    return DebugDslExecutorWaitStep(executor, error);
   }
   case DSL_STATEMENT_REPEAT: {
     DebugDslValue count = {0};
     unsigned repeatCount = 0u;
     if (!DebugDslEvaluate(executor, statement->as.repeat.count, &count,
                           error) ||
-        !DebugDslNumberToUnsigned(count, DEBUG_DSL_MAX_REPEAT_COUNT,
+        !DebugDslNumberToUnsigned(count, 0u, DEBUG_DSL_MAX_REPEAT_COUNT,
                                   "repeat count", &repeatCount, error,
                                   statement->line, statement->column)) {
       return DebugDslExecutorFail(executor, error);
@@ -833,7 +810,7 @@ DebugDslStepResult DebugDslExecutorStep(DebugDslExecutor *executor,
     DebugDslValue code = {0};
     unsigned exitCode = 0u;
     if (!DebugDslEvaluate(executor, statement->as.exitCode, &code, error) ||
-        !DebugDslNumberToUnsigned(code, 255u, "exit code", &exitCode, error,
+        !DebugDslNumberToUnsigned(code, 0u, 255u, "exit code", &exitCode, error,
                                   statement->line, statement->column)) {
       return DebugDslExecutorFail(executor, error);
     }

@@ -674,7 +674,7 @@ static void DebugDslStatementDestroy(DebugDslStatement *statement) {
       break;
     case DSL_STATEMENT_WAIT:
       DebugDslExpressionDestroy(statement->as.wait.condition);
-      DebugDslExpressionDestroy(statement->as.wait.timeout);
+      DebugDslExpressionDestroy(statement->as.wait.frames);
       break;
     case DSL_STATEMENT_REPEAT:
       DebugDslExpressionDestroy(statement->as.repeat.count);
@@ -939,25 +939,39 @@ static DebugDslStatement *DebugDslParseLet(DebugDslParser *parser,
 
 static DebugDslStatement *DebugDslParseWait(DebugDslParser *parser,
                                             DebugDslTextView view, size_t line,
-                                            size_t afterUntil) {
-  size_t timeout = DebugDslFindKeywordOutsideExpression(
-      view.text + afterUntil, view.length - afterUntil, "timeout");
-  if (timeout == (size_t)-1) {
-    DebugDslSetError(parser->error, DEBUG_DSL_ERROR_SYNTAX, line,
-                     view.column + afterUntil,
-                     "wait until requires a timeout expression");
+                                            size_t after) {
+  DebugDslTextView rest = {.text = view.text + after,
+                           .length = view.length - after,
+                           .column = view.column + after};
+  size_t start = 0u, timeout = 0u;
+  bool conditional = DebugDslViewHasKeyword(rest, "until", &start);
+  if (conditional) {
+    timeout = DebugDslFindKeywordOutsideExpression(
+        rest.text + start, rest.length - start, "timeout");
+    if (timeout == (size_t)-1) {
+      DebugDslSetError(parser->error, DEBUG_DSL_ERROR_SYNTAX, line,
+                       rest.column + start,
+                       "wait until requires a timeout expression");
+      return NULL;
+    }
+    timeout += start;
+  } else if (!DebugDslViewHasKeyword(rest, "frames", &start)) {
+    DebugDslSetError(parser->error, DEBUG_DSL_ERROR_SYNTAX, line, rest.column,
+                     "wait requires 'until' or 'frames'");
     return NULL;
   }
-  timeout += afterUntil;
   DebugDslStatement *statement = DebugDslStatementCreate(
       DSL_STATEMENT_WAIT, line, view.column, parser->error);
   if (!statement)
     return NULL;
-  statement->as.wait.condition = DebugDslParseViewExpression(
-      view, afterUntil, timeout, line, parser->error);
-  statement->as.wait.timeout = DebugDslParseViewExpression(
-      view, timeout + strlen("timeout"), view.length, line, parser->error);
-  if (!statement->as.wait.condition || !statement->as.wait.timeout) {
+  if (conditional) {
+    statement->as.wait.condition = DebugDslParseViewExpression(
+        rest, start, timeout, line, parser->error);
+    start = timeout + strlen("timeout");
+  }
+  statement->as.wait.frames = DebugDslParseViewExpression(
+      rest, start, rest.length, line, parser->error);
+  if ((conditional && !statement->as.wait.condition) || !statement->as.wait.frames) {
     DebugDslStatementDestroy(statement);
     return NULL;
   }
@@ -1049,17 +1063,7 @@ static DebugDslStatement *DebugDslParseBlock(DebugDslParser *parser,
         }
       }
     } else if (DebugDslViewHasKeyword(view, "wait", &after)) {
-      DebugDslTextView remainder = {.text = view.text + after,
-                                    .length = view.length - after,
-                                    .column = view.column + after};
-      size_t afterUntil = 0u;
-      if (!DebugDslViewHasKeyword(remainder, "until", &afterUntil)) {
-        DebugDslSetError(parser->error, DEBUG_DSL_ERROR_SYNTAX, sourceLine.line,
-                         remainder.column, "wait statement requires 'until'");
-      } else {
-        statement =
-            DebugDslParseWait(parser, remainder, sourceLine.line, afterUntil);
-      }
+      statement = DebugDslParseWait(parser, view, sourceLine.line, after);
     } else if (DebugDslViewHasKeyword(view, "repeat", &after)) {
       statement =
           DebugDslParseRepeat(parser, view, sourceLine.line, after, depth);

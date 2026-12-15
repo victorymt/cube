@@ -211,6 +211,41 @@ static void TestWaitCompletionAndTimeout(void) {
   DebugDslScriptDestroy(script);
 }
 
+static void TestWaitFrames(void) {
+  DslHarness harness = {0};
+  DebugDslScript *script = NULL;
+  DebugDslError error;
+  DebugDslExecutor *executor = ParseExecutor(
+      "let frames = 1\nrepeat 2 {\n  wait frames frames + 1;\n  ready\n}\nexit",
+      &harness, &script);
+  // let, repeat, then two iterations of wait + two idle ticks + ready.
+  for (int tick = 1; tick <= 10; tick++) {
+    assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_RUNNING);
+    assert(harness.commandCount == (tick - 2) / 4);
+  }
+  assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_EXIT);
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  executor = ParseExecutor("wait frames 36000\nexit", &harness, &script);
+  for (unsigned i = 0; i <= DEBUG_DSL_MAX_TIMEOUT_FRAMES; i++)
+    assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_RUNNING);
+  assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_EXIT);
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  const char *bad[] = {"wait frames 0", "wait frames -1", "wait frames 1.5",
+                       "wait frames 36001", "wait frames false"};
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    executor = ParseExecutor(bad[i], &harness, &script);
+    assert(DebugDslExecutorStep(executor, &error) == DEBUG_DSL_STEP_ERROR);
+    assert(error.code == DEBUG_DSL_ERROR_LIMIT);
+    assert(strstr(error.message, "wait frames"));
+    DebugDslExecutorDestroy(executor);
+    DebugDslScriptDestroy(script);
+  }
+}
+
 static void TestExecutionErrors(void) {
   DslHarness harness = {0};
   DebugDslScript *script = NULL;
@@ -268,6 +303,9 @@ static void TestParseErrorsAndFullParse(void) {
   AssertParseError("repeat 1 {\nexit\n}", DEBUG_DSL_ERROR_SYNTAX, 2u);
   AssertParseError("exit\nafter", DEBUG_DSL_ERROR_SYNTAX, 2u);
   AssertParseError("let bad-name = 1", DEBUG_DSL_ERROR_SYNTAX, 1u);
+  AssertParseError("wait frames", DEBUG_DSL_ERROR_SYNTAX, 1u);
+  AssertParseError("wait frames 2 timeout 3", DEBUG_DSL_ERROR_SYNTAX, 1u);
+  AssertParseError("wait until true", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("wait gate timeout 2", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("assert \"unterminated", DEBUG_DSL_ERROR_SYNTAX, 1u);
   AssertParseError("assert \"unfinished\\", DEBUG_DSL_ERROR_SYNTAX, 1u);
@@ -419,6 +457,7 @@ int main(void) {
   TestTextualOperatorsVec3AndSemicolons();
   TestInterpolationFormattingAndLimits();
   TestWaitCompletionAndTimeout();
+  TestWaitFrames();
   TestExecutionErrors();
   TestParseErrorsAndFullParse();
   TestExecutionLimit();

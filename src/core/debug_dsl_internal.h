@@ -95,8 +95,8 @@ struct DebugDslStatement {
     char *command;
     DebugDslExpression *assertion;
     struct {
-      DebugDslExpression *condition;
-      DebugDslExpression *timeout;
+      DebugDslExpression *condition; /* NULL for a fixed frame delay. */
+      DebugDslExpression *frames;
     } wait;
     struct {
       DebugDslExpression *count;

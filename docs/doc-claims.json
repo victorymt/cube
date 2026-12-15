@@ -449,6 +449,8 @@
       "anchors": [
         "src/core/debug_control.h",
         "src/core/debug_control.c",
+        "src/core/debug_dsl.c",
+        "src/core/debug_dsl_execute.c",
         "src/app/game_debug.c",
         "scripts/run-scene.sh"
       ],

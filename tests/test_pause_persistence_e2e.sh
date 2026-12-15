@@ -13,15 +13,12 @@ wait until game.paused timeout 600
 let tab_x = ui.screen_width / 2 + 95
 let middle = ui.screen_width / 2
 ui click ${tab_x} 54
-let before_click = debug.frame
-wait until debug.frame > before_click + 2 timeout 120
+wait frames 3
 ui click ${middle} 197
-let after_click = debug.frame
-wait until debug.frame > after_click + 3 timeout 120
+wait frames 4
 assert game.paused
 ui key minus
-let after_setting = debug.frame
-wait until debug.frame > after_setting + 2 timeout 120
+wait frames 3
 exit 0
 DSL
 scripts/run-scene.sh --scene-file "$run/pause.dsl" --resolution 320x240 \

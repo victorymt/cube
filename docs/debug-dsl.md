@@ -418,6 +418,7 @@ The available statements are:
 ```text
 let NAME = EXPRESSION
 assert EXPRESSION
+wait frames EXPRESSION
 wait until EXPRESSION timeout EXPRESSION
 repeat EXPRESSION {
   ...statements...
@@ -429,6 +430,16 @@ COMMAND [with ${EXPRESSION} interpolation]
 `let` values are immutable. A name cannot be defined twice, including across
 successive stdin blocks: the DSL environment belongs to the process and is
 kept when a block completes. Use a new name or restart the process.
+
+Use `wait frames N` for a fixed delay, including while gameplay is paused. The executor evaluates `N` once on entry and skips the next `N` debug steps. The next statement runs at step `F + N + 1` when the wait starts at `F`. The count must be an integer from 1 to 36,000. For a readiness check, use `wait until` so the script can resume as soon as the condition holds.
+
+```text
+let interval = 30
+repeat 2 {
+  wait frames interval * 2
+  screenshot
+}
+```
 
 `assert` and `wait until` require a boolean expression. `wait until` evaluates
 its condition once per debug frame and requires an integer timeout from 1 to
