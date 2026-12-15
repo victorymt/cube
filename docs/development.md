@@ -83,6 +83,14 @@ For a custom scene, follow the [complete DSL example](debug-dsl.md#complete-exam
 
 For a comparison, keep the renderer, site and workload fixed. Save three independent runs per side. Follow the [comparison procedure](performance-comparison.md) and select a matching [archived baseline](performance/README.md). When a counter needs more detail, use the [probe driver](../tools/probe/README.md) to verify the sampled location.
 
+To recheck [Homeworld G4](performance/motion-2026-12-13/README.md) from archived reports, run the following commands from the repository root. The first checks all ten sites and capture coverage. Use `--site` once per site for a focused performance check that skips capture coverage. Exit code `1` indicates a failed gate and `2` indicates invalid input. Run `python3 tests/test_homeworld_g4.py` to verify the archived decisions.
+
+```sh
+record=docs/performance/motion-2026-12-13
+python3 scripts/check-homeworld-g4.py "$record/baseline" "$record/v8final"
+python3 scripts/check-homeworld-g4.py "$record/baseline" "$record/v8final" --site corner --site seam
+```
+
 ## Homeworld assets
 
 The shipped GLB files work without Blender. The following commands regenerate both the editable Blender source and the runtime model. Save any manual changes to [nature.blend](../assets/models/homeworld/nature.blend) or [windmill.blend](../assets/models/homeworld/windmill.blend) first.

@@ -2,9 +2,10 @@
 """Check the fixed Homeworld G4 budgets on archived three-run matrices."""
 import argparse
 import csv
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from pathlib import Path
 from statistics import median
+import re
 import subprocess
 
 SITES = ('repeat', 'center', 'distance8', 'distance4', 'seam', 'corner', 'pole', 'empty', 'side', 'rain')
@@ -19,20 +20,35 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def site_metrics(site):
+    return [key for key in dict.fromkeys([*BUDGET, *GROWTH])
+            if site != 'repeat' or key != 'first_settled_frame']
+
+
 def read_reports(root, site):
     paths = [root / site / f'run{i}.keyvalue' for i in range(1, 4)]
     require(sorted((root / site).rglob('*.keyvalue')) == paths,
             f'{root / site} requires three independent reports')
     reports = []
     for path in paths:
-        row = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+        row = {}
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition('=')
+            if sep:
+                require(key not in row, f'{path} duplicate {key}')
+                row[key] = value
         for field, expected in [('window_mode', 'hidden'), ('warmup_frames', '120'), ('sample_frames', '600'),
                                 ('gpu_samples', '600'), ('gpu_timer_supported', '1'), ('route_frames', '720')]:
-            require(row[field] == expected, f'{path} invalid {field}')
-        for field in ('gpu_frame_p95_ms', 'instrumented_draw_calls', 'estimated_mesh_bytes_peak',
-                      'process_peak_rss_bytes'):
-            value = Decimal(row[field])
-            require(value.is_finite() and value > 0, f'{path} invalid {field}')
+            require(row.get(field) == expected, f'{path} invalid {field}')
+        positive = {'gpu_frame_p95_ms', 'instrumented_draw_calls', 'estimated_mesh_bytes_peak',
+                    'process_peak_rss_bytes'}
+        for field in [*site_metrics(site), 'instrumented_draw_calls']:
+            try:
+                value = Decimal(row[field])
+            except (KeyError, DecimalException) as error:
+                raise ValueError(f'{path} missing or invalid {field}') from error
+            require(value.is_finite() and value >= 0 and (value > 0 or field not in positive),
+                    f'{path} invalid {field}')
         reports.append(row)
     return reports
 
@@ -76,12 +92,9 @@ def check_site(base, candidate, site):
             if start <= 0 or abs(int(row['estimated_mesh_bytes_final']) - start) * 100 > start * 5:
                 problems.append(f'run{i} repeat growth')
     command = [Path(__file__).with_name('perf-compare.sh'), base / site, candidate / site]
-    for metric in dict.fromkeys([*BUDGET, *GROWTH]):
-        if metric == 'first_settled_frame' and site == 'repeat':
-            continue
+    for metric in site_metrics(site):
         command.extend(['--metric', metric])
         values = [Decimal(row[metric]) for row in after]
-        require(all(v.is_finite() and v >= 0 for v in values), f'{site} invalid {metric}')
         value = median(values)
         if metric in BUDGET and value > Decimal(BUDGET[metric]):
             problems.append(f'{metric}={value} > {BUDGET[metric]}')
@@ -90,7 +103,8 @@ def check_site(base, candidate, site):
             if value > ref * Decimal(GROWTH[metric]):
                 problems.append(f'{metric}={value} > {ref} × {GROWTH[metric]}')
     # Timing noise affects attribution. Keep the numerical acceptance gate separate.
-    comparison = subprocess.run(command, check=True, capture_output=True, text=True)
+    comparison = subprocess.run(command, capture_output=True, text=True)
+    require(comparison.returncode == 0, f'{site}: {comparison.stderr.strip()}')
     print(comparison.stdout)
     return problems
 
@@ -99,10 +113,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
+    parser.add_argument('--site', action='append', metavar='NAME',
+                        help='check performance only at this site (repeatable). Omit for full G4 with captures.')
     args = parser.parse_args()
-    for root in (args.baseline, args.candidate):
-        check_captures(root)
-    issues = {site: check_site(args.baseline, args.candidate, site) for site in SITES}
+    sites = SITES
+    try:
+        if args.site:
+            sites = list(dict.fromkeys(args.site))
+            for site in sites:
+                require(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]*', site), f'invalid site name: {site!r}')
+            print('Selected sites: performance only. Full G4 capture coverage was not checked.')
+        else:
+            for root in (args.baseline, args.candidate):
+                check_captures(root)
+        issues = {site: check_site(args.baseline, args.candidate, site) for site in sites}
+    except (OSError, KeyError, TypeError, ValueError, DecimalException, csv.Error) as error:
+        parser.error(str(error))
     for site, failures in issues.items():
         print(site, ', '.join(failures) if failures else 'PASS', sep='\t')
     return int(any(issues.values()))

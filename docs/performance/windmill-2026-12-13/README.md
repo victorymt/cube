@@ -20,16 +20,11 @@
 
 ## 复核
 
-按[隐藏采集流程](../hidden-2026-12-13/README.md#复测)使用各场景目录中的 `scene.dsl` 和 `--perf` 路线。两版摘要保存在 [binary.sha256](binary.sha256)。逐场景调用原有 `check_site`，内部执行 `scripts/perf-compare.sh` 并独立检查固定预算。以下命令从仓库根目录运行，角点两次均应报告超限。
+按[隐藏采集流程](../hidden-2026-12-13/README.md#复测)使用各场景目录中的 `scene.dsl` 和 `--perf` 路线。两版摘要保存在 [binary.sha256](binary.sha256)。从仓库根目录运行以下命令。`--site` 可重复指定，只复核所选场景的性能报告，完整 G4 验收还要检查十组场景和截图覆盖。检查器调用 `scripts/perf-compare.sh` 判断波动，并单独核对固定预算。两次角点复核都应报告 CPU 帧 p95 超限，退出码为 `1`。
 
 ```sh
-python3 - <<'PY'
-from pathlib import Path
-from runpy import run_path
-check = run_path('scripts/check-homeworld-g4.py')['check_site']
-root = Path('docs/performance/windmill-2026-12-13')
-for path, sites in [(root, ['shore','seam','corner','repeat']), (root/'recheck', ['corner'])]:
-    for site in sites:
-        print(site, check(path/'baseline', path/'candidate', site))
-PY
+root=docs/performance/windmill-2026-12-13
+python3 scripts/check-homeworld-g4.py "$root/baseline" "$root/candidate" \
+    --site shore --site seam --site repeat --site corner
+python3 scripts/check-homeworld-g4.py "$root/recheck/baseline" "$root/recheck/candidate" --site corner
 ```
