@@ -17,6 +17,7 @@ timeout_seconds=180
 run_dir=""
 append_dsl=""
 trace=1
+trace_frames=0
 interactive=0
 force=0
 scene_file=""
@@ -41,6 +42,7 @@ Options:
                           Use this for throwaway reproductions and generated
                           probe scenes; the file is copied, not modified.
   --append-dsl TEXT       Insert extra lines before a final exit, or at EOF.
+  --trace-frames          Trace every playing frame (larger files).
   --no-trace              Do not write trace.jsonl.
   --interactive           Show the game and do not append `exit 0`.
   --force                 Allow writing into a non-empty --run-dir.
@@ -103,6 +105,10 @@ while (($#)); do
             scene_file=$2
             shift 2
             ;;
+        --trace-frames)
+            trace_frames=1
+            shift
+            ;;
         --no-trace)
             trace=0
             shift
@@ -131,6 +137,8 @@ while (($#)); do
             ;;
     esac
 done
+
+((trace || !trace_frames)) || die "--no-trace conflicts with --trace-frames"
 
 if [[ -n "$scene_file" ]]; then
     [[ $# -le 1 ]] || die "expected at most one scene argument with --scene-file"
@@ -264,6 +272,7 @@ if ((interactive)); then window_mode=visible; fi
 trace_args=()
 if ((trace)); then
     trace_args=(--debug-trace "$run_dir/trace.jsonl")
+    if ((trace_frames)); then trace_args+=(--debug-trace-frames); fi
 fi
 
 set +e
@@ -346,6 +355,7 @@ report_count=$report_count
 expects_capture=$expects_capture
 ok=$([[ -z "$failure" ]] && printf 'true' || printf 'false')
 failure=$failure
+trace_frames=$trace_frames
 trace_path=$([[ $trace -eq 1 ]] && printf '%s' "$run_dir/trace.jsonl" || true)
 started_at=$started_at
 finished_at=$finished_at

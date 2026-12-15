@@ -398,6 +398,12 @@ open reports an unterminated block; it does not silently execute a partial
 script. The accumulated stdin block is limited to 16 KiB and individual input
 lines to the debug control buffer size (2047 bytes of text).
 
+## Offline checks
+
+Run `./dev dsl check` to scan `tests/scenes` and `docs/visual`, or pass files and directories. A C compiler builds the engine parser in a temporary directory. The checker validates syntax, literal command arguments, literal frame and count limits, duplicate declarations and field names against the documented and context-specific names. It checks names in source order, including skipped branches. Interpolation expressions are parsed, but final expanded arguments, runtime availability and computed values require a live replay.
+
+`./dev scene run volcano_menu --trace-frames` enables per-frame sampling in the isolated runner. Open the file printed by `./dev trace latest` to inspect sample values and captures. See the [developer CLI](development.md#developer-cli) for comparisons and reproduction bundles.
+
 ## Source layout and statements
 
 Source is line-oriented. Blank lines and lines whose first non-whitespace

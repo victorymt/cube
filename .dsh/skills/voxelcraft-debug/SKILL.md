@@ -40,6 +40,8 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 
 `--append-dsl` 会把追加的指令放在场景末尾的 `exit` 之前。两处都写了 `exit` 时，脚本会在启动前报错。两处都没有时，批处理自动补 `exit 0`。交互模式保留已有的退出指令。
 
+运行前可用 `./dev dsl check 文件名` 离线检查。`./dev scene run volcano_menu --trace-frames` 可记录逐帧样本。`./dev trace latest` 输出离线时间线，`./dev scene view latest` 输出截图和字段对照。`latest` 仅指 `./dev` 管理的运行目录。
+
 ## 判断一次运行是否成功
 
 看 `run-scene.sh` 的退出码和 `manifest.txt`，不要只看有没有报错日志。manifest 里：

@@ -51,6 +51,23 @@ Choose the smallest check that exercises the change. Add a focused regression te
 
 `make release-check` cleans the build root, runs regular and sanitizer tests, rebuilds the Linux package and validates the archive and checksum. Find the versioned tarball and SHA-256 file under `dist/`. The package includes assets and the player README. Saves stay outside the archive.
 
+## Developer CLI
+
+Run `./dev --help` in the checkout with Python 3. `./dev doctor` checks the local build and Wayland session. Offline reports and DSL checks also work without a display. Run `python3 tests/test_dev.py` for the CLI tests.
+
+```sh
+./dev dsl check
+./dev scene list volcano
+./dev scene run volcano_menu --trace-frames
+./dev scene view latest
+./dev trace latest
+./dev repro latest
+```
+
+The CLI keeps isolated runs in `.cubetest/runs` and prints each new HTML or ZIP path under `.cubetest/reports`. Set `CUBE_DEV_HOME` to relocate both. `latest` selects the most recently completed CLI run, including failed runs with a manifest. You can also supply an existing runner directory. `./dev scene diff DIR_A DIR_B` lets you choose captures from either run. Check the camera and renderer warnings before interpreting pixel differences. The trace viewer also accepts a JSONL path. The chart uses sample order and marks the nearest samples to captures. Look for GPU measurements only when fresh timing data exists.
+
+Use `-o PATH` for a new output file. Reports embed screenshots, logs and samples, so large traces need more browser memory. The reproduction ZIP includes the executed scene, manifest, log, trace, performance report and captures when available. Review paths and content before sharing. Saves, settings and assets stay local. A replay that needs an existing save requires that fixture separately.
+
 ## Graphics and scene replay
 
 Find a scene offline with `scripts/run-scene.sh --list volcano`. Use `python3 tests/test_run_scene.py` to check the runner without starting the game.

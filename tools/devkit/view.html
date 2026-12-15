@@ -1,0 +1,121 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxelcraft · 回放</title>
+<style>
+*{box-sizing:border-box}body{background:#0e171b;color:#e1edef;font:15px/1.55 system-ui;max-width:1400px;margin:auto;padding:3vw}
+small,summary,th{color:#75d6bf}small{letter-spacing:.16em}h1{font-size:clamp(22px,3vw,34px);margin:4px 0}p{color:#b4c5ca;overflow-wrap:anywhere}
+select,input,button{accent-color:#69cfba;font:inherit;max-width:100%;background:#192931;border:1px solid #37505a;color:inherit;padding:.4em .7em;border-radius:6px;margin:4px 0}
+button,summary,select{cursor:pointer}summary{padding:10px 0}pre{background:#15232a;white-space:pre-wrap;padding:14px;overflow-wrap:anywhere}
+article{display:grid;grid-template-columns:1fr 1fr;gap:15px}figure{margin:0;min-width:0}img,canvas,input[type=range]{width:100%;display:block;border-radius:5px}
+#plot{background:#14262e;cursor:crosshair}#note,.change{color:#ffce88}table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:left;font:14px/1.5 monospace}th,td{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #283c44}th:first-child{width:43%}label{margin-right:12px}section{margin:18px 0}details{border-bottom:1px solid #294049}
+@media(max-width:680px){article{grid-template-columns:1fr}table{font-size:12px}}
+</style><body><small>VOXELCRAFT　 /　 DEVELOPER TOOLS</small><h1 id="title"></h1><p id="meta"></p>
+<section id="timeline" hidden><label>指标 <select id="metric"></select></label><button id="peak">定位峰值</button>
+<p id="point"></p><canvas width="1200" height="190" id="plot"></canvas><input type="range" id="index" min="0" value="0" aria-label="采样序号">
+<p>横轴按采样顺序排列，金线为截图所在的最近采样。未采集的 GPU 用时留空。单次回放仅供定位。</p>
+<details><summary>当前采样的全部字段</summary><pre id="sample"></pre></details></section>
+<section id="images"><article><figure> A　<select id="left"></select><img id="a" alt="缺少截图 A"></figure><figure> B　<select id="right"></select><img id="b" alt="缺少截图 B"></figure></article>
+<p id="note"></p><details id="pixels"><summary>像素差异 · RGB 绝对差放大 4 倍</summary><canvas id="delta"></canvas></details>
+<label><input type="checkbox" id="changes" checked> 仅显示变化</label><input type="search" id="search" placeholder="筛选字段，如 coverage" aria-label="筛选字段"> <span id="count"></span>
+<table><thead><tr><th>报告字段</th><th>A</th><th>B</th></tr></thead><tbody id="rows"></tbody></table></section>
+<div id="sources"></div>
+<script id="payload" type="application/json">/*PAYLOAD*/</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {a,b,trace} = JSON.parse($('payload').textContent);
+const runB = b || a;
+const label = run => run.meta.scene || run.name;
+$('title').textContent = (trace.length ? '帧时间线 · ' : '') + label(a) + (b ? '  /  '+label(b) : '');
+function describe(run){
+  return [run.name,run.meta.git_head,run.meta.window_mode,run.meta.renderer,run.meta.resolution,run.meta.failure].filter(Boolean).join(' · ');
+}
+$('meta').textContent = [a,b].filter(Boolean).map(describe).join('　/　');
+for(const run of [a,b].filter(Boolean)){
+  for(const [name,text] of [['运行信息',JSON.stringify(run.meta,null,2)],['场景',run.scene],['调试日志',run.log.join('\n')]]){
+    if(!text) continue;
+    const details=document.createElement('details');
+    details.appendChild(document.createElement('summary')).textContent=run.name+' · '+name;
+    details.appendChild(document.createElement('pre')).textContent=text;
+    $('sources').append(details);
+  }
+}
+const frame=s=>s.fields['capture.frame_id'];
+for(const [side,run] of [['left',a],['right',runB]]){
+  run.shots.forEach((s,i)=>$(side).add(new Option(`#${i+1}　帧 ${frame(s)??'—'}　${s.image?'':'无图'}`,i)));
+}
+$('images').hidden=!a.shots.length;
+$('right').selectedIndex=(!b && a.shots.length>1)?1:0;
+$('changes').checked=!!b || a.shots.length>1;
+const pair=()=>[a.shots[$('left').selectedIndex],runB.shots[$('right').selectedIndex]];
+function table(){
+  const [x,y]=pair().map(s=>s.fields);
+  const keys=[...new Set([...Object.keys(x),...Object.keys(y)])].sort();
+  $('rows').replaceChildren();
+  for(const k of keys){
+    if(!k.includes($('search').value.trim()) || ($('changes').checked && x[k]===y[k]))continue;
+    const row=$('rows').insertRow();
+    for(const v of [k,x[k],y[k]])row.insertCell().textContent=v??'—';
+    if(x[k]!==y[k])row.className='change';
+  }
+  $('count').textContent=`${$('rows').rows.length} / ${keys.length}`;
+}
+function pixels(){
+  if(!$('pixels').open)return;
+  const x=$('a'),y=$('b'),c=$('delta');c.width=0;
+  if(!x.naturalWidth||!y.naturalWidth||!x.complete||!y.complete)return;
+  if(x.naturalWidth!==y.naturalWidth||x.naturalHeight!==y.naturalHeight){$('note').textContent='图片尺寸不同，无法计算像素差异';return;}
+  c.width=x.naturalWidth;c.height=x.naturalHeight;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  function read(img){g.drawImage(img,0,0);return g.getImageData(0,0,c.width,c.height);}
+  const l=read(x),r=read(y);
+  for(let i=0;i<l.data.length;i++)if(i%4!==3)l.data[i]=4*Math.abs(l.data[i]-r.data[i]);
+  g.putImageData(l,0,0);
+}
+function show(){
+  if(!a.shots.length)return;
+  const shots=pair();
+  shots.forEach((shot,i)=>{
+    const img=$(i?'b':'a');img.onload=pixels;
+    if(shot.image)img.src='data:image/png;base64,'+shot.image;else img.removeAttribute('src');
+  });
+  const [x,y]=shots.map(s=>s.fields);
+  const warnings=['camera.position','camera.target','camera.fov_y_degrees','world.seed','render.debug_mode'].filter(k=>x[k]!==y[k]);
+  if(b)for(const k of ['renderer','window_mode','resolution'])if(a.meta[k]!==b.meta[k])warnings.push(k);
+  for(const s of shots)if(s.fields['coverage.cube.active']==='true' && s.fields['coverage.cube.observation_sequence']!==s.fields['render.coverage.observation_sequence'])warnings.push('覆盖观测序号不一致');
+  $('note').textContent=warnings.length?'对比时注意差异　'+warnings.join(' / '):'截图按文件名排序，可单独选择 A 和 B。';
+  $('pixels').hidden=shots.some(s=>!s.image);$('delta').width=0;pixels();table();
+}
+$('left').onchange=$('right').onchange=show;$('changes').onchange=$('search').oninput=table;
+$('pixels').ontoggle=pixels;show();
+if(trace.length){
+  $('timeline').hidden=false;
+  const metrics=new Set();
+  for(const row of trace)for(const [key,v] of Object.entries(row))if(typeof v==='number')metrics.add(key);
+  for(const k of [...metrics].sort())$('metric').add(new Option(k,k));
+  if(metrics.has('render.frame_wall_ms'))$('metric').value='render.frame_wall_ms';
+  const plot=$('plot'),g=plot.getContext('2d'),slider=$('index'),last=trace.length-1;
+  slider.max=last;
+  const x=i=>10+i*1180/(last||1);
+  const closest=f=>trace.reduce((best,t,i)=>Math.abs(t.frame-f)<Math.abs(trace[best].frame-f)?i:best,0);
+  const marks=a.shots.map(s=>Number(frame(s))).filter(Number.isFinite).map(closest);
+  let peak=0;
+  function draw(){
+    const key=$('metric').value,i=Number(slider.value),row=trace[i];
+    const v=trace.map(t=>t[key]);let min=0,max=-Infinity;peak=0;
+    v.forEach((n,j)=>{if(Number.isFinite(n)){min=Math.min(min,n);if(n>max){peak=j;max=n;}}});
+    const y=n=>175-(n-min)*155/(max-min||1);
+    g.clearRect(0,0,1200,190);g.lineWidth=2;
+    function mark(j,color){g.fillStyle=color;g.fillRect(x(j),0,2,190);}
+    marks.forEach(j=>mark(j,'#eab462'));mark(i,'white');
+    g.strokeStyle=g.fillStyle='#67e4c6';g.beginPath();
+    v.forEach((n,j)=>{if(Number.isFinite(n)){g.fillRect(x(j)-2,y(n)-2,4,4);if(j&&Number.isFinite(v[j-1]))g.lineTo(x(j),y(n));else g.moveTo(x(j),y(n));}});g.stroke();
+    $('point').textContent=`采样 ${i+1}/${trace.length}　帧 ${row.frame}　${row.reason||''}　当前 ${v[i]??'—'}　峰值 ${max}（帧 ${trace[peak].frame}）　生成 / 网格队列 ${row['stream.pending_gen']??'—'} / ${row['stream.pending_mesh']??'—'}　位置 ${row['player.position']??'—'}`;
+    $('sample').textContent=JSON.stringify(row,null,2);
+  }
+  plot.onclick=e=>{slider.value=Math.round((e.offsetX/plot.clientWidth*1200-10)/1180*last);draw();};
+  $('peak').onclick=()=>{slider.value=peak;draw();};
+  $('left').onchange=()=>{show();slider.value=closest(Number(frame(pair()[0])));draw();};
+  slider.oninput=$('metric').onchange=draw;draw();
+}
+</script></body></html>

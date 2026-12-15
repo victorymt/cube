@@ -17,6 +17,8 @@ Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-
 
 ## Developer tools
 
+The [developer CLI](docs/development.md#developer-cli) checked all 75 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+
 On 2026-12-15 the [scene runner](docs/debug-dsl.md) replayed `volcano_menu` on Wayland with an extra assertion before its final exit. Both captures produced reports. The [performance comparator](docs/performance-comparison.md) passed the synthetic regression tests, including missing samples and zero baseline spread.
 
 The [G4 checker](docs/development.md#performance) reproduced all three archived V8 decisions. Focused checks reproduced both windmill corner budget failures. These checks reused the archived samples.
