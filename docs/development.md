@@ -68,6 +68,20 @@ The CLI keeps isolated runs in `.cubetest/runs` and prints each new HTML or ZIP 
 
 Use `-o PATH` for a new output file. Reports embed screenshots, logs and samples, so large traces need more browser memory. The reproduction ZIP includes the executed scene, manifest, log, trace, performance report and captures when available. Review paths and content before sharing. Saves, settings and assets stay local. A replay that needs an existing save requires that fixture separately.
 
+Run `./dev scene batch volcano_menu cube_selection_alignment --retries 1 -o batch.json` for serial, isolated attempts. The command exits nonzero if any scene still fails. `./dev scene batch --failed-from batch.json` selects the failed names and paths. Supply any desired run flags again. Each summary records its own options, attempt statuses and available run directories.
+
+`./dev test affected` prints suggested checks for changes since HEAD and untracked files in development directories. Use `--since REF` to change the base, or pass repository paths such as `./dev test affected src/world/surface_cube.c`. Make expands the test source lists. The tool ranks names and smaller source sets first, with `--limit 5` per file by default. Review indirect dependencies, cross-module changes and E2E coverage separately.
+
+Build `make voxelcraft` once for the raylib header configuration used by the following offline commands.
+
+```sh
+./dev coord 0 4095 2048 1 --body 0
+./dev save inspect voxelcraft_save.txt --edits
+./dev save diff voxelcraft_save.bak voxelcraft_save.txt
+```
+
+`coord` takes face 0–5, cell U and V 0–4095 and optional integer radial height. It prints chunk and local U/V, the unit direction and each neighbor's return edge. Save inspection reads the V30 header, player state and block edits. Surface keys use dimension, body, face, U, V and radial. Cartesian keys use dimension, X, Y and Z. Values use block ID and water volume. The remaining bytes from inventory onwards get a SHA-256 digest only. A matching prefix alone cannot establish that the game can load the file.
+
 ## Graphics and scene replay
 
 Find a scene offline with `scripts/run-scene.sh --list volcano`. Use `python3 tests/test_run_scene.py` to check the runner without starting the game.

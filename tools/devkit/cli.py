@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from . import dsl, report
+from . import affected, batch, dsl, report, world
 from .common import ROOT, RUNNER, run_scene
 
 
@@ -49,6 +49,12 @@ def parser():
     run.add_argument('scene')
     run.add_argument('--interactive', action='store_true')
     run_options(run)
+    many = leaf(scene, 'batch', '串行回放，保存每次尝试与 JSON 汇总', batch.batch)
+    many.add_argument('scenes', nargs='*')
+    many.add_argument('--failed-from', type=Path, help='只取之前汇总中失败的场景名')
+    many.add_argument('--retries', type=int, default=0)
+    many.add_argument('-o', '--output')
+    run_options(many)
     for group, name, text in [(scene, 'view', '查看单次回放'), (scene, 'diff', '对比两次回放'),
                               (top, 'trace', '查看 JSONL 时间线'), (top, 'repro', '打包调试产物')]:
         action = leaf(group, name, text, report.repro if name == 'repro' else report.report)
@@ -61,6 +67,23 @@ def parser():
     language = top.add_parser('dsl', help='DSL 工具').add_subparsers(dest='action', required=True)
     check = leaf(language, 'check', '离线检查场景或目录', dsl.check)
     check.add_argument('files', nargs='*', type=Path)
+    coord = leaf(top, 'coord', '查询方块所在区块、方向与跨面邻居', world.run)
+    for name in ('face', 'u', 'v'):
+        coord.add_argument(name, type=int)
+    coord.add_argument('radial', type=int, nargs='?', default=0)
+    coord.add_argument('--body', type=int, default=0)
+    save = top.add_parser('save', help='只读检查 V30 存档').add_subparsers(dest='action', required=True)
+    inspect = leaf(save, 'inspect', '解析拓扑、玩家和编辑记录，其余内容仅计算摘要', world.run)
+    inspect.add_argument('path', type=Path, nargs='?', default=ROOT / 'voxelcraft_save.txt')
+    inspect.add_argument('--edits', action='store_true')
+    diff = leaf(save, 'diff', '按字段、编辑地址和剩余内容摘要比较 V30 存档', world.run)
+    diff.add_argument('path', type=Path)
+    diff.add_argument('other', type=Path)
+    test = top.add_parser('test', help='测试建议').add_subparsers(dest='action', required=True)
+    select = leaf(test, 'affected', '根据工作区或仓库相对路径推荐测试，仅打印命令', affected.affected)
+    select.add_argument('paths', nargs='*')
+    select.add_argument('--since', metavar='REF')
+    select.add_argument('--limit', type=int, default=5, help='每个源文件的定向测试上限')
     return p
 
 
