@@ -633,6 +633,15 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/corner-2026-12-15/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/corner-2026-12-15/current/comparison.txt",
+        "docs/performance/corner-2026-12-15/candidate/comparison.txt",
+        "docs/performance/corner-2026-12-15/captures.tsv"
+      ]
+    },
     "docs/performance/windmill-2026-12-13/README.md": {
       "tier": "record",
       "trackCode": false,

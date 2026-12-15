@@ -1,10 +1,10 @@
 # Status
 
-Gameplay evidence through **2026-12-13**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
+Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
 
 ## Current work
 
-**Recheck the Homeworld corner before placing more landmarks.** Windmills appear on exposed ledges. The [Pine Bay replay](docs/visual/pine-bay-windmill.dsl) and [in-game clip](docs/visual/pine-bay-windmill.mp4) show the rotating sails. Follow the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级) for the next asset decisions.
+**Prototype compact meshes for the cracked coastal rock.** The [corner recheck](docs/performance/corner-2026-12-15/README.md) passed the focused budget on December 15. Windmills appear on exposed ledges. The [Pine Bay replay](docs/visual/pine-bay-windmill.dsl) and [in-game clip](docs/visual/pine-bay-windmill.mp4) show the rotating sails. Follow the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级) for the next asset decisions.
 
 Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-12-13/README.md) favored offline meshes for static cracked rocks. GPU traversal remains a debug experiment.
 
@@ -12,7 +12,7 @@ Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
-| Landmark expansion | Both corner comparisons exceeded the relative CPU frame p95 budget. Both differences fell within the baseline spread. Neither run drew a windmill at the corner. | Recheck CPU draw time and baseline variation using the [windmill runs](docs/performance/windmill-2026-12-13/README.md). The measurements do not establish that the windmill caused the overrun. |
+| Landmark expansion | The earlier CPU overrun did not recur. The archived windmill binary exceeded the upload budget. Current settling took four more frames than the baseline, outside its three-frame spread. | Recheck upload and settling at the seam and corner and on the repeated route when adding landmarks. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
 
 ## Developer tools
@@ -41,7 +41,7 @@ The following results apply to the revisions tested on 2026-12-13. Keep [visible
 | --- | --- |
 | Homeworld migration | [M6.4](docs/cube-migration-execution-plan.md#m64-run-the-final-migration-gate) verified G1–G3 and G5, including V30 restore, rollback, polar and cross-face replays. [P4](docs/performance/p4-2026-12-13/README.md) later passed G4 on visible-window medians. |
 | V8 landscapes | [Gameplay replay](tests/test_homeworld_v8_e2e.sh) covered [three spawns](docs/visual/homeworld-v8-spawns.jpg), walking, face crossings and edit recovery in a fresh process. The [hidden G4 matrix](docs/performance/motion-2026-12-13/README.md#最终结果) passed. Seam settling took a median of 293 frames with a range width of 3 against a 300-frame limit. |
-| Windmill integration | The [four-site follow-up](docs/performance/windmill-2026-12-13/README.md) passed the shore, seam and repeated route. The corner remains open. |
+| Windmill integration | The [four-site follow-up](docs/performance/windmill-2026-12-13/README.md) passed the shore, seam and repeated route. The [later corner recheck](docs/performance/corner-2026-12-15/README.md) covers one site. |
 
 ## Not verified
 

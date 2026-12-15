@@ -1,0 +1,10 @@
+run	render.graphics_quality	coverage.cube.observation_sequence	render.coverage.observation_sequence	coverage.cube.requested	coverage.cube.admitted	coverage.cube.ready	coverage.cube.visual_ready	coverage.cube.local_terrain_ready	render.coverage.main_drawn_sections	render.coverage.main_target_lod_missing_sections	render.coverage.main_solid_triangles	render.windmill.visible	render.windmill.shadows
+baseline1	Medium	734	734	1342	625	625	false	true	1101	0	406946	-	-
+baseline2	Medium	734	734	1342	625	625	false	true	1101	0	406946	-	-
+baseline3	Medium	734	734	1342	625	625	false	true	1101	0	406946	-	-
+candidate1	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0
+candidate2	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0
+candidate3	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0
+current1	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0
+current2	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0
+current3	Medium	734	734	1342	625	625	false	true	1101	0	406946	0	0

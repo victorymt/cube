@@ -16,7 +16,7 @@
 
 | 场景 | 实测记录 | 复现材料 |
 | --- | --- | --- |
-| 风车、接缝与角点 | [风车预算复核](windmill-2026-12-13/README.md) | [回放脚本](../visual/pine-bay-windmill.dsl)、[实机视频](../visual/pine-bay-windmill.mp4) |
+| 风车、接缝与角点 | [风车预算复核](windmill-2026-12-13/README.md)、[角点三版本复测](corner-2026-12-15/README.md) | [回放脚本](../visual/pine-bay-windmill.dsl)、[实机视频](../visual/pine-bay-windmill.mp4) |
 | 海岸岩石 | [离线网格与 GPU 遍历](rocks-2026-12-13/README.md) | [岩石近景](../visual/pine-bay-rock.dsl)、[海岸场景](../visual/pine-bay-rock-coast.dsl) |
 | 移动和自然资产 | [V7.5 至 V8](motion-2026-12-13/README.md) | [移动路线](../visual/pine-bay-motion.dsl)、[渲染对照](../visual/homeworld-v8-render-check.dsl) |
 | 林线与远景 | [林线复测](forest-2026-12-13/README.md)、[V7.2 空气透视](v7-2026-12-13/README.md) | [林间步行](../visual/pine-bay-walk.dsl)、[晴雨对照](../visual/pine-bay-horizon.jpg) |

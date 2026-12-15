@@ -1,0 +1,17 @@
+Selected sites: performance only. Full G4 capture coverage was not checked.
+perf-compare: baseline  3 report(s) under docs/performance/corner-2026-12-15/baseline/corner
+perf-compare: candidate 3 report(s) under docs/performance/corner-2026-12-15/current/corner
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                6.038     0.212        5.952     -0.086  within noise           0.170  3/3,3/3
+cpu_update_p95_ms               4.151     0.070        4.097     -0.054  within noise           0.068  3/3,3/3
+cpu_draw_p95_ms                 2.211     0.052        2.185     -0.026  within noise           0.067  3/3,3/3
+upload_p95_ms                   0.139     0.010        0.144      0.005  within noise           0.002  3/3,3/3
+gpu_frame_p95_ms                1.930     0.065        1.911     -0.019  within noise           0.085  3/3,3/3
+first_settled_frame           233.000     3.000      237.000      4.000  regression             2.000  3/3,3/3
+estimated_mesh_bytes_peak 73021560.000     0.000 73021560.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   564854784.000 3825664.000 563052544.000 -1802240.000  within noise     3502080.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 1 regression(s)
+
+corner	PASS
