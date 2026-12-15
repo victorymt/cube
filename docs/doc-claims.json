@@ -345,6 +345,10 @@
       "trackCode": false,
       "anchors": [
         "docs/subvoxel.html",
+        "src/world/subvoxel.h",
+        "src/world/subvoxel.c",
+        "src/world/subvoxel_shapes.c",
+        "tests/test_subvoxel.c",
         "docs/cube-contract.md",
         "src/world/world_cell.h",
         "src/world/surface_geometry.h",

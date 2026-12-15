@@ -10,6 +10,8 @@
 
 风车的两个刚性部件只在图集就绪后上传一次。`world/home_windmill.c` 在母星地表检查地基、落差和旋转净空。`presentation/windmill.c` 按区块槽位缓存选址，槽位代次、种子或区段内容变化时重新判断。主视图与阴影在各自的裁剪范围内共用当帧姿态，塔身和叶轮分别计入实体绘制和三角形计数。退出时在释放图集前释放模型。
 
+`world/subvoxel.h` 提供独立的局部细分体素接口。调用方提供普通格快照，`world` 负责裁切形状、记录材质与归属、撤销编辑，并通过回调返回外露面。当前样品由 `test_subvoxel` 驱动，区块网格还没有消费这些面。
+
 `world/coastal_rock.c` 和风车共用区块哈希，分别占用不同区块。裂岩只读取海平面所在区段的水量、支撑和净空。`presentation/coastal_landmark.c` 缓存选址和当帧姿态，按需上传两档共享网格。自然裂岩和 `render rock lod final` 预览都参与地形光照、阴影和水体深度计算。共享模型在渲染器关闭时释放。
 
 `render debug lod-reference` 单独绘制一帧。`world/surface_lod.c` 借用当前世界的生成上下文，在主线程逐区块生成、回放编辑、提取径向段并释放临时区段。`presentation/render_lod.c` 按固定球面地址生成网格，切换回常规绘制或退出时释放样区。

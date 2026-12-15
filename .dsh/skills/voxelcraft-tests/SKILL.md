@@ -22,6 +22,8 @@ metadata:
 
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
 
+`make test-one TEST=test_subvoxel` 对比整片和逐格生成的树干、带孔岩石与窗墙，检查接缝、归属、含水格拒写和单步撤销。这里验证局部几何，球面投影和阴影需要另外实机验收。
+
 `test_micro_rock` 和 `test_micro_mesh` 分别验证样品几何和表面提取。运行 `python3 tests/test_micro_rock_e2e.py` 核对同一模拟帧内两条路径的覆盖、深度、法线与裂缝背景。
 
 相机和 world-query 边界应优先用 fake backend 测：`test_camera` 不链接 Player、ship、terrain 或 interaction 实现，避免测试通过只是因为同一条耦合链仍被链接。
@@ -53,7 +55,7 @@ Save frame 采用要测试 local → save → local、非法数值和被丢弃�
 
 | 层 | 位置 | 入口 | 说明要求 |
 | --- | --- | --- | --- |
-| 单元测试 | `tests/test_*.c`（128 个） | `mk/tests.mk` 的 `define_test` | 文件头 3–8 行 + 关键 `Test*` 函数上一行 |
+| 单元测试 | `tests/test_*.c` | `mk/tests.mk` 的 `define_test` | 文件头 3–8 行 + 关键 `Test*` 函数上一行 |
 | 门禁测试 | `tests/test_*.sh`（25 个） | `Makefile` 的 `test-*` 目标 | 文件头说明守什么不变量、违规时提示怎么修 |
 | E2E | `tests/test_*_e2e.sh`（19 个）+ `tests/scenes/*.dsl`（52 个） | `test-e2e` / Hyprland CI job | 脚本头说明验证的画面/状态；场景靠 `assert` 自述 |
 | Benchmark | `tests/benchmark_chunks.c` | `test-benchmark-invariants` | 输出的每个不变量必须来自测量，并注明来源 |
