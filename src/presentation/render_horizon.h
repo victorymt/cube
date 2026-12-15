@@ -4,7 +4,8 @@
 #include "world/world_lighting.h"
 
 // The distant shell has no collision, streaming slots or editable cells.
-void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
+// Returns the overlap radius in blocks, or zero until the shell is ready.
+float DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
                         const WorldLightingState *lighting);
 void ResetSurfaceHorizon(void);
 

@@ -4,6 +4,7 @@
  * Source: todo/12-natural-landscapes.md, V7.1. */
 #include "presentation/render_horizon.h"
 #include "presentation/world_renderer.h"
+#include "core/config.h"
 #include "core/perf.h"
 #include "world/world_surface_snapshot.h"
 #include "world/world_state.h"
@@ -107,7 +108,7 @@ int main(void)
     DrawSurfaceHorizon(camera, 8, &light);
     terrain = TERRAIN_VARIED;
     light.underwaterAmount = 1;
-    DrawSurfaceHorizon(camera, 8, &light);
+    assert(DrawSurfaceHorizon(camera, 8, &light) == 0);
     assert(!samples && !vertices);
     light.underwaterAmount = 0;
     for (int i = 0; i < 60; i++) {
@@ -119,7 +120,7 @@ int main(void)
     int oldDraws = draws;
     vertices = 0;
     camera.x += 2;
-    DrawSurfaceHorizon(camera, 8, &light);
+    assert(DrawSurfaceHorizon(camera, 8, &light) == 8*CHUNK_SIZE);
     assert(samples == initialSamples && draws == oldDraws+1);
     assert(vertices > 20000 && vertices % 4 == 0);
     int allVertices = vertices;
@@ -143,6 +144,7 @@ int main(void)
     DrawSurfaceHorizon(camera, 8, &light);
     assert(!vertices && draws == oldDraws);
     projection = (Matrix){ .m15 = 1 };
+    assert(DrawSurfaceHorizon(camera, 3, &light) == 0);
     camera.x += 16;
     DrawSurfaceHorizon(camera, 8, &light);
     // At +18 the two innermost rings both move by two columns.
@@ -209,7 +211,7 @@ int main(void)
     int beforeReset = samples, beforePairs = fadePairs;
     generation++;
     vertices = 0;
-    DrawSurfaceHorizon(camera, 8, &light);
+    assert(DrawSurfaceHorizon(camera, 8, &light) == 0);
     assert(samples == beforeReset + 80 && vertices < 1000 && fadePairs == beforePairs);
     ResetSurfaceHorizon();
     puts("Horizon sampling, seam traversal and generation reset passed");

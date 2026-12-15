@@ -553,15 +553,15 @@ static void DrawHorizonGrid(HorizonGrid *grid, SurfaceFrame view, Matrix clip, V
     }
 }
 
-void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
+float DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
                         const WorldLightingState *lighting)
 {
     WorldSurfaceContext context = WorldCurrentSurfaceContext();
     if (!lighting || lighting->underwaterAmount > 0.01f || !context.active ||
         context.kind != WORLD_SURFACE_HOME || WorldTerrainMode() != TERRAIN_VARIED ||
-        distanceChunks < 1) return;
+        distanceChunks < 1) return 0;
     const SurfaceContract *contract = WorldCurrentSurfaceContract();
-    if (!contract) return;
+    if (!contract) return 0;
     SurfaceFrame view = SurfaceFrameAtMapCoordinates(context.bodyId,
         context.originX + camera.x, context.originZ + camera.z, 0);
     float travel = active ? Vector3DistanceSqr(view.origin, active->frame.origin) : 0;
@@ -588,6 +588,9 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
                                   view.origin);
     Matrix clip = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
     PublishGrid(complete);
+    // Very short view distances have too few intact cells outside the
+    // inner skirt for a continuous band of overlap.
+    float overlapRadius = shown && distanceChunks >= 5 ? radius : 0;
     if (outgoing) {
         float t = (float)fadeFrame / FADE_FRAMES;
         float fraction = t*t*(3-2*t);
@@ -597,10 +600,11 @@ void DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
             if (WorldRendererBeginHorizonFade(fraction, true)) {
                 DrawHorizonGrid(shown, view, clip, camera, sun, radius, lighting);
                 EndShaderMode();
-                return;
+                return overlapRadius;
             }
         }
         outgoing = NULL;
     }
     DrawHorizonGrid(shown ? shown : active, view, clip, camera, sun, radius, lighting);
+    return overlapRadius;
 }

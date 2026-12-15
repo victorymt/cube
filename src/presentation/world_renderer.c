@@ -128,9 +128,12 @@ static const char *worldVertexShader =
 // passes cover complementary samples and retain regular depth writes.
 #define LOD_COVERAGE_GLSL \
     "uniform vec2 lodCoverage;\n" \
+    "float coverageThreshold() {\n" \
+    "    return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));\n" \
+    "}\n" \
     "void applyLodCoverage() {\n" \
     "    if (lodCoverage.y == 0.0) return;\n" \
-    "    float n = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));\n" \
+    "    float n = coverageThreshold();\n" \
     "    if ((n < lodCoverage.x) != (lodCoverage.y > 0.0)) discard;\n" \
     "}\n"
 
@@ -140,9 +143,19 @@ static const char *horizonFragmentShader =
     "in vec4 fragColor; out vec4 finalColor;\n"
     "void main() { applyLodCoverage(); finalColor = fragColor; }\n";
 
+// Only fade over an already drawn horizon. Use horizontal distance so
+// flying higher cannot erase the terrain directly below the camera.
+#define HORIZON_OVERLAP_GLSL \
+    "uniform float horizonRadius;\n" \
+    "float horizonOverlap(vec2 delta) {\n" \
+    "    if (horizonRadius <= 0.0) return 0.0;\n" \
+    "    return smoothstep(0.80, 1.0, length(delta)/horizonRadius);\n" \
+    "}\n"
+
 static const char *worldFragmentShader =
     "#version 330\n"
     LOD_COVERAGE_GLSL
+    HORIZON_OVERLAP_GLSL
     "in vec2 fragTexCoord;\n"
     "in vec2 fragLighting;\n"
     "in vec4 fragColor;\n"
@@ -210,6 +223,8 @@ static const char *worldFragmentShader =
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
     "    applyLodCoverage();\n"
+    "    float overlap = horizonOverlap(fragPosition.xz-cameraPosition.xz);\n"
+    "    if (overlap > 0.0 && coverageThreshold() < overlap) discard;\n"
     "    if (texel.a < 0.08) discard;\n"
     "    vec4 material = textureGrad(texture1, atlasUv, atlasDx, atlasDy);\n"
     "    vec3 sampledNormal = textureGrad(texture2, atlasUv, atlasDx, atlasDy).xyz*2.0 - 1.0;\n"
@@ -279,6 +294,7 @@ static const char *worldFragmentShader =
 
 static const char *waterFragmentShader =
     "#version 330\n"
+    HORIZON_OVERLAP_GLSL
     "in vec2 fragTexCoord; in vec2 fragLighting; in vec4 fragColor;\n"
     "in vec3 fragPosition; in vec3 fragNormal; in vec4 fragLightPosition;\n"
     "uniform sampler2D texture0; uniform sampler2D texture1;\n"
@@ -420,6 +436,7 @@ static const char *waterFragmentShader =
     "        reflected += sunColor*glint*directStrength*3.8;\n"
     "        vec3 color = mix(body,reflected,fresnel*top);\n"
     "        alpha = resolved && top > 0.5 ? 1.0 : mix(0.36,0.98,1.0-exp(-path*air*0.31));\n"
+    "        alpha *= 1.0-horizonOverlap(fragPosition.xz-cameraPosition.xz);\n"
     "        finalColor = vec4(mix(color,fogColor,clamp(fog,0.0,0.94)),alpha);\n"
     "        return;\n"
     "    }\n"
@@ -1221,6 +1238,13 @@ static void CaptureOpaqueScene(void)
                          MatrixMultiply(rlGetMatrixModelview(), projection));
     SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
                    &depth, SHADER_UNIFORM_VEC2);
+}
+
+void WorldRendererSetHorizonRadius(bool transparent, float radius)
+{
+    Shader shader = transparent ? resources.waterShader : resources.surfaceShader;
+    if (!shader.id) return;
+    SetShaderValue(shader, GetShaderLocation(shader, "horizonRadius"), &radius, SHADER_UNIFORM_FLOAT);
 }
 
 void WorldRendererBeginWaterPass(void)

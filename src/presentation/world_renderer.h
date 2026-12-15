@@ -45,6 +45,7 @@ void WorldRendererEndSurfaceBatch(void);
 void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass);
 // Pair a successful call with EndShaderMode after flushing horizon quads.
 bool WorldRendererBeginHorizonFade(float fraction, bool incoming);
+void WorldRendererSetHorizonRadius(bool transparent, float radius);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,

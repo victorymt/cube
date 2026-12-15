@@ -400,12 +400,15 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     if (lighting) WorldRendererPrepare(lighting);
     TransparentRenderItem transparent[MAX_OTHER_TRANSPARENT_ITEMS];
     int transparentCount = 0;
+    float horizonRadius = 0;
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks &&
         WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL)
-        DrawSurfaceHorizon(camera->position, worldFrameEffectiveRenderDistance, lighting);
+        horizonRadius = DrawSurfaceHorizon(camera->position, worldFrameEffectiveRenderDistance, lighting);
+    if (horizonRadius) WorldRendererSetHorizonRadius(false, horizonRadius);
     WorldRendererBeginSurfaceBatch();
     CollectSurfaceRenderItems(camera, tint);
     WorldRendererEndSurfaceBatch();
+    if (horizonRadius) WorldRendererSetHorizonRadius(false, 0);
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
         MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
 
@@ -447,6 +450,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     BeginBlendMode(BLEND_ALPHA);
     if (waterCount > 0) {
         WorldRendererBeginWaterPass();
+        if (horizonRadius) WorldRendererSetHorizonRadius(true, horizonRadius);
         WorldRendererBeginSurfaceBatch();
     }
     for (int i = 0; i < waterCount; i++) {
@@ -461,6 +465,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     }
     if (waterCount > 0) {
         WorldRendererEndSurfaceBatch();
+        if (horizonRadius) WorldRendererSetHorizonRadius(true, 0);
         WorldRendererEndWaterPass();
     }
     EndBlendMode();

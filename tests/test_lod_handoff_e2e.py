@@ -12,9 +12,10 @@ def verify(root):
     assert len(reports) == 72, root
     positions, changes = [], []
     # Three clumps which used to change from narrow proxies to full crowns
-    # in one frame. The last box follows the distant island, away from birds over the ridge.
+    # in one frame. Also check the distant island and the lake where the
+    # last local chunks arrive. Birds sometimes cross the ridge to the left.
     boxes = [(540, 341, 610, 396), (303, 350, 378, 393), (450, 326, 563, 363),
-             (566, 195, 690, 231)]
+             (566, 195, 690, 231), (620, 275, 764, 312)]
     last = None
     for path in reports:
         info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
