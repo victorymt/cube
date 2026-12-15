@@ -1,0 +1,316 @@
+#define _POSIX_C_SOURCE 200809L
+#include "world/surface_far.h"
+#include "world/chunks_internal.h"
+#include "world/surface_cube_contract.h"
+#include "world/terrain_cube_flora.h"
+#include "world/world_surface_snapshot.h"
+#include <fcntl.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <unistd.h>
+
+Vector3 FarPoint(SurfaceFace face, float u, float v, float height)
+{
+    Vector3 point = {0};
+    SurfaceCubeVertex(face, u, v, height, &point);
+    return point;
+}
+
+SurfaceAddress FarAcross(SurfaceAddress cell, int side)
+{
+    SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &cell, NULL);
+    return cell;
+}
+
+static bool Sample(const TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell)
+{
+    TerrainCubeColumn column;
+    if (!TerrainCubeSampleColumn(terrain, address, &column)) return false;
+    const SurfaceTerrainSample *s = &column.terrain;
+    int y = (int)lroundf(s->elevation);
+    int water = (int)s->seaLevel;
+    if (s->landform.hasWater) water = (int)fmaxf(water, floorf(s->landform.waterLevel));
+    BlockType block;
+    if (!TerrainCubeBlock(terrain, &column, y, &block)) return false;
+    while (block == BLOCK_AIR || block == BLOCK_WATER) {
+        if (block == BLOCK_WATER && water < y) water = y;
+        if (!TerrainCubeBlock(terrain, &column, --y, &block)) return false;
+    }
+    if (water > y) {
+        BlockType surface;
+        if (!TerrainCubeBlock(terrain, &column, water, &surface)) return false;
+        if (surface == BLOCK_ICE) { y = water; block = surface; }
+    }
+    *cell = (FarCell){y+1, (water > y ? water : y)+1, block};
+    return true;
+}
+
+// Bounded, disposable, direct-mapped cache. Only deterministic bed samples
+// live here. Edits and their neighbors always take the exact column path.
+// A collision, interrupted write or concurrent replacement is a cache miss.
+typedef struct SampleRecord {
+    uint32_t key[11];
+    FarCell cells[16 * 16];
+    uint32_t checksum;
+} SampleRecord;
+
+static uint32_t Hash(const void *data, size_t n)
+{
+    const unsigned char *bytes = data;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ bytes[i])*16777619u;
+    return h;
+}
+
+static int CacheFile(void)
+{
+    static int fd = -2;
+    if (fd != -2) return fd;
+    fd = -1;
+    const char *dir = getenv("XDG_CACHE_HOME");
+    const char *suffix = "";
+    if (!dir || *dir != '/') {
+        dir = getenv("HOME");
+        suffix = "/.cache";
+    }
+    if (!dir || *dir != '/') return -1;
+    char path[4096];
+    int len = snprintf(path, sizeof(path), "%s%s/voxelcraft-far.bin", dir, suffix);
+    if (len > 0 && (size_t)len < sizeof(path))
+        fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    return fd;
+}
+
+bool FarSamplePatch(FarPatch *p)
+{
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+    if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
+        p->size / p->step > 16) return false;
+    WorldSurfaceContext world = TerrainCubeContextSnapshot(terrain)->context;
+    SampleRecord record = {.key = {1, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
+        world.topology.kind, world.topology.version, p->origin.face, p->origin.u,
+        p->origin.v, p->size, p->step}};
+    int fd = CacheFile();
+    off_t offset = (Hash(record.key, sizeof(record.key)) % 16381u)*sizeof(record);
+    SampleRecord prior;
+    if (fd >= 0 && pread(fd, &prior, sizeof(prior), offset) == sizeof(prior) &&
+        !memcmp(record.key, prior.key, sizeof(record.key)) &&
+        prior.checksum == Hash(&prior, offsetof(SampleRecord, checksum))) {
+        memcpy(p->cells, prior.cells, sizeof(p->cells));
+        p->cached = true;
+        return true;
+    }
+    int index = 0;
+    for (int v = 0; v < p->size; v += p->step) {
+        for (int u = 0; u < p->size; u += p->step) {
+            SurfaceAddress a = p->origin;
+            a.u += u + p->step/2;
+            a.v += v + p->step/2;
+            if (!Sample(terrain, a, &p->cells[index++])) return false;
+        }
+    }
+    if (fd >= 0) {
+        memcpy(record.cells, p->cells, sizeof(record.cells));
+        record.checksum = Hash(&record, offsetof(SampleRecord, checksum));
+        // No retry is required. The next read verifies the entire record.
+        ssize_t written = pwrite(fd, &record, sizeof(record), offset);
+        (void)written;
+    }
+    return true;
+}
+
+typedef struct Vertex { Vector3 position, normal; Vector2 uv; } Vertex;
+typedef struct Buffer { Vertex *data; int count, capacity; bool failed; } Buffer;
+
+static void Triangle(Buffer *b, Vector3 a, Vector3 c, Vector3 d, const Vector2 uv[3])
+{
+    if (b->failed) return;
+    if (b->count+3 > b->capacity) {
+        int cap = b->capacity ? 2*b->capacity : 768;
+        Vertex *next = realloc(b->data, sizeof(*next)*cap);
+        if (!next) { b->failed = true; return; }
+        b->data = next;
+        b->capacity = cap;
+    }
+    Vector3 normal = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(c,a),Vector3Subtract(d,a)));
+
+    b->data[b->count++] = (Vertex){a,normal,uv[0]};
+    b->data[b->count++] = (Vertex){c,normal,uv[1]};
+    b->data[b->count++] = (Vertex){d,normal,uv[2]};
+}
+
+static void Quad(Buffer *b, Vector3 a, Vector3 c, Vector3 d, Vector3 e, BlockType block, int face)
+{
+    Vector2 uv[6];
+    AtlasUVs(TextureForBlockFace(block, face), uv);
+    Triangle(b,a,c,d,uv);
+    Triangle(b,a,d,e,uv+3);
+}
+
+static bool Upload(Buffer *b, Model *model, bool *hasModel)
+{
+    if (b->failed) return false;
+    Mesh mesh = {.vertexCount=b->count, .triangleCount=b->count/3};
+    if (b->count) {
+        mesh.vertices = malloc(b->count * sizeof(Vector3));
+        mesh.normals = malloc(b->count * sizeof(Vector3));
+        mesh.texcoords = malloc(b->count * sizeof(Vector2));
+        mesh.texcoords2 = malloc(b->count * sizeof(Vector2));
+        mesh.colors = malloc(b->count * sizeof(Color));
+        if (!mesh.vertices || !mesh.normals || !mesh.texcoords || !mesh.texcoords2 || !mesh.colors) {
+            FreeMeshData(&mesh);
+            return false;
+        }
+        for (int i = 0; i < b->count; i++) {
+            Vertex v = b->data[i];
+            memcpy(mesh.vertices+3*i, &v.position, sizeof(Vector3));
+            memcpy(mesh.normals+3*i, &v.normal, sizeof(Vector3));
+            memcpy(mesh.texcoords+2*i, &v.uv, sizeof(Vector2));
+            mesh.texcoords2[2*i] = 1;
+            mesh.texcoords2[2*i+1] = 0;
+        }
+        memset(mesh.colors, 255, b->count*sizeof(Color));
+    }
+    ChunkUpload upload = {PackChunkVertices(&mesh, false), false};
+    ReplaceChunkModel(model, hasModel, &mesh, b->count != 0, false, &upload, false);
+    free(upload.data);
+    return !b->count || (*hasModel && model->meshCount > 0 && model->meshes[0].vboId &&
+                         model->meshes[0].vboId[0]);
+}
+
+// Outward winding on all six faces. The same edge coordinates are used by
+// the cap and its wall, including sub-edges against higher resolution tiles.
+static Vector3 Edge(SurfaceAddress a, int step, int side, int t, int h)
+{
+    int x = side == 0 ? 0 : side == 1 ? step : t;
+    int z = side == 2 ? 0 : side == 3 ? step : t;
+    return FarPoint(a.face,a.u+x,a.v+z,h);
+}
+
+static void Cap(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
+                int h, BlockType type)
+{
+    Vector3 mid = FarPoint(a.face,a.u+step*.5f,a.v+step*.5f,h);
+    Vector2 uv[6];
+    AtlasUVs(TextureForBlockFace(type, 2), uv);
+    const int corners[4][2] = {{0,5},{1,2},{0,1},{5,2}};
+    Vector2 x = uv[corners[side][0]], y = uv[corners[side][1]];
+    Vector2 triangle[3] = {Vector2Lerp(x,y,(float)first/step), Vector2Lerp(x,y,(float)last/step),
+                           Vector2Lerp(uv[0],uv[2],.5f)};
+    Triangle(b, Edge(a,step,side,first,h), Edge(a,step,side,last,h), mid, triangle);
+}
+
+static void Wall(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
+                 int h, int low, BlockType type)
+{
+    if (low >= h) return;
+    Vector3 p = Edge(a,step,side,first,h), q = Edge(a,step,side,last,h);
+    Vector3 r = Edge(a,step,side,first,low), s = Edge(a,step,side,last,low);
+    Quad(b,q,p,r,s,type,0);
+}
+
+static FarCell At(const FarPatch *p, SurfaceAddress a)
+{
+    int x = (a.u-p->origin.u)/p->step, z = (a.v-p->origin.v)/p->step;
+    return p->cells[z*(p->size/p->step)+x];
+}
+
+static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress a,
+                 FarLookup lookup, const TerrainCubeContext *terrain)
+{
+    FarCell c = At(p,a);
+    int step = p->step;
+    for (int side = 0; side < 4; side++) {
+        for (int t = 0; t < step;) {
+            SurfaceAddress b = a;
+            b.u += side < 2 ? (side == 1 ? step-1 : 0) : t;
+            b.v += side >= 2 ? (side == 3 ? step-1 : 0) : t;
+            b = FarAcross(b,side);
+            const FarPatch *neighbor = lookup(b);
+            int width = neighbor ? neighbor->step : 1;
+            if (width > step-t) width = step-t;
+            FarCell n;
+            if (neighbor) n = At(neighbor,b);
+            else if (!Sample(terrain,b,&n)) { land->failed = true; return; }
+            int first = side == 0 || side == 3 ? t : t+width;
+            int last = first == t ? t+width : t;
+            Cap(land,a,step,side,first,last,c.bed,c.block);
+            Wall(land,a,step,side,first,last,c.bed,n.bed,c.block);
+            if (c.water > c.bed) {
+                Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
+                Wall(water,a,step,side,first,last,c.water,n.water > c.bed ? n.water : c.bed,BLOCK_WATER);
+            }
+            t += width;
+        }
+    }
+}
+
+// Keep the root, crown extent and species of the generated tree. Projection
+// in the root tangent frame lets crowns overhang adjoining faces.
+static void TreeBox(Buffer *b, Vector3 center, Vector3 x, Vector3 z, Vector3 rise, BlockType block)
+{
+    Vector3 top[4], bottom[4];
+    for (int i = 0; i < 4; i++) {
+        Vector3 offset = Vector3Add(Vector3Scale(x, i >= 2 ? 1 : -1),
+                                    Vector3Scale(z, i == 1 || i == 2 ? 1 : -1));
+        bottom[i] = Vector3Add(center,offset);
+        top[i] = Vector3Add(bottom[i],rise);
+    }
+    Quad(b,top[0],top[1],top[2],top[3],block,2);
+    for (int i = 0; i < 4; i++) {
+        int j = (i+1)%4;
+        Quad(b,top[j],top[i],bottom[i],bottom[j],block,0);
+    }
+}
+
+static void Trees(Buffer *b, FarPatch *p, const TerrainCubeContext *terrain)
+{
+    if (p->size > 64) return;
+    for (int v = 0; v < p->size; v++) for (int u = 0; u < p->size; u++) {
+        SurfaceAddress a = p->origin;
+        a.u += u; a.v += v;
+        TerrainCubeHomeTree tree;
+        if (!TerrainCubeHomeTreeAt(terrain,a,&tree)) continue;
+        const FloraTaxon *taxon = FloraTaxonAt(tree.taxonId);
+        int ground = At(p,a).bed;
+        float height = tree.bounds.maxY+1 - tree.baseY;
+        float base = fminf(ground, tree.baseY);
+        Vector3 root = FarPoint(a.face,a.u+.5f,a.v+.5f,base);
+        Vector3 up = Vector3Normalize(root);
+        Vector3 x = Vector3Subtract(FarPoint(a.face,a.u+1,a.v+.5f,base),root);
+        Vector3 z = Vector3Subtract(FarPoint(a.face,a.u+.5f,a.v+1,base),root);
+        float trunk = tree.baseY-base + height*.38f;
+        TreeBox(b,root,x,z,Vector3Scale(up,trunk),taxon->primaryBlock);
+        float radius = taxon->crownRadius * 1.7f;
+        TreeBox(b,Vector3Add(root,Vector3Scale(up,trunk)),Vector3Scale(x,radius),
+            Vector3Scale(z,radius),Vector3Scale(up,height*.62f),taxon->accentBlock);
+    }
+}
+
+bool FarBuildPatch(FarPatch *p, FarLookup lookup)
+{
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+    if (!terrain) return false;
+    Buffer land = {0}, water = {0};
+    for (int v = 0; v < p->size; v += p->step) for (int u = 0; u < p->size; u += p->step) {
+        SurfaceAddress a = p->origin;
+        a.u += u; a.v += v;
+        Cell(&land,&water,p,a,lookup,terrain);
+    }
+    Trees(&land,p,terrain);
+    p->center = FarPoint(p->origin.face,p->origin.u+p->size*.5f,p->origin.v+p->size*.5f,80);
+    float max = 0;
+    for (int i = 0; i < land.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,land.data[i].position));
+    for (int i = 0; i < water.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,water.data[i].position));
+    p->radius = sqrtf(max)+.01f;
+    bool ok = Upload(&land,&p->terrain,&p->solid) && Upload(&water,&p->water,&p->wet);
+    free(land.data);
+    free(water.data);
+    return ok;
+}
+
+void FarReleasePatch(FarPatch *p)
+{
+    if (p->solid) UnloadModel(p->terrain);
+    if (p->wet) UnloadModel(p->water);
+}

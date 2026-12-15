@@ -1,12 +1,12 @@
 #ifndef VOXELCRAFT_RENDER_HORIZON_H
 #define VOXELCRAFT_RENDER_HORIZON_H
 
-#include "world/world_lighting.h"
+#include "presentation/render_lod_live.h"
 
-// The distant shell has no collision, streaming slots or editable cells.
-// Returns the overlap radius in blocks, or zero until the shell is ready.
-float DrawSurfaceHorizon(Vector3 camera, int distanceChunks,
-                        const WorldLightingState *lighting);
+void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, int count,
+                           ChunkRenderCoverageStats *stats);
+void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats);
+int SurfaceHorizonRange(void);
+void ConfigureSurfaceHorizon(int distance, int detail);
 void ResetSurfaceHorizon(void);
-
 #endif

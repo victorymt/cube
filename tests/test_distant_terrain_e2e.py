@@ -18,6 +18,7 @@ def verify(root):
         assert info['weather.name'] == ('Heavy rain' if i == 4 else 'Clear'), path
         chunks = int(info['render.distance_chunks'])
         assert chunks == 12 if i < 6 else 1 <= chunks <= 3, path
+        assert int(info['render.coverage.far_draws']) > 0 and info['render.coverage.far_missing'] == '0', path
         positions.append(tuple(map(float, info['camera.position'].split(','))))
         with Image.open(path.with_suffix('.png')) as image:
             assert image.size == (1280, 720), path
@@ -38,13 +39,19 @@ def verify(root):
         sea = blue(i, (270, 415, 360, 459))
         assert sky - ridge > 18 and ridge - sea > 6, (reports[i], sky, ridge, sea)
 
+        # Ocean reflection fades towards the camera. A second bright stripe
+        # below the skyline means back-facing ocean overwrote the near shell.
+        ocean = frames[i].getchannel('R').crop((0, 350, 400, 550))
+        increase = ImageChops.subtract(ocean.crop((0, 6, 400, 200)), ocean.crop((0, 0, 400, 194)))
+        assert sum(increase.histogram()[13:]) == 0, reports[i]
+
     # Look inland, then along the cube edge. The ridge must stay distinct
     # from the sky even when the camera is above the scattered clouds.
     for i in (1, 5):
         sky = blue(i, (570, 260, 660, 290))
         assert sky - blue(i, (440, 345, 540, 370)) > 30, reports[i]
     # The old smooth shell preserved the skyline but erased both the
-    # stepped rock faces on the left and the sand strip across the bay.
+    # stepped rock faces on the left and the beach on the right.
     slope = frames[1].crop((40, 370, 310, 460)).convert('L')
     rows = ImageChops.difference(slope.crop((0, 1, 270, 90)), slope.crop((0, 0, 270, 89)))
     assert sum(rows.histogram()[10:]) > 1000, 'missing rock terraces'
@@ -53,10 +60,16 @@ def verify(root):
     crowns = frames[1].crop((585, 350, 730, 390))
     canopy = (crowns.getpixel((x, y)) for y in range(crowns.height) for x in range(crowns.width))
     assert sum(g > r + 17 and g > b + 3 and r < 130 for r, g, b in canopy) > 250, 'missing far woodland'
-    shore = frames[1].crop((580, 392, 689, 426))
-    pixels = [shore.getpixel((x, y)) for y in range(shore.height) for x in range(shore.width)]
-    assert sum(r > b + 18 and g > b + 15 for r, g, b in pixels) > 80, 'missing sand'
-    assert sum(b > r + 60 for r, g, b in pixels) > 600, 'missing water beside sand'
+    # The far bank has a grass cap. Sand is on the right-hand spit and
+    # takes on the same cool skylight as the nearby terrain.
+    bank = frames[1].crop((580, 392, 689, 426))
+    pixels = [bank.getpixel((x, y)) for y in range(bank.height) for x in range(bank.width)]
+    assert sum(g > r+25 and g > b+10 for r, g, b in pixels) > 200, 'missing grassy bank'
+    assert sum(b > r+60 for r, g, b in pixels) > 600, 'missing bay'
+    beach = frames[1].crop((985, 490, 1140, 595))
+    pixels = [beach.getpixel((x, y)) for y in range(beach.height) for x in range(beach.width)]
+    assert sum(r > 180 and r > b+6 and g > b+12 for r, g, b in pixels) > 2500, 'missing sand'
+    assert sum(b > r+60 for r, g, b in pixels) > 3000, 'missing water beside sand'
 
     channel = (270, 415, 360, 459)
     assert blue(3, channel) > blue(4, channel) + 20, 'missing storm response'

@@ -816,6 +816,13 @@ int main(void)
     for (unsigned i = 0; i < sizeof(invalidPick) / sizeof(invalidPick[0]); i++)
         assert(DebugControlParseText(&geology, invalidPick[i]) ==
                DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render far 320 3") == DEBUG_CONTROL_COMMAND_RENDER_FAR);
+    assert(geology.farDistance == 320 && geology.farDetail == 3);
+    assert(DebugControlParseText(&geology, "render far 16 1") == DEBUG_CONTROL_COMMAND_RENDER_FAR);
+    assert(DebugControlParseText(&geology, "render far 15 1") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render far 321 2") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render far 160 4") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render far 160 2 extra") == DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&geology, "render lod delay 120") ==
            DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY && geology.lodDelayFrames == 120);
     assert(DebugControlParseText(&geology, "render lod delay 0") ==

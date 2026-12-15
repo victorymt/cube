@@ -1,4 +1,5 @@
 #include "presentation/render_lod_live.h"
+#include "presentation/render_horizon.h"
 #include "app/game_debug_render.h"
 
 #include "app/game_runtime.h"
@@ -183,6 +184,12 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
         RenderPick(game);
         return true;
     }
+    if (command == DEBUG_CONTROL_COMMAND_RENDER_FAR) {
+        ConfigureSurfaceHorizon(game->debugControl.farDistance, game->debugControl.farDetail);
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL render far ok chunks=%d detail=%d\n",
+                          game->debugControl.farDistance, game->debugControl.farDetail);
+        return true;
+    }
     if (command == DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY) {
         DelayLiveLod(game->debugControl.lodDelayFrames);
         DebugControlReply(&game->debugControl, "DEBUG_CONTROL render lod delay ok frames=%d\n",
@@ -249,6 +256,16 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
             return RenderDslNumber(outValue, (fieldValue))
         if (strcmp(field, "saturated") == 0)
             return RenderDslBool(outValue, coverage.saturated);
+        RENDER_COVERAGE_NUMBER("far_range", coverage.farRange);
+        RENDER_COVERAGE_NUMBER("far_quality", coverage.farQuality);
+        RENDER_COVERAGE_NUMBER("far_patches", coverage.farPatches);
+        RENDER_COVERAGE_NUMBER("far_built", coverage.farBuilt);
+        RENDER_COVERAGE_NUMBER("far_faces", coverage.farFaces);
+        RENDER_COVERAGE_NUMBER("far_missing", coverage.farMissing);
+        RENDER_COVERAGE_NUMBER("far_draws", coverage.farDraws);
+        RENDER_COVERAGE_NUMBER("far_water", coverage.farWater);
+        RENDER_COVERAGE_NUMBER("far_edited", coverage.farEdited);
+        RENDER_COVERAGE_NUMBER("far_cached", coverage.farCached);
         RENDER_COVERAGE_NUMBER("live_requested", coverage.liveRequested);
         RENDER_COVERAGE_NUMBER("live_local", coverage.liveLocal);
         RENDER_COVERAGE_NUMBER("live_backup", coverage.liveBackup);

@@ -142,3 +142,8 @@ map integers are not a one-to-one representation of every cube cell.
 For Homeworld streaming replays use `render lod delay 45` in `final` mode.
 Wait for `render.coverage.live_held == 1` before capturing a delayed upload.
 Wait for zero to capture recovery. `render lod delay 0` ends the hold early.
+
+Use `render far 160 2` to restore default remote coverage and detail after
+changing them independently of `view distance`. In `final` mode check
+`render.coverage.far_faces` as a bit mask and `render.coverage.far_draws`
+for actual submissions. The range is 16–320 chunks and detail is 1–3.

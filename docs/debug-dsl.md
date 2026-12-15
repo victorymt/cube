@@ -795,10 +795,18 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.target_exact`, `render.coverage.target_half`, `render.coverage.target_quarter` | number | Target-LOD histogram copied at render-frame start |
 | `render.coverage.active_exact`, `render.coverage.active_half`, `render.coverage.active_quarter` | number | Active-LOD histogram copied at render-frame start |
 | `render.coverage.target_missing_sections` | number | Loaded materialized sections missing target-LOD readiness at render-frame start |
-| `render.coverage.live_requested` | number | Columns in the rolling Homeworld window before frustum culling, zero outside this pass |
+| `render.coverage.live_requested` | number | Exact columns including remote edit neighbors before frustum culling, zero outside this pass |
 | `render.coverage.live_local`, `render.coverage.live_backup` | number | Columns assigned to resident exact models and to same-source replacement models |
 | `render.coverage.live_changes` | number | Columns present in consecutive frames whose source changed |
 | `render.coverage.live_missing`, `render.coverage.live_duplicates` | number | Failed snapshots or uploads and repeated source keys. Either discards the whole candidate list |
+| `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
+| `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
+| `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
+| `render.coverage.far_faces` | number | Bit mask of selected cube faces in +X, −X, +Y, −Y, +Z, −Z order, starting at bit 0 |
+| `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
+| `render.coverage.far_draws`, `render.coverage.far_water` | number | Submitted remote terrain and water models |
+| `render.coverage.far_edited` | number | Extra exact columns for edited terrain and adjacent edges, included in `live_requested` |
+| `render.coverage.far_cached` | number | Selected tiles whose ground samples came from the disk cache |
 | `render.coverage.live_held` | number | Columns drawn from backup while a completed local upload is deliberately held |
 | `render.coverage.main_admission_culled_columns` | number | Loaded cube columns rejected because they were outside the consumed admission set |
 | `render.coverage.main_distance_culled_columns` | number | Admitted columns rejected by the main pass physical distance |
@@ -939,6 +947,7 @@ view first|third
 view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
 render lod delay FRAMES
+render far CHUNKS DETAIL
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
@@ -955,13 +964,15 @@ is a fraction of a day in `[0,1]` (0.5 is local noon, 0.25 is sunrise).
 The screenshot report still records the effective `world.day_time`.
 `view distance CHUNKS` sets the local render distance for this session
 (integer 1–12). At altitude the effective distance can increase by up to
-two chunks, capped at 12. On Varied Homeworld, five nested grids sample
-the generated surface at strides of 8, 16, 32, 64 and 128 blocks. The
-outer grid spans 2,048 blocks on either side of its centre in the tangent
-plane. Curvature, intervening terrain and weather limit the visible range.
-The inner three grids estimate woodland silhouettes using the same stand
-pattern as nearby vegetation. Individual tree positions, collisions and
-player edits come from local chunks. The [river replay](visual/pine-bay-river.dsl)
+two chunks, capped at 12. On Varied Homeworld, the renderer selects fixed
+tiles on six cube faces beyond the 12-chunk rolling window. Edited columns
+and their four neighbors can extend the exact window. Terrain samples use
+an optional disposable file `voxelcraft-far.bin` in `$XDG_CACHE_HOME` or
+`$HOME/.cache`. Set `XDG_CACHE_HOME` to an empty temporary directory before
+starting the game to reproduce a cold start. The file contains no player edits.
+Run `python3 tests/test_far_lod_e2e.py` for a warm restart, a seed change,
+cache truncation and a bridge visible from beyond the rolling window.
+The [river replay](visual/pine-bay-river.dsl)
 checks a wet river cell and records four views of the outlet.
 
 Run `python3 tests/test_distant_terrain_e2e.py` to replay the
@@ -981,6 +992,15 @@ chunks so geometry outside the active draw range is still distinguishable from
 a screen-space-only artifact. This is a world-cell raycast, not a framebuffer
 depth read: if a visible mesh reports a miss, its rendered geometry is not backed
 by a readable cell on that camera ray.
+`render far CHUNKS DETAIL` sets the remote coverage target (16–320 chunks,
+160 by default) and detail preset (1–3, default 2) for Homeworld `varied`
+in the `final` pass. Higher detail retains smaller tiles farther away. The
+range is measured in 16-block units of chord distance and includes tiles
+intersecting its boundary. Geometry may be hidden by the planet or camera
+clipping. This process-local command leaves `view distance` unchanged.
+Replay [the remote terrain scene](visual/pine-bay-lod-far.dsl) to inspect
+coverage, a saved edit and a three-face corner.
+
 `render lod delay FRAMES` exercises the normal Homeworld `final` pass. A value
 from 1 through 36000 requests a rebuild on one ready exact column beyond 30
 blocks and holds one completed section for that many upload passes. Other

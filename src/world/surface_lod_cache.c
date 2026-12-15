@@ -5,6 +5,7 @@
 #include "world/world_state.h"
 #include "world/world_surface_snapshot.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 // A complete replacement is always available before a local column leaves.
@@ -115,7 +116,7 @@ static bool ResidentHalo(const LiveTile *tile)
     return true;
 }
 
-const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius,
+const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
                                          ChunkRenderCoverageStats *stats)
 {
     static SurfaceCubeCoverageCandidate wanted[SURFACE_COVERAGE_MAX_CANDIDATES];
@@ -132,8 +133,37 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius,
     if (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
         radius * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &result) ||
         result.saturated) return NULL;
+    // Edited columns keep their full vertical spans even outside the live
+    // radius. Include their four neighbors so a cut on an edge exposes the
+    // matching face and a floating edit never fills the gap beneath it.
+    SurfaceVector focus = {direction.x, direction.y, direction.z};
+    // Coverage candidates report arc length. Selection measures a chord at
+    // the reference radius, so convert once before comparing edits.
+    double diameter = 2.0 * SURFACE_RADIUS_BLOCKS;
+    double arcLimit = diameter * asin(fmin(1.0, range * CHUNK_SIZE / diameter));
+    for (unsigned i = 0; i < WorldCubeEditCount(); i++) {
+        WorldBlockAddress edit;
+        WorldCell cell;
+        SurfaceCubeChunkKey key;
+        SurfaceCubeCoverageCandidate candidate;
+        if (!WorldCubeCellEditAt(i, &edit, &cell) || edit.at.surface.bodyId != world.bodyId ||
+            !SurfaceCubeChunkAt(edit.at.surface, &key) ||
+            !SurfaceCubeChunkDistance(key, focus, &candidate) ||
+            candidate.minimumDistance > arcLimit) continue;
+        for (int side = -1; side < 4; side++) {
+            SurfaceCubeChunkKey neighbor = key;
+            if (side >= 0 && (!SurfaceCubeChunkNeighbor(key, side, &neighbor, NULL) ||
+                              !SurfaceCubeChunkDistance(neighbor, focus, &candidate))) continue;
+            unsigned j = 0;
+            while (j < result.admitted && !SurfaceCubeChunkKeyEqual(neighbor,wanted[j].key)) j++;
+            if (j < result.admitted) continue;
+            if (j == SURFACE_COVERAGE_MAX_CANDIDATES) { stats->farMissing++; continue; }
+            wanted[result.admitted++] = candidate;
+            stats->farEdited++;
+        }
+    }
     frame++;
-    stats->liveRequested = result.requested;
+    stats->liveRequested = result.admitted;
     for (unsigned i = 0; i < result.admitted; i++) {
         SurfaceCubeChunkKey key = wanted[i].key;
         LiveTile *tile = Acquire(key);

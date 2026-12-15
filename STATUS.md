@@ -4,17 +4,15 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
-**Live Homeworld handoff.** [Normal flight](docs/visual/pine-bay-lod-live.dsl) now uses a rolling 12-chunk window of exact geometry on varied terrain. A [regression](tests/test_live_lod_e2e.py) holds a completed upload, checks the return flight and crosses open water. It also changes local distance with the camera fixed. Main geometry, water and shadows share one choice per column. Initial generation and uploads are synchronous. The estimated horizon still covers the outer distance.
+**Six-face Homeworld horizon.** The [comparison](docs/visual/pine-bay-lod-far.jpg) pairs the previous view on the left with fixed terrain tiles on the right. The [remote terrain replay](tests/test_far_lod_e2e.py) checks independent range and detail, a distant edited bridge across save and load, a three-face corner and disposable cache recovery. `render far 160 2` restores the default range and detail in the debug DSL. Distant terrain uses sampled ground and water heights. Trees use generated roots with simplified crowns on tiles up to 64 blocks wide.
+
+**Live Homeworld handoff.** [Normal flight](docs/visual/pine-bay-lod-live.dsl) now uses a rolling 12-chunk window of exact geometry on varied terrain. A [regression](tests/test_live_lod_e2e.py) holds a completed upload, checks the return flight and crosses open water. It also changes local distance with the camera fixed. Main geometry, water and shadows share one choice per column. Initial generation and uploads are synchronous.
 
 **Pine Bay adaptive voxel sample.** The [comparison](docs/visual/pine-bay-lod-sample.jpg) shows normal gameplay, the frozen reference, the adaptive view and the selected span. The [regression](tests/test_surface_lod_e2e.py) checks material IDs for the edited bridge and 120 pairs of low-flight frames. At the fixed camera only 30,771 of 507,273 visible samples used merged caps. Tree geometry and side walls stay at full resolution.
 
 **Pine Bay voxel reference.** The [sample](docs/visual/pine-bay-lod-sample.dsl) captures the normal frame, a frozen 512×512 surface, depth, material, tree ownership and source chunks. The [normal and reference views](docs/visual/pine-bay-lod-reference.jpg) share a camera. The two reference frames matched pixel for pixel at 1280×720. The diagnostic pass uses simplified lighting and water. The reference remains a separate diagnostic view.
 
-**Earlier changes in terrain and tree detail.** Outside the live window, on the legacy rendering path, the previous terrain, crowns and shadows stay visible while the new detail level fades in. Reversing direction reverses the fade. The [Pine Bay flight](docs/visual/pine-bay-handoff.dsl) and [72-frame check](tests/test_lod_handoff_e2e.py) track three groups of trees and the far shore during the approach. When the sampling grid moves, the previous and incoming coastlines follow the same live camera through a 20-frame transition. At local view distances of five chunks or more, land and water blend into the completed horizon over the outer fifth of the radius.
-
-**Pine Bay woodland and riverbanks.** The [comparison](docs/visual/pine-bay-landscape.jpg) pairs the previous terrain on the left with the updated ridge, cube edge, coast and [river outlet](docs/visual/pine-bay-river.dsl) on the right. The horizon uses the same broad woodland pattern as local trees. Individual distant crowns are estimates. The renderer caches terrain heights and materials while updating fog, light and projection each frame. The [replay](tests/test_distant_terrain_e2e.py) checks for woodland across the bay and a distinct sand strip beside water.
-
-**Pine Bay cliffs and shorelines.** The [same-camera comparison](docs/visual/pine-bay-voxels.jpg) shows the old view on the left and the new one on the right. The middle row shows the rock bands on the right headland. Coarse chunks preserve individual column heights and merge matching exposed rock layers. Beyond those chunks, the renderer estimates steps and shoreline materials from the existing five sampling grids. Distant steps have no collision or editable blocks. The [replay](tests/test_distant_terrain_e2e.py) checks for rock terraces and sand next to water across the bay.
+**Pine Bay flight and shoreline.** The [72-frame check](tests/test_lod_handoff_e2e.py) tracks three groups of trees and the far shore during the approach. The earlier [woodland](docs/visual/pine-bay-landscape.jpg) and [cliff](docs/visual/pine-bay-voxels.jpg) comparisons document the retired moving grids. The current [replay](tests/test_distant_terrain_e2e.py) checks the far bank, beach, rock terraces and open water below the skyline.
 
 **Pine Bay cloud flight.** The [comparison](docs/visual/pine-bay-cloud-flight.jpg) shows the previous sky on the left and the updated sky on the right. The [flight test](tests/test_cloud_flight_e2e.py) checks for a lingering white band in clear skies and horizontal stripes inside cumulus, then checks the view above the clouds and in rain.
 
@@ -46,7 +44,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 88 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 89 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

@@ -1102,6 +1102,14 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
     char modeName[32] = { 0 };
     char trailing = '\0';
     int frames;
+    int range, detail;
+    if (sscanf(line, "render far %d %d %c", &range, &detail, &trailing) == 2 &&
+        range >= 16 && range <= 320 && detail >= 1 && detail <= 3) {
+        control->farDistance = range;
+        control->farDetail = detail;
+        return DEBUG_CONTROL_COMMAND_RENDER_FAR;
+    }
+    if (!strncmp(line, "render far", 10)) return DEBUG_CONTROL_COMMAND_INVALID;
     if (sscanf(line, "render lod delay %d %c", &frames, &trailing) == 1 &&
         frames >= 0 && frames <= 36000) {
         control->lodDelayFrames = frames;

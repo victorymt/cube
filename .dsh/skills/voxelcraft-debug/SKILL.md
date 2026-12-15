@@ -170,6 +170,10 @@ V30 persistence routes:
 - `scripts/run-scene.sh volcano_water_contact` checks two Homeworld basins,
   evaporation, saved heat and final collision height. The screenshots show the
   vents. Use the DSL assertions for the water and energy balances.
+- Replay `docs/visual/pine-bay-lod-far.dsl` for fixed remote terrain.
+  Check `render.coverage.far_draws > 0` as well as zero missing tiles.
+  A high mountain plus a large altitude offset can put the camera in space,
+  where all surface counters can be zero. Compare the red deck after reload.
 - For a normal Homeworld handoff, replay `docs/visual/pine-bay-lod-live.dsl`.
   Check `render.coverage.live_held` in the screenshot reports. On a published
   frame the local and backup counts sum to `render.coverage.live_requested`.

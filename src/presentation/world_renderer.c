@@ -44,7 +44,6 @@ typedef struct WorldRendererResources {
     Shader surfaceShader;
     Shader waterShader;
     Shader shadowShader;
-    Shader horizonShader;
     Texture2D materialAtlas;
     Texture2D normalAtlas;
     RenderTexture2D shadowTarget;
@@ -137,25 +136,9 @@ static const char *worldVertexShader =
     "    if ((n < lodCoverage.x) != (lodCoverage.y > 0.0)) discard;\n" \
     "}\n"
 
-static const char *horizonFragmentShader =
-    "#version 330\n"
-    LOD_COVERAGE_GLSL
-    "in vec4 fragColor; out vec4 finalColor;\n"
-    "void main() { applyLodCoverage(); finalColor = fragColor; }\n";
-
-// Only fade over an already drawn horizon. Use horizontal distance so
-// flying higher cannot erase the terrain directly below the camera.
-#define HORIZON_OVERLAP_GLSL \
-    "uniform float horizonRadius;\n" \
-    "float horizonOverlap(vec2 delta) {\n" \
-    "    if (horizonRadius <= 0.0) return 0.0;\n" \
-    "    return smoothstep(0.80, 1.0, length(delta)/horizonRadius);\n" \
-    "}\n"
-
 static const char *worldFragmentShader =
     "#version 330\n"
     LOD_COVERAGE_GLSL
-    HORIZON_OVERLAP_GLSL
     "in vec2 fragTexCoord;\n"
     "in vec2 fragLighting;\n"
     "in vec4 fragColor;\n"
@@ -223,8 +206,6 @@ static const char *worldFragmentShader =
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
     "    applyLodCoverage();\n"
-    "    float overlap = horizonOverlap(fragPosition.xz-cameraPosition.xz);\n"
-    "    if (overlap > 0.0 && coverageThreshold() < overlap) discard;\n"
     "    if (texel.a < 0.08) discard;\n"
     "    vec4 material = textureGrad(texture1, atlasUv, atlasDx, atlasDy);\n"
     "    vec3 sampledNormal = textureGrad(texture2, atlasUv, atlasDx, atlasDy).xyz*2.0 - 1.0;\n"
@@ -294,7 +275,6 @@ static const char *worldFragmentShader =
 
 static const char *waterFragmentShader =
     "#version 330\n"
-    HORIZON_OVERLAP_GLSL
     "in vec2 fragTexCoord; in vec2 fragLighting; in vec4 fragColor;\n"
     "in vec3 fragPosition; in vec3 fragNormal; in vec4 fragLightPosition;\n"
     "uniform sampler2D texture0; uniform sampler2D texture1;\n"
@@ -436,7 +416,6 @@ static const char *waterFragmentShader =
     "        reflected += sunColor*glint*directStrength*3.8;\n"
     "        vec3 color = mix(body,reflected,fresnel*top);\n"
     "        alpha = resolved && top > 0.5 ? 1.0 : mix(0.36,0.98,1.0-exp(-path*air*0.31));\n"
-    "        alpha *= 1.0-horizonOverlap(fragPosition.xz-cameraPosition.xz);\n"
     "        finalColor = vec4(mix(color,fogColor,clamp(fog,0.0,0.94)),alpha);\n"
     "        return;\n"
     "    }\n"
@@ -763,7 +742,6 @@ void WorldRendererShutdown(void)
     UnloadWorldShader(resources.surfaceShader);
     UnloadWorldShader(resources.waterShader);
     UnloadWorldShader(resources.shadowShader);
-    UnloadWorldShader(resources.horizonShader);
     resources = (WorldRendererResources){ 0 };
 }
 
@@ -781,7 +759,6 @@ bool WorldRendererInit(GraphicsQuality quality)
                                                   waterFragmentShader);
     resources.shadowShader = LoadShaderFromMemory(shadowVertexShader,
                                                    shadowFragmentShader);
-    resources.horizonShader = LoadShaderFromMemory(NULL, horizonFragmentShader);
     ConfigureShaderLocations(&resources.surfaceShader);
     ConfigureShaderLocations(&resources.shadowShader);
     ConfigureShaderLocations(&resources.waterShader);
@@ -1037,18 +1014,6 @@ void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass)
     SetShaderValue(shader, GetShaderLocation(shader, "lodCoverage"), &coverage, SHADER_UNIFORM_VEC2);
 }
 
-bool WorldRendererBeginHorizonFade(float fraction, bool incoming)
-{
-    Shader shader = resources.horizonShader;
-    if (!shader.id) return false;
-    int location = GetShaderLocation(shader, "lodCoverage");
-    if (location < 0) return false;
-    Vector2 coverage = { fraction, incoming ? 1 : -1 };
-    BeginShaderMode(shader);
-    SetShaderValue(shader, location, &coverage, SHADER_UNIFORM_VEC2);
-    return true;
-}
-
 void WorldRendererBeginSurfaceBatch(void)
 {
     if (!resources.surfaceReady || rlIsStereoRenderEnabled()) return;
@@ -1173,7 +1138,7 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
                     resources.surfaceShader;
     Model drawModel = *model;
     drawModel.transform = transform;
-    bool disableCulling = transparent || twoSided;
+    bool disableCulling = twoSided;
     if (!resources.surfaceReady || shader.id == 0) {
         if (disableCulling) rlDisableBackfaceCulling();
         DrawModel(drawModel, Vector3Zero(), 1.0f, fallbackTint);
@@ -1188,7 +1153,14 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,
                                        Color fallbackTint, bool transparent)
 {
-    DrawModelTransformed(model, transform, fallbackTint, transparent, false);
+    DrawModelTransformed(model, transform, fallbackTint, transparent, transparent);
+}
+
+// Only the outer shell is visible from above. Drawing the back of the
+// planet into the same resolved water pass can overwrite the nearer ocean.
+void WorldRendererDrawOcean(const Model *model, Matrix transform, Color tint)
+{
+    DrawModelTransformed(model, transform, tint, true, false);
 }
 
 void WorldRendererDrawModelTransformedTwoSided(
@@ -1238,13 +1210,6 @@ static void CaptureOpaqueScene(void)
                          MatrixMultiply(rlGetMatrixModelview(), projection));
     SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
                    &depth, SHADER_UNIFORM_VEC2);
-}
-
-void WorldRendererSetHorizonRadius(bool transparent, float radius)
-{
-    Shader shader = transparent ? resources.waterShader : resources.surfaceShader;
-    if (!shader.id) return;
-    SetShaderValue(shader, GetShaderLocation(shader, "horizonRadius"), &radius, SHADER_UNIFORM_FLOAT);
 }
 
 void WorldRendererBeginWaterPass(void)

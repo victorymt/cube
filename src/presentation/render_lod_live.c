@@ -1,5 +1,6 @@
 #include "presentation/render_lod_live.h"
 #include "world/surface_lod_cache.h"
+#include "presentation/render_horizon.h"
 #include "world/surface_lod.h"
 #include <stddef.h>
 
@@ -22,7 +23,7 @@ const LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
 {
     static LiveLodColumn sources[SURFACE_COVERAGE_MAX_CANDIDATES];
     *count = 0;
-    const SurfaceLodSources *window = SurfaceLodWindow(camera, LIVE_LOD_RADIUS, stats);
+    const SurfaceLodSources *window = SurfaceLodWindow(camera, LIVE_LOD_RADIUS, SurfaceHorizonRange(), stats);
     if (!window) return NULL;
     for (unsigned i = 0; i < stats->liveRequested; i++) {
         const SurfaceLodSources *tile = &window[i];

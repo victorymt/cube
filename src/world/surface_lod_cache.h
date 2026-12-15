@@ -13,7 +13,7 @@ typedef struct SurfaceLodSources {
     double distance, centerDistance;
 } SurfaceLodSources;
 
-const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius,
+const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
                                          ChunkRenderCoverageStats *stats);
 void SurfaceLodClearWindow(void);
 #endif

@@ -430,15 +430,12 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     if (lighting) WorldRendererPrepare(lighting);
     TransparentRenderItem transparent[MAX_OTHER_TRANSPARENT_ITEMS];
     int transparentCount = 0;
-    float horizonRadius = 0;
-    if (worldFrameDrawSurfaceChunks && !drawNetherChunks &&
-        WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL)
-        horizonRadius = DrawSurfaceHorizon(camera->position, live ? LIVE_LOD_RADIUS : worldFrameEffectiveRenderDistance, lighting);
-    if (horizonRadius) WorldRendererSetHorizonRadius(false, horizonRadius);
+    bool far = live && !drawNetherChunks;
+    if (far) PrepareSurfaceHorizon(camera, live, liveCount, &worldFrameRenderCoverage);
     WorldRendererBeginSurfaceBatch();
+    if (far) DrawSurfaceHorizon(false, tint, &worldFrameRenderCoverage);
     CollectSurfaceRenderItems(camera, tint);
     WorldRendererEndSurfaceBatch();
-    if (horizonRadius) WorldRendererSetHorizonRadius(false, 0);
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
         MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
 
@@ -478,11 +475,11 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
         }
     }
     BeginBlendMode(BLEND_ALPHA);
-    if (waterCount > 0) {
+    if (waterCount > 0 || far) {
         WorldRendererBeginWaterPass();
-        if (horizonRadius) WorldRendererSetHorizonRadius(true, horizonRadius);
         WorldRendererBeginSurfaceBatch();
     }
+    if (far) DrawSurfaceHorizon(true, tint, &worldFrameRenderCoverage);
     for (int i = 0; i < waterCount; i++) {
         PerfRecordDrawCall(PERF_DRAW_WATER);
         if (water[i].transformed) {
@@ -493,9 +490,8 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
                                    tint, true);
         }
     }
-    if (waterCount > 0) {
+    if (waterCount > 0 || far) {
         WorldRendererEndSurfaceBatch();
-        if (horizonRadius) WorldRendererSetHorizonRadius(true, 0);
         WorldRendererEndWaterPass();
     }
     EndBlendMode();

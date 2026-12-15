@@ -768,6 +768,16 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.windmill.hub=%.4f,%.4f,%.4f\n", mill->hub.x, mill->hub.y, mill->hub.z);
     REPORT_LINE("render.windmill.angle=%.7f\n", mill->angle);
     REPORT_LINE("render.windmill.speed=%.7f\n", mill->speed);
+    REPORT_LINE("render.coverage.far_range=%" PRIu64 "\n", info->coverage.render.farRange);
+    REPORT_LINE("render.coverage.far_quality=%" PRIu64 "\n", info->coverage.render.farQuality);
+    REPORT_LINE("render.coverage.far_patches=%" PRIu64 "\n", info->coverage.render.farPatches);
+    REPORT_LINE("render.coverage.far_built=%" PRIu64 "\n", info->coverage.render.farBuilt);
+    REPORT_LINE("render.coverage.far_faces=%" PRIu64 "\n", info->coverage.render.farFaces);
+    REPORT_LINE("render.coverage.far_missing=%" PRIu64 "\n", info->coverage.render.farMissing);
+    REPORT_LINE("render.coverage.far_draws=%" PRIu64 "\n", info->coverage.render.farDraws);
+    REPORT_LINE("render.coverage.far_water=%" PRIu64 "\n", info->coverage.render.farWater);
+    REPORT_LINE("render.coverage.far_edited=%" PRIu64 "\n", info->coverage.render.farEdited);
+    REPORT_LINE("render.coverage.far_cached=%" PRIu64 "\n", info->coverage.render.farCached);
     REPORT_LINE("render.coverage.live_requested=%" PRIu64 "\n", info->coverage.render.liveRequested);
     REPORT_LINE("render.coverage.live_local=%" PRIu64 "\n", info->coverage.render.liveLocal);
     REPORT_LINE("render.coverage.live_backup=%" PRIu64 "\n", info->coverage.render.liveBackup);
