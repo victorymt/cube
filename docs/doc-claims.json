@@ -402,8 +402,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "199ccd02d3f0ebf834bce7254b545260adeb156e",
-        "date": "2026-12-13"
+        "commit": "27d484096fa6316e05917a738ecd9ae5a719fcba",
+        "date": "2026-12-15"
       }
     },
     ".dsh/skills/voxelcraft-docs/SKILL.md": {

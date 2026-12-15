@@ -89,10 +89,12 @@ sea = clear(70, 210, 337, 375)
 if not (sky[2] - headland[2] > 20 and channel[2] + 30 < sea[2] < sky[2] - 15):
     raise SystemExit(f'coastal horizon missing: {sky=} {headland=} {sea=} {channel=}')
 ridge = image_patch('ridge')
-behind = ridge(20, 100, 285, 301)
-crest = ridge(260, 350, 305, 322)
+# The old central crest patch was mostly treetops. Use the exposed
+# mountain and open sky to the left of the first tall tree instead.
+behind = ridge(0, 45, 271, 298)
+crest = ridge(0, 45, 313, 328)
 slope = ridge(0, 140, 358, 410)
-if not (behind[2] - crest[2] > 6 and crest[2] - slope[2] > 30 and slope[1] > slope[0] + 15):
+if not (behind[2] - crest[2] > 30 and crest[2] - slope[2] > 30 and slope[1] > slope[0] + 15):
     raise SystemExit(f'inland relief missing: {behind=} {crest=} {slope=}')
 # The coarse tree line used to become bare spikes or flat, low canopies.
 canopy = ridge(68, 128, 304, 344)

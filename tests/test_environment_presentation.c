@@ -160,10 +160,18 @@ static void TestLocalVisibilityFog(void)
     input.viewDistanceChunks = 1;
     EnvironmentPresentationState shortView = EnvironmentPresentationEvaluate(&input);
     assert(shortView.fogDensity > ridge.fogDensity && shortView.fogStart < ridge.fogStart);
+    // The distant coast must retain contrast even at the smallest setting.
+    assert(expf(-(512 - shortView.fogStart)*shortView.fogDensity) > 0.18f);
+    input.viewDistanceChunks = 12;
+    EnvironmentPresentationState horizon = EnvironmentPresentationEvaluate(&input);
+    float contrast = expf(-(1024 - horizon.fogStart)*horizon.fogDensity);
+    assert(contrast > 0.15f && contrast < 0.40f);
     input.viewDistanceChunks = 4;
     input.weather = (WeatherVisualState){ .active = true, .fogDensity = 0.6f,
                                          .precipitationVeil = 0.7f };
-    assert(EnvironmentPresentationEvaluate(&input).fogDensity > ridge.fogDensity);
+    EnvironmentPresentationState storm = EnvironmentPresentationEvaluate(&input);
+    assert(storm.fogDensity > ridge.fogDensity);
+    assert(expf(-(512 - storm.fogStart)*storm.fogDensity) < 0.01f);
     input.weather = (WeatherVisualState){ 0 };
     input.scene = ENVIRONMENT_SCENE_PLANET;
     assert(EnvironmentPresentationEvaluate(&input).fogDensity == far.fogDensity);

@@ -360,10 +360,10 @@ interval, render dimensions, effective render distance, world candidate and
 draw counters, and a nonblocking GPU world-pass query. `gpu_frame` identifies
 the frame that produced `gpu_world_ms`, because GPU results can arrive a few
 frames after submission. `visible_sections` counts instrumented visible
-sections, not all chunks in the distance radius. Local surface terrain fades
-into the active fog color at the configured square render-distance boundary.
-Changing `[`/`]` changes both the streamed grid and this visibility limit;
-space scenes keep their long-range visibility.
+sections, not all chunks in the distance radius. On Varied Homeworld, the
+renderer extends the horizon beyond the local chunks with a separate terrain
+mesh. This mesh contributes no streamed sections. Other surface modes fade
+the terrain into fog at the configured boundary. Space keeps its own visibility.
 The `ecology_population` object splits the active-region update into key
 preparation, storage admission, working-set construction, environment sampling,
 population/evolution preparation, migration, and commit CPU time. It also
@@ -944,8 +944,18 @@ world time auto
 is a fraction of a day in `[0,1]` (0.5 is local noon, 0.25 is sunrise).
 `world time auto` removes the override and resumes the simulated clock.
 The screenshot report still records the effective `world.day_time`.
-`view distance CHUNKS` sets the session render distance (integer 1–12).
-It does not persist settings. For distant terrain screenshots, warm normal
+`view distance CHUNKS` sets the local render distance for this session
+(integer 1–12). At altitude the effective distance can increase by up to
+two chunks, capped at 12. On Varied Homeworld, five nested grids sample
+the generated surface at strides of 8, 16, 32, 64 and 128 blocks. The
+outer grid spans 2,048 blocks on either side of its centre in the tangent
+plane. Curvature, intervening terrain and weather limit the visible range.
+Only the local chunks show individual trees and player edits.
+
+Run `python3 tests/test_distant_terrain_e2e.py` to replay the
+[Pine Bay skyline](visual/pine-bay-distance.dsl) at both distance settings,
+including a lateral flight and a view from a cube face boundary.
+For distant terrain screenshots, warm normal
 streaming with `input 0 0 0 0 180` and
 `wait until player.input_frames == 0 timeout 1200`; `stream wait` settles
 only the nearby surface, not every distant mesh.

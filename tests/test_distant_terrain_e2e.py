@@ -1,0 +1,57 @@
+"""Check the Pine Bay skyline beyond the old 512-block sampling grid."""
+from math import dist
+from pathlib import Path
+import subprocess
+import tempfile
+
+from PIL import Image, ImageStat
+
+
+def verify(root):
+    reports = sorted((root / 'screenshots').glob('*.txt'))
+    assert len(reports) == 8, root
+    frames, positions = [], []
+    for i, path in enumerate(reports):
+        info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+        assert info['coverage.cube.local_terrain_ready'] == 'true', path
+        assert info['render.coverage.main_target_lod_missing_sections'] == '0', path
+        assert info['weather.name'] == ('Heavy rain' if i == 4 else 'Clear'), path
+        chunks = int(info['render.distance_chunks'])
+        assert chunks == 12 if i < 6 else 1 <= chunks <= 3, path
+        positions.append(tuple(map(float, info['camera.position'].split(','))))
+        with Image.open(path.with_suffix('.png')) as image:
+            assert image.size == (1280, 720), path
+            frames.append(image.convert('RGB'))
+
+    assert positions[1] == positions[2] == positions[6]
+    assert positions[3] == positions[4]
+    assert dist(positions[6], positions[7]) > 16, 'did not cross a grid step'
+
+    def blue(i, box):
+        return ImageStat.Stat(frames[i].crop(box)).mean[2]
+
+    # With the old terrain grid and the new clear-air fog, both of these
+    # patches show sky. The far shore must rise above the crosshair.
+    for i in (2, 6, 7):
+        sky = blue(i, (570, 260, 660, 290))
+        ridge = blue(i, (580, 338, 680, 352))
+        sea = blue(i, (270, 415, 360, 459))
+        assert sky - ridge > 18 and ridge - sea > 6, (reports[i], sky, ridge, sea)
+
+    # Look inland, then along the cube edge. The ridge must stay distinct
+    # from the sky even when the camera is above the scattered clouds.
+    for i in (1, 5):
+        sky = blue(i, (570, 260, 660, 290))
+        assert sky - blue(i, (440, 345, 540, 370)) > 30, reports[i]
+    channel = (270, 415, 360, 459)
+    assert blue(3, channel) > blue(4, channel) + 20, 'missing storm response'
+    print('Pine Bay distant terrain replay passed', root)
+
+
+if __name__ == '__main__':
+    directory = Path(tempfile.mkdtemp(prefix='pine-bay-distance-'))
+    print(directory, flush=True)
+    subprocess.run(['scripts/run-scene.sh', '--no-trace', '--scene-file',
+                    'docs/visual/pine-bay-distance.dsl', '--run-dir', directory,
+                    '--timeout', '240'], check=True)
+    verify(directory)

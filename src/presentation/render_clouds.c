@@ -351,6 +351,8 @@ static const char *cloudFragmentShader =
     "    // Fade even optically thick rain clouds into the distant sky.\n"
     "    float haze = smoothstep(drawDistance*0.35, drawDistance, horizontalRange);\n"
     "    accumulatedAlpha *= colDiffuse.a*fragColor.a*(1.0 - haze);\n"
+    "    // Keep grazing rays through trace layers translucent in clear weather.\n"
+    "    accumulatedAlpha *= mix(0.18, 1.0, smoothstep(0.0, 0.10, cloudOpacity));\n"
     "    if (accumulatedAlpha < 0.008) discard;\n"
     "    vec3 color = accumulatedColor/max(rawAlpha, 0.001);\n"
     "    color = mix(color, color*vec3(0.72, 0.76, 0.84), stormAmount*0.34);\n"

@@ -28,7 +28,7 @@ Choose **Varied** for hills, forests and coasts or **Flat** for building and ima
 | `Space` | Jump or swim up. |
 | `F`, then `Space` / `Left Ctrl` | Toggle floating, then ascend or descend. |
 | `Tab` | Release or capture the pointer. |
-| `F4`, `[` / `]` | Switch camera view, decrease or increase view distance. |
+| `F4`, `[` / `]` | Switch camera view, decrease or increase local view distance (1–12 chunks). |
 | `M` | Open the local map on Homeworld or a planet, or the star map in space. |
 | `N`, `B` | Lock or release an organism for scanning, open or close the Biology Atlas. |
 | `C` | Toggle the planetary scanner on a planet. |
@@ -36,6 +36,8 @@ Choose **Varied** for hills, forests and coasts or **Flat** for building and ima
 | `Esc` | Pause the world. Resume, save, change graphics and audio, return to the menu or save and quit. |
 | `-` / `+` | Adjust master volume. |
 | `F3`, `F10` | Toggle the debug display, capture a PNG and matching text report in `screenshots/`. |
+
+On **Varied** Homeworld, distant mountains and coastlines appear automatically at every distance setting. Fly above the trees on a clear day for the [longest views](docs/visual/pine-bay-distance.jpg). Increase local view distance to see more detailed blocks and trees nearby.
 
 ### Building and inventory
 
