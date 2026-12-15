@@ -1,3 +1,4 @@
+#include "presentation/subvoxel_gallery.h"
 #include "presentation/render_lod_live.h"
 #include "presentation/render_horizon.h"
 #include "app/game_debug_render.h"
@@ -194,6 +195,17 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
         DelayLiveLod(game->debugControl.lodDelayFrames);
         DebugControlReply(&game->debugControl, "DEBUG_CONTROL render lod delay ok frames=%d\n",
                           game->debugControl.lodDelayFrames);
+        return true;
+    }
+    if (command == DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL) {
+        bool enabled = game->debugControl.subvoxelGallery;
+        if (enabled && !SubvoxelGalleryPlace(game->player.position, game->player.yaw)) {
+            RenderCommandError(game, "subvoxel_gallery_unavailable");
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL render subvoxel error reason=subvoxel_gallery_unavailable\n");
+        } else {
+            if (!enabled) SubvoxelGalleryClear();
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL render subvoxel ok enabled=%d\n", enabled);
+        }
         return true;
     }
     if (command == DEBUG_CONTROL_COMMAND_RENDER_ROCK) {

@@ -349,6 +349,10 @@
         "src/world/subvoxel.c",
         "src/world/subvoxel_shapes.c",
         "tests/test_subvoxel.c",
+        "src/presentation/subvoxel_mesh.c",
+        "src/presentation/subvoxel_gallery.c",
+        "docs/visual/subvoxel-gallery.dsl",
+        "tests/test_subvoxel_e2e.py",
         "docs/cube-contract.md",
         "src/world/world_cell.h",
         "src/world/surface_geometry.h",
@@ -495,6 +499,14 @@
           {
             "command": "surface debug home",
             "expect": "DEBUG_CONTROL surface debug ok"
+          },
+          {
+            "command": "render subvoxel on",
+            "expect": "DEBUG_CONTROL render subvoxel ok enabled=1"
+          },
+          {
+            "command": "render subvoxel off",
+            "expect": "DEBUG_CONTROL render subvoxel ok enabled=0"
           },
           {
             "command": "view distance 8",

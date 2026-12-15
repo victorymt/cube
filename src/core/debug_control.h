@@ -113,6 +113,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_RENDER_DEBUG,
     DEBUG_CONTROL_COMMAND_RENDER_FAR,
     DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY,
+    DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL,
     DEBUG_CONTROL_COMMAND_RENDER_ROCK,
     DEBUG_CONTROL_COMMAND_EVOLUTION_INSPECT,
     DEBUG_CONTROL_COMMAND_EVOLUTION_FOCUS,
@@ -217,6 +218,7 @@ typedef struct DebugControl {
     int farDistance, farDetail;
     int lodDelayFrames;
     RenderDebugMode renderDebugMode;
+    bool subvoxelGallery;
     RockExperiment rock;
     int streamAuditX;
     int streamAuditY;

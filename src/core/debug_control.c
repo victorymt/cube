@@ -1116,6 +1116,11 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
         return DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY;
     }
     if (!strncmp(line, "render lod", 10)) return DEBUG_CONTROL_COMMAND_INVALID;
+    if (!strcmp(line, "render subvoxel on") || !strcmp(line, "render subvoxel off")) {
+        control->subvoxelGallery = !strcmp(line, "render subvoxel on");
+        return DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL;
+    }
+    if (!strncmp(line, "render subvoxel", 15)) return DEBUG_CONTROL_COMMAND_INVALID;
     if (!strncmp(line, "render rock ", 12u)) return ParseRockExperiment(control, line);
     if (sscanf(line, "render debug %31s %c", modeName, &trailing) == 1) {
         RenderDebugMode mode = RENDER_DEBUG_MODE_FINAL;

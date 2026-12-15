@@ -1,3 +1,4 @@
+#include "presentation/subvoxel_gallery.h"
 #include "presentation/render_lod.h"
 #include "presentation/render_lod_live.h"
 #include "presentation/windmill.h"
@@ -293,6 +294,7 @@ void WorldRenderFrameShutdown(void)
     live = NULL;
     ResetLodSample();
     memset(surfaceItems, 0, sizeof(surfaceItems));
+    SubvoxelGalleryClear();
     MicroRockShutdown();
     CoastalRockShutdown();
     WindmillShutdown();
@@ -436,8 +438,10 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     if (far) DrawSurfaceHorizon(false, tint, &worldFrameRenderCoverage);
     CollectSurfaceRenderItems(camera, tint);
     WorldRendererEndSurfaceBatch();
-    if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
+    if (worldFrameDrawSurfaceChunks && !drawNetherChunks) {
         MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
+        SubvoxelGalleryDraw(camera, false, tint, &worldFrameRenderCoverage);
+    }
 
     CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,
                             transparent, &transparentCount);
@@ -543,7 +547,10 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
             }
         }
         WorldRendererEndSurfaceBatch();
-        if (!drawNetherChunks) MicroRockDraw(camera->position, true, WHITE, &worldFrameRenderCoverage);
+        if (!drawNetherChunks) {
+            MicroRockDraw(camera->position, true, WHITE, &worldFrameRenderCoverage);
+            SubvoxelGalleryDraw(camera, true, WHITE, &worldFrameRenderCoverage);
+        }
     }
     const NetherChunk *netherChunks = NetherChunksView();
     if (drawNetherChunks) {

@@ -948,6 +948,7 @@ view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
 render lod delay FRAMES
 render far CHUNKS DETAIL
+render subvoxel on|off
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
@@ -1059,6 +1060,21 @@ reference counterparts. Owner IDs identify source chunks, not draw counts.
 Run `python3 tests/test_surface_lod_e2e.py` to compare the fixed camera,
 [edited bridge](visual/pine-bay-lod-bridge.dsl) and [low return flight](visual/pine-bay-lod-flight.dsl).
 The flight scene records color. The test replays it twice with material IDs.
+
+`render subvoxel on` places a 13 by 4.5 block platform at the player's feet
+on the active surface. The row runs across the current horizontal view.
+Use `fly on` to place it clear of the terrain, then move the camera back to
+see the birch, oak, stone tunnel and window. The gallery remains anchored
+while the camera moves. Repeating `on` replaces it. `render subvoxel off`
+removes it. Surface generation changes invalidate the preview. It uses the
+terrain atlas and shadow pass and leaves collision, picking and saves unchanged.
+The platform can intersect existing terrain. Allow a few frames for cached
+shadows to refresh after a change.
+
+Run `python3 tests/test_subvoxel_e2e.py` after building the game to replay the
+[corner and edge views](visual/subvoxel-gallery.dsl) and check the openings
+against the background. The [comparison](visual/subvoxel-gallery.jpg) includes
+the window's shadow in the lower right.
 
 `render rock` places a process-local sample in the surface pass.
 `X Y Z` is the minimum world-space corner. `SIZE` is the edge in metres

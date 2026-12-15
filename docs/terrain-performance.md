@@ -121,7 +121,7 @@ a portable failure.
 
 ## Scope
 
-`test_subvoxel` exercises the local shape store and its face visitor in isolation. The chunk benchmark does not call this visitor, so its timings cannot establish the cost of subdivided geometry.
+`test_subvoxel` exercises the local shape store and its face visitor in isolation. `test_subvoxel_mesh` adds projection, triangle winding and atlas coordinates. The chunk benchmark omits the separately drawn debug gallery, so its timings cannot establish the cost of subdivided geometry.
 
 The benchmark exercises `BuildChunkMeshData` and the related mesh emitters. Capacity tests for dimension edits and fluid undo run separately; their fixtures and test-only edit limits do not affect these timings. The benchmark does not replace the planet generation, chunk streaming, runtime scheduler,
 or input-event tests, which run separately. `mk/tests.mk` registers those test

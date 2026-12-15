@@ -15,6 +15,8 @@ metadata:
 
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
+`render subvoxel on` 按脚下位置和当前水平朝向放置细分体素展台。移动相机后展台保持原位，再次 `on` 会重新放置。用 `docs/visual/subvoxel-gallery.dsl` 核对树干、孔洞和透光阴影，用 `render subvoxel off` 清除展台。
+
 `render rock` 在现有 `render` 命令组内切换样品。用 `render rock lod final 241.1 83.25 269.5 3 1` 检查离线网格的远近切换，沿同一路线用 `mesh16` 和 `mesh32` 对照。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
 
 `render.coastal_rock.*` 只写入截图报告。`lod final` 跟随场景光照并投影，比较轮廓时用 `lod mask` 与两档固定网格的 `mask` 对照。`render rock off` 只移除预览。

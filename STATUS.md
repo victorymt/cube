@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. This debug preview leaves natural trees, picking, collision and saved blocks unchanged.
+
 **Six-face Homeworld horizon.** The [comparison](docs/visual/pine-bay-lod-far.jpg) pairs the previous view on the left with fixed terrain tiles on the right. The [remote terrain replay](tests/test_far_lod_e2e.py) checks independent range and detail, a distant edited bridge across save and load, a three-face corner and disposable cache recovery. `render far 160 2` restores the default range and detail in the debug DSL. Distant terrain uses sampled ground and water heights. Trees use generated roots with simplified crowns on tiles up to 64 blocks wide.
 
 **Live Homeworld handoff.** [Normal flight](docs/visual/pine-bay-lod-live.dsl) now uses a rolling 12-chunk window of exact geometry on varied terrain. A [regression](tests/test_live_lod_e2e.py) holds a completed upload, checks the return flight and crosses open water. It also changes local distance with the camera fixed. Main geometry, water and shadows share one choice per column. Initial generation and uploads are synchronous.

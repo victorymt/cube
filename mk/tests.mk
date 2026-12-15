@@ -222,6 +222,7 @@ $(eval $(call define_test,SUBSURFACE_TEST_TARGET,test_subsurface,src/world/subsu
 # `PLANET_SURFACE_SRC` both list.
 $(eval $(call define_benchmark,CHUNK_BENCHMARK_TARGET,benchmark_chunks,src/core/simulation_time.c $(BLOCK_ATLAS_FEATURE_SRC) $(CHUNKS_FEATURE_SRC) $(TERRAIN_FEATURE_SRC) $(PLANET_SURFACE_SRC) src/space/planet_profile.c src/space/planet_climate.c src/world/world.c src/ecology/evolution_catalog.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm -pthread,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,PERF_TEST_TARGET,test_perf,src/core/perf.c,,-DPERF_TESTING,,-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
+$(eval $(call define_test,SUBVOXEL_MESH_TEST_TARGET,test_subvoxel_mesh,src/presentation/subvoxel_mesh.c $(TEST_SOURCES_test_subvoxel) src/world/block_atlas.c src/world/world.c src/world/surface_cube.c src/world/surface_topology.c src/world/surface_pose.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,MICRO_MESH_TEST_TARGET,test_micro_mesh,src/presentation/micro_mesh.c,,,, -lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,MICRO_ROCK_TEST_TARGET,test_micro_rock,src/presentation/micro_rock.c src/world/home_nature.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,COASTAL_ROCK_TEST_TARGET,test_coastal_rock,src/world/coastal_rock.c src/world/home_windmill.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),))
