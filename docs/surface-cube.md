@@ -1,31 +1,14 @@
-# Cube-grid activation: foundation and pending runtime integration
+# Cube-grid coordinates, persistence and migration history
 
-## Status
-
-> Version, identity, ownership and capacity facts are frozen in the
-> [cube activation contract](cube-contract.md). This document keeps the
-> narrative and stage history; where the two disagree, the contract wins.
-
-Current state: see [STATUS.md](../STATUS.md).
-
-Primitives exercised in isolation must not be mistaken for completion of the
-normal-game conversion.
+The [cube contract](cube-contract.md) defines versions, identity, ownership and capacity. See [project status](../STATUS.md) for active work and [migration gates](cube-migration-execution-plan.md#3-acceptance-gates) for acceptance evidence. The [October stage records](#integration-history) below describe the original rollout.
 
 ## Root cause and scope
 
-`CollectMissingChunkCandidates` enumerates a fixed square of longitude/latitude
-map chunks. `CurveSurfacePoint` projects its vertices to a sphere. At the
-captured latitude (89.967 degrees), the longitudinal metric is about 0.000575:
-a 16-map-cell edge spans less than 0.02 physical blocks. Both dry-planet
-controls reproduce the problem without a landform atlas.
+The legacy grid enumerates a square of longitude and latitude chunks. Near either pole, meridians converge. At the sampled latitude of 89.967 degrees, a 16-cell edge spanned less than 0.02 physical blocks. Both dry-planet controls reproduced the problem without a landform atlas.
 
-`ChunkGridDistanceFrom` already uses spherical shortest displacement through
-`SurfaceShortestMapOffset`. The repair must address candidate coverage rather
-than replace it on the assumption that it uses raw map distance. Existing
-distance users (retention, LOD, drawing) must later consume the new grid's
-actual projected footprint consistently.
+`ChunkGridDistanceFrom` already used spherical displacement through `SurfaceShortestMapOffset`. Retention, level of detail (LOD) and drawing also need the projected footprint of each candidate. See the [physical coverage policy](cube-migration-execution-plan.md#m51-unify-scheduling-admission-and-eviction).
 
-## New contract
+## Coordinate contract
 
 - `SurfaceCubeChunkKey` identifies a surface column by body, face and integer
   face-chunk U/V. It is a separate type from the legacy map-corner key. The
@@ -43,19 +26,11 @@ actual projected footprint consistently.
   distance. At radius 12 the worst case is 313 columns. It rejects inadequate
   capacity rather than returning a misleading partial coverage result.
 
-The neighborhood is a bounded graph stencil, not a camera-frustum coverage
-certificate. Perspective, camera altitude, physical distance, and terrain
-height will determine the final runtime policy. Generation scheduling should
-cache the stencil until the focus or radius changes; the small pure reference
-enumerator currently uses a linear duplicate check.
+The neighborhood describes adjacency. Physical coverage uses projected distance and a bounded admission pool. Camera altitude, perspective and terrain height also affect which sections appear on screen.
 
-## Validation
+## Coordinate checks
 
-```sh
-make test-surface-cube
-```
-
-The regression first measures the collapsed legacy edge. It then checks:
+`make test-surface-cube` measures the collapsed legacy edge and checks the following properties.
 
 - All 98,304 directed face-boundary cell transitions, including corner cells:
   exact return identity, body/radial preservation, shared vertex positions,
@@ -77,23 +52,10 @@ NONE=0/version 0, LEGACY_MAP=1/version 1, CUBE_GRID=2/version 1. These are
 independent of the terrain generator version (currently 11) and the cube-key
 hash domain version. See the [activation contract](cube-contract.md) for the
 full version matrix.
-Known descriptors are distinguished from runtime support: cube-grid/1 is known,
-and the debug activation path admits it only while the cube runtime gate is
-open. A V30 header may restore its saved topology during the transactional load
-path, so a fresh process does not require the debug gate. Existing map/cube key
-hashes are unchanged.
 
-Every `WorldSurfaceContext` carries its topology. The world policy contains
-Homeworld and planetary defaults: Home is cube-grid/1 and planets are
-legacy-map/1. Every planet inherits the planetary policy; there are no per-body
-overrides. New-world reset restores these defaults. `surface debug home` and
-`surface debug cube` both activate Home on cube-grid; Homeworld legacy policy
-installation is rejected. Normal composition opens the cube runtime gate before
-creating the Home contract, and V30 load installs the saved policy first.
-Snapshot installation
-rejects unknown, unsupported, or active/inactive-inconsistent descriptors
-without changing state or generation. Valid snapshots remain value copies and
-use the existing stale-job generation.
+[The default policy](../src/world/surface_topology_version.h) selects `cube-grid/1` for Homeworld and `legacy-map/1` for planets. Each `WorldSurfaceContext` carries its topology. The planetary policy applies to all planets. [Policy validation](../src/world/surface_topology_version.c) rejects legacy Homeworld descriptors. Normal play and debug travel use the installed policy. [M6](cube-migration-execution-plan.md#m6-close-g5) removed the activation switch.
+
+Snapshot installation rejects unknown, unsupported or inconsistent descriptors without changing the active state or generation. Valid snapshots remain value copies. Generation checks prevent stale jobs from publishing into a replacement world.
 
 Only V30 world files load. After the 19-byte `VOXELCRAFT_SAVE_V30` magic comes
 8-byte `TOPOL002`, followed by four little-endian uint32 values: home kind,
@@ -102,32 +64,18 @@ home version, planet kind, planet version. The core then stores canonical
 The old map-space spherical trailer is no longer the authority for surface
 identity.
 
-V29 and older require a new world. Loading never migrates or deletes these
-files. Format/topology preflight runs before transactional loading or live-state
-changes. Later failures restore the complete V30 checkpoint, including policy.
-Fresh processes install cube backend from the header without the debug gate.
-F9/DSL callers reset clocks/input only on successful loads.
+V29 and older require a new world. Loading leaves these files untouched. The loader checks the format and topology before changing live state. A later failure restores the full V30 checkpoint, including the policy.
 
-The legacy map grid uses terrain generation version 11 (which includes the v7
-drainage base, v8 river terraces and v11 historical volcanic layers). The
-approved activation target below supersedes preservation of those fingerprints;
-V29 legacy-grid saves will not be migrated to that target. Which grid the
-running game uses is recorded in [STATUS.md](../STATUS.md).
+On a fresh launch, loading installs the saved policy. F9 and DSL callers reset clocks and input only after a successful load. See [ADR-003](decisions/ADR-003-save-format-and-transactions.md) for transaction boundaries.
 
 ### Validation commands
 
-```sh
-make test
-make test-sanitize
-make test-surface-topology-e2e
-```
-
-Focused tests cover descriptor validation, rejected-install atomicity, pinned LE
-header bytes, truncation/unknown/cube rejection and schema-1 trailer rejection.
-The DSL replay covers Homeworld/planet/space round trips, all V18–V28 headers,
-unsupported topology, late corrupt-trailer rollback and retained block edits.
-Read-only `world.surface_topology`/`world.surface_topology_version` report the
-active dimension's descriptor (none/0 in space and Nether).
+| Scope | Command |
+| --- | --- |
+| Coordinates, coverage and geometry | `make test-surface-cube` |
+| Header bytes and descriptor validation | `make test-one TEST=test_save_format` |
+| Homeworld, planet and space round trips, V18–V29 rejection, unsupported topology and late rollback | `make test-surface-topology-e2e` |
+| Fresh-process cube edits and water-bearing plants | `make test-cube-v30-reload-e2e` and `make test-v30-cell-reload-e2e` |
 
 ### Verification evidence (2026-10-08)
 
@@ -143,15 +91,13 @@ active dimension's descriptor (none/0 in space and Nether).
   the two bodies' edits are also checked through the DSL. Rejected input files
   remain byte-identical. This replay does not establish polar visual coverage.
 
-## Remaining integration, in dependency order
+## Integration history
 
-### Full activation work in progress
+These notes describe the October implementation stages. The proposed rollout to both Homeworld and planets was narrowed to Homeworld. Later migration work is recorded in the [execution plan](cube-migration-execution-plan.md).
 
-The activation target is now cube-grid/1 on both Homeworld and planets,
-terrain generation v9, and V30 saves without migration from V29 or earlier.
-The previous v7/v8 fingerprint preservation requirement does not apply to
-that target. These defaults are **not activated** until the runtime consumers
-below have been converted together.
+### Original scope and foundations
+
+The original proposal combined a v9 cube base, `cube-grid/1` on both surfaces and V30 saves without migration. It dropped the requirement to preserve v7/v8 terrain fingerprints. See the [version matrix](cube-contract.md) for the adopted combination.
 
 Implemented coordinate and generation primitives:
 
@@ -201,10 +147,9 @@ module/game builds, debug CLI/protocol contracts and architecture checks.
 LeakSanitizer required execution outside the ptrace-based sandbox. No polar
 visual acceptance is claimed for these changes.
 
-### Runtime consumers still to convert
+### Runtime consumer checklist from October
 
-Progress as of 2026-10-23 is marked per item; unmarked text is the original
-2026-10-08 assessment.
+The checklist began on 2026-10-08. Annotations include later work through the [M5.3 visual matrix](performance/cube-surface-matrix-2026-11-10.md).
 
 1. Connect runtime coverage to the cube column/section request API described
    below. Cube edit storage and generation replay are implemented, but
@@ -242,7 +187,7 @@ Progress as of 2026-10-23 is marked per item; unmarked text is the original
    and save/reload. Pin the v9 output and enforce memory budgets. Complete V30
    save/reload coverage and the remaining consumer migration before enabling
    the defaults.
-   **Not started.**
+   The [M6.4 record](cube-migration-execution-plan.md#m64-run-the-final-migration-gate) documents later Homeworld checks. Planet migration has separate scope.
 
 No Coriolis terrain bias is enabled by this repair.
 
@@ -287,16 +232,7 @@ the full suite was running (`/tmp/voxelcraft-polar-e2e.ocPGrS`). After the suite
 finished, the independent rerun completed all 600 input frames in 15 seconds
 (180-second budget), with artifacts in `/tmp/voxelcraft-polar-e2e.6NHoI5`.
 Visual inspection at the time still showed the narrow vertical terrain strip.
-The protocol passes, but polar ground coverage remains visibly broken. This
-capture was a pre-activation baseline, not a successful visual acceptance
-result. (The original PNG lived in the untracked `screenshots/` directory and
-was discarded during a 2026-10-23 workspace cleanup; the finding above is kept
-because the defect it describes is still open and reproduced by
-`test-polar-e2e`.)
-
-Stage 2 below implements cube-addressed edits and runtime allocation. The
-remaining activation work includes ecology/decorations and shared
-physical coverage.
+The input protocol passed in that run. The original PNG was discarded during workspace cleanup on 2026-10-23. The [later matrix](performance/cube-surface-matrix-2026-11-10.md) includes both Homeworld poles.
 
 ### Runtime stage 2: cube edits and column admission (2026-10-14)
 
@@ -413,9 +349,7 @@ frame consistently to mesh vertices, render transforms and frustum bounds. The
 new `cube_vertical_geometry_replay.dsl` scene captures the same flat vertical
 wall through legacy and cube under Hyprland. That route isolates vertical
 geometry and bounds; live cross-face walking and cube polar visual acceptance
-remain separate gates. Ecology/decoration, the remaining diagnostic
-consumers and the normal streaming default still require migration before
-cube-grid becomes the default.
+were separate gates. [M4](cube-migration-execution-plan.md#m4-close-g3-consumer-migration) covers ecology, decoration and the Homeworld default switch.
 
 Validation: the full `make -j10 test all` run passed all 120 binaries, 193
 public headers, module/game builds, CLI/protocol checks and architecture guards.
