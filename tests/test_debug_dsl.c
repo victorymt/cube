@@ -6,6 +6,7 @@
 
 typedef struct DslHarness {
   bool gate;
+  unsigned reads;
   int commandCount;
   char commands[8][DEBUG_DSL_MAX_COMMAND_TEXT];
   const char *failCommand;
@@ -15,6 +16,11 @@ static bool ResolveValue(void *userData, const char *name,
                          DebugDslValue *outValue, DebugDslError *outError) {
   DslHarness *harness = userData;
   (void)outError;
+  if (strcmp(name, "counter") == 0) {
+    *outValue = (DebugDslValue){.type = DEBUG_DSL_VALUE_NUMBER,
+                                .as.number = ++harness->reads};
+    return true;
+  }
   if (strcmp(name, "gate") == 0) {
     *outValue = (DebugDslValue){.type = DEBUG_DSL_VALUE_BOOL,
                                 .as.boolean = harness->gate};
@@ -246,6 +252,55 @@ static void TestWaitFrames(void) {
   }
 }
 
+static void TestConditionDiagnostics(void) {
+  DslHarness harness = {0};
+  DebugDslScript *script = NULL;
+  DebugDslError error;
+  DebugDslExecutor *executor = ParseExecutor(
+      "let limit = 20\n  assert player.position.y + counter >= limit;",
+      &harness, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_ERROR);
+  assert(error.code == DEBUG_DSL_ERROR_ASSERTION);
+  assert(error.line == 2u && error.column == 3u && harness.reads == 1u);
+  assert(strstr(error.message, "player.position.y + counter >= limit"));
+  assert(strstr(error.message, "left=13 right=20"));
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  harness.reads = 0u;
+  executor = ParseExecutor("wait until counter == 9 timeout 2", &harness, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_ERROR);
+  assert(error.code == DEBUG_DSL_ERROR_TIMEOUT && harness.reads == 3u);
+  assert(strstr(error.message, "timed out after 2 frames"));
+  assert(strstr(error.message, "counter == 9"));
+  assert(strstr(error.message, "left=3 right=9"));
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  harness.reads = 0u;
+  executor = ParseExecutor("wait until counter == 3 timeout 2", &harness, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_COMPLETE);
+  assert(error.code == DEBUG_DSL_ERROR_NONE && harness.reads == 3u);
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  executor = ParseExecutor("assert gate && counter > 2", &harness, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_ERROR);
+  assert(error.code == DEBUG_DSL_ERROR_ASSERTION && harness.reads == 3u);
+  assert(strstr(error.message, "gate && counter > 2"));
+  assert(!strstr(error.message, "right="));
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+
+  executor = ParseExecutor("assert \"a\\n\\t\\r\" == \"b\"", &harness, &script);
+  assert(RunToEnd(executor, &error) == DEBUG_DSL_STEP_ERROR);
+  assert(error.code == DEBUG_DSL_ERROR_ASSERTION);
+  assert(!strpbrk(error.message, "\n\r\t"));
+  assert(strstr(error.message, "left=\"a\\n\\t\\r\" right=\"b\""));
+  DebugDslExecutorDestroy(executor);
+  DebugDslScriptDestroy(script);
+}
+
 static void TestExecutionErrors(void) {
   DslHarness harness = {0};
   DebugDslScript *script = NULL;
@@ -458,6 +513,7 @@ int main(void) {
   TestInterpolationFormattingAndLimits();
   TestWaitCompletionAndTimeout();
   TestWaitFrames();
+  TestConditionDiagnostics();
   TestExecutionErrors();
   TestParseErrorsAndFullParse();
   TestExecutionLimit();

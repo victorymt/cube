@@ -87,6 +87,7 @@ struct DebugDslStatement {
   size_t line;
   size_t column;
   DebugDslStatement *next;
+  char *conditionText; /* Owned source for assert and wait until diagnostics. */
   union {
     struct {
       char *name;

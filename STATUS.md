@@ -21,7 +21,7 @@ On 2026-12-15 the [scene runner](docs/debug-dsl.md) replayed `volcano_menu` on W
 
 The [G4 checker](docs/development.md#performance) reproduced all three archived V8 decisions. Focused checks reproduced both windmill corner budget failures. These checks reused the archived samples.
 
-The [fixed frame delay](docs/debug-dsl.md#source-layout-and-statements) preserved the next command’s frame in a paired replay. The pause persistence test and all twelve [windmill captures](docs/visual/pine-bay-windmill.dsl) passed on Wayland.
+The [fixed frame delay](docs/debug-dsl.md#source-layout-and-statements) preserved the next command’s frame in a paired replay. The pause persistence test and all twelve [windmill captures](docs/visual/pine-bay-windmill.dsl) passed on Wayland. Intentional assertion and timeout failures reported both operands. The stdin session accepted the next assertion after an error.
 
 ## Activation target
 

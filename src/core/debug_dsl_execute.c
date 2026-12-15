@@ -324,10 +324,17 @@ static bool DebugDslEvaluateArithmetic(DebugDslTokenKind operation,
   return false;
 }
 
+typedef struct DebugDslComparison {
+  bool available;
+  DebugDslValue left;
+  DebugDslValue right;
+} DebugDslComparison;
+
 static bool DebugDslEvaluateBinary(DebugDslExecutor *executor,
                                    const DebugDslExpression *expression,
                                    DebugDslValue *outValue,
-                                   DebugDslError *error) {
+                                   DebugDslError *error,
+                                   DebugDslComparison *comparison) {
   DebugDslTokenKind operation = expression->as.binary.operation;
   DebugDslValue left = {0};
   if (!DebugDslEvaluate(executor, expression->as.binary.left, &left, error))
@@ -356,6 +363,9 @@ static bool DebugDslEvaluateBinary(DebugDslExecutor *executor,
     *outValue = right;
     return true;
   }
+  // Logical operators have already returned, including short-circuit cases.
+  if (comparison)
+    *comparison = (DebugDslComparison){true, left, right};
   if (operation == DSL_TOKEN_EQUAL_EQUAL || operation == DSL_TOKEN_BANG_EQUAL) {
     bool equal = false;
     if (!DebugDslValuesEqual(left, right, &equal, error, expression->line,
@@ -418,7 +428,7 @@ static bool DebugDslEvaluate(DebugDslExecutor *executor,
   case DSL_EXPR_UNARY:
     return DebugDslEvaluateUnary(executor, expression, outValue, error);
   case DSL_EXPR_BINARY:
-    return DebugDslEvaluateBinary(executor, expression, outValue, error);
+    return DebugDslEvaluateBinary(executor, expression, outValue, error, NULL);
   case DSL_EXPR_VEC3: {
     double components[3] = {0};
     for (int index = 0; index < 3; index++) {
@@ -653,6 +663,71 @@ static bool DebugDslNormalizeFrames(DebugDslExecutor *executor) {
   return false;
 }
 
+// Keep diagnostics on one protocol line, even for strings with escaped input.
+static void DebugDslDiagnosticValue(DebugDslValue value, char *text, size_t size) {
+  if (value.type != DEBUG_DSL_VALUE_STRING) {
+    if (!DebugDslFormatValue(value, text, size))
+      snprintf(text, size, "...");
+    return;
+  }
+  const char *s = value.as.string ? value.as.string : "";
+  size_t n = 0u;
+  text[n++] = '"';
+  while (*s && n + 6u < size) {
+    char c = *s++;
+    if (c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t') {
+      text[n++] = '\\';
+      c = c == '\n' ? 'n' : c == '\r' ? 'r' : c == '\t' ? 't' : c;
+    }
+    text[n++] = (unsigned char)c < 32u ? '?' : c;
+  }
+  snprintf(text + n, size - n, "%s\"", *s ? "..." : "");
+}
+
+// Only capture operands at the root. Re-evaluating either side to explain a
+// failure could sample a different runtime value or visit a skipped branch.
+static bool DebugDslCheckCondition(DebugDslExecutor *executor,
+                                   const DebugDslStatement *statement,
+                                   bool finalCheck, DebugDslError *error) {
+  bool assertion = statement->kind == DSL_STATEMENT_ASSERT;
+  const DebugDslExpression *expr = assertion ? statement->as.assertion
+                                             : statement->as.wait.condition;
+  DebugDslValue value = {0};
+  DebugDslComparison comparison = {0};
+  bool ok = finalCheck && expr->kind == DSL_EXPR_BINARY
+      ? DebugDslEvaluateBinary(executor, expr, &value, error, &comparison)
+      : DebugDslEvaluate(executor, expr, &value, error);
+  if (!ok)
+    return false;
+  if (value.type != DEBUG_DSL_VALUE_BOOL) {
+    DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, statement->line,
+                     statement->column, "%s must be bool",
+                     assertion ? "assert expression" : "wait condition");
+    return false;
+  }
+  if (value.as.boolean || !finalCheck)
+    return value.as.boolean;
+
+  char reason[64] = "assertion failed";
+  if (!assertion)
+    snprintf(reason, sizeof(reason), "wait condition timed out after %u frames",
+             executor->waitFrames);
+  DebugDslErrorCode code = assertion ? DEBUG_DSL_ERROR_ASSERTION
+                                     : DEBUG_DSL_ERROR_TIMEOUT;
+  if (comparison.available) {
+    char left[80], right[80];
+    DebugDslDiagnosticValue(comparison.left, left, sizeof(left));
+    DebugDslDiagnosticValue(comparison.right, right, sizeof(right));
+    DebugDslSetError(error, code, statement->line, statement->column,
+                     "%s left=%s right=%s condition=%s", reason, left, right,
+                     statement->conditionText);
+  } else {
+    DebugDslSetError(error, code, statement->line, statement->column,
+                     "%s condition=%s", reason, statement->conditionText);
+  }
+  return false;
+}
+
 static DebugDslStepResult DebugDslExecutorWaitStep(DebugDslExecutor *executor,
                                                    DebugDslError *error) {
   const DebugDslStatement *statement = executor->waiting;
@@ -662,22 +737,10 @@ static DebugDslStepResult DebugDslExecutorWaitStep(DebugDslExecutor *executor,
       executor->waiting = NULL;
     return DEBUG_DSL_STEP_RUNNING;
   }
-  DebugDslValue condition = {0};
-  if (!DebugDslEvaluate(executor, statement->as.wait.condition, &condition, error))
-    return DebugDslExecutorFail(executor, error);
-  if (condition.type != DEBUG_DSL_VALUE_BOOL) {
-    DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, statement->line,
-                     statement->column, "wait condition must be bool");
-    return DebugDslExecutorFail(executor, error);
-  }
-  if (condition.as.boolean) {
+  if (DebugDslCheckCondition(executor, statement, atDeadline, error))
     executor->waiting = NULL;
-  } else if (atDeadline) {
-    DebugDslSetError(error, DEBUG_DSL_ERROR_TIMEOUT, statement->line,
-                     statement->column, "wait condition timed out after %u frames",
-                     executor->waitFrames);
+  else if (error->code != DEBUG_DSL_ERROR_NONE)
     return DebugDslExecutorFail(executor, error);
-  }
   return DEBUG_DSL_STEP_RUNNING;
 }
 
@@ -752,23 +815,10 @@ DebugDslStepResult DebugDslExecutorStep(DebugDslExecutor *executor,
     }
     return DEBUG_DSL_STEP_RUNNING;
   }
-  case DSL_STATEMENT_ASSERT: {
-    DebugDslValue value = {0};
-    if (!DebugDslEvaluate(executor, statement->as.assertion, &value, error)) {
+  case DSL_STATEMENT_ASSERT:
+    if (!DebugDslCheckCondition(executor, statement, true, error))
       return DebugDslExecutorFail(executor, error);
-    }
-    if (value.type != DEBUG_DSL_VALUE_BOOL) {
-      DebugDslSetError(error, DEBUG_DSL_ERROR_TYPE, statement->line,
-                       statement->column, "assert expression must be bool");
-      return DebugDslExecutorFail(executor, error);
-    }
-    if (!value.as.boolean) {
-      DebugDslSetError(error, DEBUG_DSL_ERROR_ASSERTION, statement->line,
-                       statement->column, "assertion failed");
-      return DebugDslExecutorFail(executor, error);
-    }
     return DEBUG_DSL_STEP_RUNNING;
-  }
   case DSL_STATEMENT_WAIT: {
     DebugDslValue frames = {0};
     const char *name = statement->as.wait.condition ? "wait timeout" : "wait frames";

@@ -2115,8 +2115,7 @@ exit 0
 * `code=undefined`: check the exact runtime name or define a `let` first.
 * `code=type`: check boolean requirements for `assert`/`wait`, numeric timeout
   and repeat values, and vector field access.
-* `code=assertion`: inspect the field with `status` or a smaller assertion; the
-  process only exits for this error when the failing file is a batch.
+* For `code=assertion` or a `wait until` timeout, read `condition=` in the error message. A top-level comparison also reports `left=` and `right=` from the failing evaluation. For example, `assert game.screen == "playing"` on the start screen reports `left="start" right="playing" condition=game.screen == "playing"`. A compound condition such as `a && b` prints only the condition because the second branch may have been skipped. Long strings and conditions can be truncated to fit the 255-byte message.
 * `stream wait result=timeout`: increase the frame budget (maximum 3,600),
   confirm the player is in a surface world, and inspect the reported pending
   section count. A timeout aborts the current block.

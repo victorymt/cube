@@ -684,6 +684,7 @@ static void DebugDslStatementDestroy(DebugDslStatement *statement) {
       DebugDslExpressionDestroy(statement->as.exitCode);
       break;
     }
+    free(statement->conditionText);
     free(statement);
     statement = next;
   }
@@ -872,7 +873,7 @@ static bool DebugDslBuildLines(const char *source,
 
 static DebugDslExpression *DebugDslParseViewExpression(DebugDslTextView view,
                                                        size_t start, size_t end,
-                                                       size_t line,
+                                                       size_t line, char **outText,
                                                        DebugDslError *error) {
   char *text = DebugDslViewCopy(view, start, end, line, error);
   if (!text)
@@ -889,7 +890,16 @@ static DebugDslExpression *DebugDslParseViewExpression(DebugDslTextView view,
   }
   DebugDslExpression *expression =
       DebugDslParseExpression(text, line, view.column + leading, error);
-  free(text);
+  if (expression && outText) {
+    // The parser no longer needs the copy. Retain it for single-line errors.
+    for (char *p = text; *p; p++) {
+      if ((unsigned char)*p < 32u)
+        *p = ' ';
+    }
+    *outText = text;
+  } else {
+    free(text);
+  }
   return expression;
 }
 
@@ -924,7 +934,7 @@ static DebugDslStatement *DebugDslParseLet(DebugDslParser *parser,
   statement->as.let.name =
       DebugDslDuplicateRange(view.text + after, nameEnd - after);
   statement->as.let.value = DebugDslParseViewExpression(
-      view, equals + 1u, view.length, line, parser->error);
+      view, equals + 1u, view.length, line, NULL, parser->error);
   if (!statement->as.let.name || !statement->as.let.value) {
     if (!statement->as.let.name) {
       DebugDslSetError(parser->error, DEBUG_DSL_ERROR_ALLOCATION, line,
@@ -966,11 +976,11 @@ static DebugDslStatement *DebugDslParseWait(DebugDslParser *parser,
     return NULL;
   if (conditional) {
     statement->as.wait.condition = DebugDslParseViewExpression(
-        rest, start, timeout, line, parser->error);
+        rest, start, timeout, line, &statement->conditionText, parser->error);
     start = timeout + strlen("timeout");
   }
   statement->as.wait.frames = DebugDslParseViewExpression(
-      rest, start, rest.length, line, parser->error);
+      rest, start, rest.length, line, NULL, parser->error);
   if ((conditional && !statement->as.wait.condition) || !statement->as.wait.frames) {
     DebugDslStatementDestroy(statement);
     return NULL;
@@ -998,7 +1008,7 @@ static DebugDslStatement *DebugDslParseRepeat(DebugDslParser *parser,
   if (!statement)
     return NULL;
   statement->as.repeat.count = DebugDslParseViewExpression(
-      view, after, view.length - 1u, line, parser->error);
+      view, after, view.length - 1u, line, NULL, parser->error);
   if (!statement->as.repeat.count) {
     DebugDslStatementDestroy(statement);
     return NULL;
@@ -1056,7 +1066,8 @@ static DebugDslStatement *DebugDslParseBlock(DebugDslParser *parser,
                                           view.column, parser->error);
       if (statement) {
         statement->as.assertion = DebugDslParseViewExpression(
-            view, after, view.length, sourceLine.line, parser->error);
+            view, after, view.length, sourceLine.line, &statement->conditionText,
+            parser->error);
         if (!statement->as.assertion) {
           DebugDslStatementDestroy(statement);
           statement = NULL;
@@ -1076,7 +1087,7 @@ static DebugDslStatement *DebugDslParseBlock(DebugDslParser *parser,
                                             view.column, parser->error);
         if (statement && after < view.length) {
           statement->as.exitCode = DebugDslParseViewExpression(
-              view, after, view.length, sourceLine.line, parser->error);
+              view, after, view.length, sourceLine.line, NULL, parser->error);
         } else if (statement) {
           statement->as.exitCode = DebugDslExpressionCreate(
               DSL_EXPR_LITERAL, sourceLine.line, view.column, parser->error);
