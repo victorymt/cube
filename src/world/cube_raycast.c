@@ -1,6 +1,7 @@
 #include "world/cube_raycast.h"
 
 #include "world/block_types.h"
+#include "world/home_tree_query.h"
 #include "world/surface_cube.h"
 
 #include <limits.h>
@@ -39,8 +40,8 @@ static bool NextCubeCell(SurfaceAddress cell, WorldBlockSide side,
     return true;
 }
 
-bool CubeRaycast(uint32_t bodyId, SurfaceVector origin, SurfaceVector direction,
-                 double maxDistance, unsigned mask, CubeRaycastHit *outHit)
+static bool TerrainRay(uint32_t bodyId, SurfaceVector origin, SurfaceVector direction,
+                       double maxDistance, unsigned mask, CubeRaycastHit *outHit)
 {
     if (!outHit) return false;
     *outHit = (CubeRaycastHit){0};
@@ -60,7 +61,9 @@ bool CubeRaycast(uint32_t bodyId, SurfaceVector origin, SurfaceVector direction,
     for (unsigned step = 0; step < CUBE_RAYCAST_MAX_STEPS; step++) {
         WorldCell cellState;
         if (WorldCubeCellAt(address, &cellState) &&
-            CellAccepted(cellState, mask)) {
+            CellAccepted(cellState, mask) &&
+            ((cellState.waterVolume && (mask & CUBE_RAYCAST_BLOCK_LIQUID)) ||
+             !HomeTreeOwnsLog(cell, cellState.block))) {
             SurfaceGeometryHit geometry = { 0 };
             if (step == 0) {
                 geometry = (SurfaceGeometryHit){
@@ -100,4 +103,20 @@ bool CubeRaycast(uint32_t bodyId, SurfaceVector origin, SurfaceVector direction,
         cell = next.at.surface;
     }
     return false;
+}
+
+bool CubeRaycast(uint32_t bodyId, SurfaceVector origin, SurfaceVector direction,
+                 double maxDistance, unsigned mask, CubeRaycastHit *outHit)
+{
+    bool terrain = TerrainRay(bodyId, origin, direction, maxDistance, mask, outHit);
+    if (!outHit || bodyId || !(mask & CUBE_RAYCAST_BLOCK_SOLID) ||
+        !SurfaceVectorIsFinite(origin) || !SurfaceVectorIsFinite(direction) ||
+        !(SurfaceVectorLength(direction) > 0)) return terrain;
+    CubeRaycastHit tree = { .valid = true, .address.dimension = WORLD_DIMENSION_HOME };
+    if (!HomeTreeRay(origin, direction, terrain ? outHit->geometry.distance : maxDistance,
+                     &tree.address.at.surface, &tree.treeRoot, &tree.fine, &tree.geometry)) return terrain;
+    tree.enteringSide = tree.geometry.side;
+    SurfaceCellCenter(tree.address.at.surface, &tree.cellCenter);
+    *outHit = tree;
+    return true;
 }

@@ -269,3 +269,61 @@ bool SubvoxelVisitFaces(const SubvoxelVolume *v, SubvoxelBox bounds, SubvoxelFac
             }
     return true;
 }
+
+/* Emit rectangles within a tile, so a complete texture always spans one
+ * parent. Neighbours across tile boundaries still participate in culling. */
+bool SubvoxelVisitTileQuads(const SubvoxelVolume *v, SubvoxelQuadVisitor visit, void *ctx)
+{
+    if (!v || !visit) return false;
+    static const SubvoxelPos directions[6] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                              {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
+    enum { S = SUBVOXEL_SIDE };
+    for (size_t t = 0; t < v->count; t++) {
+        Entry e = v->entries[t];
+        SubvoxelPos o = {e.parent.x * S, e.parent.y * S, e.parent.z * S};
+        for (int face = 0; face < 6; face++) {
+            SubvoxelPos n = directions[face];
+            int step = n.x + n.z * S + n.y * S * S;
+            for (int k = 0; k < S; k++) {
+                uint16_t mask[S][S] = {0};
+                for (int j = 0; j < S; j++)
+                    for (int i = 0; i < S; i++) {
+                        int x = n.x ? k : i, y = n.y ? k : j, z = n.z ? k : n.x ? i : j;
+                        int index = (y * S + z) * S + x;
+                        uint16_t m = e.tile->material[index];
+                        if (!m) continue;
+                        if (k == (step > 0 ? S - 1 : 0)) {
+                            int axis = n.x ? o.x : n.y ? o.y : o.z;
+                            if (step > 0 ? axis > INT_MAX - S : axis == INT_MIN) return false;
+                            SubvoxelValue neighbor;
+                            if (!SubvoxelRead(
+                                    v, (SubvoxelPos){o.x + x + n.x, o.y + y + n.y, o.z + z + n.z},
+                                    &neighbor))
+                                return false;
+                            if (neighbor.material) continue;
+                        } else if (e.tile->material[index + step])
+                            continue;
+                        mask[j][i] = m;
+                    }
+                for (int j = 0; j < S; j++)
+                    for (int i = 0; i < S; i++) {
+                        uint16_t m = mask[j][i];
+                        if (!m) continue;
+                        int w = 1, h = 1;
+                        while (i + w < S && mask[j][i + w] == m)
+                            w++;
+                        while (j + h < S && !memcmp(&mask[j][i], &mask[j + h][i], w * sizeof(m)))
+                            h++;
+                        for (int r = j; r < j + h; r++)
+                            memset(&mask[r][i], 0, w * sizeof(m));
+                        SubvoxelPos p = {o.x + (n.x ? k : i), o.y + (n.y ? k : j),
+                                         o.z + (n.z   ? k
+                                                : n.x ? i
+                                                      : j)};
+                        if (!visit(ctx, p, n, m, w, h)) return false;
+                    }
+            }
+        }
+    }
+    return true;
+}

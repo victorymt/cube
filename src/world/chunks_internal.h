@@ -303,8 +303,13 @@ bool BuildSurfaceWaterMeshDataWithSnapshot(
     const SurfaceBoundarySnapshot *boundary, Mesh *outMesh);
 typedef struct FloraStructureOwners {
     int16_t cells[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
+    bool hasWood[MAX_CHUNK_FLORA_STRUCTURES];
+    bool hasLeaves[MAX_CHUNK_FLORA_STRUCTURES];
 } FloraStructureOwners;
 
+bool AppendHomeTreeWood(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
+    const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
+    const FloraStructureInstance *trees, int count, const FloraStructureOwners *owners);
 void FloraStructureOwnersBuild(
     FloraStructureOwners *owners,
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
@@ -366,7 +371,7 @@ bool BuildChunkFloraMeshDataFromSnapshot(
     FloraVisualInstance **outInstances, int *outInstanceCount);
 bool BuildChunkLodFloraMeshData(
     int layerY, int chunkX, int chunkZ, ChunkLodLevel lod,
-    const SurfaceCubeChunkKey *cubeKey,
+    const SurfaceCubeChunkKey *cubeKey, const FloraStructureOwners *owners,
     const FloraStructureInstance *structures, int structureCount,
     const int faces[6][3], const SurfaceBoundarySnapshot *boundary,
     Mesh *outMesh);

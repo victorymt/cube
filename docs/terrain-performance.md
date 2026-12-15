@@ -11,6 +11,8 @@ The `lod-` diagnostic views synchronously generate a separate frozen sample. Exc
 
 The chunk benchmark excludes the distant terrain drawn by the presentation layer. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
 
+Natural wood counts toward the solid mesh in exact and coarse sections. Flora submissions cover animated leaves or simplified crowns. Use the [Pine Bay flight](visual/pine-bay-tree.dsl) to check the appearance of both passes after a cut.
+
 Windmill models also live outside the chunk mesh allocator. Each submission adds two solid draws and 2,976 triangles per pass. Check `render.windmill.visible` and `render.windmill.shadows` in the screenshot report alongside the solid counters. The two models are shared across sites.
 
 Natural coastal rocks and `render rock lod final` share two indexed meshes outside the chunk allocator. Their triangles count toward solid submissions. Compare `render.coastal_rock.visible`, `previews`, `near` and `shadows` in the same screenshot report. See the [five-site measurement](performance/crag-2026-12-15/README.md).

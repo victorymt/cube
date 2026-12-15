@@ -23,7 +23,7 @@ def catalog():
     if not names:
         raise ValueError('DSL namespace tables missing')
     # Context-specific resolvers also have fields outside the probe tables.
-    for name in re.findall(r'`(player\.manual_input|(?:landform|geology)\.[a-z_]+)`', doc):
+    for name in re.findall(r'`(player\.manual_input|(?:landform|geology|inventory)\.[a-z_]+(?:\.N)?)`', doc):
         names.setdefault(name, 'Context-specific field · docs/debug-dsl.md')
     for module in ['game_debug_volcano_history', 'game_debug_deposition']:
         source = (ROOT / f'src/app/{module}.c').read_text()
@@ -60,6 +60,8 @@ def diagnostics(binary, source, names):
         elif kind == 'verb' and value.lower() not in groups:
             yield line, column, f'unknown command {value}'
         elif kind == 'ref' and value not in known:
+            if re.sub(r'\.[0-9]+$', '.N', value) in names:
+                continue
             match = difflib.get_close_matches(value, known, n=1, cutoff=.65)
             hint = f' (did you mean {match[0]}?)' if match else ''
             yield line, column, f'unknown field or variable {value}{hint}'

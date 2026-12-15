@@ -35,11 +35,7 @@
 Cube CGA planning unfolds the target column onto nearby anchor faces and clips grammar operations to the requested column or radial section.
 
 Cube column content follows `base terrain and water -> shoreline and ground cover -> cube-native Home trees -> CGA`.
-Tree roots and local crown bounds are `SurfaceAddress` data; each intersecting
-chunk owns only its emitted cells, while exact/LOD flora mesh builders consume
-the same structure record. This keeps terrain generation separate from the
-wind/flood lifecycle and prevents tree blocks from leaking back into the solid
-mesh.
+母星的树根使用 `SurfaceAddress`。近景和中景从区段快照取得木材与叶片的归属。`world/home_tree_wood.c` 根据剩余原木生成根部、树干和树枝，`world/chunks_tree_wood.c` 把外露面追加到已投影的实体网格。近景树叶单独参与风动。`world/home_tree_query.c` 按同一配方处理选取和碰撞，`app` 提供库存回调，`world` 在采集、撤销和重做时同步更新原木与库存。
 
 `src/app/main.c` 只有一行函数体，转调 `GameRun`；`make test-architecture` 会拒绝它变长。
 

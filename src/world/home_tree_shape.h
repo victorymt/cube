@@ -6,6 +6,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef bool (*HomeTreeBranchEmitter)(void *context, int x, int y, int z,
+                                      int nextX, int nextY, int nextZ, int step);
+
 typedef struct HomeTreeShapeSpec {
     int rootX;
     int baseY;
@@ -14,6 +17,8 @@ typedef struct HomeTreeShapeSpec {
     uint32_t shapeHash;
     BlockType primaryBlock;
     BlockType accentBlock;
+    /* Optional wood pass. Follow the same joints without expanding foliage. */
+    HomeTreeBranchEmitter branch;
 } HomeTreeShapeSpec;
 
 typedef struct HomeTreeShapeBounds {
@@ -27,6 +32,8 @@ typedef struct HomeTreeShapeBounds {
 
 typedef bool (*HomeTreeShapeEmitter)(void *context, int x, int y, int z,
                                      BlockType block, bool replace);
+
+int HomeTreeTrunkHeight(int taxon, uint32_t hash);
 
 // Emits the final deterministic tree recipe in placement order. replace is
 // true for trunk/branch blocks and false for foliage that only fills air.

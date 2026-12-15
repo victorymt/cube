@@ -1,5 +1,6 @@
 #include "world/actor_motion.h"
 #include "world/subvoxel_scene.h"
+#include "world/home_tree_query.h"
 
 #include "space/space_chunks.h"
 #include "world/block_catalog.h"
@@ -228,7 +229,8 @@ static bool ActorCubeSolid(const WorldBlockBoxQuery *box, void *user)
                                      &cell)) continue;
         if (cell.block >= BLOCK_COLOR_START && cell.block <= BLOCK_COLOR_END)
             return true;
-        if (BlockCatalogGet(cell.block)->collisionHeight > 0.0f) return true;
+        if (BlockCatalogGet(cell.block)->collisionHeight > 0.0f &&
+            !HomeTreeOwnsLog(box->cells[i].at.surface, cell.block)) return true;
     }
     return false;
 }
@@ -249,7 +251,13 @@ static bool ActorFineSweep(const ActorCollider *collider, const SurfacePose *fee
                            Vector3 delta, double *fraction)
 {
     Vector3 half = { collider->radius, collider->height * .5f, collider->radius };
-    return SubvoxelSceneSweep(SubvoxelSceneCurrent(), feet, half, delta, fraction);
+    bool hit = SubvoxelSceneSweep(SubvoxelSceneCurrent(), feet, half, delta, fraction);
+    double tree;
+    if (HomeTreeSweep(feet, half, delta, &tree) && (!hit || tree < *fraction)) {
+        *fraction = tree;
+        return true;
+    }
+    return hit;
 }
 
 static bool ActorOverlapsCubeWorld(const ActorCollider *collider,
@@ -257,7 +265,7 @@ static bool ActorOverlapsCubeWorld(const ActorCollider *collider,
 {
     WorldBlockBoxQuery body;
     if (!ActorCubeBodyQuery(collider, position, &body)) return true;
-    if (SubvoxelSceneCurrent()) {
+    if (SubvoxelSceneCurrent() || WorldCurrentSurfaceContext().bodyId == 0) {
         SurfacePose feet;
         double fraction;
         if (!WorldActorPoseFromLocal(position, &feet) ||

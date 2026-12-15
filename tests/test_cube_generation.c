@@ -525,7 +525,7 @@ static void TestCubeHomeTreeDecision(void)
     Mesh lodMesh = {0};
     assert(BuildChunkLodFloraMeshData(
         treeSectionY * SURFACE_SECTION_HEIGHT, firstKey.u, firstKey.v,
-        CHUNK_LOD_HALF, &firstKey, staging->floraStructures,
+        CHUNK_LOD_HALF, &firstKey, NULL, staging->floraStructures,
         staging->floraStructureCount, faces, &job->boundary, &lodMesh));
     assert(lodMesh.vertexCount > 0);
     FreeMeshData(&lodMesh);
@@ -1673,9 +1673,10 @@ static void TestCoarseCubeTreeJob(void)
         chunk->floraStructureCount = 0; // the queued payload owns a snapshot
         ChunkTestMeshPayloadInfo info;
         assert(ChunksTestBuildMeshJobPayload(0, &info));
-        assert(info.lodFloraVertices > 0 && !info.floraVertices && !info.floraInstances);
+        // The snapshot has a stump and no needles. Never reconstruct the missing crown.
+        assert(info.solidVertices > 0 && !info.lodFloraVertices && !info.floraVertices && !info.floraInstances);
         Mesh crown = {0};
-        assert(BuildChunkLodFloraMeshData(16, key.u, key.v, lod, &key,
+        assert(BuildChunkLodFloraMeshData(16, key.u, key.v, lod, &key, NULL,
             chunk->floraStructures, 1, NULL, NULL, &crown));
         float top = 0;
         for (int v = 0; v < crown.vertexCount; v++) {

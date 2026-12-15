@@ -48,6 +48,11 @@ bool WorldSurfaceCellWriteWithUndo(
     const struct SurfaceContract *contract, SurfaceAddress address,
     WorldCell cell, int x, int y, int z, BlockType requestedType);
 
+/* Exchange one inventory unit together with a natural log. The callback
+ * is replayed on undo/redo and must leave inventory unchanged on failure. */
+typedef bool (*WorldLogExchange)(BlockType log, bool collect);
+bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange exchange);
+
 /* The persisted edit store, indexed for save/load and diagnostics. */
 int WorldGetEditCount(void);
 uint64_t WorldGetEditRevision(void);

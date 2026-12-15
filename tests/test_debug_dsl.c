@@ -16,6 +16,10 @@ static bool ResolveValue(void *userData, const char *name,
                          DebugDslValue *outValue, DebugDslError *outError) {
   DslHarness *harness = userData;
   (void)outError;
+  if (strcmp(name, "inventory.count.145") == 0) {
+    *outValue = (DebugDslValue){.type = DEBUG_DSL_VALUE_NUMBER, .as.number = 3};
+    return true;
+  }
   if (strcmp(name, "counter") == 0) {
     *outValue = (DebugDslValue){.type = DEBUG_DSL_VALUE_NUMBER,
                                 .as.number = ++harness->reads};
@@ -83,6 +87,7 @@ static void TestValuesExpressionsRepeatAndExit(void) {
                        "let base = 2 + 3 * 4\r\n"
                        "let position = [1, 2 + 3, 6] * 2\r\n"
                        "let label = \"hello\\nworld\"\r\n"
+                       "assert inventory.count.145 * .5 == 1.5\r\n"
                        "assert base == 14\r\n"
                        "assert position.x == 2 && position.y == 10\r\n"
                        "assert label == \"hello\\nworld\"\r\n"

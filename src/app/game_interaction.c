@@ -189,6 +189,11 @@ static BlockType GameAddressBlockType(WorldBlockAddress address)
     return cell.block;
 }
 
+static bool GameExchangeLog(BlockType log, bool collect)
+{
+    return collect ? InventoryAdd(log, 1) == 1 : InventoryConsume(log, 1);
+}
+
 static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
                                 bool *overlay)
 {
@@ -196,6 +201,8 @@ static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
     if (!hit->hasAddress) {
         return GameCollectBlockAt(hit->x, hit->y, hit->z, type, overlay);
     }
+    if (hit->fine.revision)
+        return WorldCollectHomeLog(hit->address.at.surface, type, GameExchangeLog);
     SurfaceMapCell canonical;
     if (SurfaceAddressCanonicalMapCell(hit->address.at.surface, &canonical)) {
         GameGeologyCollection result = GameGeologyCollectAt(
@@ -258,7 +265,7 @@ static void GameHandleLeftInteraction(
         } else {
             GameNoticePost("Need 255 connected water volume to collect.");
         }
-    } else if (!inputBlocked && context->hit.fine.revision && leftPressed) {
+    } else if (!inputBlocked && context->hit.fine.revision && !context->hit.hasAddress && leftPressed) {
         /* Debug samples are editable, but never grant inventory. */
         unsigned count = SubvoxelSceneCut(context->hit.fine, true);
         if (count) AudioPlayBreak();
@@ -376,7 +383,7 @@ static void GamePreparePlacement(GameRuntime *game, bool inputBlocked,
     context->hasPlaceAddress = false;
     context->canPlace = false;
     context->placementDirection = ShipDirectionFromYaw(game->player.yaw);
-    if (!inputBlocked && context->hit.hit && !context->hit.fine.revision) {
+    if (!inputBlocked && context->hit.hit && (!context->hit.fine.revision || context->hit.hasAddress)) {
         if (context->hit.hasAddress) {
             WorldBlockAddress place;
             if (WorldBlockNeighbor(context->hit.address,
@@ -580,7 +587,7 @@ static void GameHandleRightInteraction(
     if (inputBlocked || !context->hit.hit || !rightPressed) {
         return;
     }
-    if (context->hit.fine.revision) {
+    if (context->hit.fine.revision && !context->hit.hasAddress) {
         unsigned count = SubvoxelSceneCut(context->hit.fine, false);
         if (count) AudioPlayBreak();
         if (debugRightPressed) DebugControlReply(&game->debugControl,

@@ -89,7 +89,9 @@ static bool Run(Query *q, SurfaceVector end, double pad)
         return false;
     /* A box fully inside a solid has no exposed faces within its bounds. */
     double r = s->radius, y = r + a.y;
-    if (fabs(a.x) < 8 && fabs(a.z) < 8 && fabs(a.y) < 8) {
+    if (y > 0 && fabs(a.x) <= 9 && fabs(a.z) <= 9 &&
+        a.y >= (double)s->bounds.min.y / SUBVOXEL_SIDE - 1 &&
+        a.y <= (double)s->bounds.max.y / SUBVOXEL_SIDE + 1) {
         SubvoxelPos p = {(int)floor(a.x * r / y * SUBVOXEL_SIDE),
                          (int)floor((sqrt(a.x * a.x + y * y + a.z * a.z) - r) * SUBVOXEL_SIDE),
                          (int)floor(a.z * r / y * SUBVOXEL_SIDE)};

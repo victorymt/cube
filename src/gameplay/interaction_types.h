@@ -18,6 +18,7 @@ typedef struct HitResult {
     bool hasAddress;
     WorldBlockAddress address;
     WorldBlockSide enteringSide;
+    SurfaceAddress treeRoot;
     SubvoxelHit fine; /* revision zero on ordinary terrain */
 } HitResult;
 

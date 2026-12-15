@@ -1,4 +1,5 @@
 #include "world/world_collision.h"
+#include "world/home_tree_query.h"
 
 #include "world/block_edits.h"
 #include "world/block_types.h"
@@ -38,6 +39,13 @@ static bool CubePointInsideSolid(Vector3 position)
 
     BlockType type = BLOCK_AIR;
     if (!WorldCubeBlockAtPoint(context.bodyId, pose.position, &type)) return true;
+    if (context.bodyId == 0) {
+        SurfaceAddress a;
+        double fraction;
+        Vector3 margin = {CAMERA_POINT_MARGIN, CAMERA_POINT_MARGIN, CAMERA_POINT_MARGIN};
+        if (HomeTreeSweep(&pose, margin, (Vector3){0}, &fraction)) return true;
+        if (SurfaceCellFromPoint(0, pose.position, &a) && HomeTreeOwnsLog(a, type)) return false;
+    }
     float height = BlockCollisionHeight(type);
     if (height <= 0.0f) return false;
     float base = floorf(position.y);

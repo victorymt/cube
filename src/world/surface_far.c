@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "world/surface_far.h"
+#include "world/home_tree_wood.h"
 #include "world/chunks_internal.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube_flora.h"
@@ -247,14 +248,15 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
 
 // Keep the root, crown extent and species of the generated tree. Projection
 // in the root tangent frame lets crowns overhang adjoining faces.
-static void TreeBox(Buffer *b, Vector3 center, Vector3 x, Vector3 z, Vector3 rise, BlockType block)
+static void TreeTier(Buffer *b, Vector3 center, Vector3 x, Vector3 z, Vector3 rise,
+                     float taper, BlockType block)
 {
     Vector3 top[4], bottom[4];
     for (int i = 0; i < 4; i++) {
         Vector3 offset = Vector3Add(Vector3Scale(x, i >= 2 ? 1 : -1),
                                     Vector3Scale(z, i == 1 || i == 2 ? 1 : -1));
         bottom[i] = Vector3Add(center,offset);
-        top[i] = Vector3Add(bottom[i],rise);
+        top[i] = Vector3Add(Vector3Add(center, rise), Vector3Scale(offset, taper));
     }
     Quad(b,top[0],top[1],top[2],top[3],block,2);
     for (int i = 0; i < 4; i++) {
@@ -273,17 +275,28 @@ static void Trees(Buffer *b, FarPatch *p, const TerrainCubeContext *terrain)
         if (!TerrainCubeHomeTreeAt(terrain,a,&tree)) continue;
         const FloraTaxon *taxon = FloraTaxonAt(tree.taxonId);
         int ground = At(p,a).bed;
-        float height = tree.bounds.maxY+1 - tree.baseY;
+        int height = tree.bounds.maxY + 1 - tree.baseY;
+        HomeTreeProfile profile = HomeTreeProfileFor(tree.taxonId, tree.shapeHash, height);
         float base = fminf(ground, tree.baseY);
-        Vector3 root = FarPoint(a.face,a.u+.5f,a.v+.5f,base);
+        Vector3 root = FarPoint(a.face, a.u+.5f, a.v+.5f, base);
         Vector3 up = Vector3Normalize(root);
-        Vector3 x = Vector3Subtract(FarPoint(a.face,a.u+1,a.v+.5f,base),root);
-        Vector3 z = Vector3Subtract(FarPoint(a.face,a.u+.5f,a.v+1,base),root);
-        float trunk = tree.baseY-base + height*.38f;
-        TreeBox(b,root,x,z,Vector3Scale(up,trunk),taxon->primaryBlock);
-        float radius = taxon->crownRadius * 1.7f;
-        TreeBox(b,Vector3Add(root,Vector3Scale(up,trunk)),Vector3Scale(x,radius),
-            Vector3Scale(z,radius),Vector3Scale(up,height*.62f),taxon->accentBlock);
+        Vector3 x = Vector3Subtract(FarPoint(a.face, a.u+1, a.v+.5f, base), root);
+        Vector3 z = Vector3Subtract(FarPoint(a.face, a.u+.5f, a.v+1, base), root);
+        float trunk = tree.baseY - base + profile.crownBase;
+        float taper = 1 - (1 - profile.tipRadius / profile.radius) *
+            (profile.crownBase - 1) / (profile.trunkHeight - 1);
+        TreeTier(b, root, Vector3Scale(Vector3Normalize(x), profile.radius),
+                 Vector3Scale(Vector3Normalize(z), profile.radius),
+                 Vector3Scale(up, trunk), taper, taxon->primaryBlock);
+        HomeTreeTier tiers[3];
+        int count = HomeTreeCrown(tree.taxonId, tree.shapeHash, height,
+            tree.bounds.maxX - tree.bounds.minX + 1, tree.bounds.maxZ - tree.bounds.minZ + 1, tiers);
+        for (int i = 0; i < count; ++i) {
+            HomeTreeTier t = tiers[i];
+            Vector3 center = Vector3Add(root, Vector3Scale(up, tree.baseY - base + t.bottom));
+            TreeTier(b, center, Vector3Scale(x, 2*t.halfU+1), Vector3Scale(z, 2*t.halfV+1),
+                     Vector3Scale(up, t.top-t.bottom+1), 1, taxon->accentBlock);
+        }
     }
 }
 

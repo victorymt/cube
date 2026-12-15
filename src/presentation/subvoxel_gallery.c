@@ -4,6 +4,7 @@
 #include "presentation/world_renderer.h"
 #include "raymath.h"
 #include "world/actor_motion.h"
+#include "world/home_tree_wood.h"
 
 static struct {
     Model model;
@@ -58,9 +59,14 @@ static bool GalleryTransform(const SubvoxelScene *scene, Vector3 eye, Matrix *ou
     return true;
 }
 
-void SubvoxelGalleryGuide(Vector3 eye, SubvoxelHit hit)
+void SubvoxelGalleryGuide(Vector3 eye, SubvoxelHit hit, const SurfaceAddress *treeRoot)
 {
+    SubvoxelScene tree = {.revision = hit.revision};
     const SubvoxelScene *scene = SubvoxelSceneCurrent();
+    if (treeRoot) {
+        if (!HomeTreeFrame(*treeRoot, &tree)) return;
+        scene = &tree;
+    }
     Matrix pose;
     if (!scene || hit.revision != scene->revision || !GalleryTransform(scene, eye, &pose)) return;
     Vector3 v[8];

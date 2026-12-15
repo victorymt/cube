@@ -65,4 +65,11 @@ typedef bool (*SubvoxelFaceVisitor)(void *context, SubvoxelPos pos, SubvoxelPos 
 bool SubvoxelVisitFaces(const SubvoxelVolume *volume, SubvoxelBox bounds, SubvoxelFaceVisitor visit,
                         void *context);
 
+/* Visit exposed material rectangles of explicitly stored tiles. The first
+ * cell is the low corner. Width runs along Z for X faces, otherwise X.
+ * Height runs along Z for Y faces, otherwise Y. Ownership is ignored. */
+typedef bool (*SubvoxelQuadVisitor)(void *ctx, SubvoxelPos p, SubvoxelPos normal,
+                                     uint16_t material, int width, int height);
+bool SubvoxelVisitTileQuads(const SubvoxelVolume *volume, SubvoxelQuadVisitor visit, void *ctx);
+
 #endif

@@ -625,6 +625,7 @@ typedef struct BlockUndo {
     uint8_t nextVolume;
     FluidBlockDisplacement fluidDisplacement;
     unsigned fineBegin, fineEnd;
+    WorldLogExchange logExchange;
     bool cube;
     bool groupStart;
 } BlockUndo;
@@ -776,9 +777,33 @@ void WorldReset(uint32_t seed)
     WorldSetSeed(seed);
 }
 
+static bool ExchangeLog(const BlockUndo *entry, bool forward)
+{
+    WorldCell current;
+    BlockType expected = forward ? entry->prev : BLOCK_AIR;
+    if (!WorldCubeCellAt(entry->cubeAddress, &current) || current.block != expected ||
+        current.waterVolume || !entry->logExchange(entry->prev, forward)) return false;
+    WorldCell next = {forward ? BLOCK_AIR : entry->prev, 0};
+    if (WorldCubeSetCell(entry->cubeAddress, next)) return true;
+    entry->logExchange(entry->prev, !forward);
+    return false;
+}
+
+bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange exchange)
+{
+    if (!exchange || cell.bodyId || log < BLOCK_OAK_LOG || log > BLOCK_WILLOW_LOG ||
+        (log - BLOCK_OAK_LOG) % 2) return false;
+    BlockUndo entry = {.cube = true, .cubeAddress = {.dimension = WORLD_DIMENSION_HOME, .at.surface = cell},
+                       .prev = log, .next = BLOCK_AIR, .logExchange = exchange};
+    if (!ExchangeLog(&entry, true)) return false;
+    PushUndoEntry(entry);
+    return true;
+}
+
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward)
 {
     if (!entry) return false;
+    if (entry->logExchange) return ExchangeLog(entry, forward);
     if (entry->fineEnd) return SubvoxelSceneReplay(entry->fineBegin, entry->fineEnd, forward);
     if (entry->cube) {
         WorldCell cell = {

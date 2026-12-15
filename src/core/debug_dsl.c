@@ -155,6 +155,8 @@ static void DebugDslLexerNext(DebugDslLexer *lexer) {
   while (isspace((unsigned char)lexer->source[lexer->offset])) {
     lexer->offset++;
   }
+  bool afterName = lexer->token.kind == DSL_TOKEN_IDENTIFIER;
+  bool afterDot = lexer->token.kind == DSL_TOKEN_DOT;
   size_t start = lexer->offset;
   size_t column = lexer->baseColumn + start;
   char current = lexer->source[lexer->offset++];
@@ -168,8 +170,16 @@ static void DebugDslLexerNext(DebugDslLexer *lexer) {
     lexer->token.length = 0u;
     return;
   }
+  /* inventory.count.145 is an indexed field. Keep .5 as a decimal
+   * literal at the start of an expression or after an operator. */
+  if (afterDot && isdigit((unsigned char)current)) {
+    while (isdigit((unsigned char)lexer->source[lexer->offset])) lexer->offset++;
+    lexer->token.kind = DSL_TOKEN_IDENTIFIER;
+    lexer->token.length = lexer->offset - start;
+    return;
+  }
   if (isdigit((unsigned char)current) ||
-      (current == '.' &&
+      (current == '.' && !afterName &&
        isdigit((unsigned char)lexer->source[lexer->offset]))) {
     char *end = NULL;
     errno = 0;

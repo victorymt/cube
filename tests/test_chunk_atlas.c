@@ -1162,10 +1162,10 @@ static void AssertHomeTreeFloraMeshPartition(void)
     Mesh halfProxy = { 0 };
     Mesh quarterProxy = { 0 };
     assert(BuildChunkLodFloraMeshData(
-        0, 0, 0, CHUNK_LOD_HALF, NULL, &structure, 1, faces, NULL,
+        0, 0, 0, CHUNK_LOD_HALF, NULL, NULL, &structure, 1, faces, NULL,
         &halfProxy));
     assert(BuildChunkLodFloraMeshData(
-        0, 0, 0, CHUNK_LOD_QUARTER, NULL, &structure, 1, faces, NULL,
+        0, 0, 0, CHUNK_LOD_QUARTER, NULL, NULL, &structure, 1, faces, NULL,
         &quarterProxy));
     assert(halfProxy.vertexCount >= quarterProxy.vertexCount);
     FreeTestMesh(&halfProxy);

@@ -143,10 +143,10 @@ static void RenderPick(GameRuntime *game)
         }
         game->renderPickLiquid = IsLiquidBlock(game->renderPickBlock);
         int owner = -1;
-        const Chunk *chunk = hit.fine.revision ? NULL : hit.hasAddress
+        const Chunk *chunk = hit.hasAddress
             ? ChunkFloraStructureOwnerChunkAtCubeCell(
                   hit.address.at.surface, game->renderPickBlock, &owner)
-            : RenderFloraOwnerChunk(
+            : hit.fine.revision ? NULL : RenderFloraOwnerChunk(
                   hit.x, hit.y, hit.z, game->renderPickBlock, &owner);
         if (chunk && owner >= 0) {
             const FloraStructureInstance *structure =

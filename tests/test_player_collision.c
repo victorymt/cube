@@ -6,6 +6,7 @@
 #include "gameplay/player_sensors.h"
 
 #include "world/block_catalog.h"
+#include "world/home_tree_query.h"
 #include "world/fluid.h"
 #include "gameplay/ship.h"
 #include "world/block_types.h"
@@ -26,6 +27,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "raymath.h"
+
+/* This fixture supplies only ordinary cells and has no resident flora. */
+bool HomeTreeOwnsLog(SurfaceAddress cell, BlockType type)
+{
+    (void)cell; (void)type;
+    return false;
+}
+
+bool HomeTreeSweep(const SurfacePose *feet, Vector3 half, Vector3 delta, double *fraction)
+{
+    (void)feet; (void)half; (void)delta; (void)fraction;
+    return false;
+}
 
 static bool wallEnabled = false;
 static float partialSolidHeight;

@@ -36,7 +36,7 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、岸边干湿状态、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
 
-母星所有细节等级的任务都复制树木结构。半精度和四分之一精度网格在区段内部及边界排除归属于生成树木的方块，保留玩家放置的独立原木。树干和分层树冠单独绘制，按真实根部与树顶裁切到当前列与垂直区段。`test_cube_generation` 检查任务快照、树冠高度和相邻列的采样。
+母星所有细节等级的任务都复制树木结构。半精度和四分之一精度网格在区段内部及边界排除归属于生成树木的方块，保留玩家放置的独立原木。主干按区段内剩余的连续原木裁切，树枝归终点原木所在区段，可跨出区段边界。木材细格以树根为原点投影，再转换到区段坐标并追加到实体网格。中景只在仍有叶片的区段绘制分层树冠。`test_cube_generation` 检查任务快照、树冠高度和相邻列的采样。
 
 母星异步精细网格为地形、水面和植被共用一次树木归属计算。相同水平偏移只跨面寻址一次，各高度分别核对方块。投影后，worker 在 `PackCubeMeshJob` 中保留浮点位置与独立三角形法线，将法线以三个归一化有符号短整数存储，环境遮蔽与局部光照各占一字节，颜色保留四字节。图集四分之一像素坐标或整数重复坐标可无损恢复时，每顶点占 28 字节。无法精确表示的 UV 仍用 32 字节布局。风动树木位置独立上传，两种布局的静态部分分别为 16 和 20 字节。光照越界、无 VAO 或同步重建仍用普通 raylib 布局。诊断按实际上传的布局计量。
 
@@ -123,11 +123,11 @@ renderer transforms that frame into the camera-local reference frame. Legacy
 and cube share the same projected geometry path; cube adds exact face
 neighbours, not a second vertex convention.
 
-Cube-native flora structures now participate in that same snapshot pipeline:
-exact jobs remove owned tree blocks from solid/water input and build a separate
-wind-instanced flora mesh, while LOD jobs produce bounded tree proxies. Section
-generation also transfers newly discovered structure metadata into the resident
-chunk, so a later section job cannot lose the exact/LOD ownership record.
+Exact and coarse jobs resolve the same tree ownership snapshot. They remove
+owned cells from terrain and water input, then add surviving wood to the
+curved solid mesh. Exact leaves use wind animation. Coarse crowns use the
+same tier recipe as distant trees. Section generation transfers new structure
+metadata into the resident chunk for later jobs.
 
 A stone slab leaves the side of an adjacent full block visible above its top.
 

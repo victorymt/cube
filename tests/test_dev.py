@@ -31,6 +31,7 @@ class Dev(unittest.TestCase):
         self.assertIn(f'{count} scenes checked', self.dev('dsl', 'check'))
         scene = self.tmp / 'bad.dsl'
         for code, expected in [('assert stream.suface_ready', 'stream.surface_ready'),
+                               ('assert inventory.count.typo', 'inventory.count.typo'),
                                ('wait frames 0', '36000'), ('let a = 1\nlet a = 2', 'duplicate'),
                                ('bogus', 'command'), ('assert (', 'expression'),
                                ('teleport ${player.typo} 1 2 3 4', 'player.typo'),
@@ -38,6 +39,8 @@ class Dev(unittest.TestCase):
             scene.write_text(code)
             self.assertIn(expected, self.dev('dsl', 'check', scene, status=1))
         scene.write_text('let origin = [1,2,3]\nteleport ${origin.x} 1 2 3 4\nexit 0')
+        self.dev('dsl', 'check', scene)
+        scene.write_text('assert inventory.open && inventory.count.145 > .5 && inventory.hotbar.0 > 0')
         self.dev('dsl', 'check', scene)
 
     def fixture(self):

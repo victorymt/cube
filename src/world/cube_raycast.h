@@ -2,6 +2,7 @@
 #define VOXELCRAFT_CUBE_RAYCAST_H
 
 #include "world/surface_geometry.h"
+#include "world/subvoxel_scene.h"
 #include "world/world_location.h"
 #include "world/world_cube.h"
 
@@ -21,6 +22,8 @@ typedef struct CubeRaycastHit {
     /* Face the ray entered through, for placement. */
     WorldBlockSide enteringSide;
     bool valid;
+    SubvoxelHit fine;
+    SurfaceAddress treeRoot;
 } CubeRaycastHit;
 
 typedef enum CubeRaycastMask {

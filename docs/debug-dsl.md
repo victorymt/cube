@@ -719,9 +719,9 @@ Runtime values are sampled when an expression is evaluated:
 | `weather.tornado_dropped_effects` | number | Tornado effects dropped at the bounded effect-queue limit |
 | `weather.forced_frames` | number | Remaining forced-weather update frames |
 | `weather.damage_enabled` | bool | Environmental weather effects are enabled |
-| `target.subvoxel` | bool | The nearest solid hit belongs to the Homeworld gallery |
-| `target.owner` | number | Birch 1, oak 2, rock 3, wall 4, platform or ordinary hit or miss 0 |
-| `target.fine` | vec3 | Gallery-local integer fine cell, in eighths of a block. Check `target.subvoxel` first |
+| `target.subvoxel` | bool | The nearest solid hit belongs to the Homeworld gallery or a natural tree’s wood |
+| `target.owner` | number | Natural wood uses a hash of the root address. Gallery birch 1, oak 2, rock 3, wall 4. Platform, ordinary hit or miss 0 |
+| `target.fine` | vec3 | Integer fine cell in eighths of a block, relative to the tree root or gallery. Check `target.subvoxel` first |
 | `target.distance` | number | Physical blocks from the interaction eye to the nearest solid hit, zero on miss |
 | `target.hit` | bool | Current solid raycast hit exists |
 | `target.position` | vec3 | Current raycast block position; only meaningful when `target.hit` is true |
@@ -1467,6 +1467,15 @@ The deterministic Hyprland tree route is
 `0,1884,1762`, confirms native root diagnostics, and requires a non-empty flora
 draw/triangle submission in the capture report.
 
+Run `python3 tests/test_home_tree_wood_e2e.py` for the [Pine Bay harvest and
+return flight](visual/pine-bay-tree.dsl). A natural wood hit has both
+`target.subvoxel` and a valid `target.address.face`. The address identifies
+the log to harvest, including when a branch extends outside that cell.
+Left click collects one log. Undo consumes it and redo returns it. Right
+click uses regular block placement. The gallery keeps its own carve controls.
+The replay checks the narrow trunk, the solid stump, coverage on the flight
+and the visible gap after returning and loading the save.
+
 ### Atmospheric layers
 
 `atmosphere.*` samples the player's current height. `weather.temperature_k`
@@ -2050,7 +2059,9 @@ inventory close
 
 Available typed fields are `inventory.open`, `inventory.page`,
 `inventory.drag`, `inventory.types`, `inventory.item.N`, `inventory.hotbar.N`,
-and `inventory.count.N`. `inventory open`, `inventory close`, `inventory all`,
+and `inventory.count.N`. Use a numeric suffix in expressions, for example
+`let stock = inventory.count.145` for Scots Pine logs. A leading decimal such
+as `.5` still denotes a number. `inventory open`, `inventory close`, `inventory all`,
 `inventory owned`, `inventory sort`, and `inventory page N` are state commands;
 `inventory press|release grid|hotbar N` sends a pointer edge to the UI.
 

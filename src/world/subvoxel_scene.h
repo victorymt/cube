@@ -5,7 +5,7 @@
 #include "world/surface_pose.h"
 #include <stdio.h>
 
-/* One Homeworld sample anchored independently of the streaming origin. */
+/* Root-local geometry anchored independently of the streaming origin. */
 typedef struct SubvoxelScene {
     const SubvoxelVolume *volume;
     SubvoxelBox bounds;

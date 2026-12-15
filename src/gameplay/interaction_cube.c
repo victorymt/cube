@@ -91,6 +91,8 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
     result.distance = (float)hit.geometry.distance;
     result.hasAddress = true;
     result.address = hit.address;
+    result.fine = hit.fine;
+    result.treeRoot = hit.treeRoot;
     result.enteringSide = hit.enteringSide;
     SurfaceMapCell canonical;
     if (SurfaceAddressCanonicalMapCell(hit.address.at.surface, &canonical)) {

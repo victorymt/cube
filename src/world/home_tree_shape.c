@@ -37,8 +37,7 @@ static bool EmitBlock(const HomeTreeShapeSpec *spec,
                       HomeTreeShapeEmitter emitter, void *context,
                       int x, int y, int z, BlockType block, bool replace)
 {
-    (void)spec;
-    if (!InHeight(y)) return true;
+    if (spec->branch || !InHeight(y)) return true;
     return emitter(context, x, y, z, block, replace);
 }
 
@@ -68,6 +67,7 @@ static bool EmitLeafCluster(const HomeTreeShapeSpec *spec,
                             int radiusX, int radiusY, int radiusZ,
                             uint32_t lane)
 {
+    if (spec->branch) return true;
     bool compact = radiusX == 1 && radiusY == 1 && radiusZ == 1;
     float distanceLimit = compact ? 2.05f : 1.18f;
     // A point query only needs one offset. Keep placement order and the same
@@ -117,15 +117,19 @@ static bool EmitBranch(const HomeTreeShapeSpec *spec,
     int endY = startY;
     int endZ = treeZ;
     for (int step = 1; step <= reach; step++) {
+        int x = endX, y = endY, z = endZ;
         endX = treeX + directionX * step;
         endY = startY + (rise * step) / reach;
         endZ = treeZ + directionZ * step;
+        if (spec->branch && !spec->branch(context, x, y, z, endX, endY, endZ, step)) return false;
         if (!EmitBlock(spec, emitter, context, endX, endY, endZ,
                        spec->primaryBlock, true)) return false;
     }
     if (bend != 0) {
+        int x = endX, z = endZ;
         endX += -directionZ * bend;
         endZ += directionX * bend;
+        if (spec->branch && !spec->branch(context, x, endY, z, endX, endY, endZ, reach+1)) return false;
         if (!EmitBlock(spec, emitter, context, endX, endY, endZ,
                        spec->primaryBlock, true)) return false;
     }
@@ -135,6 +139,18 @@ static bool EmitBranch(const HomeTreeShapeSpec *spec,
     return true;
 }
 
+int HomeTreeTrunkHeight(int taxon, uint32_t hash)
+{
+    switch (taxon) {
+    case FLORA_TAXON_WILLOW: return 6 + hash % 2u;
+    case FLORA_TAXON_BIRCH: return 10 + hash % 3u;
+    case FLORA_TAXON_ASPEN:
+    case FLORA_TAXON_PINE: return 12 + hash % 4u;
+    case FLORA_TAXON_SPRUCE: return 9 + hash % 4u;
+    default: return 8 + hash % 3u;
+    }
+}
+
 static bool EmitBroadleaf(const HomeTreeShapeSpec *spec,
                           HomeTreeShapeEmitter emitter, void *context)
 {
@@ -142,25 +158,22 @@ static bool EmitBroadleaf(const HomeTreeShapeSpec *spec,
     bool willow = spec->taxonId == FLORA_TAXON_WILLOW;
     bool birch = spec->taxonId == FLORA_TAXON_BIRCH;
     bool aspen = spec->taxonId == FLORA_TAXON_ASPEN;
-    int trunkHeight = 8 + (int)(shapeHash % 3u);
+    int trunkHeight = HomeTreeTrunkHeight(spec->taxonId, shapeHash);
     int branchCount = 5 + (int)((shapeHash >> 5) % 2u);
     int baseReach = 2;
     int reachRange = 1;
     int leafRadius = 2;
     if (willow) {
-        trunkHeight = 6 + (int)(shapeHash % 2u);
         branchCount = 6 + (int)((shapeHash >> 5) % 2u);
         baseReach = 2;
         reachRange = 2;
         leafRadius = 1;
     } else if (birch) {
-        trunkHeight = 10 + (int)(shapeHash % 3u);
         branchCount = 5;
         baseReach = 1;
         reachRange = 2;
         leafRadius = 1;
     } else if (aspen) {
-        trunkHeight = 12 + (int)(shapeHash % 4u);
         branchCount = 6;
         baseReach = 1;
         reachRange = 2;
@@ -295,8 +308,7 @@ static bool EmitConifer(const HomeTreeShapeSpec *spec,
 {
     uint32_t shapeHash = spec->shapeHash;
     bool sparse = spec->taxonId == FLORA_TAXON_PINE;
-    int trunkHeight = sparse ? 12 + (int)(shapeHash % 4u) :
-        9 + (int)(shapeHash % 4u);
+    int trunkHeight = HomeTreeTrunkHeight(spec->taxonId, shapeHash);
     for (int y = spec->baseY; y < spec->baseY + trunkHeight; y++) {
         if (!EmitBlock(spec, emitter, context, spec->rootX, y, spec->rootZ,
                        spec->primaryBlock, true)) return false;
@@ -322,7 +334,7 @@ static bool EmitConifer(const HomeTreeShapeSpec *spec,
 bool HomeTreeShapeEmit(const HomeTreeShapeSpec *spec,
                        HomeTreeShapeEmitter emitter, void *context)
 {
-    if (!spec || !emitter || spec->taxonId < FLORA_TAXON_OAK ||
+    if (!spec || (!emitter && !spec->branch) || spec->taxonId < FLORA_TAXON_OAK ||
         spec->taxonId > FLORA_TAXON_WILLOW) return false;
     if (spec->taxonId == FLORA_TAXON_SPRUCE ||
         spec->taxonId == FLORA_TAXON_PINE) {

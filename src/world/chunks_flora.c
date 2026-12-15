@@ -2,6 +2,7 @@
 
 #include "world/flora_taxa.h"
 #include "world/home_tree_shape.h"
+#include "world/home_tree_wood.h"
 #include "world/surface_pose.h"
 
 #include <limits.h>
@@ -188,6 +189,8 @@ void FloraStructureOwnersBuild(
     const FloraStructureInstance *structures, int structureCount)
 {
     if (!owners) return;
+    for (int i = 0; i < MAX_CHUNK_FLORA_STRUCTURES; i++)
+        owners->hasWood[i] = owners->hasLeaves[i] = false;
     for (int lx = 0; lx < CHUNK_SIZE; lx++)
         for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
             for (int lz = 0; lz < CHUNK_SIZE; lz++)
@@ -238,6 +241,16 @@ void FloraStructureOwnersBuild(
             }
         }
     }
+    if (!cubeKey) return;
+    /* Resolve overlaps before deciding which parts survive this section. */
+    for (int x = 0; x < CHUNK_SIZE; x++)
+        for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++)
+            for (int z = 0; z < CHUNK_SIZE; z++) {
+                int i = owners->cells[x][y][z];
+                if (i < 0 || i >= MAX_CHUNK_FLORA_STRUCTURES) continue;
+                if (blocks[x][y][z] == structures[i].primaryBlock) owners->hasWood[i] = true;
+                if (blocks[x][y][z] == structures[i].accentBlock) owners->hasLeaves[i] = true;
+            }
 }
 
 bool ChunkFloraStructureOwnsBlock(
@@ -813,41 +826,26 @@ static void EmitTreeTier(ChunkMeshEmitter *emitter, SurfaceCubeChunkKey key,
 }
 
 static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key,
-                                 const FloraStructureInstance *trees, int count, Mesh *mesh)
+                                 const FloraStructureInstance *trees, int count,
+                                 const FloraStructureOwners *owners, Mesh *mesh)
 {
     ChunkMeshEmitter emitter = {.mesh = mesh, .dynamicCapacity = true};
     for (int i = 0; i < count && !emitter.failed; i++) {
+        if (owners && !owners->hasLeaves[i]) continue;
         const FloraStructureInstance *tree = &trees[i];
         if (!tree->cubeNative || tree->kind != FLORA_STRUCTURE_HOME_TREE ||
             !FloraTaxonIsTree(tree->taxonId)) continue;
         int base = tree->groundY + 1;
         int height = tree->maxY - tree->groundY;
         if (height <= 0 || base >= layerY + SURFACE_SECTION_HEIGHT || tree->maxY < layerY) continue;
-        bool conifer = tree->taxonId == FLORA_TAXON_SPRUCE || tree->taxonId == FLORA_TAXON_PINE;
-        int crown = base + height / (conifer ? 3 : 2);
-        // Both coarse levels share a model slot. Preserve the silhouette
-        // while an individual section switches between them.
-        const int divisor = 4;
-        int ru = (tree->maxU - tree->minU + 1) / divisor;
-        int rv = (tree->maxV - tree->minV + 1) / divisor;
-        if (ru < 1) ru = 1;
-        if (rv < 1) rv = 1;
-        int shoulder = tree->maxY - (conifer ? height / 4 : 1);
-        if (shoulder < crown) shoulder = crown;
-        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->primaryBlock,
-                     base, crown - 1, 0, 0);
-        if (conifer && (ru > 1 || rv > 1)) {
-            int lower = crown + (shoulder - crown) / 2;
+        HomeTreeTier tiers[3];
+        int n = HomeTreeCrown(tree->taxonId, tree->shapeHash, height,
+                              tree->maxU - tree->minU + 1, tree->maxV - tree->minV + 1, tiers);
+        for (int j = 0; j < n; j++) {
+            HomeTreeTier t = tiers[j];
             EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
-                         crown, lower, ru, rv);
-            crown = lower + 1;
-            if (ru > 1) ru--;
-            if (rv > 1) rv--;
+                         base + t.bottom, base + t.top, t.halfU, t.halfV);
         }
-        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
-                     crown, shoulder, ru, rv);
-        EmitTreeTier(&emitter, key, layerY, tree->rootAddress, tree->accentBlock,
-                     shoulder + 1, tree->maxY, ru / 2, rv / 2);
     }
     if (emitter.failed || !emitter.vertexIndex) {
         FreeMeshData(mesh);
@@ -860,7 +858,7 @@ static bool BuildCubeTreeProxies(int layerY, SurfaceCubeChunkKey key,
 
 bool BuildChunkLodFloraMeshData(
     int layerY, int chunkX, int chunkZ, ChunkLodLevel lod,
-    const SurfaceCubeChunkKey *cubeKey,
+    const SurfaceCubeChunkKey *cubeKey, const FloraStructureOwners *owners,
     const FloraStructureInstance *structures, int structureCount,
     const int faces[6][3], const SurfaceBoundarySnapshot *boundary,
     Mesh *outMesh)
@@ -870,7 +868,7 @@ bool BuildChunkLodFloraMeshData(
         return false;
     }
 
-    if (cubeKey) return BuildCubeTreeProxies(layerY, *cubeKey, structures, structureCount, outMesh);
+    if (cubeKey) return BuildCubeTreeProxies(layerY, *cubeKey, structures, structureCount, owners, outMesh);
 
     unsigned short proxyBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
                               [CHUNK_SIZE] = { 0 };
@@ -1055,6 +1053,10 @@ bool BuildChunkFloraMeshDataFromSnapshot(
                     unsigned short block = blocks[lx][y][lz];
                     if (owners->cells[lx][y][lz] != structureIndex) continue;
                     if (block == (unsigned short)BLOCK_AIR) continue;
+                    /* Native wood is appended once, after cube projection. */
+                    if (structures[structureIndex].cubeNative &&
+                        structures[structureIndex].kind == FLORA_STRUCTURE_HOME_TREE &&
+                        block == structures[structureIndex].primaryBlock) continue;
                     instanceBlocks[lx][y][lz] = block;
                     hasBlocks = true;
                 }

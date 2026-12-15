@@ -236,8 +236,37 @@ static void Boundaries(void)
     SubvoxelDestroy(v);
 }
 
+static bool Quad(void *ctx, SubvoxelPos p, SubvoxelPos n, uint16_t material, int width, int height)
+{
+    int *count = ctx;
+    if (!ctx) return true;
+    assert(material == BLOCK_STONE && width == 8 && height == 8);
+    if (n.x) assert(p.x == (n.x > 0 ? 7 : -8));
+    (*count)++;
+    return true;
+}
+
+static void MergedFaces(void)
+{
+    SubvoxelVolume *v = SubvoxelCreate(NULL, NULL);
+    SubvoxelBox pair = {{-8, 0, 0}, {8, 8, 8}};
+    SubvoxelShape box = {SUBVOXEL_BOX, {BLOCK_STONE, 1}, .geometry.box = pair};
+    assert(v && SubvoxelApply(v, pair, &box, 1));
+    int count = 0;
+    assert(SubvoxelVisitTileQuads(v, Quad, &count) && count == 10);
+    SubvoxelDestroy(v);
+
+    for (int i = 0; i < 2; i++) {
+        v = SubvoxelCreate(NULL, NULL);
+        assert(SubvoxelSet(v, (SubvoxelPos){i ? INT_MIN : INT_MAX, 0, 0}, paint));
+        assert(!SubvoxelVisitTileQuads(v, Quad, NULL));
+        SubvoxelDestroy(v);
+    }
+}
+
 int main(void)
 {
+    MergedFaces();
     Split();
     Samples();
     ThinBranch();

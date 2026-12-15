@@ -22,6 +22,8 @@ metadata:
 
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
 
+`make test-one TEST=test_home_tree_wood` 检查母星六种天然树在面中心、边和角的树干宽度、跨面枝条、命中及切口。运行 `python3 tests/test_home_tree_wood_e2e.py` 核对松湾砍伐、库存、残桩、远景覆盖和读档后的切口。
+
 `make test-one TEST=test_subvoxel` 对比整片和逐格生成的树干、带孔岩石与窗墙，检查接缝、归属、含水格拒写和单步撤销。`make test-one TEST=test_subvoxel_mesh` 检查球面投影、朝向和贴图。运行 `python3 tests/test_subvoxel_e2e.py` 核对三面角和面边的实机画面、孔洞和窗框投影。`make test-one TEST=test_subvoxel_scene` 检查射线、扫掠、撤销和坏档。`python3 tests/test_subvoxel_interaction_e2e.py` 检查真实点击、移动、切换星球和新进程读档。
 
 `test_micro_rock` 和 `test_micro_mesh` 分别验证样品几何和表面提取。运行 `python3 tests/test_micro_rock_e2e.py` 核对同一模拟帧内两条路径的覆盖、深度、法线与裂缝背景。

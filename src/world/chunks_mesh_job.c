@@ -45,11 +45,11 @@ void BuildMeshJobPayload(MeshJob *job)
         { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 }
     };
     bool exact = job->lod == CHUNK_LOD_EXACT;
+    FloraStructureOwners owners;
+    int layerY = job->sectionY * SURFACE_SECTION_HEIGHT;
+    FloraStructureOwnersBuild(&owners, job->blocks, layerY, job->cx, job->cz,
+        job->cubeGrid ? &job->cubeKey : NULL, job->floraStructures, job->floraStructureCount);
     if (exact) {
-        int layerY = job->sectionY * SURFACE_SECTION_HEIGHT;
-        FloraStructureOwners owners;
-        FloraStructureOwnersBuild(&owners, job->blocks, layerY, job->cx, job->cz,
-            job->cubeGrid ? &job->cubeKey : NULL, job->floraStructures, job->floraStructureCount);
         unsigned short terrain[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
         CopyBlocksWithoutFloraStructureOwners(terrain, job->blocks, &owners);
         ChunkMeshBuildRequest request = {
@@ -77,11 +77,7 @@ void BuildMeshJobPayload(MeshJob *job)
     } else {
         unsigned short lodBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
                                 [CHUNK_SIZE];
-        CopyBlocksWithoutFloraStructures(
-            lodBlocks, job->blocks,
-            job->sectionY * SURFACE_SECTION_HEIGHT,
-            job->cx, job->cz, job->cubeGrid ? &job->cubeKey : NULL,
-            job->floraStructures, job->floraStructureCount);
+        CopyBlocksWithoutFloraStructureOwners(lodBlocks, job->blocks, &owners);
         job->hasMesh = BuildChunkLodHeightfieldMeshData(
             lodBlocks, job->cx, job->cz, job->lod,
             &job->boundary, &job->mesh);
@@ -91,7 +87,7 @@ void BuildMeshJobPayload(MeshJob *job)
         job->hasLodFloraMesh = BuildChunkLodFloraMeshData(
             job->sectionY * SURFACE_SECTION_HEIGHT,
             job->cx, job->cz, job->lod,
-            job->cubeGrid ? &job->cubeKey : NULL,
+            job->cubeGrid ? &job->cubeKey : NULL, &owners,
             job->floraStructures, job->floraStructureCount,
             faces, &job->boundary, &job->lodFloraMesh);
     }
@@ -103,6 +99,11 @@ void BuildMeshJobPayload(MeshJob *job)
         if (exact && !job->hasWaterMesh && !job->hasFloraMesh)
             job->buriedEdges = BuriedEdges(&job->mesh, job->cx, job->cz);
         if (job->hasMesh) CurveCubeMeshData(&job->mesh, job->cubeKey, job->sectionY);
+        if (job->floraStructureCount && AppendHomeTreeWood(&job->mesh, job->cubeKey, job->sectionY,
+                job->blocks, job->floraStructures, job->floraStructureCount, &owners)) {
+            job->hasMesh = true;
+            job->buriedEdges = 0;
+        }
         if (job->hasWaterMesh) CurveCubeMeshData(&job->waterMesh, job->cubeKey, job->sectionY);
         if (job->hasFloraMesh) CurveCubeMeshData(&job->floraMesh, job->cubeKey, job->sectionY);
         if (job->hasLodFloraMesh) CurveCubeMeshData(&job->lodFloraMesh, job->cubeKey, job->sectionY);
@@ -192,13 +193,12 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
         &boundary, chunk->cx, chunk->cz, section->sectionY);
     unsigned short lodBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT]
                             [CHUNK_SIZE];
-    if (lod != CHUNK_LOD_EXACT) {
-        CopyBlocksWithoutFloraStructures(
-            lodBlocks, section->blocks,
-            section->sectionY * SURFACE_SECTION_HEIGHT,
-            chunk->cx, chunk->cz, chunk->cubeGrid ? &chunk->cubeKey : NULL,
-            chunk->floraStructures, chunk->floraStructureCount);
-    }
+    FloraStructureOwners owners;
+    FloraStructureOwnersBuild(&owners, section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
+        chunk->cx, chunk->cz, chunk->cubeGrid ? &chunk->cubeKey : NULL,
+        chunk->floraStructures, chunk->floraStructureCount);
+    if (lod != CHUNK_LOD_EXACT)
+        CopyBlocksWithoutFloraStructureOwners(lodBlocks, section->blocks, &owners);
     bool hasSolid = lod == CHUNK_LOD_EXACT
         ? BuildChunkSurfaceSolidMeshData(
               section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
@@ -226,12 +226,6 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
               (const unsigned char (*)[SURFACE_SECTION_HEIGHT][CHUNK_SIZE])
                   section->waterVolumes,
               chunk->cx, chunk->cz, lod, &boundary, &waterMesh);
-    FloraStructureOwners owners;
-    if (lod == CHUNK_LOD_EXACT) {
-        FloraStructureOwnersBuild(&owners, section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
-            chunk->cx, chunk->cz, chunk->cubeGrid ? &chunk->cubeKey : NULL,
-            chunk->floraStructures, chunk->floraStructureCount);
-    }
     bool hasFlora = lod == CHUNK_LOD_EXACT &&
         BuildChunkFloraMeshDataFromSnapshot(
             section->blocks, section->sectionY * SURFACE_SECTION_HEIGHT,
@@ -244,7 +238,7 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
         BuildChunkLodFloraMeshData(
             section->sectionY * SURFACE_SECTION_HEIGHT,
             chunk->cx, chunk->cz, lod,
-            chunk->cubeGrid ? &chunk->cubeKey : NULL,
+            chunk->cubeGrid ? &chunk->cubeKey : NULL, &owners,
             chunk->floraStructures, chunk->floraStructureCount,
             faces, &boundary, &lodFloraMesh);
 
@@ -256,6 +250,12 @@ void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section)
             section->buriedEdges = hasWater || hasFlora ? 0 :
                 BuriedEdges(&solidMesh, chunk->cx, chunk->cz);
         if (hasSolid) CurveCubeMeshData(&solidMesh, chunk->cubeKey, section->sectionY);
+        if (chunk->floraStructureCount && AppendHomeTreeWood(&solidMesh, chunk->cubeKey, section->sectionY,
+                section->blocks, chunk->floraStructures, chunk->floraStructureCount,
+                &owners)) {
+            hasSolid = true;
+            section->buriedEdges = 0;
+        }
         if (hasWater) CurveCubeMeshData(&waterMesh, chunk->cubeKey, section->sectionY);
         if (hasFlora) CurveCubeMeshData(&floraMesh, chunk->cubeKey, section->sectionY);
         if (hasLodFlora) CurveCubeMeshData(&lodFloraMesh, chunk->cubeKey, section->sectionY);

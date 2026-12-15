@@ -48,7 +48,8 @@ void GameRenderInteractionGuides(GameRuntime *game,
     bool cubeCells = GameCubeCellGuidesActive();
     if (frame->hit.hit) {
         if (frame->hit.fine.revision) {
-            SubvoxelGalleryGuide(game->camera.position, frame->hit.fine);
+            SubvoxelGalleryGuide(game->camera.position, frame->hit.fine,
+                                 frame->hit.hasAddress ? &frame->hit.treeRoot : NULL);
         } else if (frame->hitParkedShip && !frame->hitShip.legacy) {
             Vector3 center = {
                 frame->hitShip.coreX + 1.0f,
