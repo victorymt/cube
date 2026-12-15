@@ -90,6 +90,8 @@ typedef struct ChunkRenderCoverageStats {
     unsigned admitted;
     bool saturated;
     ChunkLodStats lod;
+    uint64_t liveRequested, liveLocal, liveBackup, liveHeld;
+    uint64_t liveChanges, liveMissing, liveDuplicates;
     uint64_t mainAdmissionCulledColumns;
     uint64_t mainDistanceCulledColumns;
     uint64_t mainCandidateSections;
@@ -310,6 +312,9 @@ int ChunksStartedWorkerCount(void);
 int ChunksActiveWorkerCount(void);
 void ProcessFinishedChunkJobs(void);
 void ProcessFinishedMeshJobs(double uploadBudgetMs);
+// Debug replay only. Rebuild a visible section and hold its completed upload.
+bool ChunksDebugDelayUpload(Chunk *chunk, int frames);
+bool ChunksDebugUploadHeld(SurfaceCubeChunkKey key);
 int GetActiveChunkCount(void);
 typedef struct ChunkTopologyCounts {
     int legacy;

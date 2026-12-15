@@ -341,6 +341,7 @@ bool BuildChunkLodWaterHeightfieldMeshData(
 int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
                      uint32_t seed, const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
                      const unsigned char *volumes, const SurfaceBoundarySnapshot *boundary);
+void CopyMeshJobCells(MeshJob *job, const ChunkSection *section);
 void BuildMeshJobPayload(MeshJob *job);
 bool BuildChunkSurfaceWaterMeshDataWithSnapshot(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
@@ -372,6 +373,9 @@ bool BuildChunkLodFloraMeshData(
 bool BuildChunkMeshData(const ChunkMeshBuildRequest *request, Mesh *outMesh);
 void CaptureSurfaceBoundary(SurfaceBoundarySnapshot *snapshot,
                             int chunkX, int chunkZ, int sectionY);
+typedef const Chunk *(*CubeBoundaryLookup)(SurfaceCubeChunkKey key);
+void CaptureCubeBoundaryFrom(SurfaceBoundarySnapshot *snapshot, SurfaceCubeChunkKey key,
+                             int sectionY, ChunkLodLevel lod, CubeBoundaryLookup lookup);
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
                           SurfaceCubeChunkKey key, int sectionY, ChunkLodLevel lod);
 void CurveCubeMeshData(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY);

@@ -111,6 +111,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_VIEW_DISTANCE,
     DEBUG_CONTROL_COMMAND_RENDER_PICK,
     DEBUG_CONTROL_COMMAND_RENDER_DEBUG,
+    DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY,
     DEBUG_CONTROL_COMMAND_RENDER_ROCK,
     DEBUG_CONTROL_COMMAND_EVOLUTION_INSPECT,
     DEBUG_CONTROL_COMMAND_EVOLUTION_FOCUS,
@@ -212,6 +213,7 @@ typedef struct DebugControl {
     unsigned floraNearbyRadius;
     int renderPickX;
     int renderPickY;
+    int lodDelayFrames;
     RenderDebugMode renderDebugMode;
     RockExperiment rock;
     int streamAuditX;

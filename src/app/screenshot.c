@@ -768,6 +768,13 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.windmill.hub=%.4f,%.4f,%.4f\n", mill->hub.x, mill->hub.y, mill->hub.z);
     REPORT_LINE("render.windmill.angle=%.7f\n", mill->angle);
     REPORT_LINE("render.windmill.speed=%.7f\n", mill->speed);
+    REPORT_LINE("render.coverage.live_requested=%" PRIu64 "\n", info->coverage.render.liveRequested);
+    REPORT_LINE("render.coverage.live_local=%" PRIu64 "\n", info->coverage.render.liveLocal);
+    REPORT_LINE("render.coverage.live_backup=%" PRIu64 "\n", info->coverage.render.liveBackup);
+    REPORT_LINE("render.coverage.live_held=%" PRIu64 "\n", info->coverage.render.liveHeld);
+    REPORT_LINE("render.coverage.live_changes=%" PRIu64 "\n", info->coverage.render.liveChanges);
+    REPORT_LINE("render.coverage.live_missing=%" PRIu64 "\n", info->coverage.render.liveMissing);
+    REPORT_LINE("render.coverage.live_duplicates=%" PRIu64 "\n", info->coverage.render.liveDuplicates);
     REPORT_LINE("render.coverage.main_admission_culled_columns=%" PRIu64 "\n",
                 info->coverage.render.mainAdmissionCulledColumns);
     REPORT_LINE("render.coverage.main_distance_culled_columns=%" PRIu64 "\n",

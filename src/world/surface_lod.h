@@ -1,7 +1,7 @@
 #ifndef VOXELCRAFT_SURFACE_LOD_H
 #define VOXELCRAFT_SURFACE_LOD_H
 
-#include "world/surface_types.h"
+#include "world/surface_cube.h"
 #include "world/world_cell.h"
 
 // Frozen main-thread sample. Every run is [bottom, top). Air has a run too.
@@ -36,6 +36,13 @@ typedef struct SurfaceLodPatch {
     SurfaceAddress *roots;
     unsigned runCount, rootCount;
 } SurfaceLodPatch;
+
+struct Chunk;
+// Main-thread snapshot of the generated shell plus all edited sections.
+bool SurfaceLodSnapshot(SurfaceCubeChunkKey key, struct Chunk *out);
+bool SurfaceLodCanPublish(const struct Chunk *local, const struct Chunk *snapshot);
+bool SurfaceLodUpload(struct Chunk *snapshot,
+                      const struct Chunk *(*lookup)(SurfaceCubeChunkKey));
 
 // Origin and width must be chunk aligned and wholly inside one face.
 SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width);

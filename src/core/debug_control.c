@@ -1101,6 +1101,13 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
 {
     char modeName[32] = { 0 };
     char trailing = '\0';
+    int frames;
+    if (sscanf(line, "render lod delay %d %c", &frames, &trailing) == 1 &&
+        frames >= 0 && frames <= 36000) {
+        control->lodDelayFrames = frames;
+        return DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY;
+    }
+    if (!strncmp(line, "render lod", 10)) return DEBUG_CONTROL_COMMAND_INVALID;
     if (!strncmp(line, "render rock ", 12u)) return ParseRockExperiment(control, line);
     if (sscanf(line, "render debug %31s %c", modeName, &trailing) == 1) {
         RenderDebugMode mode = RENDER_DEBUG_MODE_FINAL;

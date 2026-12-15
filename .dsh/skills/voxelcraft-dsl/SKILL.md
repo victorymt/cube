@@ -138,3 +138,7 @@ Cube hit diagnostics expose both local display coordinates and the authoritative
 `target.address.*` / `render.pick.address.*` cell fields. Keep those address
 fields in the runtime namespace when testing block destruction, because local
 map integers are not a one-to-one representation of every cube cell.
+
+For Homeworld streaming replays use `render lod delay 45` in `final` mode.
+Wait for `render.coverage.live_held == 1` before capturing a delayed upload.
+Wait for zero to capture recovery. `render lod delay 0` ends the hold early.

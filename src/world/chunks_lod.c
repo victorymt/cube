@@ -169,6 +169,8 @@ const Model *ChunksSectionWaterModel(const Chunk *chunk,
     if (!chunk || !section) return NULL;
     ChunkLodLevel active = ChunkLodSanitize(chunk->activeLod);
     if (active == CHUNK_LOD_EXACT) {
+        if (ChunkSectionLodReady(section, active))
+            return section->hasWaterModel ? &section->waterModel : NULL;
         if (section->hasWaterModel) return &section->waterModel;
         return section->hasLodWaterModel ? &section->lodWaterModel : NULL;
     }

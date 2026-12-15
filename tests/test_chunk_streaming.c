@@ -726,6 +726,9 @@ static void TestChunkLodRenderModelUsesActiveLevelAndFallbacks(void)
     section.lodWaterModel = (Model){ 0 };
     assert(ChunksSectionWaterModel(&chunk, &section) ==
            &section.lodWaterModel);
+    section.exactModelReady = true;
+    assert(ChunksSectionWaterModel(&chunk, &section) == NULL);
+    section.exactModelReady = false;
     section.hasWaterModel = true;
     section.waterModel = (Model){ 0 };
     assert(ChunksSectionWaterModel(&chunk, &section) ==

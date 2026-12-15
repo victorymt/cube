@@ -170,3 +170,7 @@ V30 persistence routes:
 - `scripts/run-scene.sh volcano_water_contact` checks two Homeworld basins,
   evaporation, saved heat and final collision height. The screenshots show the
   vents. Use the DSL assertions for the water and energy balances.
+- For a normal Homeworld handoff, replay `docs/visual/pine-bay-lod-live.dsl`.
+  Check `render.coverage.live_held` in the screenshot reports. On a published
+  frame the local and backup counts sum to `render.coverage.live_requested`.
+  Inspect the images separately for cracks and shoreline shifts.

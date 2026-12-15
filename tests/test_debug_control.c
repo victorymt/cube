@@ -816,6 +816,13 @@ int main(void)
     for (unsigned i = 0; i < sizeof(invalidPick) / sizeof(invalidPick[0]); i++)
         assert(DebugControlParseText(&geology, invalidPick[i]) ==
                DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render lod delay 120") ==
+           DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY && geology.lodDelayFrames == 120);
+    assert(DebugControlParseText(&geology, "render lod delay 0") ==
+           DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY && geology.lodDelayFrames == 0);
+    assert(DebugControlParseText(&geology, "render lod delay -1") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render lod delay 36001") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render lod delay 3 extra") == DEBUG_CONTROL_COMMAND_INVALID);
     const struct {
         const char *command;
         RenderDebugMode mode;

@@ -528,21 +528,7 @@ static void PrepareMeshJob(MeshJob *job, const Chunk *chunk,
                            const ChunkSection *section, ChunkLodLevel lod,
                            bool priority)
 {
-    memcpy(job->blocks, section->blocks, sizeof(job->blocks));
-    if (section->waterVolumes) {
-        memcpy(job->waterVolumes, section->waterVolumes,
-               sizeof(job->waterVolumes));
-    } else {
-        for (int lx = 0; lx < CHUNK_SIZE; lx++) {
-            for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++) {
-                for (int lz = 0; lz < CHUNK_SIZE; lz++) {
-                    job->waterVolumes[lx][y][lz] =
-                        section->blocks[lx][y][lz] == BLOCK_WATER
-                            ? (unsigned char)WATER_VOLUME_CAPACITY : 0u;
-                }
-            }
-        }
-    }
+    CopyMeshJobCells(job, section);
     if (chunk->cubeGrid) CaptureCubeBoundary(&job->boundary, chunk->cubeKey, section->sectionY, lod);
     else CaptureSurfaceBoundary(
         &job->boundary, chunk->cx, chunk->cz, section->sectionY);
@@ -697,8 +683,42 @@ bool DeferCubeLodUpload(const MeshJob *job, const struct CubeCoverageStatus *cov
            spentMs >= (coverage->saturated ? 0.200 : 0.065);
 }
 
+static struct {
+    SurfaceCubeChunkKey key;
+    uint64_t world;
+    uint32_t incarnation;
+    int sectionY, frames;
+    bool held;
+} uploadDelay;
+
+bool ChunksDebugDelayUpload(Chunk *chunk, int frames)
+{
+    uploadDelay.frames = 0;
+    uploadDelay.held = false;
+    if (!chunk || frames <= 0) return false;
+    for (int i = chunk->sectionCount - 1; i >= 0; i--) {
+        ChunkSection *section = chunk->sections[i];
+        if (!section->hasModel && !section->hasWaterModel && !section->hasFloraModel) continue;
+        uploadDelay.key = chunk->cubeKey;
+        uploadDelay.world = chunk->cubeWorldGeneration;
+        uploadDelay.incarnation = chunk->generation;
+        uploadDelay.sectionY = section->sectionY;
+        uploadDelay.frames = frames;
+        MarkSectionDirty(section);
+        return true;
+    }
+    return false;
+}
+
+bool ChunksDebugUploadHeld(SurfaceCubeChunkKey key)
+{
+    return uploadDelay.held && SurfaceCubeChunkKeyEqual(key, uploadDelay.key);
+}
+
 void ProcessFinishedMeshJobs(double uploadBudgetMs)
 {
+    MeshJob *held = NULL;
+    uploadDelay.held = false;
     int uploaded = 0;
     double startedMs = ChunkNowMs();
     if (!isfinite(uploadBudgetMs) || uploadBudgetMs < 0.0) {
@@ -713,6 +733,15 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
         if (!job) {
             pthread_mutex_unlock(&genMutex);
             break;
+        }
+        // Keep just this completion aside until the end of the pass. Requeueing
+        // immediately would starve other uploads in the same priority lane.
+        if (!held && uploadDelay.frames > 0 && job->cubeGrid && job->lod == CHUNK_LOD_EXACT &&
+            job->cubeWorldGeneration == uploadDelay.world && job->chunkGeneration == uploadDelay.incarnation &&
+            job->sectionY == uploadDelay.sectionY && SurfaceCubeChunkKeyEqual(job->cubeKey, uploadDelay.key)) {
+            held = job;
+            pthread_mutex_unlock(&genMutex);
+            continue;
         }
         bool deferCoarse = DeferCubeLodUpload(job, footprint, spentMs);
         if (uploaded > 0 && (deferCoarse || ChunkNowMs() - startedMs >= uploadBudgetMs)) {
@@ -744,6 +773,16 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
         }
         pthread_mutex_unlock(&genMutex);
         uploaded++;
+    }
+    if (held) {
+        pthread_mutex_lock(&genMutex);
+        held->running = false;
+        held->completionQueued = ChunkTaskQueuePush(&meshDoneQueue, MeshQueueLane(held),
+            (int)(held - meshJobs), held->queueSequence);
+        uploadDelay.held = held->completionQueued;
+        pthread_mutex_unlock(&genMutex);
+        if (!uploadDelay.held) UploadMeshJob(held);
+        uploadDelay.frames--;
     }
 }
 

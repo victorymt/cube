@@ -795,6 +795,11 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.target_exact`, `render.coverage.target_half`, `render.coverage.target_quarter` | number | Target-LOD histogram copied at render-frame start |
 | `render.coverage.active_exact`, `render.coverage.active_half`, `render.coverage.active_quarter` | number | Active-LOD histogram copied at render-frame start |
 | `render.coverage.target_missing_sections` | number | Loaded materialized sections missing target-LOD readiness at render-frame start |
+| `render.coverage.live_requested` | number | Columns in the rolling Homeworld window before frustum culling, zero outside this pass |
+| `render.coverage.live_local`, `render.coverage.live_backup` | number | Columns assigned to resident exact models and to same-source replacement models |
+| `render.coverage.live_changes` | number | Columns present in consecutive frames whose source changed |
+| `render.coverage.live_missing`, `render.coverage.live_duplicates` | number | Failed snapshots or uploads and repeated source keys. Either discards the whole candidate list |
+| `render.coverage.live_held` | number | Columns drawn from backup while a completed local upload is deliberately held |
 | `render.coverage.main_admission_culled_columns` | number | Loaded cube columns rejected because they were outside the consumed admission set |
 | `render.coverage.main_distance_culled_columns` | number | Admitted columns rejected by the main pass physical distance |
 | `render.coverage.main_candidate_sections`, `render.coverage.main_frustum_culled_sections` | number | Main-pass sections entering frustum testing and those culled by it |
@@ -933,6 +938,7 @@ water debug through on|off
 view first|third
 view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
+render lod delay FRAMES
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
@@ -975,6 +981,17 @@ chunks so geometry outside the active draw range is still distinguishable from
 a screen-space-only artifact. This is a world-cell raycast, not a framebuffer
 depth read: if a visible mesh reports a miss, its rendered geometry is not backed
 by a readable cell on that camera ray.
+`render lod delay FRAMES` exercises the normal Homeworld `final` pass. A value
+from 1 through 36000 requests a rebuild on one ready exact column beyond 30
+blocks and holds one completed section for that many upload passes. Other
+uploads proceed. Zero cancels the hold. Use `wait until render.coverage.live_held == 1 timeout 300`
+to capture the delayed frame and wait for zero to check release. The
+[flight replay](visual/pine-bay-lod-live.dsl) exercises both transitions.
+The window covers a radius of 12 chunks on varied Homeworld terrain. Local
+view distance controls which resident columns may take over. Only published
+windows have `live_local + live_backup == live_requested > 0`. These are
+ownership counts before visibility tests. They do not measure pixel coverage.
+
 `render debug MODE` selects a world-surface diagnostic view for subsequent
 frames. `final` restores the normal exposure/fog pipeline and `off` is its alias.
 `albedo` shows texture times vertex color, `normal` shows geometric normal

@@ -159,3 +159,19 @@ proxies. Exact models also own flora animation buffers. The main thread can
 hold both sets during a transition. Once every section has the requested
 revision, it releases the other set, including after a reversal. Returning
 requires new meshes. A stale worker result cannot restore an old set.
+
+### Render ownership during a Homeworld handoff
+
+The varied Homeworld final pass keeps a rolling window independent of resident
+LOD targets. Each replacement uses a generated column with replayed edits and
+a snapshot of the neighboring cells. Store the revisions of the actual halo
+keys accessed during mesh construction. An edit can change a neighbor's
+exposed faces even if its own cells are unchanged.
+
+At frame start choose the resident column only when its exact sections, GPU
+buffers and neighboring columns are available. Valid empty sections need no
+buffers. Shadow, opaque and transparent submission use the same decision.
+The old coarse meshes remain available to other views. The diagnostic upload
+hold removes one completion for the duration of an upload pass and puts it
+back afterwards so other jobs can progress. The normal generation and stamp
+checks still apply when the job is released.

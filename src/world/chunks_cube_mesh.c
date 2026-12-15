@@ -86,6 +86,12 @@ static void CopyBoundarySpan(SurfaceBoundarySnapshot *snapshot,
 void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
                           SurfaceCubeChunkKey key, int sectionY, ChunkLodLevel lod)
 {
+    CaptureCubeBoundaryFrom(snapshot, key, sectionY, lod, NULL);
+}
+
+void CaptureCubeBoundaryFrom(SurfaceBoundarySnapshot *snapshot, SurfaceCubeChunkKey key,
+                             int sectionY, ChunkLodLevel lod, CubeBoundaryLookup lookup)
+{
     bool coarse = lod != CHUNK_LOD_EXACT;
     memset(snapshot, 0, sizeof(*snapshot));
     if (!SurfaceCubeChunkKeyIsValid(key)) return;
@@ -105,7 +111,7 @@ void CaptureCubeBoundary(SurfaceBoundarySnapshot *snapshot,
             !SurfaceCubeCellNeighbor(cell, vertical, &cell, NULL)) continue;
         SurfaceCubeChunkKey neighborKey;
         if (!SurfaceCubeChunkAt(cell, &neighborKey)) continue;
-        const Chunk *neighbor = FindCubeChunk(neighborKey);
+        const Chunk *neighbor = lookup ? lookup(neighborKey) : FindCubeChunk(neighborKey);
         if (!neighbor || neighbor->cubeWorldGeneration != WorldCurrentGeneration()) continue;
         int lx = cell.u % CHUNK_SIZE, lz = cell.v % CHUNK_SIZE;
         CopyBoundarySpan(snapshot, x+1, z+1, neighbor, lx, lz, sectionY-1,

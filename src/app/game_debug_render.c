@@ -1,3 +1,4 @@
+#include "presentation/render_lod_live.h"
 #include "app/game_debug_render.h"
 
 #include "app/game_runtime.h"
@@ -182,6 +183,12 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
         RenderPick(game);
         return true;
     }
+    if (command == DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY) {
+        DelayLiveLod(game->debugControl.lodDelayFrames);
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL render lod delay ok frames=%d\n",
+                          game->debugControl.lodDelayFrames);
+        return true;
+    }
     if (command == DEBUG_CONTROL_COMMAND_RENDER_ROCK) {
         if (!MicroRockConfigure(game->debugControl.rock)) {
             RenderCommandError(game, "rock_experiment_unavailable");
@@ -234,6 +241,90 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
                                DebugDslValue *outValue)
 {
     if (!game || !name || !outValue) return false;
+    if (strncmp(name, "render.coverage.", 16u) == 0) {
+        ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
+        const char *field = name + 16u;
+#define RENDER_COVERAGE_NUMBER(fieldName, fieldValue) \
+        if (strcmp(field, fieldName) == 0) \
+            return RenderDslNumber(outValue, (fieldValue))
+        if (strcmp(field, "saturated") == 0)
+            return RenderDslBool(outValue, coverage.saturated);
+        RENDER_COVERAGE_NUMBER("live_requested", coverage.liveRequested);
+        RENDER_COVERAGE_NUMBER("live_local", coverage.liveLocal);
+        RENDER_COVERAGE_NUMBER("live_backup", coverage.liveBackup);
+        RENDER_COVERAGE_NUMBER("live_held", coverage.liveHeld);
+        RENDER_COVERAGE_NUMBER("live_changes", coverage.liveChanges);
+        RENDER_COVERAGE_NUMBER("live_missing", coverage.liveMissing);
+        RENDER_COVERAGE_NUMBER("live_duplicates", coverage.liveDuplicates);
+        RENDER_COVERAGE_NUMBER("frame_sequence", coverage.frameSequence);
+        RENDER_COVERAGE_NUMBER("observation_sequence",
+                               coverage.observationSequence);
+        RENDER_COVERAGE_NUMBER("requested", coverage.requested);
+        RENDER_COVERAGE_NUMBER("admitted", coverage.admitted);
+        RENDER_COVERAGE_NUMBER("target_exact",
+                               coverage.lod.targetChunks[CHUNK_LOD_EXACT]);
+        RENDER_COVERAGE_NUMBER("target_half",
+                               coverage.lod.targetChunks[CHUNK_LOD_HALF]);
+        RENDER_COVERAGE_NUMBER("target_quarter",
+                               coverage.lod.targetChunks[CHUNK_LOD_QUARTER]);
+        RENDER_COVERAGE_NUMBER("active_exact",
+                               coverage.lod.activeChunks[CHUNK_LOD_EXACT]);
+        RENDER_COVERAGE_NUMBER("active_half",
+                               coverage.lod.activeChunks[CHUNK_LOD_HALF]);
+        RENDER_COVERAGE_NUMBER("active_quarter",
+                               coverage.lod.activeChunks[CHUNK_LOD_QUARTER]);
+        RENDER_COVERAGE_NUMBER("target_missing_sections",
+                               coverage.lod.targetMissingSections);
+        RENDER_COVERAGE_NUMBER("main_admission_culled_columns",
+                               coverage.mainAdmissionCulledColumns);
+        RENDER_COVERAGE_NUMBER("main_distance_culled_columns",
+                               coverage.mainDistanceCulledColumns);
+        RENDER_COVERAGE_NUMBER("main_candidate_sections",
+                               coverage.mainCandidateSections);
+        RENDER_COVERAGE_NUMBER("main_frustum_culled_sections",
+                               coverage.mainFrustumCulledSections);
+        RENDER_COVERAGE_NUMBER("main_visible_sections",
+                               coverage.mainVisibleSections);
+        RENDER_COVERAGE_NUMBER("main_target_lod_missing_sections",
+                               coverage.mainTargetLodMissingSections);
+        RENDER_COVERAGE_NUMBER("main_drawn_sections",
+                               coverage.mainDrawnSections);
+        RENDER_COVERAGE_NUMBER("main_solid_draws", coverage.mainSolidDraws);
+        RENDER_COVERAGE_NUMBER("main_water_draws", coverage.mainWaterDraws);
+        RENDER_COVERAGE_NUMBER("main_flora_draws", coverage.mainFloraDraws);
+        RENDER_COVERAGE_NUMBER("main_solid_triangles",
+                               coverage.mainSolidTriangles);
+        RENDER_COVERAGE_NUMBER("main_water_triangles",
+                               coverage.mainWaterTriangles);
+        RENDER_COVERAGE_NUMBER("main_flora_triangles",
+                               coverage.mainFloraTriangles);
+        RENDER_COVERAGE_NUMBER("shadow_admission_culled_columns",
+                               coverage.shadowAdmissionCulledColumns);
+        RENDER_COVERAGE_NUMBER("shadow_distance_culled_columns",
+                               coverage.shadowDistanceCulledColumns);
+        RENDER_COVERAGE_NUMBER("shadow_candidate_sections",
+                               coverage.shadowCandidateSections);
+        RENDER_COVERAGE_NUMBER("shadow_frustum_culled_sections",
+                               coverage.shadowFrustumCulledSections);
+        RENDER_COVERAGE_NUMBER("shadow_visible_sections",
+                               coverage.shadowVisibleSections);
+        RENDER_COVERAGE_NUMBER("shadow_target_lod_missing_sections",
+                               coverage.shadowTargetLodMissingSections);
+        RENDER_COVERAGE_NUMBER("shadow_drawn_sections",
+                               coverage.shadowDrawnSections);
+        RENDER_COVERAGE_NUMBER("shadow_solid_draws", coverage.shadowSolidDraws);
+        RENDER_COVERAGE_NUMBER("shadow_water_draws", coverage.shadowWaterDraws);
+        RENDER_COVERAGE_NUMBER("shadow_flora_draws", coverage.shadowFloraDraws);
+        RENDER_COVERAGE_NUMBER("shadow_solid_triangles",
+                               coverage.shadowSolidTriangles);
+        RENDER_COVERAGE_NUMBER("shadow_water_triangles",
+                               coverage.shadowWaterTriangles);
+        RENDER_COVERAGE_NUMBER("shadow_flora_triangles",
+                               coverage.shadowFloraTriangles);
+#undef RENDER_COVERAGE_NUMBER
+        return false;
+    }
+
     if (strcmp(name, "render.debug_mode") == 0) {
         return RenderDslString(outValue,
                                RenderDebugModeName(WorldRendererDebugMode()));

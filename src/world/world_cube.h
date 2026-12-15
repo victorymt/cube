@@ -22,6 +22,7 @@ bool WorldCubeCellAt(WorldBlockAddress address, WorldCell *outCell);
 bool WorldCubeGetEdit(WorldBlockAddress address, BlockType *outType);
 bool WorldCubeGetEditCell(WorldBlockAddress address, WorldCell *outCell);
 unsigned WorldCubeEditCount(void);
+uint64_t WorldCubeColumnRevision(SurfaceCubeChunkKey key);
 bool WorldCubeEditAt(unsigned index, WorldBlockAddress *outAddress, BlockType *outType);
 bool WorldCubeCellEditAt(unsigned index, WorldBlockAddress *outAddress,
                          WorldCell *outCell);

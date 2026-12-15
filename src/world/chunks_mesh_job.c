@@ -17,6 +17,25 @@ static unsigned char BuriedEdges(const Mesh *solid, int cx, int cz)
     return (unsigned char)edges;
 }
 
+void CopyMeshJobCells(MeshJob *job, const ChunkSection *section)
+{
+    memcpy(job->blocks, section->blocks, sizeof(job->blocks));
+    if (section->waterVolumes) {
+        memcpy(job->waterVolumes, section->waterVolumes,
+               sizeof(job->waterVolumes));
+    } else {
+        for (int lx = 0; lx < CHUNK_SIZE; lx++) {
+            for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++) {
+                for (int lz = 0; lz < CHUNK_SIZE; lz++) {
+                    job->waterVolumes[lx][y][lz] =
+                        section->blocks[lx][y][lz] == BLOCK_WATER
+                            ? (unsigned char)WATER_VOLUME_CAPACITY : 0u;
+                }
+            }
+        }
+    }
+}
+
 void BuildMeshJobPayload(MeshJob *job)
 {
     if (!job) return;

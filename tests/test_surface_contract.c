@@ -550,6 +550,29 @@ static void TestLodSnapshot(const SurfaceContract *contract)
             }
         }
     }
+    Chunk backup = {0};
+    assert(SurfaceLodSnapshot(key, &backup));
+    source.loaded = true;
+    source.activeLod = source.targetLod = CHUNK_LOD_EXACT;
+    for (int i = 0; i < source.sectionCount; i++) {
+        source.sections[i]->exactModelReady = true;
+        source.sections[i]->exactModelStamp = source.sections[i]->dirtyStamp;
+    }
+    // A high edit absent from the local shell must keep the backup visible.
+    assert(!SurfaceLodCanPublish(&source, &backup));
+    assert(SurfaceLodCanPublish(&source, &source));
+    source.sections[0]->hasWaterModel = true;
+    assert(!SurfaceLodCanPublish(&source, &source));
+    source.sections[0]->hasWaterModel = false;
+    source.sections[0]->dirtyStamp++;
+    assert(!SurfaceLodCanPublish(&source, &source));
+    source.sections[0]->dirtyStamp--;
+    source.targetLod = CHUNK_LOD_HALF;
+    assert(!SurfaceLodCanPublish(&source, &source));
+    uint64_t version = WorldCubeColumnRevision(key);
+    assert(version && WorldCubeSetBlock(tower, BLOCK_STONE));
+    assert(WorldCubeColumnRevision(key) > version);
+    ChunkClearBlockStorage(&backup);
     ChunkClearBlockStorage(&source);
     SurfaceLodRelease(patch);
     WorldCubeClearEdits();

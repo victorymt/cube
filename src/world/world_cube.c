@@ -6,11 +6,13 @@ typedef struct CubeEdit {
     WorldBlockAddress address;
     WorldCell cell;
     unsigned nextInChunk;
+    uint64_t revision;
 } CubeEdit;
 
 static CubeEdit *edits;
 static unsigned *cellIndex, *chunkIndex;
 static unsigned count, capacity;
+static uint64_t editSequence;
 #ifdef CHUNKS_TESTING
 static bool failNextReserve;
 void WorldCubeTestFailNextReserve(void) { failNextReserve = true; }
@@ -158,9 +160,10 @@ bool WorldCubeSetCell(WorldBlockAddress address, WorldCell cell)
     if (cellIndex[slot]) edits[cellIndex[slot] - 1].cell = cell;
     else {
         unsigned bucket = ChunkSlot(Key(address), chunkIndex, edits, capacity * 2);
-        edits[count] = (CubeEdit){address, cell, chunkIndex[bucket]};
+        edits[count] = (CubeEdit){address, cell, chunkIndex[bucket], 0};
         cellIndex[slot] = chunkIndex[bucket] = ++count;
     }
+    edits[cellIndex[slot] - 1].revision = ++editSequence;
     if (resident) MarkGeneratedSectionAndNeighborsDirty(chunk, sectionY);
     return true;
 }
@@ -215,6 +218,15 @@ bool WorldCubeApplyEdits(Chunk *staging)
                                cell.v % CHUNK_SIZE, edit->cell)) return false;
     }
     return true;
+}
+
+uint64_t WorldCubeColumnRevision(SurfaceCubeChunkKey key)
+{
+    uint64_t revision = 0;
+    for (unsigned at = Head(key); at; at = edits[at - 1].nextInChunk) {
+        if (edits[at - 1].revision > revision) revision = edits[at - 1].revision;
+    }
+    return revision;
 }
 
 unsigned WorldCubeEditCount(void) { return count; }

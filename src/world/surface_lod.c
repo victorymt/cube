@@ -114,6 +114,41 @@ static bool ResolveEdits(const TerrainCubeContext *context, Chunk *chunk)
     return WorldCubeApplyEdits(chunk);
 }
 
+bool SurfaceLodSnapshot(SurfaceCubeChunkKey key, Chunk *out)
+{
+    const TerrainCubeContext *context = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+    return context && TerrainCubeContextGeneration(context) == WorldCurrentGeneration() &&
+           TerrainCubeGenerateChunk(context, key, out) && ResolveEdits(context, out);
+}
+
+static bool Uploaded(const Model *model)
+{
+    return model->meshCount && model->meshes && model->meshes[0].vboId &&
+           model->meshes[0].vboId[0];
+}
+
+bool SurfaceLodCanPublish(const Chunk *local, const Chunk *snapshot)
+{
+    if (!local || !local->loaded || !local->cubeGrid || !snapshot ||
+        local->cubeWorldGeneration != snapshot->cubeWorldGeneration ||
+        !SurfaceCubeChunkKeyEqual(local->cubeKey, snapshot->cubeKey) ||
+        local->activeLod != CHUNK_LOD_EXACT || local->targetLod != CHUNK_LOD_EXACT)
+        return false;
+    for (int i = 0; i < snapshot->sectionCount; i++) {
+        int sy = snapshot->sections[i]->sectionY;
+        if (!ChunkGetSectionConst(local, sy) && !ChunkTerrainSectionIsResolved(local, sy))
+            return false;
+    }
+    for (int i = 0; i < local->sectionCount; i++) {
+        const ChunkSection *s = local->sections[i];
+        if (!ChunkSectionLodReady(s, CHUNK_LOD_EXACT) ||
+            (s->hasModel && !Uploaded(&s->model)) ||
+            (s->hasWaterModel && !Uploaded(&s->waterModel)) ||
+            (s->hasFloraModel && !Uploaded(&s->floraModel))) return false;
+    }
+    return true;
+}
+
 SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width)
 {
     const TerrainCubeContext *context = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
@@ -133,8 +168,7 @@ SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width)
             SurfaceCubeChunkKey key = {origin.bodyId, origin.face,
                 (origin.u+x)/CHUNK_SIZE, (origin.v+z)/CHUNK_SIZE};
             Chunk staging = {0};
-            ok = TerrainCubeGenerateChunk(context, key, &staging) &&
-                 ResolveEdits(context, &staging) && Extract(patch, &staging, x, z);
+            ok = SurfaceLodSnapshot(key, &staging) && Extract(patch, &staging, x, z);
             ChunkClearBlockStorage(&staging);
         }
     }

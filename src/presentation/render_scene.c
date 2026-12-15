@@ -1,4 +1,5 @@
 #include "presentation/render_lod.h"
+#include "presentation/render_lod_live.h"
 #include "presentation/windmill.h"
 #include "presentation/render.h"
 #include "presentation/micro_rock.h"
@@ -31,13 +32,15 @@ static ChunkRenderCoverageStats worldFrameRenderCoverage;
 #define CACHED_SECTIONS_PER_COLUMN 16
 static SurfaceRenderItem surfaceItems[MAX_ACTIVE_CHUNKS][CACHED_SECTIONS_PER_COLUMN];
 static uint64_t surfaceFrame;
+static const LiveLodColumn *live;
+static int liveCount;
 
 static const SurfaceRenderItem *FrameItem(
     int slot, int index, const Chunk *chunk, Vector3 camera, int originX,
     int originZ, SurfaceRenderItem *scratch)
 {
     SurfaceRenderItem *item;
-    if (index < CACHED_SECTIONS_PER_COLUMN) item = &surfaceItems[slot][index];
+    if (slot >= 0 && index < CACHED_SECTIONS_PER_COLUMN) item = &surfaceItems[slot][index];
     else {
         *scratch = (SurfaceRenderItem){0};
         item = scratch;
@@ -126,6 +129,10 @@ void WorldRenderFramePrepare(const Camera3D *camera,
     ChunksRenderCoverageBeginFrame(&worldFrameRenderCoverage,
                                    coverage.sequence, coverage.requested,
                                    coverage.admitted, coverage.saturated);
+    live = home && WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL
+        ? PrepareLiveLod(camera->position, effectiveRenderDistance, &worldFrameRenderCoverage, &liveCount)
+        : NULL;
+    if (live) worldFrameShadowChunkRadius = WorldRendererShadowChunkRadius();
 }
 
 void WorldRenderSetWaterDebug(bool enabled)
@@ -155,7 +162,7 @@ WaterRenderDebugInfo WorldRenderWaterDebugSnapshot(void)
 static bool DrawSurfaceGeometry(const SurfaceRenderItem *item, ChunkLodLevel lod,
                                 Color tint, bool shadow)
 {
-    bool fade = item->previousCoverage > 0 && WorldRendererIsReady() &&
+    bool fade = !live && item->previousCoverage > 0 && WorldRendererIsReady() &&
                 WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL;
     bool submitted = false;
     ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
@@ -198,28 +205,47 @@ static bool DrawSurfaceGeometry(const SurfaceRenderItem *item, ChunkLodLevel lod
     return submitted;
 }
 
+static const Chunk *FrameColumn(int index, Vector3 camera, bool shadow, int *slot)
+{
+    ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
+    int distance = shadow ? worldFrameShadowChunkRadius : worldFrameEffectiveRenderDistance;
+    if (live) {
+        *slot = live[index].landmarkSlot;
+        if (shadow && live[index].distance > distance * CHUNK_SIZE) {
+            stats->shadowDistanceCulledColumns++;
+            return NULL;
+        }
+        return live[index].source;
+    }
+    *slot = index;
+    const Chunk *chunk = ChunksView() + index;
+    if (!chunk->loaded) return NULL;
+    if (!ChunkWithinCoverageAdmission(chunk)) {
+        if (shadow) stats->shadowAdmissionCulledColumns++;
+        else stats->mainAdmissionCulledColumns++;
+        return NULL;
+    }
+    if (!ChunkWithinDrawDistance(chunk, camera, distance)) {
+        if (shadow) stats->shadowDistanceCulledColumns++;
+        else stats->mainDistanceCulledColumns++;
+        return NULL;
+    }
+    return chunk;
+}
+
 static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 {
     if (!worldFrameDrawSurfaceChunks) return;
 
-    const Chunk *surfaceChunks = ChunksView();
     int mapOriginX = WorldSurfaceMapOriginX();
     int mapOriginZ = WorldSurfaceMapOriginZ();
     int stableOrder = 0;
-    for (int i = 0; i < MAX_ACTIVE_CHUNKS; i++) {
-        const Chunk *chunk = &surfaceChunks[i];
-        if (!chunk->loaded) continue;
-        if (!ChunkWithinCoverageAdmission(chunk)) {
-            worldFrameRenderCoverage.mainAdmissionCulledColumns++;
-            continue;
-        }
-        if (!ChunkWithinDrawDistance(chunk, camera->position,
-                                     worldFrameEffectiveRenderDistance)) {
-            worldFrameRenderCoverage.mainDistanceCulledColumns++;
-            continue;
-        }
-        WindmillDraw(i, camera, false, tint, &worldFrameRenderCoverage);
-        CoastalRockDraw(i, camera, false, tint, &worldFrameRenderCoverage);
+    for (int index = 0; index < (live ? liveCount : MAX_ACTIVE_CHUNKS); index++) {
+        int i;
+        const Chunk *chunk = FrameColumn(index, camera->position, false, &i);
+        if (!chunk) continue;
+        if (i >= 0) WindmillDraw(i, camera, false, tint, &worldFrameRenderCoverage);
+        if (i >= 0) CoastalRockDraw(i, camera, false, tint, &worldFrameRenderCoverage);
         for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
              sectionIndex++) {
             worldFrameRenderCoverage.mainCandidateSections++;
@@ -263,6 +289,8 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 
 void WorldRenderFrameShutdown(void)
 {
+    ResetLiveLod();
+    live = NULL;
     ResetLodSample();
     memset(surfaceItems, 0, sizeof(surfaceItems));
     MicroRockShutdown();
@@ -405,7 +433,7 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     float horizonRadius = 0;
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks &&
         WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL)
-        horizonRadius = DrawSurfaceHorizon(camera->position, worldFrameEffectiveRenderDistance, lighting);
+        horizonRadius = DrawSurfaceHorizon(camera->position, live ? LIVE_LOD_RADIUS : worldFrameEffectiveRenderDistance, lighting);
     if (horizonRadius) WorldRendererSetHorizonRadius(false, horizonRadius);
     WorldRendererBeginSurfaceBatch();
     CollectSurfaceRenderItems(camera, tint);
@@ -492,23 +520,14 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
     if (!WorldRendererBeginShadow(camera, lighting)) return;
     if (worldFrameDrawSurfaceChunks) {
         WorldRendererBeginSurfaceBatch();
-        const Chunk *surfaceChunks = ChunksView();
         int mapOriginX = WorldSurfaceMapOriginX();
         int mapOriginZ = WorldSurfaceMapOriginZ();
-        for (int i = 0; i < MAX_ACTIVE_CHUNKS; i++) {
-            const Chunk *chunk = &surfaceChunks[i];
-            if (!chunk->loaded) continue;
-            if (!ChunkWithinCoverageAdmission(chunk)) {
-                worldFrameRenderCoverage.shadowAdmissionCulledColumns++;
-                continue;
-            }
-            if (!ChunkWithinDrawDistance(chunk, camera->position,
-                                         worldFrameShadowChunkRadius)) {
-                worldFrameRenderCoverage.shadowDistanceCulledColumns++;
-                continue;
-            }
-            WindmillDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
-            CoastalRockDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
+        for (int index = 0; index < (live ? liveCount : MAX_ACTIVE_CHUNKS); index++) {
+            int i;
+            const Chunk *chunk = FrameColumn(index, camera->position, true, &i);
+            if (!chunk) continue;
+            if (i >= 0) WindmillDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
+            if (i >= 0) CoastalRockDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
             for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
                  sectionIndex++) {
                 worldFrameRenderCoverage.shadowCandidateSections++;
