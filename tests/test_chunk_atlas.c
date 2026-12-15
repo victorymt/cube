@@ -1285,8 +1285,8 @@ static void AssertChunkLodHeightfieldContracts(void)
         rightBlocks, 1, 0, CHUNK_LOD_QUARTER,
         &rightBoundary, &quarter));
     // Three exposed risers across the chunk. No skirts inside solid ground.
-    AssertMeshWellFormed(&half, (8*8 + 3*8)*6);
-    AssertMeshWellFormed(&quarter, (4*4 + 3*4)*6);
+    AssertMeshWellFormed(&half, (4*4 + 3*4)*6);
+    AssertMeshWellFormed(&quarter, (4*2 + 3*2)*6);
 
     float minU = INFINITY;
     float maxU = -INFINITY;
@@ -1302,8 +1302,8 @@ static void AssertChunkLodHeightfieldContracts(void)
         maxV = fmaxf(maxV, v);
         assert(half.normals[vertex * 3 + 1] > 0.0f);
     }
-    assert(fabsf((maxU - minU) - 2.0f) < 0.001f);
-    assert(fabsf((maxV - minV) - 2.0f) < 0.001f);
+    assert(fabsf((maxU - minU) - 4.0f) < 0.001f);
+    assert(fabsf((maxV - minV) - 4.0f) < 0.001f);
 
     for (int z = 0; z <= CHUNK_SIZE; z += 4) {
         float leftY = MeshMaximumYAt(&half, (float)CHUNK_SIZE, (float)z);
@@ -1352,6 +1352,15 @@ static void AssertChunkLodHeightfieldContracts(void)
     }
     assert(!ChunksTestBuildLodHeightfieldMeshData(
         empty, 0, 0, CHUNK_LOD_QUARTER, &unloaded, &emptyMesh));
+    memset(empty, 0, sizeof(empty));
+    // The strip crosses the old x=4 split. Only the sand cap should split
+    // the top and the sides. The end faces still span the full width.
+    for (int x = 2; x < 10; x++) empty[x][0][3] = x == 8 ? BLOCK_SAND : BLOCK_STONE;
+    Mesh strip = { 0 };
+    assert(ChunksTestBuildLodHeightfieldMeshData(
+        empty, 0, 0, CHUNK_LOD_QUARTER, &emptyBoundary, &strip));
+    AssertMeshWellFormed(&strip, (3 + 2*3 + 2)*6);
+    FreeTestMesh(&strip);
     memset(empty, 0, sizeof(empty));
     // A one-block pillar inside a coarse tile must keep its flat cap and
     // two distinct side materials. The next section can hide only the cap.

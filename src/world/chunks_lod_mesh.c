@@ -205,6 +205,10 @@ bool BuildChunkLodHeightfieldMeshData(
     int step = ChunkLodStep(lod);
     if (step == 0 || CHUNK_SIZE % step != 0) return false;
 
+    // Only limit the span of a face for curvature. Anchoring rectangles
+    // to a fixed lattice needlessly splits flat runs at every grid line.
+    const int span = step * 2;
+
     // Keep one height per actual column, including the transported halo.
     // A solid ceiling hides a top but can still leave a cliff face exposed.
     ChunkLodColumn columns[CHUNK_SIZE + 2][CHUNK_SIZE + 2];
@@ -235,11 +239,11 @@ bool BuildChunkLodHeightfieldMeshData(
             ChunkLodColumn c = columns[x+1][z+1];
             if (!c.valid) continue;
             int wx = chunkX * CHUNK_SIZE + x, wz = chunkZ * CHUNK_SIZE + z;
-            // Limit merges to the LOD tile to bound curvature error. Split
-            // at every step or change of material, even a one-cell outcrop.
+            // Split at every step or change of material, even a one-cell outcrop.
             if (!covered[x][z]) {
-                int width = step - x % step, length = 0;
-                for (int dz = 0; dz < step - z % step; dz++) {
+                int width = CHUNK_SIZE - x, length = 0;
+                if (width > span) width = span;
+                for (int dz = 0; dz < span && z + dz < CHUNK_SIZE; dz++) {
                     int dx = 0;
                     for (; dx < width; dx++) {
                         ChunkLodColumn next = columns[x+dx+1][z+dz+1];
@@ -268,7 +272,7 @@ bool BuildChunkLodHeightfieldMeshData(
                 int low = (int)columns[x+dx+1][z+dz+1].height;
                 if (low >= top) continue;
                 int width = 1;
-                for (; width < step - u % step; width++) {
+                for (; width < span && u + width < CHUNK_SIZE; width++) {
                     int nx = dx ? x : x+width, nz = dx ? z+width : z;
                     if (columns[nx+1][nz+1].height != top ||
                         columns[nx+dx+1][nz+dz+1].height != low) break;
