@@ -16,7 +16,8 @@ static WorldSurfaceContext world = { .active = true, .kind = WORLD_SURFACE_HOME 
 static uint64_t generation = 1;
 static int samples, vertices, draws;
 static unsigned faces;
-static bool drawing, twoSided;
+static bool drawing, twoSided, coastline;
+static int walls;
 static Matrix projection = { .m15 = 1 };
 Matrix rlGetMatrixProjection(void) { return projection; }
 Matrix rlGetMatrixModelview(void) { return MatrixIdentity(); }
@@ -36,7 +37,11 @@ bool SurfaceContractSampleAt(const SurfaceContract *contract, SurfaceAddress a,
     assert(SurfaceAddressIsValid(a) && a.bodyId == world.bodyId);
     faces |= 1u << a.face;
     samples++;
-    *out = (SurfaceContractSample){ .elevation = 90, .biome = BIOME_FOREST };
+    *out = (SurfaceContractSample){ .elevation = 90, .seaLevel = 80, .biome = BIOME_FOREST };
+    if (coastline && a.face == SURFACE_FACE_POS_X) {
+        *out = (SurfaceContractSample){ .elevation = 60, .seaLevel = 80,
+            .waterDepth = 20, .waterSurface = 81 };
+    }
     return true;
 }
 void PerfRecordDrawCall(PerfDrawKind kind) { assert(kind == PERF_DRAW_SOLID); draws++; }
@@ -53,11 +58,16 @@ void rlVertex3f(float x, float y, float z)
 {
     assert(drawing && twoSided && isfinite(x) && isfinite(y) && isfinite(z));
     assert(y < 91);
+    static Vector3 first;
+    if (vertices % 3 == 0) first = (Vector3){ x, y, z };
+    else if (first.x == x && first.z == z && fabsf(first.y-y) >= 1) walls++;
     vertices++;
 }
 
 int main(void)
 {
+    // Five 33×33 lattices. Each coarser one reuses 17×17 points.
+    const int initialSamples = 33*33 + 4*(33*33 - 17*17);
     WorldLightingState light = { .fogColor = SKYBLUE, .ambientStrength = 0.7f };
     Vector3 camera = { 2047, 112, 0 };
     world.kind = WORLD_SURFACE_PLANET;
@@ -75,12 +85,12 @@ int main(void)
         DrawSurfaceHorizon(camera, 8, &light);
         assert(samples - before <= 80 && !drawing && !twoSided);
     }
-    assert(samples == 65*65 && (faces & (faces-1)) != 0);
+    assert(samples == initialSamples && (faces & (faces-1)) != 0);
     int oldDraws = draws;
     vertices = 0;
     camera.x += 2;
     DrawSurfaceHorizon(camera, 8, &light);
-    assert(samples == 65*65 && draws == oldDraws+1);
+    assert(samples == initialSamples && draws == oldDraws+1);
     assert(vertices > 20000 && vertices % 6 == 0);
     int allVertices = vertices;
     // Restrict the clip volume to one side of the camera in world space.
@@ -96,7 +106,10 @@ int main(void)
     projection = (Matrix){ .m15 = 1 };
     camera.x += 16;
     DrawSurfaceHorizon(camera, 8, &light);
-    assert(samples == 65*65 + 65);
+    // At +18 the two innermost rings both move by two columns.
+    assert(samples == initialSamples + 80);
+    DrawSurfaceHorizon(camera, 8, &light);
+    assert(samples == initialSamples + 2*2*33);
     for (int i = 0; i < 620; i++) {
         int before = samples;
         camera.x += 1;
@@ -104,7 +117,15 @@ int main(void)
         DrawSurfaceHorizon(camera, 8, &light);
         assert(samples - before <= 80 && vertices > 20000);
     }
-    assert(samples >= 2*65*65);
+    assert(samples >= 2*initialSamples);
+    assert(!walls);
+    // A sea/land boundary must have actual vertical faces. The old smooth
+    // horizon drew the entire coast as sloping triangles.
+    coastline = true;
+    ResetSurfaceHorizon();
+    camera.x = 2047;
+    for (int i = 0; i < 60; i++) DrawSurfaceHorizon(camera, 8, &light);
+    assert(walls > 0);
     int beforeReset = samples;
     generation++;
     vertices = 0;

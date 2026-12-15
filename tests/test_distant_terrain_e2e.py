@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from PIL import Image, ImageStat
+from PIL import Image, ImageChops, ImageStat
 
 
 def verify(root):
@@ -43,6 +43,16 @@ def verify(root):
     for i in (1, 5):
         sky = blue(i, (570, 260, 660, 290))
         assert sky - blue(i, (440, 345, 540, 370)) > 30, reports[i]
+    # The old smooth shell preserved the skyline but erased both the
+    # stepped rock faces on the left and the sand strip across the bay.
+    slope = frames[1].crop((40, 370, 310, 460)).convert('L')
+    rows = ImageChops.difference(slope.crop((0, 1, 270, 90)), slope.crop((0, 0, 270, 89)))
+    assert sum(rows.histogram()[10:]) > 1000, 'missing rock terraces'
+    shore = frames[1].crop((580, 392, 689, 426))
+    pixels = [shore.getpixel((x, y)) for y in range(shore.height) for x in range(shore.width)]
+    assert sum(r > b + 18 and g > b + 15 for r, g, b in pixels) > 80, 'missing sand'
+    assert sum(b > r + 60 for r, g, b in pixels) > 600, 'missing water beside sand'
+
     channel = (270, 415, 360, 459)
     assert blue(3, channel) > blue(4, channel) + 20, 'missing storm response'
     print('Pine Bay distant terrain replay passed', root)

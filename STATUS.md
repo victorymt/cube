@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Pine Bay cliffs and shorelines.** The [same-camera comparison](docs/visual/pine-bay-voxels.jpg) shows the old view on the left and the new one on the right. The middle row shows the rock bands on the right headland. Coarse chunks preserve individual column heights and merge matching exposed rock layers. Beyond those chunks, the renderer estimates steps and shoreline materials from the existing five sampling grids. Distant steps have no collision or editable blocks. The [replay](tests/test_distant_terrain_e2e.py) checks for rock terraces and sand next to water across the bay.
+
 **Pine Bay cloud flight.** The [comparison](docs/visual/pine-bay-cloud-flight.jpg) shows the previous sky on the left and the updated sky on the right. The [flight test](tests/test_cloud_flight_e2e.py) checks for a lingering white band in clear skies and horizontal stripes inside cumulus, then checks the view above the clouds and in rain.
 
 **Varied Homeworld now draws distant terrain at every local view distance.** The [same-camera comparison](docs/visual/pine-bay-distance.jpg) shows the previous view on the left and the extended horizon on the right, looking inland, out to sea and along a cube face boundary. The [eight-capture test](tests/test_distant_terrain_e2e.py) checks that the far shore remains visible with the smallest local setting and after moving sideways.
@@ -20,8 +22,11 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
+| Terrain detail | [Three runs per version](docs/performance/voxels-2026-12-15/comparison.txt) exceeded relative CPU frame and mesh memory budgets at both sites. Only the high view had a CPU increase larger than baseline variation. | Reduce repeated work on distant tiles and measure the cost of exposed walls separately. |
 | Landmark expansion | Corner upload p95 exceeded the relative budget in both runs. The second difference fell within baseline variation. | Compare upload batches at the corner. The final capture had no landmark draws. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
+
+The [coast](docs/performance/voxels-2026-12-15/candidate/side/scene.dsl) and [high view](docs/performance/voxels-2026-12-15/candidate/high/scene.dsl) ran in hidden 1280×720 Wayland windows on a [Ryzen 9 7845HX](docs/performance/voxels-2026-12-15/environment) and [RTX 5060 Laptop GPU](docs/performance/voxels-2026-12-15/gpu.csv). At effective distance 12 the high view's CPU frame p95 rose from 3.203 to 4.380 ms, with three-run ranges of 0.064 and 0.067 ms. Estimated peak mesh sizes rose from 36.31 to 58.71 MB there and from 35.52 to 49.32 MB on the coast at effective distance 10. Mesh sizes were identical across repeats for each build and site.
 
 ## Developer tools
 
