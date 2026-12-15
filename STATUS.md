@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Pine Bay cloud flight.** The [comparison](docs/visual/pine-bay-cloud-flight.jpg) shows the previous sky on the left and the updated sky on the right. The [flight test](tests/test_cloud_flight_e2e.py) checks for a lingering white band in clear skies and horizontal stripes inside cumulus, then checks the view above the clouds and in rain.
+
 **Varied Homeworld now draws distant terrain at every local view distance.** The [same-camera comparison](docs/visual/pine-bay-distance.jpg) shows the previous view on the left and the extended horizon on the right, looking inland, out to sea and along a cube face boundary. The [eight-capture test](tests/test_distant_terrain_e2e.py) checks that the far shore remains visible with the smallest local setting and after moving sideways.
 
 **Clouds clear the Pine Bay headland in both replayed weather conditions.** The [comparison](docs/visual/pine-bay-clouds.jpg) shows the previous views on the left and the raised cloud layers on the right. The [altitude test](tests/test_cloud_altitude_e2e.sh) checks cloud clearance and visible sky beside the spire, along with the [fixed datum](docs/weather-simulation.md#cloud-altitude) across surface transitions.
@@ -23,7 +25,7 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 80 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 81 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

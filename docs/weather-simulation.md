@@ -110,6 +110,13 @@ of 72, 104, 144 and 180 blocks above the datum. Rain and storms can lower the
 lowest deck by up to 20 blocks if it belongs to the low cloud band. Higher
 decks extend farther toward the horizon and fade into the sky at the edge.
 
+Cumulus clouds grow upward from the same base. The renderer scales their
+compressed thickness by 1.75 and caps it at 48 blocks. During long views
+through a cloud, the renderer samples more densely near the eye. Fading
+layers can become fully transparent even when viewed almost horizontally.
+Run `python3 tests/test_cloud_flight_e2e.py` for the [flight replay](visual/pine-bay-cloud-flight.dsl)
+and compare [views below, inside and above the cloud](visual/pine-bay-cloud-flight.jpg).
+
 `make test-cloud-altitude-e2e` first runs the DSL route in
 `tests/scenes/cloud_altitude_replay.dsl` on Wayland. It fixes weather and cloud
 type, compares world-space cloud bases after horizontal/vertical movement and

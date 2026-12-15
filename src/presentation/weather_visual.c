@@ -375,6 +375,9 @@ static WeatherCloudVisualLayer WeatherCloudLayerProfile(
         opacityScale = 0.74f;
         break;
     case WEATHER_CLOUD_GENUS_CUMULUS:
+        // Preserve vertical relief in fair-weather cumulus after compressing
+        // the atmosphere. Keep the base fixed while the crown grows.
+        layer.thickness = fminf(layer.thickness * 1.75f, 48.0f);
         layer.noiseScale = 0.78f; layer.cellularity = 0.40f;
         layer.verticalDevelopment = 0.74f; layer.driftScale = 0.82f;
         opacityScale = 0.86f;

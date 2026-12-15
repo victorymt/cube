@@ -325,6 +325,12 @@ static void TestCloudClearanceAndRain(void)
     AssertValid(storm);
     assert(dry.cloudLayerCount == 2 && storm.cloudLayerCount == 2);
     assert(dry.cloudBaseHeight > 70.0f);
+    input.weather.cloudGenusThickness[WEATHER_CLOUD_GENUS_CUMULUS] = 1300.0f;
+    WeatherVisualState growing = WeatherVisualStateEvaluate(&input);
+    assert(growing.cloudBaseHeight == storm.cloudBaseHeight);
+    assert(growing.cloudThickness > 20.0f && growing.cloudThickness > storm.cloudThickness);
+    input.weather.cloudGenusThickness[WEATHER_CLOUD_GENUS_CUMULUS] = 12000.0f;
+    assert(WeatherVisualStateEvaluate(&input).cloudThickness <= 48.0f);
     assert(storm.cloudBaseHeight < dry.cloudBaseHeight && storm.cloudBaseHeight > 50.0f);
     assert(dry.cloudLayers[1].baseHeight == storm.cloudLayers[1].baseHeight);
 
