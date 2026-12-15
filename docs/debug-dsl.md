@@ -972,7 +972,7 @@ is affected: water, clouds, sky, planets and entities remain in their normal
 rendering modes. `shadow` visualizes shadow sampling; it does not disable the
 shadow pass.
 
-`render rock` places one process-local opaque V9.0 sample in the surface pass.
+`render rock` places a process-local sample in the surface pass.
 `X Y Z` is the minimum world-space corner. `SIZE` is the edge in metres
 (greater than zero, at most 16). `COUNT` selects one object, a 3×3 grid (9)
 or three overlapping grids (27). Each grid is centred on the given object,
@@ -982,22 +982,35 @@ load baked indexed meshes of the cracked volume. `lod` loads both meshes
 once. Each instance starts at 32³ and switches to 16³ beyond five edge lengths
 from the camera to the box center. It switches back inside four edge lengths.
 The [coastal replay](visual/pine-bay-rock-lod.dsl) visits one intermediate
-view from both directions. `MICRO_ROCK_LOD` reports per-instance triangle
+view from both directions. Diagnostic `MICRO_ROCK_LOD` logs report per-instance triangle
 counts for each level and the total buffer payload for both meshes.
 `dda16` and `dda32` traverse
 the same cells in the fragment shader and require `GL_ARB_gpu_shader5` for
 per-sample MSAA. A failed setup reports `rock_experiment_unavailable` and
-clears the sample. `render rock off` releases resources.
+clears the sample. `render rock off` clears the preview. Shared world meshes stay resident until renderer shutdown.
 
-The sample uses fixed lighting. It has no collision, picking, shadow caster or
-save data. Choose `final`, `normal`, `depth` (radial distance over 16 metres),
-`mask` (magenta) or DDA-only `steps` (hit step in green). `timed` shows the
-final view with extra GPU timestamps. After 120 sample draws it records up to
+Normal play places baked cracked rocks on supported, dry Homeworld shelves near
+actual sea-level water. The selected shelf, orientation and three-block clearance
+are checked against the loaded terrain and are recalculated after terrain edits.
+The shared 16³ and 32³ indexed meshes use the terrain lighting and water-depth
+passes and cast shadows. Screenshot reports use `render.coastal_rock.visible` for natural main draws.
+`site` (face, U, V, radial) and `center` (local XYZ) describe the closest natural
+rock, or zeros when none was submitted. The same prefix applies to `previews`
+(lit preview draws), `near` (near main draws including lit previews) and `shadows`
+(shadow draws including lit previews, zero when the map is reused). Natural rocks
+are decorative and have no collision, picking, editing of their own or separate
+save data. `render rock lod final` remains a process-local preview of the same
+lit, shadowed mesh. Other preview modes keep the diagnostic surface path.
+
+Choose `final`, `normal`, `depth` (radial distance over 16 metres),
+`mask` (magenta) or DDA-only `steps` (hit step in green). `timed` keeps fixed diagnostic lighting even for `lod` and adds GPU timestamps. After 120 sample draws it records up to
 600 frames and logs `MICRO_TIMER` when replaced or released. Check the count.
 Measure whole frames separately with `final` and `stream profile`. `MICRO_ROCK`
 logs the additional draws and buffer payload outside terrain counters.
 
 ```sh
+scripts/run-scene.sh --scene-file docs/visual/pine-bay-crag.dsl
+python3 tests/test_coastal_rock_e2e.py
 scripts/run-scene.sh --scene-file docs/visual/pine-bay-rock-coast.dsl \
   --append-dsl $'render rock mesh32 final 241.1 83.25 269.5 3 1\nscreenshot'
 python3 tests/test_micro_rock_e2e.py
@@ -1037,7 +1050,7 @@ creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
 the command reports `reason=save_failed` and stops the current DSL block.
-Capture report format version 14 embeds `coverage.cube.*` and the committed
+Capture report format version 15 adds `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
 

@@ -59,6 +59,8 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 
 `expects_capture=0` 的场景（benchmark、history replay、诊断）不产生截图是正常的，不是失败。
 
+复拍自然裂岩用 `scripts/run-scene.sh --scene-file docs/visual/pine-bay-crag.dsl`。先检查截图报告里的 `render.coastal_rock.site` 和 `render.coastal_rock.visible`。末段的水线和潜水镜头使用预览，单独看 `render.coastal_rock.previews`。
+
 复拍风车用 `scripts/run-scene.sh --scene-file docs/visual/pine-bay-windmill.dsl`。比较报告中的 `render.windmill.site` 和 `render.windmill.hub` 时要固定相机，阴影复用帧的 `render.windmill.shadows` 为零。
 
 `screenshot` 是**延迟捕获**：先出 `DEBUG_CONTROL screenshot scheduled`，之后才是 `DEBUG_CONTROL capture ok png=... report=...`。读文件前先等 `capture ok`。河流、湖泊、干河道与阶地场景可用 `make test-landform-home-e2e` 一起运行；场景同时检查读档后的地貌。

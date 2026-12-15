@@ -223,6 +223,7 @@ $(eval $(call define_benchmark,CHUNK_BENCHMARK_TARGET,benchmark_chunks,src/core/
 $(eval $(call define_test,PERF_TEST_TARGET,test_perf,src/core/perf.c,,-DPERF_TESTING,,-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,MICRO_MESH_TEST_TARGET,test_micro_mesh,src/presentation/micro_mesh.c,,,, -lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,MICRO_ROCK_TEST_TARGET,test_micro_rock,src/presentation/micro_rock.c src/world/home_nature.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
+$(eval $(call define_test,COASTAL_ROCK_TEST_TARGET,test_coastal_rock,src/world/coastal_rock.c src/world/home_windmill.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,WINDMILL_TEST_TARGET,test_windmill,src/presentation/windmill.c src/world/home_windmill.c src/world/home_nature.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
 $(eval $(call define_test,RENDER_SORT_TEST_TARGET,test_render_sort,src/presentation/render_sort.c,,,,,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,RENDER_HORIZON_TEST_TARGET,test_render_horizon,src/presentation/render_horizon.c src/world/surface_topology.c,,,$(ALLOW_DUP_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))

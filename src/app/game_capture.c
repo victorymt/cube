@@ -465,6 +465,7 @@ void GameCaptureScreenshot(GameRuntime *game,
                 .carnivoreDensity = screenshotRegion.carnivoreDensity
             },
             .windmill = WindmillSnapshot(),
+            .coastalRock = CoastalRockSnapshot(),
             .coverage = {
                 .active = haveScreenshotCoverage && screenshotCoverage.active,
                 .available = haveScreenshotCoverage && screenshotCoverage.available,

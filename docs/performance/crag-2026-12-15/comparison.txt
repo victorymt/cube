@@ -1,0 +1,80 @@
+Selected sites: performance only. Full G4 capture coverage was not checked.
+perf-compare: baseline  3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/baseline/seam
+perf-compare: candidate 3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/candidate/seam
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                5.135     1.674        5.148      0.013  within noise           0.128  3/3,3/3
+cpu_update_p95_ms               3.660     0.703        3.678      0.018  within noise           0.071  3/3,3/3
+cpu_draw_p95_ms                 1.622     0.992        1.653      0.031  within noise           0.021  3/3,3/3
+upload_p95_ms                   0.159     0.025        0.151     -0.008  within noise           0.006  3/3,3/3
+gpu_frame_p95_ms                1.460     0.441        1.462      0.002  within noise           0.036  3/3,3/3
+first_settled_frame           288.000     3.000      286.000     -2.000  within noise           1.000  3/3,3/3
+estimated_mesh_bytes_peak 53554368.000     0.000 53554368.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   525803520.000 33673216.000 525647872.000 -155648.000  within noise     2207744.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 0 regression(s)
+
+perf-compare: baseline  3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/baseline/corner
+perf-compare: candidate 3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/candidate/corner
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                5.738     0.048        5.758      0.020  within noise           0.117  3/3,3/3
+cpu_update_p95_ms               4.014     0.074        4.037      0.023  within noise           0.020  3/3,3/3
+cpu_draw_p95_ms                 2.012     0.014        2.033      0.021  regression             0.032  3/3,3/3
+upload_p95_ms                   0.133     0.015        0.144      0.011  within noise           0.009  3/3,3/3
+gpu_frame_p95_ms                1.735     0.021        1.729     -0.006  within noise           0.052  3/3,3/3
+first_settled_frame           234.000     3.000      237.000      3.000  within noise           2.000  3/3,3/3
+estimated_mesh_bytes_peak 73021560.000     0.000 73021560.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   567394304.000 10133504.000 574582784.000 7188480.000  within noise     15519744.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 1 regression(s)
+
+perf-compare: baseline  3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/baseline/repeat
+perf-compare: candidate 3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/candidate/repeat
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                2.438     0.153        2.428     -0.010  within noise           0.294  3/3,3/3
+cpu_update_p95_ms               1.677     0.084        1.700      0.023  within noise           0.135  3/3,3/3
+cpu_draw_p95_ms                 0.801     0.047        0.802      0.001  within noise           0.111  3/3,3/3
+upload_p95_ms                   0.227     0.013        0.236      0.009  within noise           0.016  3/3,3/3
+gpu_frame_p95_ms                1.327     0.030        1.326     -0.001  within noise           0.042  3/3,3/3
+estimated_mesh_bytes_peak 14973168.000     0.000 14973168.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   423489536.000 13160448.000 426885120.000 3395584.000  within noise     4775936.000  3/3,3/3
+
+perf-compare: 7 metric(s) compared, 0 regression(s)
+
+perf-compare: baseline  3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/baseline/shore
+perf-compare: candidate 3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/candidate/shore
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                2.718     1.951        2.721      0.003  within noise           2.007  3/3,3/3
+cpu_update_p95_ms               1.582     0.879        1.555     -0.027  within noise           0.911  3/3,3/3
+cpu_draw_p95_ms                 1.180     1.079        1.190      0.010  within noise           0.891  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                2.658     0.118        2.638     -0.020  within noise           0.274  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 35868360.000     0.000 35868360.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   498630656.000 43569152.000 508915712.000 10285056.000  within noise     38305792.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 0 regression(s)
+
+perf-compare: baseline  3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/baseline/crag
+perf-compare: candidate 3 report(s) under /tmp/cube-crag.3DcPYsgN/lazy/candidate/crag
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+cpu_frame_p95_ms                2.752     1.621        2.635     -0.117  within noise           0.178  3/3,3/3
+cpu_update_p95_ms               1.479     0.274        1.468     -0.011  within noise           0.263  3/3,3/3
+cpu_draw_p95_ms                 1.254     1.044        1.221     -0.033  within noise           0.090  3/3,3/3
+upload_p95_ms                   0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+gpu_frame_p95_ms                1.568     1.019        0.986     -0.582  within noise           0.019  3/3,3/3
+first_settled_frame             0.000     0.000        0.000      0.000  within noise           0.000  3/3,3/3
+estimated_mesh_bytes_peak 35408160.000     0.000 35408160.000      0.000  within noise           0.000  3/3,3/3
+process_peak_rss_bytes   465993728.000 9789440.000 466464768.000 471040.000  within noise     4984832.000  3/3,3/3
+
+perf-compare: 8 metric(s) compared, 0 regression(s)
+
+seam	PASS
+corner	upload_p95_ms=0.144 > 0.133 × 1.05
+repeat	PASS
+shore	PASS
+crag	PASS

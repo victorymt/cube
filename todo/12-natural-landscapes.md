@@ -38,10 +38,10 @@ V7.5 至 V8 原估合计 18–31 人日，包含分阶段测试和调整。V7.6 
 
 | 顺序 | 工作 | 何时进入下一项 |
 | --- | --- | --- |
-| 已验证 | [V9.0 裂缝海岸岩石](../docs/performance/rocks-2026-12-13/README.md) | 保留静态网格样品。仅在玩家能看到开口的少数位置试用。正常游戏继续沿用 V8。 |
+| 已验证 | [V9.0 裂缝海岸岩石](../docs/performance/rocks-2026-12-13/README.md) | 保留静态网格样品。仅在玩家能看到开口的少数位置试用。保留原有 V8 岩石。 |
 | 已接入 | [松湾风车](../docs/visual/pine-bay-windmill.jpg)与[实机动画](../docs/visual/pine-bay-windmill.mp4) | [回放](../docs/visual/pine-bay-windmill.dsl)检查海上远景、林缘、近景、转轴、强风停转、暂停、阴影和跨区重载。后续水车、机械装置、可交互家具和飞船模块可以复用刚性部件方案。 |
-| 已复核 | [风车接入后角点复核](../docs/performance/corner-2026-12-15/README.md) | 当前版本通过角点单项预算。此前 CPU 超限未复现。扩大投放时复核上传与收敛。 |
-| 进行中 | [静态地标试制](../docs/visual/pine-bay-rock-lod.jpg) | 已完成离线压缩和远景简化。正式投放前让地形光照、阴影与水体深度一致，复核接缝、角点和重复路线。 |
+| 已复核 | [风车接入后角点复核](../docs/performance/corner-2026-12-15/README.md) | 风车复核版本通过角点单项预算。此前 CPU 超限未复现。扩大投放时复核上传与收敛。 |
+| 已试投 | [海岸裂岩](../docs/visual/pine-bay-crag.jpg) | 已接入地形光照、阴影和水体深度。[五机位复测](../docs/performance/crag-2026-12-15/README.md)中角点上传超过相对预算，扩大投放前先排查。 |
 | 3 | [V9.1–V9.5 局部接入](13-microvoxels.md#阶段与工作量)，追加 15–28 人日 | 暂缓专用 GPU 资源管理。独立模型数量导致内存或上传瓶颈，或出现精细编辑需求时再评估。 |
 | 4 | [V9.6–V9.7 精细编辑与持久化](13-microvoxels.md#交互与存档)，追加 10–18 人日 | 仅在母星试用通过且有明确建造或破坏玩法时排入。以独立实例打孔、穿孔选取、碰撞和重启读档为完整验收。 |
 
@@ -49,9 +49,11 @@ V7.5 至 V8 原估合计 18–31 人日，包含分阶段测试和调整。V7.6 
 
 ### 裂缝岩石复拍
 
-用 `./dev scene run docs/visual/pine-bay-rock-lod.dsl` 查看松湾海岸的[四个镜头](../docs/visual/pine-bay-rock-lod.jpg)。画面依次为远景、走近时的中景、近景和退回时的同一中景。3 米岩石距离相机超过 15 米时切换远景，进入 12 米内恢复近景。两次中景的轮廓有差别，缓冲区只防止反复切换。`python3 tests/test_micro_rock_e2e.py` 在林地路线把每站的自动档轮廓与固定档逐像素对照，并用 GPU 步进检查孔洞和遮挡。
+`python3 tests/test_coastal_rock_e2e.py` 检查松湾自然岩台的晴天光照、阴影、地形挖除与撤销、离岸重载、雨雾和水线预览。对应的[六张实机画面](../docs/visual/pine-bay-crag.jpg)和[DSL 路线](../docs/visual/pine-bay-crag.dsl)包括走近、离开和返回同一岩台。正常游戏仅在母星区块中选择岩台，并与风车的区块分配互斥。实际岸边条件满足的区域可生成多处裂岩，编辑后会在当前区块重新搜索合格台面。地标仍无碰撞、独立编辑、拾取或存档。
 
-[离线生成器](../assets/models/homeworld/build_rock.c)把相邻同材质表面合并，每个矩形占 6 字节。首次配置 `render rock lod` 时上传两档索引网格，实例共享网格，各自记录当前档位。调整岩石形状或调色板后，在完成默认构建的仓库中重新生成并提交两个 `.mrq` 文件。
+`./dev scene run docs/visual/pine-bay-rock-lod.dsl` 仍用于手动预览的四个镜头。3 米岩石中心距相机超过 15 米时切换远景，进入 12 米内恢复近景。`python3 tests/test_micro_rock_e2e.py` 在林地路线把自动档轮廓与固定档逐像素对照，并用 GPU 步进检查孔洞和遮挡。该诊断路径与正常游戏的装饰岩石分开。
+
+[离线生成器](../assets/models/homeworld/build_rock.c)把相邻同材质表面合并，每个矩形占 6 字节。自然裂岩首次参与绘制或启用 `render rock lod final` 预览时上传两档索引网格，实例共享网格，各自记录当前档位。调整岩石形状或调色板后，在完成默认构建的仓库中重新生成并提交两个 `.mrq` 文件。
 
 ```sh
 cc -Isrc -Ibuild/raylib/raylib-6.0/src -std=c99 -O2 -ffunction-sections -fdata-sections \

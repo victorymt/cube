@@ -18,6 +18,8 @@ metadata:
 
 `test_windmill` 检查 GLB 轴心、选址和转速。运行 `python3 tests/test_windmill_e2e.py` 核对叶片与地面投影、暂停、强风停机和跨区返回。
 
+`make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
+
 `test_micro_rock` 和 `test_micro_mesh` 分别验证样品几何和表面提取。运行 `python3 tests/test_micro_rock_e2e.py` 核对同一模拟帧内两条路径的覆盖、深度、法线与裂缝背景。
 
 相机和 world-query 边界应优先用 fake backend 测：`test_camera` 不链接 Player、ship、terrain 或 interaction 实现，避免测试通过只是因为同一条耦合链仍被链接。

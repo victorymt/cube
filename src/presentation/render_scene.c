@@ -1,6 +1,7 @@
 #include "presentation/windmill.h"
 #include "presentation/render.h"
 #include "presentation/micro_rock.h"
+#include "presentation/coastal_landmark.h"
 #include "presentation/render_horizon.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
@@ -95,7 +96,9 @@ void WorldRenderFramePrepare(const Camera3D *camera,
         memset(surfaceItems, 0, sizeof(surfaceItems));
         surfaceFrame = 1;
     }
-    WindmillPrepare(drawSurfaceChunks && !PlanetWorldIsActive(), SpaceElapsedSimulationTime());
+    bool home = drawSurfaceChunks && !PlanetWorldIsActive();
+    WindmillPrepare(home, SpaceElapsedSimulationTime());
+    CoastalRockPrepare(home);
     surfaceTransparentCount = 0;
     worldWaterDebugSnapshot = (WorldWaterRenderDebugInfo){
         .enabled = worldWaterDebugEnabled,
@@ -167,6 +170,7 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
             continue;
         }
         WindmillDraw(i, camera, false, tint, &worldFrameRenderCoverage);
+        CoastalRockDraw(i, camera, false, tint, &worldFrameRenderCoverage);
         for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
              sectionIndex++) {
             worldFrameRenderCoverage.mainCandidateSections++;
@@ -230,6 +234,7 @@ void WorldRenderFrameShutdown(void)
 {
     memset(surfaceItems, 0, sizeof(surfaceItems));
     MicroRockShutdown();
+    CoastalRockShutdown();
     WindmillShutdown();
     ResetSurfaceHorizon();
     surfaceFrame = 0;
@@ -371,7 +376,8 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     WorldRendererBeginSurfaceBatch();
     CollectSurfaceRenderItems(camera, tint);
     WorldRendererEndSurfaceBatch();
-    if (worldFrameDrawSurfaceChunks && !drawNetherChunks) MicroRockDraw(camera->position);
+    if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
+        MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
 
     CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,
                             transparent, &transparentCount);
@@ -465,6 +471,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                 continue;
             }
             WindmillDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
+            CoastalRockDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
             for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
                  sectionIndex++) {
                 worldFrameRenderCoverage.shadowCandidateSections++;
@@ -503,6 +510,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
             }
         }
         WorldRendererEndSurfaceBatch();
+        if (!drawNetherChunks) MicroRockDraw(camera->position, true, WHITE, &worldFrameRenderCoverage);
     }
     const NetherChunk *netherChunks = NetherChunksView();
     if (drawNetherChunks) {

@@ -228,7 +228,7 @@ static bool ScreenshotWriteDebugFields(
 {
 #define REPORT_LINE(...) do { if (fprintf(file, __VA_ARGS__) < 0) return false; } while (0)
     REPORT_LINE("format=voxelcraft-screenshot-debug\n");
-    REPORT_LINE("format.version=14\n");
+    REPORT_LINE("format.version=15\n");
     REPORT_LINE("image.path=%s\n", imagePath);
     REPORT_LINE("capture.unix_time=%lld\n", (long long)timestamp);
     REPORT_LINE("capture.local_time=%04d-%02d-%02dT%02d:%02d:%02d\n",
@@ -752,6 +752,14 @@ static bool ScreenshotWriteDebugFields(
                 info->coverage.render.lod.activeChunks[CHUNK_LOD_HALF]);
     REPORT_LINE("render.coverage.active_quarter=%" PRIu64 "\n",
                 info->coverage.render.lod.activeChunks[CHUNK_LOD_QUARTER]);
+    const CoastalRockView *rock = &info->coastalRock;
+    REPORT_LINE("render.coastal_rock.visible=%d\n", rock->visible);
+    REPORT_LINE("render.coastal_rock.previews=%d\n", rock->previews);
+    REPORT_LINE("render.coastal_rock.near=%d\n", rock->nearCount);
+    REPORT_LINE("render.coastal_rock.shadows=%d\n", rock->shadows);
+    REPORT_LINE("render.coastal_rock.site=%d,%d,%d,%d\n", rock->nearest.face,
+                rock->nearest.u, rock->nearest.v, rock->nearest.radial);
+    REPORT_LINE("render.coastal_rock.center=%.4f,%.4f,%.4f\n", rock->center.x, rock->center.y, rock->center.z);
     const WindmillView *mill = &info->windmill;
     REPORT_LINE("render.windmill.visible=%d\n", mill->visible);
     REPORT_LINE("render.windmill.shadows=%d\n", mill->shadows);

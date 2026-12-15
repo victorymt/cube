@@ -14,7 +14,14 @@ typedef struct MicroRock {
 } MicroRock;
 
 bool MicroRockConfigure(RockExperiment config);
-void MicroRockDraw(Vector3 camera);
+Mesh MicroRockLoad(int n);
+bool MicroRockUpload(Mesh *mesh);
+static inline bool MicroRockFar(bool far, float distanceSquared, float size)
+{
+    if (distanceSquared > 25*size*size) return true;
+    if (distanceSquared < 16*size*size) return false;
+    return far;
+}
 void MicroRockShutdown(void);
 
 bool MicroRockGenerate(MicroRock *rock, int n);

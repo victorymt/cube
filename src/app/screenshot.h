@@ -8,6 +8,7 @@
 
 #include "core/diagnostics.h"
 #include "presentation/windmill.h"
+#include "presentation/coastal_landmark.h"
 #include "world/chunks.h"
 #include "world/surface_coverage.h"
 
@@ -357,6 +358,7 @@ typedef struct ScreenshotDebugInfo {
     ScreenshotStreamingDebugInfo streaming;
     ScreenshotEvolutionDebugInfo evolution;
     WindmillView windmill;
+    CoastalRockView coastalRock;
     ScreenshotCoverageDebugInfo coverage;
 } ScreenshotDebugInfo;
 

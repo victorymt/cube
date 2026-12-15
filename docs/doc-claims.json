@@ -633,6 +633,22 @@
         "date": "2026-11-13"
       }
     },
+    "docs/performance/crag-2026-12-15/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/visual/pine-bay-crag.dsl",
+        "docs/visual/pine-bay-crag.jpg",
+        "tests/test_coastal_rock_e2e.py"
+      ]
+    },
+    "docs/performance/crag-2026-12-15/eager/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/crag-2026-12-15/README.md"
+      ]
+    },
     "docs/performance/corner-2026-12-15/README.md": {
       "tier": "record",
       "trackCode": false,

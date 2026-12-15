@@ -4,20 +4,20 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
-**Match the cracked rock to terrain lighting, shadows and water.** The [coastal prototype](docs/visual/pine-bay-rock-lod.jpg) now switches between baked near and distant meshes in [debug replay](docs/visual/pine-bay-rock-lod.dsl). The [image checks](tests/test_micro_rock_e2e.py) matched the expected detail at all five stops on the out-and-back route. The [corner recheck](docs/performance/corner-2026-12-15/README.md) passed the focused budget on December 15. Windmills appear on exposed ledges. The [Pine Bay replay](docs/visual/pine-bay-windmill.dsl) and [in-game clip](docs/visual/pine-bay-windmill.mp4) show the rotating sails. Follow the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级) for the next asset decisions.
+**Cracked rocks now appear on dry Homeworld coastal shelves.** The [Pine Bay replay](docs/visual/pine-bay-crag.dsl) and [six views](docs/visual/pine-bay-crag.jpg) show terrain lighting, shadows and rain. The last two views use a preview at the waterline. The [13-capture test](tests/test_coastal_rock_e2e.py) checks detail changes, support removal, undo, return travel and underwater rendering. The rocks are decorative and have no collision or independent save data.
 
-Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-12-13/README.md) favored offline meshes for static cracked rocks. GPU traversal remains a debug experiment.
+The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed the seam, repeated route and both coastal sites. Investigate corner uploads before adding more landmarks. The [windmill replay](docs/visual/pine-bay-windmill.dsl) and [fixed mesh comparisons](tests/test_micro_rock_e2e.py) still pass. See the [landscape plan](todo/12-natural-landscapes.md#v8-之后的优先级).
 
 ## Open blockers
 
 | Scope | Finding | Next check |
 | --- | --- | --- |
-| Landmark expansion | The earlier CPU overrun did not recur. The archived windmill binary exceeded the upload budget. Current settling took four more frames than the baseline, outside its three-frame spread. | Recheck upload and settling at the seam and corner and on the repeated route when adding landmarks. |
+| Landmark expansion | Corner upload p95 exceeded the relative budget in both runs. The second difference fell within baseline variation. | Compare upload batches at the corner. The final capture had no landmark draws. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 76 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 77 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

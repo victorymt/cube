@@ -407,7 +407,9 @@ static void TestDebugReport(void)
 
     char contents[65536];
     assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
-    assert(strstr(contents, "format.version=14\n"));
+    assert(strstr(contents, "format.version=15\n"));
+    assert(strstr(contents, "render.coastal_rock.visible=0\n"));
+    assert(strstr(contents, "render.coastal_rock.site=0,0,0,0\n"));
     assert(strstr(contents, "render.debug_mode=normal\n"));
     assert(strstr(contents, "capture.unix_time=1700000000\n"));
     assert(strstr(contents, "capture.id=11\n"));

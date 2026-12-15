@@ -11,7 +11,9 @@ The chunk benchmark excludes the distant terrain drawn by the presentation layer
 
 Windmill models also live outside the chunk mesh allocator. Each submission adds two solid draws and 2,976 triangles per pass. Check `render.windmill.visible` and `render.windmill.shadows` in the screenshot report alongside the solid counters. The two models are shared across sites.
 
-The debug rock has separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).
+Natural coastal rocks and `render rock lod final` share two indexed meshes outside the chunk allocator. Their triangles count toward solid submissions. Compare `render.coastal_rock.visible`, `previews`, `near` and `shadows` in the same screenshot report. See the [five-site measurement](performance/crag-2026-12-15/README.md).
+
+Fixed diagnostic views and `timed` use separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).
 
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.

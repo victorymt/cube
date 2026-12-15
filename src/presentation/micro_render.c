@@ -1,4 +1,5 @@
 #include "presentation/micro_rock.h"
+#include "presentation/coastal_landmark.h"
 #include "presentation/micro_shading.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -54,7 +55,7 @@ void MicroRockShutdown(void)
     memset(&sample, 0, sizeof(sample));
 }
 
-static Mesh LoadRock(int n)
+Mesh MicroRockLoad(int n)
 {
     const char *path = n == 32 ? "assets/models/homeworld/cracked-32.mrq"
                                : "assets/models/homeworld/cracked-16.mrq";
@@ -71,7 +72,7 @@ static int MeshBytes(const Mesh *mesh)
     return mesh->vertexCount*28 + (mesh->indices ? mesh->triangleCount*6 : 0);
 }
 
-static bool UploadGeometry(Mesh *mesh)
+bool MicroRockUpload(Mesh *mesh)
 {
     if (!mesh->vertices) return false;
     UploadMesh(mesh, false);
@@ -79,6 +80,8 @@ static bool UploadGeometry(Mesh *mesh)
            mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION] &&
            mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL] &&
            mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR] &&
+           (!mesh->texcoords || mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD]) &&
+           (!mesh->texcoords2 || mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2]) &&
            (!mesh->indices || mesh->vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES]);
 }
 
@@ -94,8 +97,8 @@ static bool UploadSurface(void)
         "uniform vec3 eye; uniform float edgeSize; uniform int viewMode;\n"
         MICRO_SHADE_GLSL
         "void main(){ finalColor=microShade(color,normal,length(eye-pos)*edgeSize,0,viewMode); }\n";
-    if (!UploadGeometry(&sample.mesh)) return false;
-    if (sample.config.lod && !UploadGeometry(&sample.distant)) return false;
+    if (!MicroRockUpload(&sample.mesh)) return false;
+    if (sample.config.lod && !MicroRockUpload(&sample.distant)) return false;
     sample.material = LoadMaterialDefault();
     sample.material.maps[MATERIAL_MAP_DIFFUSE].texture.id = 0;
     Shader shader = LoadShaderFromMemory(vs, fs);
@@ -115,11 +118,15 @@ bool MicroRockConfigure(RockExperiment config)
     sample.config = config;
     MicroRock rock;
     int n = config.resolution;
+    if (config.lod && config.view == MICRO_FINAL && !config.timed) {
+        if (!CoastalRockInit()) goto fail;
+        return true;
+    }
     if (config.traverse) {
         if (!MicroRockGenerate(&rock, n) || !MicroDdaInit(&rock)) goto fail;
     } else {
-        sample.mesh = n ? LoadRock(n) : MicroRockOriginal();
-        if (config.lod) sample.distant = LoadRock(16);
+        sample.mesh = n ? MicroRockLoad(n) : MicroRockOriginal();
+        if (config.lod) sample.distant = MicroRockLoad(16);
         if (!UploadSurface()) goto fail;
     }
     if (config.timed) {
@@ -156,16 +163,17 @@ static void DrawSurface(Vector3 corner, float size, Vector3 camera, int view, in
     if (sample.config.lod) {
         Vector3 center = {0.5f, 0.5f, 0.5f};
         float distance2 = Vector3DistanceSqr(eye, center);
-        if (distance2 > 25) sample.far[index] = true;
-        else if (distance2 < 16) sample.far[index] = false;
+        sample.far[index] = MicroRockFar(sample.far[index], distance2, 1);
     }
     DrawMesh(sample.far[index] ? sample.distant : sample.mesh, sample.material, model);
 }
 
-void MicroRockDraw(Vector3 camera)
+void MicroRockDraw(Vector3 camera, bool shadow, Color tint, ChunkRenderCoverageStats *coverage)
 {
     RockExperiment c = sample.config;
     if (!c.count) return;
+    bool lit = c.lod && c.view == MICRO_FINAL && !c.timed;
+    if (shadow && !lit) return;
     rlDrawRenderBatchActive();
     int i = sample.frames - WARMUP;
     bool timed = c.timed && i >= 0 && i < SAMPLES;
@@ -177,7 +185,8 @@ void MicroRockDraw(Vector3 camera)
             p.y += ((k/3)%3 - 1)*1.05f*c.size;
             p.z -= (k/9)*1.05f*c.size;
         }
-        if (c.traverse) MicroDdaDraw(p, c.size, camera, c.view);
+        if (lit) CoastalRockPreview(p, c.size, camera, &sample.far[k], shadow, tint, coverage);
+        else if (c.traverse) MicroDdaDraw(p, c.size, camera, c.view);
         else DrawSurface(p, c.size, camera, c.view, k);
     }
     if (timed) glQueryCounter(sample.queries[2*i+1], GL_TIMESTAMP);
