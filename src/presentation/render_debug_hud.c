@@ -183,11 +183,13 @@ void DrawDebugHUD(Vector3 playerPosition, float yaw, float pitch, float daylight
                             weatherImpacts.blockDamageEvents),
                  x, y, fs, Fade(WHITE, 0.85f)); y += line;
         if (weatherVisual && weatherVisual->active) {
-            DebugHudDrawText(TextFormat("Visibility %.2f   fog %.2f   veil %.2f   cloud AGL %.1f",
+            float cloudBottom = weatherVisual->cloudLayerCount ?
+                weatherVisual->cloudAltitudeReference + weatherVisual->cloudBaseHeight : 0.0f;
+            DebugHudDrawText(TextFormat("Visibility %.2f   fog %.2f   veil %.2f   cloud base Y %.1f",
                                 weatherVisual->visibility,
                                 weatherVisual->fogDensity,
                                 weatherVisual->precipitationVeil,
-                                weatherVisual->cloudBaseHeight),
+                                cloudBottom),
                      x, y, fs, Fade(WHITE, 0.85f)); y += line;
         }
     }

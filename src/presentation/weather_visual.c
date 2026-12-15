@@ -297,15 +297,17 @@ static bool WeatherVisualSampleIsFinite(WeatherFieldSample sample)
     return true;
 }
 
+// Leave room for the coastal ridges above the fixed sea-level datum.
+// Compress the upper atmosphere more strongly than the low cloud band.
 static float WeatherCloudRenderHeight(float meters)
 {
     meters = fmaxf(meters, 0.0f);
-    if (meters <= 2000.0f) return 14.0f + meters * (32.0f / 2000.0f);
+    if (meters <= 2000.0f) return 72.0f + meters * (32.0f / 2000.0f);
     if (meters <= 6000.0f) {
-        return 46.0f + (meters - 2000.0f) * (32.0f / 4000.0f);
+        return 104.0f + (meters - 2000.0f) * (40.0f / 4000.0f);
     }
-    return fminf(78.0f + (meters - 6000.0f) * (34.0f / 5000.0f),
-                 116.0f);
+    return fminf(144.0f + (meters - 6000.0f) * (36.0f / 5000.0f),
+                 180.0f);
 }
 
 static float WeatherCloudRenderThickness(float meters)
@@ -505,17 +507,19 @@ WeatherVisualState WeatherVisualStateEvaluate(const WeatherVisualInput *input)
     state.daylight = daylight;
     state.cloudCover = WeatherVisualClamp(
         cloud * (0.44f + density * 0.56f) + precipitation * 0.12f);
-    float physicalCloudBase = input->weather.cloudBaseHeight > 0.0f ?
-        14.0f + WeatherVisualClamp(input->weather.cloudBaseHeight / 2500.0f) *
-        38.0f : 46.0f;
-    state.cloudBaseHeight = physicalCloudBase - state.cloudCover * 8.0f -
-                            precipitation * 7.0f - storm * 5.0f;
-    if (state.cloudBaseHeight < 14.0f) state.cloudBaseHeight = 14.0f;
-    state.cloudThickness = 5.0f + state.cloudCover * 12.0f +
-                           precipitation * 7.0f + storm * 5.0f;
     state.cloudOpacity = WeatherVisualClamp(
         state.cloudCover * (0.42f + density * 0.42f) + precipitation * 0.18f);
     WeatherCloudBuildLayers(&state, &input->weather);
+    if (state.cloudLayerCount) {
+        // Only the lowest deck descends with the rain. Report the same
+        // base and thickness that the renderer receives, including fallback clouds.
+        WeatherCloudVisualLayer *lowest = &state.cloudLayers[0];
+        if (lowest->genus >= WEATHER_CLOUD_GENUS_NIMBOSTRATUS) {
+            lowest->baseHeight -= precipitation * 16.0f + storm * 4.0f;
+        }
+        state.cloudBaseHeight = lowest->baseHeight;
+        state.cloudThickness = lowest->thickness;
+    }
     state.precipitationVeil = WeatherVisualClamp(
         precipitation * (0.42f + storm * 0.36f) * density);
     state.dustDensity = WeatherVisualClamp(input->weather.dust * density);

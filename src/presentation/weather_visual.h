@@ -38,6 +38,7 @@ typedef struct WeatherVisualState {
     float daylight;
     float cloudCover;
     float cloudAltitudeReference;
+    // Lowest selected layer, relative to the datum. Both are zero without clouds.
     float cloudBaseHeight;
     float cloudThickness;
     float cloudOpacity;

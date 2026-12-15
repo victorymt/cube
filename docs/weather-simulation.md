@@ -105,12 +105,25 @@ does not lift the cloud volume with it, and a mountain can intersect a low cloud
 layer. Using one surface datum also avoids discontinuities at artificial region
 boundaries and recomputes immediately on a world/planet transition.
 
-`make test-cloud-altitude-e2e` runs the DSL route in
+The renderer maps cloud bases at 0, 2,000, 6,000 and 11,000 metres to offsets
+of 72, 104, 144 and 180 blocks above the datum. Rain and storms can lower the
+lowest deck by up to 20 blocks if it belongs to the low cloud band. Higher
+decks extend farther toward the horizon and fade into the sky at the edge.
+
+`make test-cloud-altitude-e2e` first runs the DSL route in
 `tests/scenes/cloud_altitude_replay.dsl` on Wayland. It fixes weather and cloud
 type, compares world-space cloud bases after horizontal/vertical movement and
 surface transitions, and retains four screenshots plus the trace in a printed
 temporary directory. Unit coverage also checks dry-world fallback and changing
 terrain heights independently of the camera position.
+
+The [Pine Bay route](visual/pine-bay-clouds.dsl) then captures the shore and
+the headland under cumulus and heavy rain. It checks the distance from the
+camera to the cloud base, the open sky beside the rock spire and the clouds
+overhead. In the [comparison](visual/pine-bay-clouds.jpg), the left column
+shows the original low clouds and the right column shows the raised layers. At camera
+Y=103.55 the cumulus base moved from Y=99.60 to Y=157.60 and the rain
+cloud base from Y=104.40 to Y=146.63.
 
 Screenshot reports include `weather.cloud_reference_y` from the rendered
 frame snapshot, alongside each layer's relative base height. The replay checks

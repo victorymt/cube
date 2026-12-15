@@ -54,6 +54,8 @@ static void AssertValid(WeatherVisualState state)
     AssertUnit(state.rainbowStrength);
     AssertUnit(state.auroraStrength);
     assert(state.cloudLayerCount <= WEATHER_VISUAL_CLOUD_LAYER_CAPACITY);
+    assert(state.cloudBaseHeight == (state.cloudLayerCount ? state.cloudLayers[0].baseHeight : 0.0f));
+    assert(state.cloudThickness == (state.cloudLayerCount ? state.cloudLayers[0].thickness : 0.0f));
     for (unsigned index = 0u; index < state.cloudLayerCount; index++) {
         WeatherCloudVisualLayer layer = state.cloudLayers[index];
         assert(layer.genus > WEATHER_CLOUD_GENUS_NONE);
@@ -303,6 +305,34 @@ static void TestCloudAltitudeUsesFixedDatum(void)
     assert(WeatherCloudAltitudeReference(NAN) == 12.0f);
 }
 
+static void TestCloudClearanceAndRain(void)
+{
+    WeatherVisualInput input = TemperateInput();
+    input.weather = (WeatherFieldSample){0};
+    WeatherVisualState empty = WeatherVisualStateEvaluate(&input);
+    AssertValid(empty);
+    assert(empty.cloudLayerCount == 0u);
+
+    input.weather.cloudCover = 0.8f;
+    input.weather.cloudGenusCoverage[WEATHER_CLOUD_GENUS_CUMULUS] = 0.8f;
+    input.weather.cloudGenusBaseHeight[WEATHER_CLOUD_GENUS_CUMULUS] = 350.0f;
+    input.weather.cloudGenusCoverage[WEATHER_CLOUD_GENUS_CIRRUS] = 0.4f;
+    input.weather.cloudGenusBaseHeight[WEATHER_CLOUD_GENUS_CIRRUS] = 7600.0f;
+    WeatherVisualState dry = WeatherVisualStateEvaluate(&input);
+    input.weather.precipitation = input.weather.storm = 1.0f;
+    WeatherVisualState storm = WeatherVisualStateEvaluate(&input);
+    AssertValid(dry);
+    AssertValid(storm);
+    assert(dry.cloudLayerCount == 2 && storm.cloudLayerCount == 2);
+    assert(dry.cloudBaseHeight > 70.0f);
+    assert(storm.cloudBaseHeight < dry.cloudBaseHeight && storm.cloudBaseHeight > 50.0f);
+    assert(dry.cloudLayers[1].baseHeight == storm.cloudLayers[1].baseHeight);
+
+    input.weather.cloudGenusCoverage[WEATHER_CLOUD_GENUS_CUMULUS] = 0.0f;
+    WeatherVisualState high = WeatherVisualStateEvaluate(&input);
+    assert(high.cloudBaseHeight == dry.cloudLayers[1].baseHeight);
+}
+
 static void TestLayerSelectionAndProfiles(void)
 {
     WeatherVisualInput input = TemperateInput();
@@ -415,6 +445,7 @@ int main(void)
     TestCloudGenusTransitionsCrossFade();
     TestCloudLayerParametersFollowSmoothly();
     TestCloudAltitudeUsesFixedDatum();
+    TestCloudClearanceAndRain();
     TestLayerSelectionAndProfiles();
     TestAllCloudGenusProfiles();
     TestOpaqueCumulonimbusSuppressesOtherLayers();

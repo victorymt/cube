@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
+**Clouds clear the Pine Bay headland in both replayed weather conditions.** The [comparison](docs/visual/pine-bay-clouds.jpg) shows the previous views on the left and the raised cloud layers on the right. The [altitude test](tests/test_cloud_altitude_e2e.sh) checks cloud clearance and visible sky beside the spire, along with the [fixed datum](docs/weather-simulation.md#cloud-altitude) across surface transitions.
+
 **Pine Bay water reflects the coast and reveals the seabed through moving ripples.** The [comparison](docs/visual/pine-bay-water.jpg) pairs the previous water on the left with the new rendering on the right. The [replay](docs/visual/pine-bay-water.dsl) toggles a rock at the waterline so the [test](tests/test_water_surface_e2e.py) can check the reflection separately from the rock. Reflections fade to sky colour when the reflected object leaves the screen.
 
 **Cracked rocks now appear on dry Homeworld coastal shelves.** The [Pine Bay replay](docs/visual/pine-bay-crag.dsl) and [six views](docs/visual/pine-bay-crag.jpg) show terrain lighting, shadows and rain. The last two views use a preview at the waterline. The [13-capture test](tests/test_coastal_rock_e2e.py) checks detail changes, support removal, undo, return travel and underwater rendering. The rocks are decorative and have no collision or independent save data.
@@ -19,7 +21,7 @@ The [five-site comparison](docs/performance/crag-2026-12-15/README.md) passed th
 
 ## Developer tools
 
-The [developer CLI](docs/development.md#developer-cli) checked all 78 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
+The [developer CLI](docs/development.md#developer-cli) checked all 79 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
 

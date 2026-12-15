@@ -9,6 +9,7 @@ assert weather.cloud_layers > 0
 let home_reference = weather.cloud_reference_y
 let home_bottom = weather.cloud_bottom_y
 assert home_reference == 80
+assert home_bottom > home_reference + 70 && home_bottom < home_reference + 110
 weather inspect
 pause off
 screenshot
@@ -33,6 +34,7 @@ teleport 0 100 0 0 0.12
 let planet_reference = weather.cloud_reference_y
 let planet_bottom = weather.cloud_bottom_y
 assert weather.cloud_layers > 0
+assert planet_bottom - planet_reference == home_bottom - home_reference
 weather inspect
 pause off
 screenshot

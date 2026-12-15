@@ -285,6 +285,8 @@ static const char *cloudFragmentShader =
     "    float nearDistance = max(interval.x, 0.0);\n"
     "    float farDistance = interval.y;\n"
     "    if (farDistance <= nearDistance) discard;\n"
+    "    float horizontalRange = nearDistance*length(rayDirection.xz);\n"
+    "    if (horizontalRange >= drawDistance) discard;\n"
     "    bool cameraInside = all(greaterThanEqual(cameraPosition, cloudBoxMin)) &&\n"
     "                        all(lessThanEqual(cameraPosition, cloudBoxMax));\n"
     "    float surfaceDistance = length(fragPosition - cameraPosition);\n"
@@ -346,7 +348,9 @@ static const char *cloudFragmentShader =
     "        travel += stepLength;\n"
     "    }\n"
     "    float rawAlpha = accumulatedAlpha;\n"
-    "    accumulatedAlpha *= colDiffuse.a*fragColor.a;\n"
+    "    // Fade even optically thick rain clouds into the distant sky.\n"
+    "    float haze = smoothstep(drawDistance*0.35, drawDistance, horizontalRange);\n"
+    "    accumulatedAlpha *= colDiffuse.a*fragColor.a*(1.0 - haze);\n"
     "    if (accumulatedAlpha < 0.008) discard;\n"
     "    vec3 color = accumulatedColor/max(rawAlpha, 0.001);\n"
     "    color = mix(color, color*vec3(0.72, 0.76, 0.84), stormAmount*0.34);\n"
@@ -605,7 +609,7 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
     }
     raySteps = raySteps < 6 ? 6 : (raySteps > 24 ? 24 : raySteps);
     lightSteps = lightSteps < 1 ? 1 : (lightSteps > 4 ? 4 : lightSteps);
-    float drawDistance = 120.0f + (float)gridRadius*60.0f;
+    float baseDistance = 120.0f + (float)gridRadius*60.0f;
     float altitudeReference = weatherVisual->cloudAltitudeReference;
     if (!isfinite(altitudeReference) || !isfinite(camera->position.x) ||
         !isfinite(camera->position.y) || !isfinite(camera->position.z)) return;
@@ -640,6 +644,8 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
         }
         float cloudBottom = altitudeReference + layer->baseHeight;
         float cloudThickness = fmaxf(layer->thickness, 4.0f);
+        // Higher decks need a wider footprint to remain visible near the horizon.
+        float drawDistance = baseDistance + 3.0f*layer->baseHeight;
         Vector3 boxMin = {
             camera->position.x - drawDistance,
             cloudBottom,

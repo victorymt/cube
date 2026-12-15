@@ -409,14 +409,8 @@ bool GameDebugWeatherDslResolve(const GameRuntime *game, const char *name,
             return WeatherDslNumber(outValue, visual.cloudAltitudeReference);
         }
         if (strcmp(name, "weather.cloud_bottom_y") == 0) {
-            float bottom = visual.cloudBaseHeight;
-            for (unsigned i = 0u; i < visual.cloudLayerCount; i++) {
-                if (i == 0u || visual.cloudLayers[i].baseHeight < bottom) {
-                    bottom = visual.cloudLayers[i].baseHeight;
-                }
-            }
-            return WeatherDslNumber(outValue, visual.active ?
-                visual.cloudAltitudeReference + bottom : 0.0f);
+            return WeatherDslNumber(outValue, visual.cloudLayerCount ?
+                visual.cloudAltitudeReference + visual.cloudBaseHeight : 0.0f);
         }
         return WeatherDslNumber(outValue, visual.cloudLayerCount);
     }

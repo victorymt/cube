@@ -643,7 +643,7 @@ Runtime values are sampled when an expression is evaluated:
 | `weather.cloud_flags` | number | Bit mask of all WMO cloud genera currently present |
 | `weather.cloud_layers` | number | Number of bounded renderer cloud layers (0-3) |
 | `weather.cloud_reference_y` | number | Fixed cloud datum: active surface sea level, or Y=12 on a dry/flat world; 0 outside a valid atmosphere |
-| `weather.cloud_bottom_y` | number | Lowest selected cloud layer's world-space base (datum plus layer base); 0 outside a valid atmosphere |
+| `weather.cloud_bottom_y` | number | World Y of the lowest selected cloud base (datum plus layer offset), or 0 when no layer is selected |
 | `weather.cloud_forced_frames` | number | Remaining forced-cloud update frames |
 | `weather.temperature`, `weather.temperature_k` | number | Local air temperature in kelvin |
 | `radiation.active` | bool | Whether the fixed-step radiation column is valid for the player's active surface region |
@@ -1433,8 +1433,11 @@ the selected renderer layers, each layer's coverage, base, and thickness, and
 `cloud_reference_y`. Layer bases are offsets above this fixed datum. The datum
 does not follow terrain under the camera, so climbing a mountain can enter or
 rise above clouds. Natural cloud bases can still change with weather.
-`make test-cloud-altitude-e2e` verifies the fixed datum through this DSL on
-Wayland and retains its screenshots, replies, and trace for visual review.
+`make test-cloud-altitude-e2e` verifies the fixed datum on Wayland and checks
+[Pine Bay](visual/pine-bay-clouds.dsl) for clearance above the headland in
+cumulus and heavy rain. The debug HUD shows the same world Y as
+`weather.cloud_bottom_y`. In screenshot reports, `weather.cloud_base_height`
+is the lowest layer's offset above `weather.cloud_reference_y`.
 
 `weather tornado force` creates a deterministic tornado downwind of the player
 without weakening natural formation thresholds. `INTENSITY` is 0-1, `FRAMES`
