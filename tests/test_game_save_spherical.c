@@ -118,12 +118,12 @@ extern const char *GameSaveTestLoadRadiationRuntimeState(
 static int radiationResetCalls;
 bool WorldSaveFormatHasVolcanoes(WorldSaveFormat format)
 {
-    return format == WORLD_SAVE_FORMAT_V24 || format == WORLD_SAVE_FORMAT_V25 || format == WORLD_SAVE_FORMAT_V26 || format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30;
+    return format == WORLD_SAVE_FORMAT_V24 || format == WORLD_SAVE_FORMAT_V25 || format == WORLD_SAVE_FORMAT_V26 || format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30 || format == WORLD_SAVE_FORMAT_V31;
 }
 
-bool WorldSaveFormatHasLava(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V25 || format == WORLD_SAVE_FORMAT_V26 || format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30; }
-bool WorldSaveFormatHasAsh(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30; }
-bool WorldSaveFormatHasInventoryRemainders(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30; }
+bool WorldSaveFormatHasLava(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V25 || format == WORLD_SAVE_FORMAT_V26 || format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30 || format == WORLD_SAVE_FORMAT_V31; }
+bool WorldSaveFormatHasAsh(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V27 || format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30 || format == WORLD_SAVE_FORMAT_V31; }
+bool WorldSaveFormatHasInventoryRemainders(WorldSaveFormat format) { return format == WORLD_SAVE_FORMAT_V28 || format == WORLD_SAVE_FORMAT_V29 || format == WORLD_SAVE_FORMAT_V30 || format == WORLD_SAVE_FORMAT_V31; }
 bool IsColorBlock(BlockType type) { return type >= BLOCK_COLOR_START && type <= BLOCK_COLOR_END; }
 bool IsValidBlockType(BlockType type) { return (type >= BLOCK_AIR && type <= BLOCK_NATURAL_END) || IsColorBlock(type); }
 static bool RemoveFractionSource(void *user) { (void)user; return true; }
@@ -416,7 +416,7 @@ static void TestPlayerSaveFrameBoundary(void)
         &player, WORLD_DIMENSION_HOME, &local));
 }
 
-/* V30 always writes the unified cell block, including an empty store. The
+/* V31 always writes the unified cell block, including an empty store. The
  * codec version and magic are independent of the per-surface topology. */
 static void TestCellSectionStartsWithItsMagic(void)
 {

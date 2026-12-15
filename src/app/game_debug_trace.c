@@ -270,7 +270,9 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
     const Chunk *targetChunk = NULL;
     const ChunkSection *targetSection = NULL;
     BlockType targetBlock = BLOCK_AIR;
-    if (targeted.hit) {
+    bool terrainHit = targeted.hit && !targeted.fine.revision;
+    if (targeted.fine.revision) targetBlock = targeted.fine.value.material;
+    if (terrainHit) {
         targetBlock = GetBlockAt(targeted.x, targeted.y, targeted.z);
         WorldToChunkLocal(targeted.x, targeted.z, &targetCx, &targetCz,
                           &targetLx, &targetLz);
@@ -285,16 +287,16 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
     int targetVertices = SectionVertexCount(targetSection);
     int missingSurfaceChunks =
         PlayerMissingSurfaceChunkCount(game->player.position);
-    bool invisibleTarget = targeted.hit && targetVertices == 0;
+    bool invisibleTarget = terrainHit && targetVertices == 0;
     const PlayerWaterState *water = &frame->playerWater;
     const BathymetrySample *bathymetry = &frame->bathymetry;
     ChunkSectionPipelineInfo focusPipeline = { 0 };
     ChunksGetSectionPipelineInfo(focusCx, focusSectionY, focusCz,
                                  &focusPipeline);
-    int targetSectionY = targeted.hit
+    int targetSectionY = terrainHit
         ? SurfaceSectionYFromBlockY(targeted.y) : focusSectionY;
     ChunkSectionPipelineInfo targetPipeline = { 0 };
-    if (targeted.hit) {
+    if (terrainHit) {
         ChunksGetSectionPipelineInfo(targetCx, targetSectionY, targetCz,
                                      &targetPipeline);
     }
@@ -494,7 +496,7 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         focusPipeline.currentStamp, focusPipeline.solidVertices,
         focusPipeline.waterVertices, focusPipeline.floraVertices);
     TraceAppendJsonString(
-        &buffer, targeted.hit
+        &buffer, terrainHit
             ? ChunkPipelineStageName(targetPipeline.stage) : "none");
     TraceAppendFormat(
         &buffer,
@@ -580,7 +582,8 @@ void GameDebugTraceFrame(GameRuntime *game, const GameFrameView *frame)
                         focusSectionY != trace->lastSectionY;
 
     const ChunkSection *targetSection = NULL;
-    if (frame->hit.hit) {
+    bool terrainHit = frame->hit.hit && !frame->hit.fine.revision;
+    if (terrainHit) {
         int targetCx = 0;
         int targetCz = 0;
         WorldToChunkLocal(frame->hit.x, frame->hit.z, &targetCx, &targetCz,
@@ -589,7 +592,7 @@ void GameDebugTraceFrame(GameRuntime *game, const GameFrameView *frame)
         targetSection = targetChunk ? ChunkGetSectionConst(
             targetChunk, SurfaceSectionYFromBlockY(frame->hit.y)) : NULL;
     }
-    bool invisibleTarget = frame->hit.hit &&
+    bool invisibleTarget = terrainHit &&
         SectionVertexCount(targetSection) == 0;
     bool invisibleChanged =
         invisibleTarget != trace->lastInvisibleTarget;

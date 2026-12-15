@@ -55,9 +55,10 @@ bool SurfaceCellTriangles(SurfaceAddress cell, SurfaceCellBox box,
     return true;
 }
 
-static bool RayTriangle(SurfaceVector origin, SurfaceVector direction,
+bool SurfaceRayTriangle(SurfaceVector origin, SurfaceVector direction,
                          SurfaceTriangle triangle, double *outDistance)
 {
+    if (!outDistance) return false;
     SurfaceVector e1 = SurfaceVectorSubtract(triangle.b, triangle.a);
     SurfaceVector e2 = SurfaceVectorSubtract(triangle.c, triangle.a);
     SurfaceVector p = SurfaceVectorCross(direction, e2);
@@ -88,7 +89,7 @@ bool SurfaceRayCellBox(SurfaceAddress cell, SurfaceCellBox box,
     SurfaceGeometryHit result = {.distance = maxDistance};
     for (unsigned i = 0; i < 12; i++) {
         double distance;
-        if (RayTriangle(origin, direction, triangles[i], &distance) &&
+        if (SurfaceRayTriangle(origin, direction, triangles[i], &distance) &&
             distance <= result.distance && (!hit || distance < result.distance - 1e-10)) {
             hit = true;
             result = (SurfaceGeometryHit){distance,
@@ -113,7 +114,7 @@ bool SurfaceRayCellBoxExit(SurfaceAddress cell, SurfaceCellBox box,
     SurfaceGeometryHit result = {.distance = -1};
     for (unsigned i = 0; i < 12; i++) {
         double distance;
-        if (RayTriangle(origin, direction, triangles[i], &distance) &&
+        if (SurfaceRayTriangle(origin, direction, triangles[i], &distance) &&
             distance <= maxDistance && (!hit || distance > result.distance + 1e-10)) {
             hit = true;
             result = (SurfaceGeometryHit){distance,
@@ -176,16 +177,23 @@ bool SurfaceSweepCellBox(SurfaceAddress cell, SurfaceCellBox shape,
                          const SurfaceBasis *basis, Vector3 halfSize,
                          Vector3 displacement, SurfaceGeometryHit *out)
 {
-    SurfaceVector half = {halfSize.x, halfSize.y, halfSize.z};
-    SurfaceVector delta = {displacement.x, displacement.y, displacement.z};
-    if (!out || !BasisValid(basis) || !SurfaceVectorIsFinite(half) ||
-        !SurfaceVectorIsFinite(delta) || half.x <= 0 || half.y <= 0 || half.z <= 0) return false;
     SurfaceTriangle triangles[12];
     if (!SurfaceCellTriangles(cell, shape, triangles)) return false;
+    return SurfaceSweepTriangles(triangles, 12, basis, halfSize, displacement, out);
+}
+
+bool SurfaceSweepTriangles(const SurfaceTriangle *triangles, unsigned count,
+                           const SurfaceBasis *basis, Vector3 halfSize,
+                           Vector3 displacement, SurfaceGeometryHit *out)
+{
+    SurfaceVector half = {halfSize.x, halfSize.y, halfSize.z};
+    SurfaceVector delta = {displacement.x, displacement.y, displacement.z};
+    if (!triangles || !out || !BasisValid(basis) || !SurfaceVectorIsFinite(half) ||
+        !SurfaceVectorIsFinite(delta) || half.x <= 0 || half.y <= 0 || half.z <= 0) return false;
     const SurfaceVector axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     bool hit = false;
     SurfaceGeometryHit best = {.distance = 1};
-    for (int i = 0; i < 12; i++) {
+    for (unsigned i = 0; i < count; i++) {
         SurfaceTriangle t = {LocalPoint(basis, triangles[i].a), LocalPoint(basis, triangles[i].b),
             LocalPoint(basis, triangles[i].c), triangles[i].side};
         SurfaceVector edges[3] = {SurfaceVectorSubtract(t.b, t.a),

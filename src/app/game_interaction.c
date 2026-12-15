@@ -146,7 +146,7 @@ static int GameUpdateInteractionTargets(GameRuntime *game, bool inputBlocked,
         }
     }
     context->hitParkedShip =
-        context->hit.hit &&
+        context->hit.hit && !context->hit.fine.revision &&
         ShipResolveParkedAt(context->hit.x, context->hit.y,
                             context->hit.z, &context->hitShip);
     return effectiveRenderDistance;
@@ -168,6 +168,7 @@ static bool GameCollectBlockAt(int x, int y, int z, BlockType type, bool *overla
 static BlockType GameHitBlockType(const HitResult *hit)
 {
     if (!hit || !hit->hit) return BLOCK_AIR;
+    if (hit->fine.revision) return hit->fine.value.material;
     if (hit->hasAddress) {
         WorldCell cell;
         if (SurfaceContractCellRead(WorldCurrentSurfaceContract(),
@@ -257,6 +258,13 @@ static void GameHandleLeftInteraction(
         } else {
             GameNoticePost("Need 255 connected water volume to collect.");
         }
+    } else if (!inputBlocked && context->hit.fine.revision && leftPressed) {
+        /* Debug samples are editable, but never grant inventory. */
+        unsigned count = SubvoxelSceneCut(context->hit.fine, true);
+        if (count) AudioPlayBreak();
+        if (debugLeftPressed) DebugControlReply(&game->debugControl,
+            "DEBUG_CONTROL mouse left subvoxel removed=%u owner=%u\n",
+            count, context->hit.fine.value.owner);
     } else if (!inputBlocked && context->entityHit >= 0 && leftPressed) {
         float harvestDaylight = 0.0f;
         float harvestSunset = 0.0f;
@@ -368,7 +376,7 @@ static void GamePreparePlacement(GameRuntime *game, bool inputBlocked,
     context->hasPlaceAddress = false;
     context->canPlace = false;
     context->placementDirection = ShipDirectionFromYaw(game->player.yaw);
-    if (!inputBlocked && context->hit.hit) {
+    if (!inputBlocked && context->hit.hit && !context->hit.fine.revision) {
         if (context->hit.hasAddress) {
             WorldBlockAddress place;
             if (WorldBlockNeighbor(context->hit.address,
@@ -572,6 +580,14 @@ static void GameHandleRightInteraction(
     if (inputBlocked || !context->hit.hit || !rightPressed) {
         return;
     }
+    if (context->hit.fine.revision) {
+        unsigned count = SubvoxelSceneCut(context->hit.fine, false);
+        if (count) AudioPlayBreak();
+        if (debugRightPressed) DebugControlReply(&game->debugControl,
+            "DEBUG_CONTROL mouse right subvoxel removed=%u owner=%u\n",
+            count, context->hit.fine.value.owner);
+        return;
+    }
     BlockType targetType = GameHitBlockType(&context->hit);
     if (targetType == BLOCK_ALBUM) {
         GameOpenAlbumFromWorld(game);
@@ -626,7 +642,7 @@ static void GameHandleMiddlePick(GameRuntime *game, bool inputBlocked,
         return;
     }
     BlockType picked = GameHitBlockType(&context->hit);
-    if (ShipResolveParkedAt(context->hit.x, context->hit.y,
+    if (!context->hit.fine.revision && ShipResolveParkedAt(context->hit.x, context->hit.y,
                             context->hit.z, NULL)) {
         picked = BLOCK_SPACESHIP;
     }

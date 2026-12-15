@@ -4,8 +4,8 @@
 
 #include <string.h>
 
-#define SAVE_MAGIC_V30 "VOXELCRAFT_SAVE_V30"
-#define SAVE_MAGIC_LENGTH (sizeof(SAVE_MAGIC_V30) - 1u)
+#define SAVE_MAGIC_V31 "VOXELCRAFT_SAVE_V31"
+#define SAVE_MAGIC_LENGTH (sizeof(SAVE_MAGIC_V31) - 1u)
 
 WorldSaveFormat WorldSaveFormatRead(FILE *file)
 {
@@ -13,14 +13,14 @@ WorldSaveFormat WorldSaveFormatRead(FILE *file)
     if (!file || fread(magic, 1, sizeof(magic), file) != sizeof(magic)) {
         return WORLD_SAVE_FORMAT_UNSUPPORTED;
     }
-    return memcmp(magic, SAVE_MAGIC_V30, sizeof(magic)) == 0
-        ? WORLD_SAVE_FORMAT_V30 : WORLD_SAVE_FORMAT_UNSUPPORTED;
+    return memcmp(magic, SAVE_MAGIC_V31, sizeof(magic)) == 0
+        ? WORLD_SAVE_FORMAT_V31 : WORLD_SAVE_FORMAT_UNSUPPORTED;
 }
 
 bool WorldSaveFormatWriteCurrent(FILE *file)
 {
     return file &&
-           fwrite(SAVE_MAGIC_V30, 1, SAVE_MAGIC_LENGTH, file) ==
+           fwrite(SAVE_MAGIC_V31, 1, SAVE_MAGIC_LENGTH, file) ==
                SAVE_MAGIC_LENGTH;
 }
 
@@ -37,7 +37,8 @@ bool WorldSaveFormatHasMapMarkers(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasWeatherImpact(WorldSaveFormat format)
@@ -52,7 +53,8 @@ bool WorldSaveFormatHasWeatherImpact(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasRadiationRuntime(WorldSaveFormat format)
@@ -66,7 +68,8 @@ bool WorldSaveFormatHasRadiationRuntime(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasHydrologyRuntime(WorldSaveFormat format)
@@ -79,7 +82,8 @@ bool WorldSaveFormatHasHydrologyRuntime(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasEcologyClock(WorldSaveFormat format)
@@ -91,7 +95,8 @@ bool WorldSaveFormatHasEcologyClock(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasVolcanoes(WorldSaveFormat format)
@@ -102,7 +107,8 @@ bool WorldSaveFormatHasVolcanoes(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasLava(WorldSaveFormat format)
@@ -112,7 +118,8 @@ bool WorldSaveFormatHasLava(WorldSaveFormat format)
            format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasAsh(WorldSaveFormat format)
@@ -120,14 +127,16 @@ bool WorldSaveFormatHasAsh(WorldSaveFormat format)
     return format == WORLD_SAVE_FORMAT_V27 ||
            format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 bool WorldSaveFormatHasInventoryRemainders(WorldSaveFormat format)
 {
     return format == WORLD_SAVE_FORMAT_V28 ||
            format == WORLD_SAVE_FORMAT_V29 ||
-           format == WORLD_SAVE_FORMAT_V30;
+           format == WORLD_SAVE_FORMAT_V30 ||
+           format == WORLD_SAVE_FORMAT_V31;
 }
 
 static void WriteU32LE(unsigned char *bytes, uint32_t value)
@@ -160,8 +169,8 @@ bool WorldSaveWriteHeader(FILE *file, WorldSurfaceTopologyPolicy policy)
 const char *WorldSaveReadHeader(FILE *file, WorldSurfaceTopologyPolicy *outPolicy)
 {
     if (!file || !outPolicy) return "Load failed: save header is unavailable.";
-    if (WorldSaveFormatRead(file) != WORLD_SAVE_FORMAT_V30) {
-        return "Load failed: unsupported save format. V29 and older are retired; start a new world.";
+    if (WorldSaveFormatRead(file) != WORLD_SAVE_FORMAT_V31) {
+        return "Load failed: unsupported save format. V30 and older are retired; start a new world.";
     }
     unsigned char bytes[24];
     if (fread(bytes, 1, sizeof(bytes), file) != sizeof(bytes) ||

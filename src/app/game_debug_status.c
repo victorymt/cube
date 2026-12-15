@@ -108,9 +108,10 @@ void GameDebugReplyStatus(GameRuntime *game)
         Vector3Subtract(game->camera.target, game->camera.position));
     HitResult targeted = RaycastBlocksFiltered(
         aimEye, aimDirection, REACH_DISTANCE, RAYCAST_BLOCK_SOLID);
-    BlockType targetedBlock = targeted.hit
+    bool terrainHit = targeted.hit && !targeted.fine.revision;
+    BlockType targetedBlock = targeted.fine.revision ? targeted.fine.value.material : terrainHit
         ? GetBlockAt(targeted.x, targeted.y, targeted.z) : BLOCK_AIR;
-    BlockType targetNeighbor = targeted.hit
+    BlockType targetNeighbor = terrainHit
         ? GetBlockAt(targeted.x + targeted.nx, targeted.y + targeted.ny,
                      targeted.z + targeted.nz)
         : BLOCK_AIR;
@@ -121,7 +122,7 @@ void GameDebugReplyStatus(GameRuntime *game)
     const ChunkSection *targetSection = NULL;
     BlockType targetStoredBlock = BLOCK_AIR;
     bool targetStored = false;
-    if (targeted.hit) {
+    if (terrainHit) {
         WorldToChunkLocal(targeted.x, targeted.z, &targetCx, &targetCz,
                           &targetLx, &targetLz);
         const Chunk *targetChunk = FindChunk(targetCx, targetCz);
@@ -136,15 +137,15 @@ void GameDebugReplyStatus(GameRuntime *game)
     int targetSolidVertices = targetSection && targetSection->hasModel &&
                                       targetSection->model.meshes
         ? targetSection->model.meshes[0].vertexCount : 0;
-    const Chunk *targetChunk = targeted.hit ? FindChunk(targetCx, targetCz)
+    const Chunk *targetChunk = terrainHit ? FindChunk(targetCx, targetCz)
                                              : NULL;
-    int targetFaceVertices = targeted.hit ? GameDebugCountSurfaceFaceVertices(
+    int targetFaceVertices = terrainHit ? GameDebugCountSurfaceFaceVertices(
         targetChunk, targetSection, targeted.x, targeted.y, targeted.z,
         targeted.nx, targeted.ny, targeted.nz) : 0;
     bool targetBaseGenerated = false;
     bool targetBaseExposed = false;
     BlockType targetBaseBlock = BLOCK_AIR;
-    if (targeted.hit && HomeWorldSurfaceIsActive()) {
+    if (terrainHit && HomeWorldSurfaceIsActive()) {
         int targetSectionY = SurfaceSectionYFromBlockY(targeted.y);
         Chunk staged = {
             .cx = targetCx,

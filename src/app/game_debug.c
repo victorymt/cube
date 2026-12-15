@@ -1568,6 +1568,16 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
 
     if (phase == GAME_DEBUG_DSL_TAIL && strncmp(name, "target.", 7u) == 0) {
         HitResult target = GameDebugDslTarget(game);
+        if (strcmp(name, "target.subvoxel") == 0)
+            return GameDebugDslBool(outValue, target.fine.revision != 0);
+        if (strcmp(name, "target.owner") == 0)
+            return GameDebugDslNumber(outValue, target.fine.value.owner);
+        if (strcmp(name, "target.fine") == 0) {
+            SubvoxelPos p = target.fine.cell;
+            return GameDebugDslVec3(outValue, (Vector3){p.x,p.y,p.z});
+        }
+        if (strcmp(name, "target.distance") == 0)
+            return GameDebugDslNumber(outValue, target.distance);
         if (strcmp(name, "target.hit") == 0) {
             return GameDebugDslBool(outValue, target.hit);
         }
@@ -1586,7 +1596,8 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         if (strcmp(name, "target.block") == 0) {
             BlockType block = BLOCK_AIR;
             WorldCell cell;
-            if (target.hit && target.hasAddress &&
+            if (target.fine.revision) block = target.fine.value.material;
+            else if (target.hit && target.hasAddress &&
                 SurfaceContractCellRead(WorldCurrentSurfaceContract(),
                                         target.address.at.surface, &cell)) {
                 block = cell.waterVolume > 0u ? BLOCK_WATER : cell.block;

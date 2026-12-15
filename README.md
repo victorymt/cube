@@ -77,7 +77,7 @@ Place a spaceship and right-click to board. Climb to the launch altitude shown b
 | `voxelcraft_save.bak` | Previous world save kept during atomic replacement. |
 | `voxelcraft_settings.cfg` | Preferences stored separately from the world. |
 
-Only V30 saves with a cube-grid Homeworld are accepted. V29 and older worlds require a fresh start. A rejected load leaves the live game and the file intact.
+Only V31 saves with a cube-grid Homeworld are accepted. V30 and older worlds require a fresh start. A rejected load leaves the live game and the file intact.
 
 ## Features
 

@@ -3,108 +3,83 @@
 #include "presentation/subvoxel_mesh.h"
 #include "presentation/world_renderer.h"
 #include "raymath.h"
-#include "world/surface_topology.h"
-#include "world/world_surface_snapshot.h"
+#include "world/actor_motion.h"
 
-/* The preview is anchored in the same geographic frame as the camera. A
- * surface change invalidates the entire preview, including its GPU storage. */
 static struct {
     Model model;
-    Vector2 map;
-    float height, yaw;
-    uint64_t generation;
+    uint64_t revision;
 } gallery;
-
-static Mesh Samples(double radius)
-{
-    static const SubvoxelBox bounds = { { -52, -8, -18 }, { 52, 48, 18 } };
-    static const SubvoxelShape recipe[] = {
-        { SUBVOXEL_BOX, { BLOCK_DRESSED_STONE, 0 }, .geometry.box = { { -52, -8, -18 }, { 52, 0, 18 } } },
-        /* Slender birch and a wider, forked oak. */
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_BIRCH_LOG, 1 },
-          .geometry.segment = { { -42, 0, 0 }, { -41, 38, 0 }, 2.5, 1 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_BIRCH_LOG, 1 },
-          .geometry.segment = { { -41, 21, 0 }, { -47, 30, 1 }, 1, .5 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_BIRCH_LOG, 1 },
-          .geometry.segment = { { -41, 26, 0 }, { -35, 35, -2 }, 1, .5 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -22, 0, 0 }, { -21, 38, 1 }, 7, 2 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -21, 19, 0 }, { -11, 34, 3 }, 3, 1 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -21, 26, 1 }, { -31, 38, -2 }, 2.5, .75 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -22, 7, 0 }, { -31, 0, 6 }, 4, 1.5 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -22, 7, 0 }, { -15, 0, 9 }, 4, 1.5 } },
-        { SUBVOXEL_SEGMENT,
-          { BLOCK_OAK_LOG, 2 },
-          .geometry.segment = { { -22, 7, 0 }, { -19, 0, -10 }, 4, 1.5 } },
-        /* Tunnel and window pierce the entire object. */
-        { SUBVOXEL_ELLIPSOID, { BLOCK_STONE, 3 }, .geometry.ellipsoid = { { 4, 9, 0 }, { 14, 12, 10 } } },
-        { SUBVOXEL_ELLIPSOID, { BLOCK_AIR, 0 }, .geometry.ellipsoid = { { 4, 10, 0 }, { 5, 5, 24 } } },
-        { SUBVOXEL_BOX, { BLOCK_BRICK, 4 }, .geometry.box = { { 21, 0, -2 }, { 49, 27, 2 } } },
-        { SUBVOXEL_BOX, { BLOCK_AIR, 0 }, .geometry.box = { { 27, 8, -2 }, { 43, 21, 2 } } },
-    };
-    SubvoxelVolume *v = SubvoxelCreate(NULL, NULL);
-    Mesh mesh = { 0 };
-    if (v && SubvoxelApply(v, bounds, recipe, sizeof(recipe) / sizeof(recipe[0])))
-        mesh = SubvoxelBuildMesh(v, bounds, radius);
-    SubvoxelDestroy(v);
-    return mesh;
-}
 
 void SubvoxelGalleryClear(void)
 {
     if (gallery.model.meshCount) UnloadModel(gallery.model);
-    gallery.model = (Model){ 0 };
+    gallery.model = (Model){0};
+    gallery.revision = 0;
 }
 
-bool SubvoxelGalleryPlace(Vector3 p, float yaw)
+static bool Refresh(const SubvoxelScene *scene)
 {
-    if (!WorldIsSurfaceActive() || !isfinite(p.x) || !isfinite(p.y) || !isfinite(p.z) || !isfinite(yaw))
-        return false;
-    Mesh mesh = Samples(SURFACE_RADIUS_BLOCKS + p.y);
+    if (scene && gallery.revision == scene->revision) return true;
+    SubvoxelGalleryClear();
+    if (!scene) return false;
+    Mesh mesh = SubvoxelBuildMesh(scene->volume, scene->bounds, scene->radius);
     if (!mesh.vertices) return false;
     UploadMesh(&mesh, false);
     if (!mesh.vaoId || !mesh.vboId) {
         UnloadMesh(mesh);
         return false;
     }
-    Model model = LoadModelFromMesh(mesh);
-    SetMaterialTexture(model.materials, MATERIAL_MAP_DIFFUSE, ChunksBlockAtlas());
-    SubvoxelGalleryClear();
-    gallery.model = model;
-    gallery.generation = WorldCurrentGeneration();
-    gallery.map = (Vector2){ WorldSurfaceMapOriginX() + p.x, WorldSurfaceMapOriginZ() + p.z };
-    gallery.height = p.y;
-    gallery.yaw = yaw;
+    gallery.model = LoadModelFromMesh(mesh);
+    SetMaterialTexture(gallery.model.materials, MATERIAL_MAP_DIFFUSE, ChunksBlockAtlas());
+    gallery.revision = scene->revision;
     return true;
+}
+
+static bool GalleryTransform(const SubvoxelScene *scene, Vector3 eye, Matrix *out)
+{
+    SurfacePose pose;
+    SurfaceBasis b;
+    if (!WorldActorPoseFromLocal(eye, &pose) || !SurfacePoseBasis(&pose, &b)) return false;
+    const SurfaceBasis *s = &scene->basis;
+    Vector3 p = Vector3Add(eye, SurfacePointToLocal(&b, s->origin));
+    *out = (Matrix){.m0 = SurfaceVectorDot(b.right, s->right),
+                    .m1 = SurfaceVectorDot(b.up, s->right),
+                    .m2 = SurfaceVectorDot(b.forward, s->right),
+                    .m4 = SurfaceVectorDot(b.right, s->up),
+                    .m5 = SurfaceVectorDot(b.up, s->up),
+                    .m6 = SurfaceVectorDot(b.forward, s->up),
+                    .m8 = SurfaceVectorDot(b.right, s->forward),
+                    .m9 = SurfaceVectorDot(b.up, s->forward),
+                    .m10 = SurfaceVectorDot(b.forward, s->forward),
+                    .m12 = p.x,
+                    .m13 = p.y,
+                    .m14 = p.z,
+                    .m15 = 1};
+    return true;
+}
+
+void SubvoxelGalleryGuide(Vector3 eye, SubvoxelHit hit)
+{
+    const SubvoxelScene *scene = SubvoxelSceneCurrent();
+    Matrix pose;
+    if (!scene || hit.revision != scene->revision || !GalleryTransform(scene, eye, &pose)) return;
+    Vector3 v[8];
+    for (int i = 0; i < 8; ++i) {
+        SubvoxelPos p = {hit.cell.x + (i & 1), hit.cell.y + ((i >> 1) & 1), hit.cell.z + (i >> 2)};
+        v[i] = Vector3Transform(SubvoxelProject(p, scene->radius), pose);
+        v[i] = Vector3Lerp(v[i], eye, .003f);
+        for (int j = 1; j < 8; j *= 2)
+            if (i & j) DrawLine3D(v[i], v[i ^ j], WHITE);
+    }
 }
 
 void SubvoxelGalleryDraw(const Camera3D *camera, bool shadow, Color tint,
                          ChunkRenderCoverageStats *coverage)
 {
-    if (!gallery.model.meshCount) return;
-    if (gallery.generation != WorldCurrentGeneration()) {
-        SubvoxelGalleryClear();
-        return;
-    }
-    Vector3 p = camera->position;
-    Vector2 map = { WorldSurfaceMapOriginX() + p.x, WorldSurfaceMapOriginZ() + p.z };
-    Matrix basis =
-        SurfacePatchTransformAtMap(WorldCurrentSurfaceId(), map, (Vector3){ p.x, 0, p.z }, gallery.map, 0);
-    Matrix pose = MatrixMultiply(MatrixTranslate(0, gallery.height, 0), basis);
-    pose = MatrixMultiply(MatrixRotateY(gallery.yaw), pose);
-    Vector3 center = Vector3Transform((Vector3){ 0, 2, 0 }, pose);
+    const SubvoxelScene *scene = SubvoxelSceneCurrent();
+    Matrix pose;
+    if (!Refresh(scene) || !GalleryTransform(scene, camera->position, &pose)) return;
+    Vector3 center = Vector3Transform((Vector3){0, 2, 0}, pose);
     if (shadow) {
         if (!WorldRendererShadowSphereVisible(center, 9)) return;
         WorldRendererDrawShadowModelTransformed(&gallery.model, pose);

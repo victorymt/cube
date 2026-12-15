@@ -147,6 +147,11 @@ static SurfaceAddress cubeOverrideAddress;
 static BlockType cubeOverrideBlock = BLOCK_AIR;
 static unsigned cubePointQueries = 0;
 
+WorldDimension WorldCurrentDimension(void)
+{
+    return cubeSurface ? WORLD_DIMENSION_HOME : WORLD_DIMENSION_PLANET;
+}
+
 WorldSurfaceContext WorldCurrentSurfaceContext(void)
 {
     return (WorldSurfaceContext){

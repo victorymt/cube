@@ -1,6 +1,7 @@
 #include "presentation/subvoxel_mesh.h"
 #include "raymath.h"
 #include "world/block_atlas.h"
+#include "world/subvoxel_scene.h"
 
 #include <limits.h>
 #include <math.h>
@@ -11,16 +12,6 @@ typedef struct Builder {
     double radius;
     int count;
 } Builder;
-
-/* Keep a single tangent grid across face boundaries. Identical fine-grid
- * vertices follow the same arithmetic even when emitted from different tiles.
- * Subtract the anchor radius before conversion to float. */
-static Vector3 Project(SubvoxelPos p, double radius)
-{
-    double x = (double)p.x / SUBVOXEL_SIDE, z = (double)p.z / SUBVOXEL_SIDE;
-    double scale = (radius + (double)p.y / SUBVOXEL_SIDE) / sqrt(x * x + radius * radius + z * z);
-    return (Vector3){ x * scale, radius * (scale - 1), z * scale };
-}
 
 static int TileOffset(int i)
 {
@@ -46,13 +37,9 @@ static bool Emit(void *context, SubvoxelPos p, SubvoxelPos n, SubvoxelValue valu
     int s = TileOffset(n.x ? p.z : p.x), t = TileOffset(n.y ? p.z : p.y);
     Vector3 corners[4];
     Vector2 uv[4];
+    SubvoxelFaceCorners(p, n, b->radius, corners);
     for (int i = 0; i < 4; i++) {
         int u = i & 1, v = i >> 1;
-        SubvoxelPos q = { p.x + (n.x ? n.x > 0 : u), p.y + (n.y ? n.y > 0 : v),
-                          p.z + (n.z   ? n.z > 0
-                                 : n.x ? u
-                                       : v) };
-        corners[i] = Project(q, b->radius);
         uv[i] = (Vector2){ tile[0].x + (tile[2].x - tile[0].x) * (s + u) / SUBVOXEL_SIDE,
                            tile[0].y + (tile[2].y - tile[0].y) * (t + v) / SUBVOXEL_SIDE };
     }

@@ -1,10 +1,13 @@
-#include "presentation/subvoxel_gallery.h"
+#include "world/subvoxel_scene.h"
 #include "presentation/render_lod_live.h"
 #include "presentation/render_horizon.h"
 #include "app/game_debug_render.h"
 
 #include "app/game_runtime.h"
 #include "gameplay/interaction.h"
+#include "gameplay/player.h"
+#include "gameplay/player_motion.h"
+#include "gameplay/player_state.h"
 #include "world/flora_taxa.h"
 #include "world/block_edits.h"
 #include "world/block_types.h"
@@ -127,7 +130,10 @@ static void RenderPick(GameRuntime *game)
         game->renderPickDistance = RenderPickCenterDistance(
             ray.position, ray.direction, &hit);
         WorldCell pickedCell;
-        if (hit.hasAddress &&
+        if (hit.fine.revision) {
+            game->renderPickBlock = hit.fine.value.material;
+            game->renderPickDistance = hit.distance;
+        } else if (hit.hasAddress &&
             SurfaceContractCellRead(WorldCurrentSurfaceContract(),
                                     hit.address.at.surface, &pickedCell)) {
             game->renderPickBlock = pickedCell.waterVolume > 0u
@@ -137,7 +143,7 @@ static void RenderPick(GameRuntime *game)
         }
         game->renderPickLiquid = IsLiquidBlock(game->renderPickBlock);
         int owner = -1;
-        const Chunk *chunk = hit.hasAddress
+        const Chunk *chunk = hit.fine.revision ? NULL : hit.hasAddress
             ? ChunkFloraStructureOwnerChunkAtCubeCell(
                   hit.address.at.surface, game->renderPickBlock, &owner)
             : RenderFloraOwnerChunk(
@@ -178,6 +184,28 @@ static void RenderPick(GameRuntime *game)
         maxDistance);
 }
 
+/* The anchor is inside the tunnel wall at foot level. Keep the authored
+ * anchor and step the observer back onto the clear edge of the plinth. */
+static bool PlaceGallery(Player *player)
+{
+    Vector3 p = player->position;
+    Vector2 map = { WorldSurfaceMapOriginX() + p.x, WorldSurfaceMapOriginZ() + p.z };
+    SurfacePose anchor, observer;
+    Vector3 forward = FlatForward(player->yaw), position;
+    if (WorldCurrentDimension() != WORLD_DIMENSION_HOME ||
+        !PlayerSurfacePoseFromLocal(p, &anchor) ||
+        !SurfacePoseDisplace(&anchor, -1.8 * forward.x, -1.8 * forward.z, 0, &observer) ||
+        !PlayerLocalFromSurfacePose(&observer, &position)) return false;
+    if (PlayerOverlapsWorldWithOptions(position, true)) {
+        if (!PlayerFindLandingSpot(position, (int)ceilf(p.y), (int)ceilf(p.y) + 6,
+                                   &position)) return false;
+    }
+    if (!SubvoxelScenePlace(map, p.y, player->yaw)) return false;
+    PlayerPlaceAt(player, position, (Vector3){0}, player->yaw, player->pitch, false, player->floating);
+    PlayerResetRuntimeState(player);
+    return true;
+}
+
 bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
 {
     if (!game) return false;
@@ -199,11 +227,19 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
     }
     if (command == DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL) {
         bool enabled = game->debugControl.subvoxelGallery;
-        if (enabled && !SubvoxelGalleryPlace(game->player.position, game->player.yaw)) {
+        if (game->debugControl.subvoxelCarve) {
+            const int *b = game->debugControl.subvoxelBox;
+            unsigned n = SubvoxelSceneCarve((SubvoxelBox){ {b[0],b[1],b[2]}, {b[3],b[4],b[5]} });
+            if (!n) RenderCommandError(game, "subvoxel_carve_failed");
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL render subvoxel carve %s removed=%u\n",
+                              n ? "ok" : "error", n);
+            return true;
+        }
+        if (enabled && !PlaceGallery(&game->player)) {
             RenderCommandError(game, "subvoxel_gallery_unavailable");
             DebugControlReply(&game->debugControl, "DEBUG_CONTROL render subvoxel error reason=subvoxel_gallery_unavailable\n");
         } else {
-            if (!enabled) SubvoxelGalleryClear();
+            if (!enabled) SubvoxelSceneClear();
             DebugControlReply(&game->debugControl, "DEBUG_CONTROL render subvoxel ok enabled=%d\n", enabled);
         }
         return true;

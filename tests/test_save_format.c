@@ -123,7 +123,7 @@ static void TestCurrentFormatWriter(void)
     assert(file != NULL);
     assert(WorldSaveFormatWriteCurrent(file));
     rewind(file);
-    assert(WorldSaveFormatRead(file) == WORLD_SAVE_FORMAT_V30);
+    assert(WorldSaveFormatRead(file) == WORLD_SAVE_FORMAT_V31);
     fclose(file);
     assert(!WorldSaveFormatWriteCurrent(NULL));
 }
@@ -139,9 +139,9 @@ static FILE *BytesFile(const unsigned char *bytes, size_t length)
 
 static void TestTopologyHeader(void)
 {
-    // Pinned V30 wire bytes, including LE topology integers.
+    // Pinned V31 wire bytes, including LE topology integers.
     const unsigned char expected[] =
-        "VOXELCRAFT_SAVE_V30" "TOPOL002"
+        "VOXELCRAFT_SAVE_V31" "TOPOL002"
         "\x02\x00\x00\x00" "\x01\x00\x00\x00"
         "\x01\x00\x00\x00" "\x01\x00\x00\x00";
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
@@ -191,13 +191,13 @@ static void TestTopologyHeader(void)
         assert(WorldSaveReadHeader(file, &loaded));
         fclose(file);
     }
-    // Every older magic is rejected and names V29 in the retirement error.
-    for (int version = 1; version <= 29; ++version) {
+    // Every older magic is rejected and names V30 in the retirement error.
+    for (int version = 1; version <= 30; ++version) {
         char magic[32];
         int length = snprintf(magic, sizeof(magic), "VOXELCRAFT_SAVE_V%d", version);
         file = BytesFile((const unsigned char *)magic, (size_t)length);
         const char *error = WorldSaveReadHeader(file, &loaded);
-        if (version == 29) assert(error && strstr(error, "V29"));
+        if (version == 30) assert(error && strstr(error, "V30"));
         else assert(error);
         fclose(file);
     }

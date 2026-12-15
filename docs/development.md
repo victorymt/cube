@@ -80,7 +80,7 @@ Build `make voxelcraft` once for the raylib header configuration used by the fol
 ./dev save diff voxelcraft_save.bak voxelcraft_save.txt
 ```
 
-`coord` takes face 0–5, cell U and V 0–4095 and optional integer radial height. It prints chunk and local U/V, the unit direction and each neighbor's return edge. Save inspection reads the V30 header, player state and block edits. Surface keys use dimension, body, face, U, V and radial. Cartesian keys use dimension, X, Y and Z. Values use block ID and water volume. The remaining bytes from inventory onwards get a SHA-256 digest only. A matching prefix alone cannot establish that the game can load the file.
+`coord` takes face 0–5, cell U and V 0–4095 and optional integer radial height. It prints chunk and local U/V, the unit direction and each neighbor's return edge. Save inspection reads the V31 header, player state and block edits. Surface keys use dimension, body, face, U, V and radial. Cartesian keys use dimension, X, Y and Z. Values use block ID and water volume. The remaining bytes from inventory onwards get a SHA-256 digest only. A matching prefix alone cannot establish that the game can load the file.
 
 Use `./dev artifacts list` to see age, status and file sizes for completed CLI runs. `./dev artifacts clean --days 14` previews eligible runs at least 14 days old. Review the paths and add `--apply` to delete them. Runs containing saves or unrecognized files stay protected. The tools leave reports, editor extensions, incomplete runs and linked assets alone.
 

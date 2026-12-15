@@ -24,7 +24,7 @@ The [migration plan](../docs/cube-migration-execution-plan.md) defines the Homew
 | Polar coverage | [Legacy grid limits](../docs/cube-contract.md), [six-face visual matrix](../docs/performance/cube-surface-matrix-2026-11-10.md) and [performance limits](../docs/cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence) |
 | Cube-grid foundations | [Generation queue](../docs/surface-cube.md#runtime-stage-1-generation-queue-adapter-2026-10-14), [edits and admission](../docs/surface-cube.md#runtime-stage-2-cube-edits-and-column-admission-2026-10-14) and [mesh projection](../docs/surface-cube.md#runtime-stage-3-physical-admission-and-mesh-projection-2026-10-14) |
 | Player movement, picking and wall geometry | [M2 core loop](../docs/cube-migration-execution-plan.md#m2-close-g1-core-cube-loop) |
-| Surface identity and persistence | [V30 save contract](../docs/surface-cube.md#topology-and-save-contract-v30) and [volcano state](../docs/architecture/18-volcano-preview.md#state-and-persistence) |
+| Surface identity and persistence | [V31 save contract](../docs/surface-cube.md#topology-and-save-contract-v31) and [volcano state](../docs/architecture/18-volcano-preview.md#state-and-persistence) |
 | Cross-face fluid and vegetation | [M4.2 fluid](../docs/cube-migration-execution-plan.md#m42-enable-cube-fluid) and [water/plant stages](#waterplant-cell-work) |
 | Structures and courtyard generation | [CGA voxel grammars](../docs/architecture/19-cga-voxel-grammar.md) |
 | Coriolis terrain bias | [Physics boundary](../docs/landform-planets.md) |

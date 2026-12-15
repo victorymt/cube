@@ -20,11 +20,12 @@ typedef enum WorldSaveFormat {
     WORLD_SAVE_FORMAT_V27,
     WORLD_SAVE_FORMAT_V28,
     WORLD_SAVE_FORMAT_V29,
-    WORLD_SAVE_FORMAT_V30
+    WORLD_SAVE_FORMAT_V30,
+    WORLD_SAVE_FORMAT_V31
 } WorldSaveFormat;
 
 // Historical enum values describe standalone subsystem fixtures only. The game
-// reader accepts V30 exclusively; V29 and older are retired without migration.
+// reader accepts V31 exclusively; V30 and older are retired without migration.
 WorldSaveFormat WorldSaveFormatRead(FILE *file);
 bool WorldSaveWriteHeader(FILE *file, WorldSurfaceTopologyPolicy policy);
 // Reads/validates magic + TOPOL002 without touching runtime state. Only assigns

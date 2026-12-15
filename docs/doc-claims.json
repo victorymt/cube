@@ -348,6 +348,12 @@
         "src/world/subvoxel.h",
         "src/world/subvoxel.c",
         "src/world/subvoxel_shapes.c",
+        "src/world/subvoxel_scene.c",
+        "src/world/subvoxel_query.c",
+        "tests/test_subvoxel_scene.c",
+        "tests/test_subvoxel_interaction_e2e.py",
+        "docs/visual/subvoxel-interaction.dsl",
+        "docs/visual/subvoxel-reload.dsl",
         "tests/test_subvoxel.c",
         "src/presentation/subvoxel_mesh.c",
         "src/presentation/subvoxel_gallery.c",
@@ -505,6 +511,10 @@
             "expect": "DEBUG_CONTROL render subvoxel ok enabled=1"
           },
           {
+            "command": "render subvoxel carve 27 0 -2 43 8 2",
+            "expect": "DEBUG_CONTROL render subvoxel carve ok removed=512"
+          },
+          {
             "command": "render subvoxel off",
             "expect": "DEBUG_CONTROL render subvoxel ok enabled=0"
           },
@@ -552,7 +562,7 @@
         },
         {
           "file": "src/world/save_format.h",
-          "pattern": "WORLD_SAVE_FORMAT_V30"
+          "pattern": "WORLD_SAVE_FORMAT_V31"
         },
         {
           "file": "src/world/surface_topology_version.h",

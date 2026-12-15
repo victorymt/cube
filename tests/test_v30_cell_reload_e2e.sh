@@ -16,7 +16,7 @@ cd "$repo"
 scripts/run-scene.sh --binary "$binary" --run-dir "$save_dir" \
     v30_cell_reload_save
 save_file="$save_dir/voxelcraft_save.txt"
-[ -f "$save_file" ] || { echo 'V30 cell save was not created' >&2; exit 1; }
+[ -f "$save_file" ] || { echo 'V31 cell save was not created' >&2; exit 1; }
 expected=$(sed -n 's/.*cell inspect ok .*water_volume=\([0-9][0-9]*\).*/\1/p' \
     "$save_dir/game.log" | tail -1)
 [ -n "$expected" ] && [ "$expected" -gt 0 ] || {
@@ -27,7 +27,7 @@ python3 - "$save_file" <<'PY'
 from pathlib import Path
 import struct, sys
 data = Path(sys.argv[1]).read_bytes()
-assert data[:19] == b'VOXELCRAFT_SAVE_V30'
+assert data[:19] == b'VOXELCRAFT_SAVE_V31'
 assert data[19:27] == b'TOPOL002'
 assert b'CUBADDR2' in data
 PY
@@ -56,6 +56,6 @@ scripts/run-scene.sh --binary "$binary" --run-dir "$load_dir" --force \
 grep -q "cell inspect ok .*block=\"Flower\" water_volume=$expected" \
     "$load_dir/game.log"
 
-printf 'V30 complete-cell reload passed; volume=%s save=%s load=%s\n' \
+printf 'V31 complete-cell reload passed; volume=%s save=%s load=%s\n' \
     "$expected" "$save_dir" "$load_dir"
 trap - EXIT

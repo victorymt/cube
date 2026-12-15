@@ -869,8 +869,12 @@ int main(void)
     assert(geology.renderDebugMode == RENDER_DEBUG_MODE_NORMAL);
     assert(DebugControlParseText(&geology, "render subvoxel on") == DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL);
     assert(geology.subvoxelGallery);
+    assert(DebugControlParseText(&geology, "render subvoxel carve 27 0 -2 43 8 2") == DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL);
+    assert(geology.subvoxelCarve && geology.subvoxelBox[2] == -2);
+    assert(DebugControlParseText(&geology, "render subvoxel carve 27 0 -2 43 0 2") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "render subvoxel carve 27 0 -2 43 8 2 x") == DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&geology, "render subvoxel off") == DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL);
-    assert(!geology.subvoxelGallery);
+    assert(!geology.subvoxelGallery && !geology.subvoxelCarve);
     assert(DebugControlParseText(&geology, "render subvoxel on extra") == DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&geology, "render subvoxel") == DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&geology, "render rock dda32 steps 1 2 -3 2.5 27") ==

@@ -14,12 +14,12 @@ cd "$repo"
 scripts/run-scene.sh --binary "$binary" --run-dir "$save_dir" \
     v30_cube_reload_save
 save_file="$save_dir/voxelcraft_save.txt"
-[ -f "$save_file" ] || { echo 'V30 save was not created' >&2; exit 1; }
+[ -f "$save_file" ] || { echo 'V31 save was not created' >&2; exit 1; }
 python3 - "$save_file" <<'PY'
 from pathlib import Path
 import sys
 data = Path(sys.argv[1]).read_bytes()
-assert data[:19] == b'VOXELCRAFT_SAVE_V30'
+assert data[:19] == b'VOXELCRAFT_SAVE_V31'
 assert data[19:27] == b'TOPOL002'
 assert b'CUBADDR2' in data
 PY
@@ -31,6 +31,6 @@ scripts/run-scene.sh --binary "$binary" --run-dir "$load_dir" --force \
 grep -q 'load result=Loaded voxelcraft_save.txt (1 edits)' \
     "$load_dir/game.log"
 grep -q 'block set ok .*previous_name="Glass"' "$load_dir/game.log"
-printf 'V30 fresh-process cube reload passed; save=%s load=%s\n' \
+printf 'V31 fresh-process cube reload passed; save=%s load=%s\n' \
     "$save_dir" "$load_dir"
 trap - EXIT

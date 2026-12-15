@@ -1,4 +1,5 @@
 #include "world/world_state.h"
+#include "world/subvoxel_scene.h"
 #include "world/block_types.h"
 #include "world/block_lighting.h"
 #include "world/block_edits.h"
@@ -623,6 +624,7 @@ typedef struct BlockUndo {
     uint8_t prevVolume;
     uint8_t nextVolume;
     FluidBlockDisplacement fluidDisplacement;
+    unsigned fineBegin, fineEnd;
     bool cube;
     bool groupStart;
 } BlockUndo;
@@ -681,6 +683,29 @@ static void PushUndoEntry(BlockUndo entry)
     redoCount = 0;
 }
 
+void WorldRecordSubvoxelEdit(unsigned begin, unsigned end)
+{
+    PushUndoEntry((BlockUndo){ .fineBegin = begin, .fineEnd = end });
+}
+
+/* Replacing the debug sample must not discard unrelated terrain history.
+ * Sample edits are standalone actions, never part of an import group. */
+static int KeepTerrainHistory(BlockUndo *stack, int head, int count)
+{
+    int kept = 0;
+    for (int i = 0; i < count; ++i) {
+        BlockUndo entry = stack[(head + i) % UNDO_STACK_CAPACITY];
+        if (!entry.fineEnd) stack[(head + kept++) % UNDO_STACK_CAPACITY] = entry;
+    }
+    return kept;
+}
+
+void WorldForgetSubvoxelEdits(void)
+{
+    undoCount = KeepTerrainHistory(undoStack, undoHead, undoCount);
+    redoCount = KeepTerrainHistory(redoStack, redoHead, redoCount);
+}
+
 static void PushBlockUndo(
     int x, int y, int z, BlockType prev, BlockType next,
     uint8_t prevVolume, uint8_t nextVolume,
@@ -737,6 +762,7 @@ void ClearUndoHistory(void)
 
 void WorldReset(uint32_t seed)
 {
+    SubvoxelSceneClear();
     WorldCubeClearEdits();
     WorldResetTopologyPolicy();
     TerrainGenerationSetVersion(TERRAIN_GENERATION_CURRENT);
@@ -753,6 +779,7 @@ void WorldReset(uint32_t seed)
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward)
 {
     if (!entry) return false;
+    if (entry->fineEnd) return SubvoxelSceneReplay(entry->fineBegin, entry->fineEnd, forward);
     if (entry->cube) {
         WorldCell cell = {
             forward ? entry->next : entry->prev,
@@ -1256,6 +1283,7 @@ bool WorldGetBlockEditForCurrentDimensionAt(int x, int y, int z,
 void WorldCleanup(void)
 {
     (void)WorldInstallSurfaceSnapshot(NULL);
+    SubvoxelSceneClear();
     WorldCubeClearEdits();
     WorldExtensionCleanup();
     free(blockEditIndex);

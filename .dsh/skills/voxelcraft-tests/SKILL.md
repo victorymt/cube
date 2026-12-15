@@ -22,7 +22,7 @@ metadata:
 
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
 
-`make test-one TEST=test_subvoxel` 对比整片和逐格生成的树干、带孔岩石与窗墙，检查接缝、归属、含水格拒写和单步撤销。`make test-one TEST=test_subvoxel_mesh` 检查球面投影、朝向和贴图。运行 `python3 tests/test_subvoxel_e2e.py` 核对三面角和面边的实机画面、孔洞和窗框投影。
+`make test-one TEST=test_subvoxel` 对比整片和逐格生成的树干、带孔岩石与窗墙，检查接缝、归属、含水格拒写和单步撤销。`make test-one TEST=test_subvoxel_mesh` 检查球面投影、朝向和贴图。运行 `python3 tests/test_subvoxel_e2e.py` 核对三面角和面边的实机画面、孔洞和窗框投影。`make test-one TEST=test_subvoxel_scene` 检查射线、扫掠、撤销和坏档。`python3 tests/test_subvoxel_interaction_e2e.py` 检查真实点击、移动、切换星球和新进程读档。
 
 `test_micro_rock` 和 `test_micro_mesh` 分别验证样品几何和表面提取。运行 `python3 tests/test_micro_rock_e2e.py` 核对同一模拟帧内两条路径的覆盖、深度、法线与裂缝背景。
 
@@ -39,7 +39,7 @@ Intent-driven locomotion 要同时测试中立 simulation 和真实 Player 接�
 Mode pipeline 要分别断言 mode priority、每模式速度语义、common collision 次数和单次 commit；水/太空/漂浮测试不能只检查最终速度而漏掉 mode 选择。
 Tornado 加入环境样本后，要断言 chest offset、inactive zero、字段复制和与 water/gravity 的组合；shelter 与速度限制仍属于 gameplay response，不能混进 raw sample。
 跨 frame 测试要覆盖 anchor 匹配、camera-relative round trip 和 save-local identity；不支持的 frame pair 必须断言失败。
-Save frame 采用要测试 local → save → local、非法数值和被丢弃的版本，并确认 V30 编码不变；raylib world draw 仍使用 local-world 坐标，不能把 camera-relative 点直接提交给已有 camera view。
+Save frame 采用要测试 local → save → local、非法数值和被丢弃的版本，并确认 V31 编码不变；raylib world draw 仍使用 local-world 坐标，不能把 camera-relative 点直接提交给已有 camera view。
 
 审计结果（2026-10-25）：126 个 C 测试中只有 6 个写了说明；979 个 `Test*` 函数只有 17 个带注释；`docs/documentation-rules.md` 从未提到测试注释。这个 skill 就是从"没有约定"到"有约定"的那一步。
 

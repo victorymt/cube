@@ -1117,7 +1117,15 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
     }
     if (!strncmp(line, "render lod", 10)) return DEBUG_CONTROL_COMMAND_INVALID;
     if (!strcmp(line, "render subvoxel on") || !strcmp(line, "render subvoxel off")) {
+        control->subvoxelCarve = false;
         control->subvoxelGallery = !strcmp(line, "render subvoxel on");
+        return DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL;
+    }
+    int *box = control->subvoxelBox;
+    if (sscanf(line, "render subvoxel carve %d %d %d %d %d %d %c",
+               box, box+1, box+2, box+3, box+4, box+5, &trailing) == 6 &&
+        box[0] < box[3] && box[1] < box[4] && box[2] < box[5]) {
+        control->subvoxelCarve = true;
         return DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL;
     }
     if (!strncmp(line, "render subvoxel", 15)) return DEBUG_CONTROL_COMMAND_INVALID;

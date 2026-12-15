@@ -1,6 +1,6 @@
 # 通用细分体素系统
 
-**阶段 2 已完成，2026-12-15。** [游戏实拍](../docs/visual/subvoxel-gallery.jpg)展示了细白桦、粗橡树、带孔石和窗墙。样品沿用[局部形状接口](../src/world/subvoxel.h)，目前通过调试展台绘制。自然生成、选取、碰撞和存档仍沿用原实现。
+**阶段 3 已完成，2026-12-15。** [游戏实拍](../docs/visual/subvoxel-gallery.jpg)展示了细白桦、粗橡树、带孔石和窗墙。样品沿用[局部形状接口](../src/world/subvoxel.h)，母星展台支持选取、碰撞、砍伐、雕刻和 V31 读档。天然树木和远景仍沿用原实现。
 
  [交互原型](../docs/subvoxel.html)可以直接在浏览器打开。切换树干、岩石和窗墙，拖动高度观察横截面。窗洞中间的红线能穿过整面墙，点红线补上一格再撤销，观察命中距离。网页只模拟局部直角坐标和一条轴向射线。
 
@@ -34,9 +34,15 @@
 
 ## 怎样复拍实机展台
 
-构建游戏后运行 `python3 tests/test_subvoxel_e2e.py`。[回放脚本](../docs/visual/subvoxel-gallery.dsl)先在雪坡三面角放置样品，拍正面、背面、树根和窗洞投影，再到面边拍摄海岸侧面。用 `render subvoxel on` 按脚下位置和朝向放置，用 `render subvoxel off` 清除。展台没有自动选址，地形可能遮住样品，脚本用飞行模式将展台抬到地面上方。
+构建游戏后运行 `python3 tests/test_subvoxel_e2e.py`。[回放脚本](../docs/visual/subvoxel-gallery.dsl)先在雪坡三面角放置样品，拍正面、背面、树根和窗洞投影，再到面边拍摄海岸侧面。用 `render subvoxel on` 按脚下位置和朝向放置，角色自动退到平台前沿，避免卡在石头里。用 `render subvoxel off` 清除。展台没有自动选址，地形可能遮住样品，脚本用飞行模式将展台抬到地面上方。
 
-[网格提取](../src/presentation/subvoxel_mesh.c)把同一组局部细格顶点按物理半径投到球面，跨过面边时仍在同一个切平面坐标系中定义顶点。`make test-one TEST=test_subvoxel_mesh` 检查投影、贴图和内壁朝向。[展台](../src/presentation/subvoxel_gallery.c)只上传一次模型，主画面和阴影共享它。区段独立生成、天然树木替换以及跨区编辑仍留给后续阶段。
+[网格提取](../src/presentation/subvoxel_mesh.c)把同一组局部细格顶点按物理半径投到球面，跨过面边时仍在同一个切平面坐标系中定义顶点。`make test-one TEST=test_subvoxel_mesh` 检查投影、贴图和内壁朝向。[展台](../src/presentation/subvoxel_gallery.c)按修订号上传模型，主画面和阴影共享它。
+
+## 怎样复验交互和存档
+
+运行 `make test-one TEST=test_subvoxel_scene`，再运行 `python3 tests/test_subvoxel_interaction_e2e.py`。[实机回放](../docs/visual/subvoxel-interaction.dsl)在赤道与本初子午线交点放置展台，穿窗选中玻璃，确认窗台挡人。`render subvoxel carve 27 0 -2 43 8 2` 一次跨区挖掉窗台的 512 个细格。撤销和重做会同步改变通行结果。右键挖一个细格，左键砍掉同一棵树一个普通格高度的横截面，树冠暂时悬空，展台不发放库存。脚本还会飞离展台、切换星球，再用[新进程](../docs/visual/subvoxel-reload.dsl)检查门洞和切口。
+
+[世界层](../src/world/subvoxel_scene.c)保留一个母星展台，区块卸载不会删除它。`on` 重新放置，`off` 删除展台，同时移除对应的撤销记录。普通方块与展台分开存放。[射线和连续扫掠](../src/world/subvoxel_query.c)使用网格相同的投影顶点和对角线，分别测试细格外露面。玩家选取按实际距离与普通方块比较。V31 在 `SUBVOX01` 段按配方和已删序号重建展台。区段独立生成、天然树木替换和远景更新留给阶段 4。
 
 ## 怎样生成一棵粗细自然的树
 

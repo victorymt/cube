@@ -1,4 +1,5 @@
 #include "world/actor_motion.h"
+#include "world/subvoxel_scene.h"
 
 #include "space/space_chunks.h"
 #include "world/block_catalog.h"
@@ -244,11 +245,24 @@ static bool ActorCubeKnown(const WorldBlockBoxQuery *box, void *user)
     return true;
 }
 
+static bool ActorFineSweep(const ActorCollider *collider, const SurfacePose *feet,
+                           Vector3 delta, double *fraction)
+{
+    Vector3 half = { collider->radius, collider->height * .5f, collider->radius };
+    return SubvoxelSceneSweep(SubvoxelSceneCurrent(), feet, half, delta, fraction);
+}
+
 static bool ActorOverlapsCubeWorld(const ActorCollider *collider,
                                    Vector3 position, bool allowUnready)
 {
     WorldBlockBoxQuery body;
     if (!ActorCubeBodyQuery(collider, position, &body)) return true;
+    if (SubvoxelSceneCurrent()) {
+        SurfacePose feet;
+        double fraction;
+        if (!WorldActorPoseFromLocal(position, &feet) ||
+            ActorFineSweep(collider, &feet, (Vector3){0}, &fraction)) return true;
+    }
     if (!ActorCubeKnown(&body, NULL)) return !allowUnready;
     return ActorCubeSolid(&body, NULL);
 }
@@ -395,6 +409,14 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
 {
     SurfacePose pose;
     if (!WorldActorPoseFromLocal(body->position, &pose)) return false;
+    double fraction;
+    bool stopped = ActorFineSweep(collider, &pose, delta, &fraction);
+    if (stopped) {
+        /* Stop just short of contact so a following tangential axis can slide. */
+        float length = Vector3Length(delta);
+        if (length == 0 || fraction * length <= ACTOR_CUBE_COLLISION_SKIN) return false;
+        delta = Vector3Scale(delta, (float)fraction - ACTOR_CUBE_COLLISION_SKIN / length);
+    }
     SurfacePose next;
     if (!SurfacePoseDisplace(&pose, (double)delta.x, (double)delta.z,
                              (double)delta.y, &next)) return false;
@@ -402,7 +424,7 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
     if (!WorldActorLocalFromPose(&next, &candidate)) return false;
     if (WorldActorOverlaps(collider, candidate, allowUnready)) return false;
     body->position = candidate;
-    return true;
+    return !stopped;
 }
 
 static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
@@ -415,7 +437,7 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
     if (steps > ACTOR_MAX_MOVE_SUBSTEPS) steps = ACTOR_MAX_MOVE_SUBSTEPS;
     Vector3 step = Vector3Scale(delta, 1.0f / (float)steps);
 
-    bool moved = false;
+    Vector3 start = body->position;
     for (unsigned i = 0; i < steps; i++) {
         bool verticalOk = ActorCubeTryAxis(
             collider, body, (Vector3){0.0f, step.y, 0.0f}, allowUnready);
@@ -428,22 +450,17 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
             }
         } else if (step.y > 0.0f) {
             body->onGround = false;
-            moved = true;
         }
         if (!ActorCubeTryAxis(
                 collider, body, (Vector3){step.x, 0.0f, 0.0f}, allowUnready)) {
             body->velocity.x = 0.0f;
-        } else if (step.x != 0.0f) {
-            moved = true;
         }
         if (!ActorCubeTryAxis(
                 collider, body, (Vector3){0.0f, 0.0f, step.z}, allowUnready)) {
             body->velocity.z = 0.0f;
-        } else if (step.z != 0.0f) {
-            moved = true;
         }
     }
-    return moved;
+    return Vector3DistanceSqr(start, body->position) > 0.0f;
 }
 
 static void MoveActorStep(const ActorCollider *collider, ActorBody *body,

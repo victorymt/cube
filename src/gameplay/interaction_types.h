@@ -2,6 +2,7 @@
 #define VOXELCRAFT_INTERACTION_TYPES_H
 
 #include "world/world_location.h"
+#include "world/subvoxel_scene.h"
 
 #include <stdbool.h>
 
@@ -17,6 +18,7 @@ typedef struct HitResult {
     bool hasAddress;
     WorldBlockAddress address;
     WorldBlockSide enteringSide;
+    SubvoxelHit fine; /* revision zero on ordinary terrain */
 } HitResult;
 
 #endif

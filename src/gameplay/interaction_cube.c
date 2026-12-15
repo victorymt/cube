@@ -60,9 +60,29 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
     unsigned cubeMask = 0u;
     if (mask & RAYCAST_BLOCK_SOLID) cubeMask |= CUBE_RAYCAST_BLOCK_SOLID;
     if (mask & RAYCAST_BLOCK_LIQUID) cubeMask |= CUBE_RAYCAST_BLOCK_LIQUID;
-    if (!CubeRaycast(context.bodyId, pose.position, worldDirection,
-                     (double)maxDistance, cubeMask, &hit) || !hit.valid)
+    bool terrain = CubeRaycast(context.bodyId, pose.position, worldDirection,
+                               (double)maxDistance, cubeMask, &hit) && hit.valid;
+    /* A sample may be rotated and straddle multiple cube faces. Compare its
+     * physical hit distance with the terrain before projecting to map cells. */
+    if ((mask & RAYCAST_BLOCK_SOLID) &&
+        SubvoxelSceneRay(SubvoxelSceneCurrent(), pose.position, worldDirection,
+                         terrain ? hit.geometry.distance : maxDistance, &result.fine)) {
+        result.hit = true;
+        result.distance = (float)result.fine.distance;
+        SurfaceVector point = SurfaceVectorAdd(pose.position,
+            SurfaceVectorScale(worldDirection, result.distance));
+        Vector2 map;
+        if (SurfaceMapCoordinatesFromDirection((Vector3){point.x,point.y,point.z}, &map)) {
+            result.x = (int)floorf(map.x) - context.originX;
+            result.z = (int)floorf(map.y) - context.originZ;
+        }
+        result.y = (int)floor(SurfaceVectorLength(point) - SURFACE_RADIUS_BLOCKS);
+        result.nx = result.fine.normal.x;
+        result.ny = result.fine.normal.y;
+        result.nz = result.fine.normal.z;
         return result;
+    }
+    if (!terrain) return result;
 
     /* Keep the authoritative cube address. Local map coordinates remain a
      * presentation/debug view because some cube cells have no integer map

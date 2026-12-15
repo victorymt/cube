@@ -966,7 +966,7 @@ static void GameRenderHud(GameRuntime *game, const GameFrameView *frame,
         const HudFrameState hud = {
             .dayTime = game->dayTime,
             .shipSpeed = shipSpeed,
-            .targetedBlock = frame->hit.hit
+            .targetedBlock = frame->hit.fine.revision ? frame->hit.fine.value.material : frame->hit.hit
                 ? GetBlockAt(frame->hit.x, frame->hit.y, frame->hit.z)
                 : BLOCK_AIR,
             .spaceEditCount = GetSpaceEditCount(),

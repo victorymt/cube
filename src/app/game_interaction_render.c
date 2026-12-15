@@ -1,6 +1,7 @@
 #include "app/game_internal.h"
 
 #include "raymath.h"
+#include "presentation/subvoxel_gallery.h"
 #include "presentation/surface_render_transform.h"
 #include "world/block_type.h"
 #include "world/surface_contract.h"
@@ -46,7 +47,9 @@ void GameRenderInteractionGuides(GameRuntime *game,
 {
     bool cubeCells = GameCubeCellGuidesActive();
     if (frame->hit.hit) {
-        if (frame->hitParkedShip && !frame->hitShip.legacy) {
+        if (frame->hit.fine.revision) {
+            SubvoxelGalleryGuide(game->camera.position, frame->hit.fine);
+        } else if (frame->hitParkedShip && !frame->hitShip.legacy) {
             Vector3 center = {
                 frame->hitShip.coreX + 1.0f,
                 frame->hitShip.coreY + 1.0f,

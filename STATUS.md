@@ -4,7 +4,7 @@ Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.
 
 ## Current work
 
-**Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. This debug preview leaves natural trees, picking, collision and saved blocks unchanged.
+**Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. The [interaction replay](tests/test_subvoxel_interaction_e2e.py) targets glass through the window, removes the sill, walks through, carves a brick and cuts an oak. V31 saves the Homeworld gallery and removals. Natural trees still use ordinary blocks.
 
 **Six-face Homeworld horizon.** The [comparison](docs/visual/pine-bay-lod-far.jpg) pairs the previous view on the left with fixed terrain tiles on the right. The [remote terrain replay](tests/test_far_lod_e2e.py) checks independent range and detail, a distant edited bridge across save and load, a three-face corner and disposable cache recovery. `render far 160 2` restores the default range and detail in the debug DSL. Distant terrain uses sampled ground and water heights. Trees use generated roots with simplified crowns on tiles up to 64 blocks wide.
 
@@ -48,7 +48,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 The [developer CLI](docs/development.md#developer-cli) checked all 89 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
-The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V30 edit comparisons.
+The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V31 edit comparisons.
 
 The CLI suite checked cleanup protections in temporary directories and parsed all seven editor snippet defaults. Node exercised generated completions and hover text against a VS Code API stub.
 
@@ -60,7 +60,7 @@ The [fixed frame delay](docs/debug-dsl.md#source-layout-and-statements) preserve
 
 ## Activation target
 
-Homeworld uses `cube-grid/1` for new worlds, debug travel and V30 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V30 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
+Homeworld uses `cube-grid/1` for new worlds, debug travel and V31 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V31 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
 
 ## Verified
 

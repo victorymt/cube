@@ -1,4 +1,4 @@
-# V30 complete-cell replay, phase 1: a planted cell carries water through
+# V31 complete-cell replay, phase 1: a planted cell carries water through
 # block edits, undo/redo and an atomic save.
 assert game.screen == "start"
 terrain flat

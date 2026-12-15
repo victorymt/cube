@@ -1,7 +1,7 @@
 """Check projected samples, apertures, cast shadows and removal at two seam sites.
 
-Run after building voxelcraft. The gallery only exercises surface rendering.
-Player collision and terrain edits belong to the next stage.
+Run after building voxelcraft. For player collision and edits, run
+test_subvoxel_interaction_e2e.py separately.
 """
 from pathlib import Path
 import subprocess

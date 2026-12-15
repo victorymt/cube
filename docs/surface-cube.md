@@ -45,7 +45,7 @@ The neighborhood describes adjacency. Physical coverage uses projected distance 
 - Invalid coordinates, nonfinite projection inputs, capacity rejection and a
   pinned hash vector.
 
-## Topology and save contract (V30)
+## Topology and save contract (V31)
 
 `SurfaceTopologyVersion` carries independent `kind` and `version` fields:
 NONE=0/version 0, LEGACY_MAP=1/version 1, CUBE_GRID=2/version 1. These are
@@ -57,14 +57,22 @@ full version matrix.
 
 Snapshot installation rejects unknown, unsupported or inconsistent descriptors without changing the active state or generation. Valid snapshots remain value copies. Generation checks prevent stale jobs from publishing into a replacement world.
 
-Only V30 world files load. After the 19-byte `VOXELCRAFT_SAVE_V30` magic comes
+Only V31 world files load. After the 19-byte `VOXELCRAFT_SAVE_V31` magic comes
 8-byte `TOPOL002`, followed by four little-endian uint32 values: home kind,
 home version, planet kind, planet version. The core then stores canonical
 `SurfacePose` and a `CUBADDR2` block of `WorldBlockAddress + WorldCell` records.
 The old map-space spherical trailer is no longer the authority for surface
 identity.
 
-V29 and older require a new world. Loading leaves these files untouched. The loader checks the format and topology before changing live state. A later failure restores the full V30 checkpoint, including the policy.
+After ash and before inventory fractions, `SUBVOX01` stores a little-endian
+uint32 recipe ID. Zero ends the section. Recipe 1 stores the Homeworld map X,
+map Z, height and yaw as four little-endian binary32 values, then a uint32 count
+and that many unique uint32 removal indices. The index is relative to the
+recipe minimum in Y/Z/X order with X fastest. Unknown recipes, out-of-bounds
+indices, duplicates and removals from original air fail the load. The loader
+rebuilds the volume before publishing it. Undo history and GPU models are transient.
+
+V30 and older require a new world. Loading leaves these files untouched. The loader checks the format and topology before changing live state. A later failure restores the full V31 checkpoint, including the policy.
 
 On a fresh launch, loading installs the saved policy. F9 and DSL callers reset clocks and input only after a successful load. See [ADR-003](decisions/ADR-003-save-format-and-transactions.md) for transaction boundaries.
 
@@ -74,7 +82,7 @@ On a fresh launch, loading installs the saved policy. F9 and DSL callers reset c
 | --- | --- |
 | Coordinates, coverage and geometry | `make test-surface-cube` |
 | Header bytes and descriptor validation | `make test-one TEST=test_save_format` |
-| Homeworld, planet and space round trips, V18–V29 rejection, unsupported topology and late rollback | `make test-surface-topology-e2e` |
+| Homeworld, planet and space round trips, V18–V30 rejection, unsupported topology and late rollback | `make test-surface-topology-e2e` |
 | Fresh-process cube edits and water-bearing plants | `make test-cube-v30-reload-e2e` and `make test-v30-cell-reload-e2e` |
 
 ### Verification evidence (2026-10-08)

@@ -65,5 +65,7 @@ void WorldEndUndoGroup(void);
 bool UndoBlockEdit(void);
 bool RedoBlockEdit(void);
 void ClearUndoHistory(void);
+void WorldRecordSubvoxelEdit(unsigned begin, unsigned end);
+void WorldForgetSubvoxelEdits(void);
 
 #endif

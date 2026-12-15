@@ -79,7 +79,7 @@ class Dev(unittest.TestCase):
 
     def test_save(self):
         a, b = self.tmp / 'a', self.tmp / 'b'
-        core = b'VOXELCRAFT_SAVE_V30' + struct.pack(
+        core = b'VOXELCRAFT_SAVE_V31' + struct.pack(
             '<8s4I4I9fB8sII', b'TOPOL002', 2, 1, 1, 1, 11, 0, 1234, 0,
             *([0.0] * 9), 0, b'CUBADDR2', 2, 2)
         core += struct.pack('<IIIiiiII', 0, 0, 2, 123, 456, -1, 0, 42)
@@ -95,7 +95,7 @@ class Dev(unittest.TestCase):
         self.assertEqual(a.read_bytes(), core + b'tail')
         b.write_bytes(core[:-1])
         self.assertIn('CUBADDR2', self.dev('save', 'inspect', b, status=2))
-        b.write_bytes(b'VOXELCRAFT_SAVE_V29')
+        b.write_bytes(b'VOXELCRAFT_SAVE_V30')
         self.assertIn('unsupported', self.dev('save', 'inspect', b, status=2))
 
     def test_affected(self):

@@ -719,6 +719,10 @@ Runtime values are sampled when an expression is evaluated:
 | `weather.tornado_dropped_effects` | number | Tornado effects dropped at the bounded effect-queue limit |
 | `weather.forced_frames` | number | Remaining forced-weather update frames |
 | `weather.damage_enabled` | bool | Environmental weather effects are enabled |
+| `target.subvoxel` | bool | The nearest solid hit belongs to the Homeworld gallery |
+| `target.owner` | number | Birch 1, oak 2, rock 3, wall 4, platform or ordinary hit or miss 0 |
+| `target.fine` | vec3 | Gallery-local integer fine cell, in eighths of a block. Check `target.subvoxel` first |
+| `target.distance` | number | Physical blocks from the interaction eye to the nearest solid hit, zero on miss |
 | `target.hit` | bool | Current solid raycast hit exists |
 | `target.position` | vec3 | Current raycast block position; only meaningful when `target.hit` is true |
 | `target.address.face`, `target.address.u`, `target.address.v`, `target.address.radial` | number | Authoritative cube cell address for the current solid hit; values are `-1` without an address |
@@ -949,6 +953,7 @@ render pick SCREEN_X SCREEN_Y
 render lod delay FRAMES
 render far CHUNKS DETAIL
 render subvoxel on|off
+render subvoxel carve X0 Y0 Z0 X1 Y1 Z1
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow
@@ -1061,15 +1066,27 @@ Run `python3 tests/test_surface_lod_e2e.py` to compare the fixed camera,
 [edited bridge](visual/pine-bay-lod-bridge.dsl) and [low return flight](visual/pine-bay-lod-flight.dsl).
 The flight scene records color. The test replays it twice with material IDs.
 
-`render subvoxel on` places a 13 by 4.5 block platform at the player's feet
-on the active surface. The row runs across the current horizontal view.
-Use `fly on` to place it clear of the terrain, then move the camera back to
-see the birch, oak, stone tunnel and window. The gallery remains anchored
-while the camera moves. Repeating `on` replaces it. `render subvoxel off`
-removes it. Surface generation changes invalidate the preview. It uses the
-terrain atlas and shadow pass and leaves collision, picking and saves unchanged.
-The platform can intersect existing terrain. Allow a few frames for cached
-shadows to refresh after a change.
+`render subvoxel on` places one interactive 13 × 4.5 block platform on the
+Homeworld, anchored at the player's feet and yaw. The player steps back 1.8
+physical blocks onto the edge to clear the rock. Use `fly on` over dry open
+space with at least one block of clearance underneath. The platform can
+intersect terrain. Repeating `on` replaces it. `render subvoxel off` deletes
+it. These actions discard the sample's edit history. The sample persists in
+V31 across chunk eviction and surface changes. A new world starts empty.
+
+The white outline follows the selected fine cell. `mouse right` removes one
+cell. `mouse left` cuts one block of height from the selected tree, or removes
+one cell of stone or brick. These samples grant no inventory. `render subvoxel
+carve 27 0 -2 43 8 2` opens the window down to the floor. Box coordinates are
+local fine cells with inclusive lower and exclusive upper bounds. Empty cuts
+and boxes outside `[-52,52) × [-8,48) × [-18,18)` fail. Each cut uses one
+`undo` / `redo` step alongside ordinary terrain edits. `render pick` reports
+physical distance and the gallery-local face normal for fine hits.
+
+Run `python3 tests/test_subvoxel_interaction_e2e.py` for the [mouse and
+collision route](visual/subvoxel-interaction.dsl) and [fresh-process
+reload](visual/subvoxel-reload.dsl). The route checks a glass block behind
+the window and the same doorway before and after removing the sill.
 
 Run `python3 tests/test_subvoxel_e2e.py` after building the game to replay the
 [corner and edge views](visual/subvoxel-gallery.dsl) and check the openings
@@ -1181,21 +1198,21 @@ elevation, and `YAW/PITCH` use the same ranges as `look`. It is rejected on the
 legacy backend or when the address has no representable surface pose. This is
 the preferred matrix route because it avoids geographic round trips at seams.
 
-Only V30 world saves are supported. The `TOPOL002` header records independent
+Only V31 world saves are supported. The `TOPOL002` header records independent
 Homeworld and planetary topology descriptors. The core stores a canonical
 `SurfacePose` and a `CUBADDR2` block of complete `WorldBlockAddress + WorldCell`
-edits. V29 and older, missing/invalid topology metadata are rejected before
+edits. V30 and older, missing/invalid topology metadata are rejected before
 applying state. Cube topology is installed from the header during the load
-transaction, so a cube save is loadable in a fresh process. A V30 header that
+transaction, so a cube save is loadable in a fresh process. A V31 header that
 records legacy topology for Homeworld is rejected; planets may still record
 legacy topology. Failures report
 through `DEBUG_CONTROL load result=Load failed: ...`; this reply is not a
 successful load. Follow it with state assertions when testing rejection. Late
-payload errors restore the full V30 checkpoint. Neither failed path deletes the
+payload errors restore the full V31 checkpoint. Neither failed path deletes the
 file or resets caller clocks/input.
 `make test-surface-topology-e2e` runs these checks in a temporary directory.
 The topology fields are read-only. Neither travel command changes the
-installed policy. V30 rejects a legacy Homeworld. Default planets use legacy-map/1.
+installed policy. V31 rejects a legacy Homeworld. Default planets use legacy-map/1.
 
 `map`, `map layer liquids`, `view`, and `look` report their resulting state in
 their `DEBUG_CONTROL` reply; they do not currently expose dedicated typed
@@ -1301,7 +1318,7 @@ in the uploaded section mesh. The typed fields
 `interaction.mouse_left_press_frame`, `interaction.mouse_left_handle_frame`,
 `interaction.mouse_left_set_block_frame`, `interaction.mouse_left_mesh_frame`,
 and `interaction.mouse_left_mesh_ready` expose the same lifecycle for DSL
-assertions; `mouse right` is currently contract-tested by its reply only.
+assertions; `mouse right` is also exercised by the gallery replay.
 
 `ui click X Y` injects a one-frame primary-button press at UI coordinates on
 either the start screen or while playing. It runs through the same unified UI
@@ -1812,11 +1829,11 @@ inventory while previously emitted lava can still cool. Inspect/vents/typed read
 do not discover or advance anything. Runtime discovery checks eligible dry
 planetary volcanic peaks every two active seconds; Homeworld is debug-only.
 
-The current world save V30 retains versioned `VOLCANO1`, `LAVA0003`, `ASH00002`
+The current world save V31 retains versioned `VOLCANO1`, `LAVA0003`, `ASH00002`
 and `INVFR001` payloads with explicit little-endian scalar encoding, event state,
 material markers, ash erosion credits, collection counters, six inventory
 remainders and fractional step remainder. Old subsystem decoders remain covered
-by unit fixtures, but V29 and older world files are not accepted by the game.
+by unit fixtures, but V30 and older world files are not accepted by the game.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

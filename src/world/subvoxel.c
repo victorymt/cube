@@ -216,6 +216,18 @@ bool SubvoxelSet(SubvoxelVolume *v, SubvoxelPos p, SubvoxelValue value)
     return Finish(v, &edit, SubvoxelWrite(&edit, p, value));
 }
 
+bool SubvoxelReplayRemovals(SubvoxelVolume *v, const SubvoxelRemoval *cells,
+                             size_t count, bool forward)
+{
+    SubvoxelEdit edit;
+    if (!cells || !count || !Begin(v, &edit)) return false;
+    for (size_t i = 0; i < count; ++i) {
+        SubvoxelValue value = forward ? (SubvoxelValue){ 0 } : cells[i].previous;
+        if (!SubvoxelWrite(&edit, cells[i].pos, value)) return Finish(v, &edit, false);
+    }
+    return Finish(v, &edit, true);
+}
+
 bool SubvoxelUndo(SubvoxelVolume *v)
 {
     size_t keep = 0;

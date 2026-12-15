@@ -10,7 +10,7 @@
 
 风车的两个刚性部件只在图集就绪后上传一次。`world/home_windmill.c` 在母星地表检查地基、落差和旋转净空。`presentation/windmill.c` 按区块槽位缓存选址，槽位代次、种子或区段内容变化时重新判断。主视图与阴影在各自的裁剪范围内共用当帧姿态，塔身和叶轮分别计入实体绘制和三角形计数。退出时在释放图集前释放模型。
 
-`world/subvoxel.h` 提供独立的局部细分体素接口。调用方提供普通格快照，`world` 负责裁切形状、记录材质与归属、撤销编辑，并通过回调返回外露面。`presentation/subvoxel_mesh.c` 根据这些面生成球面网格，每个普通方块宽度铺一张材质贴图。`presentation/subvoxel_gallery.c` 为调试展台持有同一份主画面和阴影模型，按世界代次失效。展台独立于区块生成和碰撞。
+`world/subvoxel.h` 提供独立的局部细分体素接口。调用方提供普通格快照，`world` 负责裁切形状、记录材质与归属、撤销编辑，并通过回调返回外露面。`presentation/subvoxel_mesh.c` 根据这些面生成球面网格，每个普通方块宽度铺一张材质贴图。`world/subvoxel_scene.c` 持有母星展台和删除记录，接入普通方块撤销栈和 V31 存档。`world/subvoxel_query.c` 让选取、扫掠和渲染共享投影顶点。`presentation/subvoxel_gallery.c` 按修订号重建主画面和阴影共用的模型。普通区块卸载时展台仍由世界持有。
 
 `world/coastal_rock.c` 和风车共用区块哈希，分别占用不同区块。裂岩只读取海平面所在区段的水量、支撑和净空。`presentation/coastal_landmark.c` 缓存选址和当帧姿态，按需上传两档共享网格。自然裂岩和 `render rock lod final` 预览都参与地形光照、阴影和水体深度计算。共享模型在渲染器关闭时释放。
 
@@ -156,7 +156,7 @@ make test-modules               # 七个组件归档都能单独构建
 python3 scripts/coupling-report.py
 make check-docs                 # 本文自身的链接、锚点与散文规则
 make test-cube-vertical-geometry-e2e  # Hyprland 下 legacy/cube 同一竖墙回放
-make test-cube-v30-reload-e2e       # fresh process 从 V30 恢复 cube backend
+make test-cube-v30-reload-e2e       # fresh process 从 V31 恢复 cube backend
 make test-v30-cell-reload-e2e       # 植物供水单元与 undo/redo 跨进程恢复
 make test-cube-decorative-collision-e2e # 方块碰撞高度与真实行走输入一致
 ```

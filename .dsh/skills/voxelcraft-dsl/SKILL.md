@@ -15,7 +15,7 @@ metadata:
 
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
-`render subvoxel on` 按脚下位置和当前水平朝向放置细分体素展台。移动相机后展台保持原位，再次 `on` 会重新放置。用 `docs/visual/subvoxel-gallery.dsl` 核对树干、孔洞和透光阴影，用 `render subvoxel off` 清除展台。
+母星上的 `render subvoxel on` 按脚下位置和当前水平朝向放置细分体素展台，角色自动后退 1.8 格。移动相机后展台保持原位，再次 `on` 会重新放置。用 `docs/visual/subvoxel-gallery.dsl` 核对树干、孔洞和透光阴影，用 `render subvoxel off` 清除展台。V31 保存展台和细格删除记录。用 `target.subvoxel`、`target.owner` 和 `target.fine` 检查选取。`mouse left` 砍树段，`mouse right` 挖一个细格。`render subvoxel carve 27 0 -2 43 8 2` 将窗改成门，支持 `undo` 与 `redo`。
 
 `render rock` 在现有 `render` 命令组内切换样品。用 `render rock lod final 241.1 83.25 269.5 3 1` 检查离线网格的远近切换，沿同一路线用 `mesh16` 和 `mesh32` 对照。以 `render rock off` 收尾。整帧采样用 `final`，局部计时另跑 `timed`，检查 `MICRO_TIMER` 的有效样本数。
 

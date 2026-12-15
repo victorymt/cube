@@ -27,6 +27,7 @@
 #include "world/hydrology_runtime.h"
 #include "world/radiation_runtime.h"
 #include "world/save_format.h"
+#include "world/subvoxel_scene.h"
 #include "world/surface_save.h"
 #include "world/terrain.h"
 #include "world/terrain_generation.h"
@@ -384,6 +385,7 @@ static bool GameSaveWriteFile(FILE *file, void *opaque)
     SAVE_STEP(VolcanoRuntimeSave(file), "volcano");
     SAVE_STEP(LavaRuntimeSave(file), "lava");
     SAVE_STEP(AshRuntimeSave(file), "ash");
+    SAVE_STEP(SubvoxelSceneSave(file), "subvoxel");
     SAVE_STEP(InventorySaveRemainders(file), "inventory-fractions");
     SAVE_STEP(!ferror(file), "stream");
 #undef SAVE_STEP
@@ -740,6 +742,7 @@ static const char *GameLoadCurrentExtendedPayload(
     if (lavaError) return lavaError;
     const char *ashError = GameLoadAshState(file, format);
     if (ashError) return ashError;
+    if (!SubvoxelSceneLoad(file)) return "Load failed: subvoxel edits are corrupted.";
     const char *fractionError = GameLoadInventoryRemainders(file, format);
     if (fractionError) return fractionError;
     return NULL;
@@ -778,7 +781,7 @@ static bool GameLoadApplyFile(FILE *file, void *opaque)
 
     const char *headerError = WorldSaveReadHeader(file, &data.topologyPolicy);
     if (headerError) return GameLoadFail(transaction, headerError);
-    const WorldSaveFormat format = WORLD_SAVE_FORMAT_V30;
+    const WorldSaveFormat format = WORLD_SAVE_FORMAT_V31;
     DrainChunkGen();
     UnloadAllSpaceChunks();
     if (!WorldInstallTopologyPolicy(data.topologyPolicy)) {

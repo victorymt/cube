@@ -7,9 +7,9 @@ if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" || -z "${WAYLAND_DISPLAY:-}" ||
     echo 'an active Hyprland/Wayland session is required' >&2
     exit 2
 fi
-runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-topology-v30.XXXXXX")
+runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-topology-v31.XXXXXX")
 ln -s "$(pwd)/assets" "$runtime_dir/assets"
-printf 'topology V30 replay artifacts: %s\n' "$runtime_dir"
+printf 'topology V31 replay artifacts: %s\n' "$runtime_dir"
 command_timeout=${TOPOLOGY_E2E_TIMEOUT:-120}
 printf 'assert settings.autosave == false\n' > "$runtime_dir/start.dsl"
 coproc GAME_PROCESS {
@@ -82,6 +82,10 @@ load_world
 run_command 'assert player.position == home_pose && world.dimension == "home"'
 run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 1'
 
+# The planet checkpoint must retain this edited Homeworld sample, even when
+# the corrupt Homeworld stream has already installed an empty sample.
+run_command 'render subvoxel on'
+run_command 'render subvoxel carve 27 0 -2 43 8 2'
 run_command 'surface debug planet temperate 991'
 run_command 'assert world.surface_topology == "legacy-map" && world.surface_topology_version == 1'
 run_command 'teleport 40 200 50 0 0'
@@ -101,10 +105,16 @@ from pathlib import Path
 import struct, sys
 p = Path(sys.argv[1])
 data = (p / 'planet.save').read_bytes()
-assert data[:19] == b'VOXELCRAFT_SAVE_V30'
+assert data[:19] == b'VOXELCRAFT_SAVE_V31'
 assert data[19:27] == b'TOPOL002'
+offset = data.rindex(b'SUBVOX01')
+assert struct.unpack_from('<I', data, offset + 8)[0] == 1
+assert struct.unpack_from('<I', data, offset + 28)[0] == 512
+bad = bytearray(data)
+bad[offset+36:offset+40] = bad[offset+32:offset+36]
+(p / 'duplicate.save').write_bytes(bad)
 assert struct.unpack_from('<4I', data, 27) == (2, 1, 1, 1)
-for version in range(18, 30):
+for version in range(18, 31):
     (p / f'v{version}.save').write_bytes(f'VOXELCRAFT_SAVE_V{version}'.encode() + data[43:])
 for name, offset, value in [('unknown', 35, 99), ('version', 39, 2),
                             ('legacy-home', 27, 1)]:
@@ -114,7 +124,7 @@ for name, offset, value in [('unknown', 35, 99), ('version', 39, 2),
 (p / 'truncated.save').write_bytes(data[:35])
 (p / 'late.save').write_bytes((p / 'home.save').read_bytes()[:-1])
 PY
-for version in {18..29}; do
+for version in {18..30}; do
     cp "$runtime_dir/v${version}.save" "$runtime_dir/voxelcraft_save.txt"
     reject_load 'unsupported save format\.'
     cmp "$runtime_dir/v${version}.save" "$runtime_dir/voxelcraft_save.txt"
@@ -129,6 +139,10 @@ reject_load 'surface topology policy is not installable\.'
 cmp "$runtime_dir/legacy-home.save" "$runtime_dir/voxelcraft_save.txt"
 run_command 'assert world.dimension == "planet" && world.surface_body == planet_body && player.position == planet_pose'
 run_command 'assert world.surface_topology == "legacy-map" && world.surface_topology_version == 1'
+save_world
+cmp "$runtime_dir/planet.save" "$runtime_dir/voxelcraft_save.txt"
+cp "$runtime_dir/duplicate.save" "$runtime_dir/voxelcraft_save.txt"
+reject_load 'subvoxel edits are corrupted\.'
 save_world
 cmp "$runtime_dir/planet.save" "$runtime_dir/voxelcraft_save.txt"
 # This file passes preflight, restores Home subsystems, then fails at the trailer.
@@ -163,4 +177,4 @@ run_command 'assert world.surface_topology == "cube-grid" && world.surface_topol
 send_command 'exit 0'
 wait_for_reply '^DEBUG_SCRIPT exit code=0$'
 wait "$game_pid"
-printf '%s\n' 'topology V30 replay passed: round trips, retired/unsupported headers, late rollback, non-surface save'
+printf '%s\n' 'topology V31 replay passed: round trips, retired/unsupported headers, late rollback, non-surface save'

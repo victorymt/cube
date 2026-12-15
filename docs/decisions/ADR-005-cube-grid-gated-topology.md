@@ -10,9 +10,9 @@
 legacy 表面网格把每一圈纬度固定成同样多的区块，`docs/cube-contract.md` 第 4.1 节按 `SURFACE_EQUATOR_BLOCKS` 与 `SURFACE_RADIUS_BLOCKS` 算出：距极点越近，整圈物理周长越短，单个区块越窄；渲染距离 12 时极点得到的是 0.23 块宽、400 块高的窄条，槽位却只有 `MAX_ACTIVE_CHUNKS`（渲染距离 12 时为 625）。放大渲染距离不解决问题：覆盖宽度随距离线性增长，槽位随平方增长。`docs/cube-activation-plan.md` 的 W1a 因此被实测否决，极点窄条不是枚举 bug，而是经纬网格无法表示极点附近地面的结构性缺陷。另一条约束是切换代价：两套网格给同一位置不同身份，切换只能重建世界而不能重新解释数据，所以任何半迁移都会让同一方块在画面、碰撞和存档里解析成不同身份。
 
 ## 决策
-母星拓扑固定为 `cube-grid/1`。行星默认使用 `legacy-map/1`。`WORLD_SURFACE_TOPOLOGY_DEFAULT` 定义新世界策略，V30 通过 `TOPOL002` 记录各地表版本。`WorldSurfaceTopologyPolicyIsSupported` 校验策略，`WorldInstallSurfaceSnapshotWithContract` 在发布时校验描述和契约。地形生成、存档和拓扑版本各自独立。
+母星拓扑固定为 `cube-grid/1`。行星默认使用 `legacy-map/1`。`WORLD_SURFACE_TOPOLOGY_DEFAULT` 定义新世界策略，V31 通过 `TOPOL002` 记录各地表版本。`WorldSurfaceTopologyPolicyIsSupported` 校验策略，`WorldInstallSurfaceSnapshotWithContract` 在发布时校验描述和契约。地形生成、存档和拓扑版本各自独立。
 
-2026-12-13 的 M6 清理移除了迁移初期的运行时开关。普通启动、载入和调试切换现在共享已安装的策略。调试命令可在母星和行星间移动，无法覆写拓扑。`CubeSwitchProgress` 限制调试切换的覆盖重试次数，旧世界的完整事务恢复只适用于 V30 载入。活动地表契约拥有唯一长期立方体生成上下文。
+2026-12-13 的 M6 清理移除了迁移初期的运行时开关。普通启动、载入和调试切换现在共享已安装的策略。调试命令可在母星和行星间移动，无法覆写拓扑。`CubeSwitchProgress` 限制调试切换的覆盖重试次数，旧世界的完整事务恢复只适用于 V31 载入。活动地表契约拥有唯一长期立方体生成上下文。
 
 ## 备选方案
 ### 备选 1：直接切换默认拓扑到 cube-grid，一次改完所有消费者

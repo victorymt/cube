@@ -3,6 +3,13 @@
 
 #include "world/subvoxel.h"
 
+typedef struct SubvoxelRemoval {
+    SubvoxelPos pos;
+    SubvoxelValue previous;
+} SubvoxelRemoval;
+bool SubvoxelReplayRemovals(SubvoxelVolume *volume, const SubvoxelRemoval *cells,
+                             size_t count, bool forward);
+
 typedef struct SubvoxelEdit SubvoxelEdit;
 bool SubvoxelWrite(SubvoxelEdit *edit, SubvoxelPos p, SubvoxelValue value);
 bool SubvoxelRasterize(SubvoxelEdit *edit, SubvoxelBox clip, const SubvoxelShape *shape);

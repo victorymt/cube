@@ -5,6 +5,7 @@
 #include "world/terrain.h"
 #include "world/world_state.h"
 #include "world/block_edits.h"
+#include "world/subvoxel_scene.h"
 #include "world/world_environment.h"
 #include "world/world_extension.h"
 #include "world/world_persistence.h"
@@ -223,6 +224,12 @@ int WorldSurfaceMapOriginX(void)
 int WorldSurfaceMapOriginZ(void)
 {
     return testSurfaceOriginZ;
+}
+
+WorldDimension WorldCurrentDimension(void)
+{
+    return WorldCurrentSurfaceContext().kind == WORLD_SURFACE_HOME
+        ? WORLD_DIMENSION_HOME : WORLD_DIMENSION_PLANET;
 }
 
 WorldSurfaceContext WorldCurrentSurfaceContext(void)
@@ -2262,6 +2269,16 @@ int main(void)
 {
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     assert(WorldInstallTopologyPolicy(policy));
+    const WorldSurfaceSnapshot home = {
+        .context = { .active = true, .kind = WORLD_SURFACE_HOME,
+                     .topology = policy.home, .seed = DEFAULT_WORLD_SEED }
+    };
+    assert(WorldInstallSurfaceSnapshot(&home));
+    assert(SubvoxelScenePlace((Vector2){0}, 130, 0));
+    assert(SubvoxelSceneCarve((SubvoxelBox){{27,0,-2},{43,8,2}}) == 512);
+    assert(UndoBlockEdit() && RedoBlockEdit());
+    WorldReset(DEFAULT_WORLD_SEED);
+    assert(!SubvoxelSceneCurrent() && !UndoBlockEdit() && !RedoBlockEdit());
     const WorldSurfaceSnapshot snapshot = {
         .context = {
             .active = true,

@@ -218,7 +218,8 @@ typedef struct DebugControl {
     int farDistance, farDetail;
     int lodDelayFrames;
     RenderDebugMode renderDebugMode;
-    bool subvoxelGallery;
+    bool subvoxelGallery, subvoxelCarve;
+    int subvoxelBox[6];
     RockExperiment rock;
     int streamAuditX;
     int streamAuditY;
