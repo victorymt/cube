@@ -113,27 +113,19 @@ Build the normal binary first:
 make
 ```
 
-Run one scene from `tests/scenes` in an isolated runtime directory with:
+List built-in scenes with `scripts/run-scene.sh --list` or filter by a literal substring. Listing works without a build or display. To replay a scene, pass its name with or without the `.dsl` suffix.
 
 ```sh
-scripts/run-scene.sh <scene>            # scene name, .dsl suffix optional
-scripts/run-scene.sh --interactive <scene>
+scripts/run-scene.sh --list volcano
+scripts/run-scene.sh --append-dsl 'assert !geology.enabled' volcano_menu
+scripts/run-scene.sh --interactive cga_house
 ```
 
-The runner symlinks `assets/` and runs the game in a scratch directory, so it
-never overwrites the repository's save, settings or screenshots. It appends
-`exit 0` only when the scene does not already end in `exit`; `--interactive`
-suppresses the append entirely. On success it prints the run directory, the log
-and trace paths, and every capture report. On failure it prints the failure
-reason, the first DSL errors and the last log lines, and it always writes
-`manifest.txt` first: the manifest records `ok`, `failure`, `status`,
-`capture_count`, `report_count`, `expects_capture` and `render_environment`.
-`render_environment` is `hardware` when a DRM render node is visible and
-`software` or `software-no-dri` otherwise; a run in the last two states rasterizes
-on the CPU, so its frame numbers cannot be compared with a hardware baseline and the
-script prints a warning before the game starts. `expects_capture` is
-true only when the scene contains a `screenshot` statement, so a benchmark or
-history replay that captures nothing is not a failure.
+The runner links `assets/` into a scratch directory. `--append-dsl` inserts extra lines before the scene's final `exit` and preserves its status. If both inputs specify `exit`, the runner rejects the conflict before launching. When neither specifies one, batch mode adds `exit 0`. Interactive mode keeps explicit exits and adds none.
+
+After launch, inspect `manifest.txt` in the printed run directory. It records `ok`, `failure`, `status`, `capture_count`, `report_count` and `expects_capture`. A `screenshot` statement requires at least one capture. On failure the runner also prints the first DSL errors and the end of `game.log`.
+
+Use `backend`, `framebuffer` and `renderer` from the hidden window to verify the measurement environment. Missing observations are `unknown`. `render_environment` flags known software renderers as `software`. The `hardware` hint requires a reported renderer and a visible DRM render node. Check the full renderer name before comparing timings.
 
 Run it from an active Hyprland/Wayland session. `WAYLAND_DISPLAY` must name a
 socket below `XDG_RUNTIME_DIR`, and the session must provide a usable GPU. The

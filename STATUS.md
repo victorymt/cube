@@ -1,6 +1,6 @@
 # Status
 
-Evidence through **2026-12-13**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
+Gameplay evidence through **2026-12-13**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
 
 ## Current work
 
@@ -14,6 +14,10 @@ Normal play retains V8 rocks. The [V9.0 comparison](docs/performance/rocks-2026-
 | --- | --- | --- |
 | Landmark expansion | Both corner comparisons exceeded the relative CPU frame p95 budget. Both differences fell within the baseline spread. Neither run drew a windmill at the corner. | Recheck CPU draw time and baseline variation using the [windmill runs](docs/performance/windmill-2026-12-13/README.md). The measurements do not establish that the windmill caused the overrun. |
 | Cube streaming diagnostics | The map-based `stream audit` can report missing Homeworld chunks incorrectly. | Compare physical coverage and rendering from the same observation using the [streaming diagnostics](docs/debug-dsl.md#streaming). |
+
+## Developer tools
+
+On 2026-12-15 the [scene runner](docs/debug-dsl.md) replayed `volcano_menu` on Wayland with an extra assertion before its final exit. Both captures produced reports.
 
 ## Activation target
 

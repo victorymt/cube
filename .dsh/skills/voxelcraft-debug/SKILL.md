@@ -23,6 +23,8 @@ metadata:
 - `voxelcraft_run`（DSH 工具）：同样的脚本，返回 `ok`、`runDir`、`captures[]`、`logTail`，用 `read_image` 看 `captures[].png`。
 
 ```sh
+scripts/run-scene.sh --list volcano              # 离线按名称查找场景
+scripts/run-scene.sh --append-dsl 'assert !geology.enabled' volcano_menu
 scripts/run-scene.sh cga_house                    # 单个场景
 scripts/run-scene.sh cube_cga_seam                # 核对自然地牢两侧的墙
 scripts/run-scene.sh cube_tree_generation         # 核对树、湿岸植物和林下落叶
@@ -36,7 +38,7 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 
 **永远在临时运行目录跑。** 游戏把 `voxelcraft_save.txt`、`voxelcraft_settings.cfg`、`screenshots/` 写到 cwd，在仓库根直接跑会覆盖用户存档。`run-scene.sh` 已经替你做了隔离：它只软链 `assets/`。
 
-场景本身以 `input manual` 结尾时，批处理需要 `exit`；脚本会自动追加 `exit 0`，**但只在场景自己不以 `exit` 结尾时**才追加。不要手工再追加一次——两个 `exit` 会变成语法错误（`exit must be the final top-level statement`）。
+`--append-dsl` 会把追加的指令放在场景末尾的 `exit` 之前。两处都写了 `exit` 时，脚本会在启动前报错。两处都没有时，批处理自动补 `exit 0`。交互模式保留已有的退出指令。
 
 ## 判断一次运行是否成功
 
@@ -50,7 +52,8 @@ scripts/run-scene.sh --scene-file /tmp/repro.dsl  # 跑 tests/scenes 之外的�
 | `capture_count` / `report_count` | 截图和报告数量 |
 | `expects_capture` | 场景里有 `screenshot` 语句才为 true |
 | `git_head` / `git_dirty` | 这次运行对应的提交；`git_dirty=true` 时结果不能当回归基线 |
-| `render_environment` | `hardware` 才代表走 GPU；`software` / `software-no-dri` 表示在 CPU 上软渲染，帧时间和硬件基线不可比，脚本会在开跑前打 warning |
+| `render_environment` | `software` 表示识别到软渲染，`hardware` 是根据渲染器和 DRM 节点做的初判，信息不足时显示 `unknown` |
+| `renderer` / `backend` / `framebuffer` | 隐藏窗口上报的渲染器、窗口后端和帧缓冲尺寸。比较性能前核对这三项，缺失时显示 `unknown` |
 
 `expects_capture=0` 的场景（benchmark、history replay、诊断）不产生截图是正常的，不是失败。
 

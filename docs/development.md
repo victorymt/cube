@@ -53,10 +53,13 @@ Choose the smallest check that exercises the change. Add a focused regression te
 
 ## Graphics and scene replay
 
+Find a scene offline with `scripts/run-scene.sh --list volcano`. Use `python3 tests/test_run_scene.py` to check the runner without starting the game.
+
 Use an active Hyprland session with a Wayland socket under `XDG_RUNTIME_DIR`. The default hidden run still needs the session GPU. Build first, then use [the scene runner](../scripts/run-scene.sh) to keep saves, settings, screenshots and traces in a separate directory.
 
 ```sh
 make
+scripts/run-scene.sh --append-dsl 'assert !geology.enabled' volcano_menu
 scripts/run-scene.sh --scene-file docs/visual/pine-bay-windmill.dsl
 ```
 

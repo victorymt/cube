@@ -24,6 +24,7 @@ scene_file=""
 usage() {
     cat <<'EOF'
 Usage: scripts/run-scene.sh [options] <scene>
+       scripts/run-scene.sh --list [substring]
 
 Run a Voxelcraft debug-DSL scene in an isolated runtime directory.
 
@@ -31,6 +32,7 @@ Arguments:
   <scene>                 Scene name under tests/scenes, or a path to a .dsl file.
 
 Options:
+  --list [substring]      List matching built-in scene names offline.
   --binary PATH           Game binary (default: build/normal/voxelcraft).
   --resolution WxH        Window size (default: 1280x720, ranges 320-7680 x 240-4320).
   --timeout SECONDS       Wall-clock timeout (default: 180, range 1-3600).
@@ -38,7 +40,7 @@ Options:
   --scene-file PATH       Run a .dsl file from anywhere instead of tests/scenes.
                           Use this for throwaway reproductions and generated
                           probe scenes; the file is copied, not modified.
-  --append-dsl TEXT       Extra DSL lines appended after the scene.
+  --append-dsl TEXT       Insert extra lines before a final exit, or at EOF.
   --no-trace              Do not write trace.jsonl.
   --interactive           Show the game and do not append `exit 0`.
   --force                 Allow writing into a non-empty --run-dir.
@@ -57,19 +59,17 @@ die() {
     exit 2
 }
 
-# "hardware" when a DRM render node is visible, "software" when /dev/dri exists but
-# holds no node, "software-no-dri" when it does not exist at all. Either way the last
-# two mean Mesa rasterizes on the CPU, so frame numbers from such a run cannot be
-# compared with a hardware baseline. The value travels with every run.
-detect_render_environment() {
-    if compgen -G '/dev/dri/renderD*' >/dev/null 2>&1; then
-        printf 'hardware'
-    elif [[ -d /dev/dri ]]; then
-        printf 'software'
-    else
-        printf 'software-no-dri'
-    fi
-}
+# --list needs neither a built game nor a graphics session.
+if [[ ${1:-} == --list ]]; then
+    (( $# <= 2 )) || die "--list accepts at most one substring"
+    for path in "$repo"/tests/scenes/*.dsl; do
+        [[ -f $path ]] || continue
+        name=${path##*/}
+        name=${name%.dsl}
+        if [[ $name == *"${2:-}"* ]]; then printf '%s\n' "$name"; fi
+    done | LC_ALL=C sort
+    exit 0
+fi
 
 while (($#)); do
     case "$1" in
@@ -199,10 +199,30 @@ else
     esac
 fi
 
+# A valid DSL scene can only have one exit, as the final statement. Keep
+# its original spelling and status, including any comments that follow it.
+exit_pattern='^[[:space:]]*exit([[:space:]]|;[[:space:]]*$|$)'
+mapfile -t lines < "$scene_path"
+insert_at=${#lines[@]}
+for i in "${!lines[@]}"; do
+    if [[ ${lines[i]} =~ $exit_pattern ]]; then
+        insert_at=$i
+        break
+    fi
+done
+if grep -Eq "$exit_pattern" <<< "$append_dsl"; then
+    ((insert_at == ${#lines[@]})) || die "both the scene and --append-dsl specify exit"
+elif ((interactive == 0 && insert_at == ${#lines[@]})); then
+    if [[ -n $append_dsl ]]; then append_dsl+=$'\n'; fi
+    append_dsl+='exit 0'
+fi
+
 if [[ -z "$run_dir" ]]; then
     run_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-scene.XXXXXX")
 else
     run_dir=$(realpath -m "$run_dir")
+    [[ ! $run_dir -ef $repo ]] || die "cannot use the repository root as a run directory"
+    [[ ! $run_dir/scene.dsl -ef $scene_path ]] || die "run directory would overwrite the source scene"
     if [[ -e "$run_dir" && ! -d "$run_dir" ]]; then
         die "run dir exists and is not a directory: $run_dir"
     fi
@@ -212,14 +232,9 @@ else
     mkdir -p "$run_dir"
 fi
 
-# Detect once, early, so a software-rendering run announces itself instead of
-# producing frame numbers that look like a regression.
-render_environment=$(detect_render_environment)
-if [[ "$render_environment" != "hardware" ]]; then
-    printf 'run-scene: warning: no DRM render node is visible (%s).\n' \
-        "$render_environment" >&2
-    printf 'run-scene: warning: this run rasterizes on the CPU, so its frame and draw\n' >&2
-    printf 'run-scene: warning: numbers are not a hardware measurement. See AGENTS.md.\n' >&2
+# A render node is only a hint. The hidden window logs its actual renderer.
+if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
+    printf 'run-scene: warning: no DRM render node visible. Verify the renderer before comparing timings.\n' >&2
 fi
 
 if [[ -e "$run_dir/assets" || -L "$run_dir/assets" ]]; then
@@ -231,21 +246,11 @@ if [[ -e "$run_dir/assets" || -L "$run_dir/assets" ]]; then
 fi
 ln -s "$repo/assets" "$run_dir/assets"
 
-cp "$scene_path" "$run_dir/scene.dsl"
-if [[ -n "$append_dsl" ]]; then
-    printf '%s\n' "$append_dsl" >>"$run_dir/scene.dsl"
-fi
-# A scene may already own its exit statement, and `exit` is only valid as the
-# final top-level statement. Appending a second one turns a passing scene into
-# a syntax error, so only add an exit when the scene does not end with one.
-scene_ends_with_exit=0
-last_statement=$(grep -v '^[[:space:]]*$' "$run_dir/scene.dsl" | grep -v '^[[:space:]]*#' | tail -1 || true)
-case "$last_statement" in
-    exit|exit[[:space:]]*) scene_ends_with_exit=1 ;;
-esac
-if ((interactive == 0 && scene_ends_with_exit == 0)); then
-    printf '\nexit 0\n' >>"$run_dir/scene.dsl"
-fi
+{
+    if ((insert_at > 0)); then printf '%s\n' "${lines[@]:0:insert_at}"; fi
+    if [[ -n $append_dsl ]]; then printf '%s\n' "$append_dsl"; fi
+    if ((insert_at < ${#lines[@]})); then printf '%s\n' "${lines[@]:insert_at}"; fi
+} >"$run_dir/scene.dsl"
 
 started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 git_head=$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')
@@ -272,6 +277,23 @@ set +e
 status=$?
 set -e
 
+backend=unknown
+framebuffer=unknown
+renderer=unknown
+render_environment=unknown
+window=$(grep -m1 '^GAME_WINDOW ' "$run_dir/game.log" || true)
+if [[ $window =~ ^GAME_WINDOW\ mode=hidden\ backend=([^ ]+)\ framebuffer=([^ ]+)\ renderer=(.+)$ ]]; then
+    backend=${BASH_REMATCH[1]}
+    framebuffer=${BASH_REMATCH[2]}
+    renderer=${BASH_REMATCH[3]}
+    if [[ ${renderer,,} =~ llvmpipe|softpipe|swrast|swiftshader|software\ rasterizer ]]; then
+        render_environment=software
+        printf 'run-scene: warning: software renderer %s. Do not compare with hardware timings.\n' "$renderer" >&2
+    elif compgen -G '/dev/dri/renderD*' >/dev/null; then
+        render_environment=hardware
+    fi
+fi
+
 capture_count=$(grep -c '^DEBUG_CONTROL capture ok ' "$run_dir/game.log" 2>/dev/null || true)
 capture_count=${capture_count:-0}
 # `find` fails when the scene never captured anything and therefore never
@@ -287,7 +309,7 @@ finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # diagnostics) legitimately produces no report. Only demand a capture when the
 # scene contains a screenshot statement.
 expects_capture=0
-if grep -qE '^[[:space:]]*screenshot([[:space:]]|$)' "$run_dir/scene.dsl"; then
+if grep -qE '^[[:space:]]*screenshot([[:space:]]|;[[:space:]]*$|$)' "$run_dir/scene.dsl"; then
     expects_capture=1
 fi
 
@@ -313,6 +335,9 @@ binary=$binary
 resolution=$resolution
 timeout_seconds=$timeout_seconds
 render_environment=$render_environment
+backend=$backend
+framebuffer=$framebuffer
+renderer=$renderer
 window_mode=$window_mode
 run_dir=$run_dir
 status=$status
