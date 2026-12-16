@@ -208,45 +208,6 @@ static bool ChunkSectionHasInFlightWork(
     return pending;
 }
 
-static void ChunkForgetTerrainSectionResolved(Chunk *chunk, int sectionY)
-{
-    if (!chunk) return;
-    int index = ResolvedTerrainSectionLowerBound(chunk, sectionY);
-    if (index >= chunk->resolvedTerrainSectionCount ||
-        chunk->resolvedTerrainSectionYs[index] != sectionY) {
-        return;
-    }
-    if (index + 1 < chunk->resolvedTerrainSectionCount) {
-        memmove(&chunk->resolvedTerrainSectionYs[index],
-                &chunk->resolvedTerrainSectionYs[index + 1],
-                (size_t)(chunk->resolvedTerrainSectionCount - index - 1) *
-                    sizeof(*chunk->resolvedTerrainSectionYs));
-    }
-    chunk->resolvedTerrainSectionCount--;
-}
-
-static bool ChunkRemoveTerrainSection(Chunk *chunk, int sectionY)
-{
-    if (!chunk) return false;
-    int index = ChunkSectionLowerBound(chunk, sectionY);
-    if (index >= chunk->sectionCount ||
-        chunk->sections[index]->sectionY != sectionY) {
-        return false;
-    }
-
-    ChunkSection *section = chunk->sections[index];
-    if (index + 1 < chunk->sectionCount) {
-        memmove(&chunk->sections[index], &chunk->sections[index + 1],
-                (size_t)(chunk->sectionCount - index - 1) *
-                    sizeof(*chunk->sections));
-    }
-    chunk->sectionCount--;
-    ChunkForgetTerrainSectionResolved(chunk, sectionY);
-    FreeChunkSectionStorage(section);
-    MarkGeneratedSectionAndNeighborsDirty(chunk, sectionY);
-    return true;
-}
-
 int PruneDistantNegativeTerrainSections(int playerSectionY)
 {
     if (WorldCurrentSurfaceContext().kind == WORLD_SURFACE_NONE) return 0;
@@ -385,20 +346,35 @@ void CurveChunkFloraInstances(
     }
 }
 
-int CancelDistantNegativeSectionJobs(int playerSectionY)
+static bool CubeShellContains(const Chunk *chunk, int sectionY)
 {
-    if (WorldCurrentSurfaceContext().kind == WORLD_SURFACE_NONE) return 0;
+    for (int i = 0; i < chunk->cubeShellCount; ++i) {
+        if (chunk->cubeShellYs[i] == sectionY) return true;
+        if (chunk->cubeShellYs[i] > sectionY) break;
+    }
+    return false;
+}
 
+static bool OutsideCubeWindow(int sectionY, int playerSectionY)
+{
+    return sectionY < playerSectionY - CUBE_SECTION_RETAIN_RADIUS ||
+           sectionY > playerSectionY + CUBE_SECTION_RETAIN_RADIUS;
+}
+
+static int CancelSectionJobs(int playerSectionY, bool cube)
+{
     int canceled = 0;
     pthread_mutex_lock(&genMutex);
     for (int i = 0; i < MAX_CHUNK_GEN_JOBS; i++) {
         ChunkGenJob *job = &chunkGenJobs[i];
         if (!job->inUse || job->running ||
             job->scope != CHUNK_GEN_SCOPE_SECTION ||
-            !NegativeTerrainSectionOutsideWindow(
-                job->sectionY, playerSectionY)) {
+            (cube ? !job->cubeGrid || !OutsideCubeWindow(job->sectionY, playerSectionY)
+                  : !NegativeTerrainSectionOutsideWindow(job->sectionY, playerSectionY))) {
             continue;
         }
+        ChunkTaskQueueRemove(&generationTaskQueue, i, job->queueSequence);
+        ChunkTaskQueueRemove(&generationDoneQueue, i, job->queueSequence);
         ReleaseChunkGenJob(job);
         *job = (ChunkGenJob){ 0 };
         streamingStats.generationCanceled++;
@@ -407,10 +383,15 @@ int CancelDistantNegativeSectionJobs(int playerSectionY)
     for (int i = 0; i < MAX_MESH_JOBS; i++) {
         MeshJob *job = &meshJobs[i];
         if (!job->inUse || job->running ||
-            !NegativeTerrainSectionOutsideWindow(
-                job->sectionY, playerSectionY)) {
+            (cube ? !job->cubeGrid || !OutsideCubeWindow(job->sectionY, playerSectionY)
+                  : !NegativeTerrainSectionOutsideWindow(job->sectionY, playerSectionY))) {
             continue;
         }
+        if (cube && job->slotIndex >= 0 && job->slotIndex < MAX_ACTIVE_CHUNKS &&
+            chunks[job->slotIndex].generation == job->chunkGeneration &&
+            CubeShellContains(&chunks[job->slotIndex], job->sectionY)) continue;
+        ChunkTaskQueueRemove(&meshTaskQueue, i, job->queueSequence);
+        ChunkTaskQueueRemove(&meshDoneQueue, i, job->queueSequence);
         FreeMeshJobUploads(job);
         FreeMeshData(&job->mesh);
         FreeMeshData(&job->waterMesh);
@@ -424,6 +405,38 @@ int CancelDistantNegativeSectionJobs(int playerSectionY)
     UpdateQueuePeaksLocked();
     pthread_mutex_unlock(&genMutex);
     return canceled;
+}
+
+int CancelDistantNegativeSectionJobs(int playerSectionY)
+{
+    if (WorldCurrentSurfaceContext().kind == WORLD_SURFACE_NONE) return 0;
+    return CancelSectionJobs(playerSectionY, false);
+}
+
+void PruneCubeTerrainSections(int playerSectionY)
+{
+    CancelSectionJobs(playerSectionY, true);
+    for (int slot = 0; slot < MAX_ACTIVE_CHUNKS; ++slot) {
+        Chunk *chunk = &chunks[slot];
+        if (!chunk->cubeGrid || !chunk->loaded ||
+            chunk->resolvedTerrainSectionCount <= chunk->cubeShellCount) continue;
+        // Walk backwards so removal preserves every remaining index. Air-only
+        // results need eviction as well, especially during a long ascent.
+        for (int i = chunk->resolvedTerrainSectionCount - 1; i >= 0; --i) {
+            int y = chunk->resolvedTerrainSectionYs[i];
+            if (!OutsideCubeWindow(y, playerSectionY) || CubeShellContains(chunk, y) ||
+                ChunkSectionHasInFlightWork(slot, chunk->generation, y)) continue;
+            ChunkSection *section = ChunkGetSection(chunk, y, false);
+            if (!section) {
+                ChunkForgetTerrainSectionResolved(chunk, y);
+                MarkGeneratedSectionAndNeighborsDirty(chunk, y);
+                continue;
+            }
+            if (ChunkSectionHasFluidRuntimeState(section) &&
+                !WorldPrepareChunkSectionUnload(chunk, y)) continue;
+            ChunkRemoveTerrainSection(chunk, y);
+        }
+    }
 }
 
 static bool UploadMeshJob(MeshJob *job)

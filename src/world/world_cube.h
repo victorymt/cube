@@ -40,7 +40,6 @@ bool WorldCubeBlockAtPoint(uint32_t bodyId, SurfaceVector point,
                             BlockType *outType);
 
 bool WorldCubeApplyEdits(Chunk *staging);
-void WorldCubeApplySectionEdits(SurfaceCubeChunkKey key, int sectionY,
-    unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE]);
+bool WorldCubeApplySectionEdits(Chunk *chunk, int sectionY);
 
 #endif

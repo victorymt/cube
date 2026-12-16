@@ -54,12 +54,54 @@ static void TestRealChunkGeneration(void)
         assert(!ChunkGetSectionConst(&staging, 1));
         assert(ChunkGetLocalBlock(&staging, 0, 8, 0) == BLOCK_GRASS);
         assert(ChunkGetLocalBlock(&staging, 15, 7, 15) == BLOCK_DIRT);
-        assert(TerrainCubeGenerateChunkSection(context, &staging, -128));
+        assert(TerrainCubeGenerateChunkSection(context, &staging, SURFACE_SECTION_MIN_Y));
         assert(ChunkGetLocalBlock(&staging, 3, TERRAIN_CUBE_MIN_RADIAL, 12) == BLOCK_BEDROCK);
-        assert(!TerrainCubeGenerateChunkSection(context, &staging, -128));
+        assert(!TerrainCubeGenerateChunkSection(context, &staging, SURFACE_SECTION_MIN_Y));
         ChunkClearBlockStorage(&staging);
     }
     TerrainCubeContextRelease(context);
+}
+
+static void TestDeepOceanStreaming(void)
+{
+    WorldSurfaceSnapshot snapshot = {.context = {.active = true, .kind = WORLD_SURFACE_HOME,
+        .topology = SURFACE_TOPOLOGY_CUBE_V2, .seed = DEFAULT_WORLD_SEED}};
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 9);
+    assert(ctx);
+    // Locate the real trench in this seed. Dive to an arbitrary intermediate
+    // level, then to the bottom without generating the intervening water.
+    bool found = false;
+    for (int i = 0; i < 4096 && !found; i++) {
+        SurfaceAddress a = {0, SURFACE_FACE_POS_X, (i*9173)%SURFACE_FACE_BLOCKS,
+                            (i*13099)%SURFACE_FACE_BLOCKS, 0};
+        TerrainCubeColumn c;
+        assert(TerrainCubeSampleColumn(ctx, a, &c));
+        if (c.terrain.bathymetry.waterDepth < 4000) continue;
+        SurfaceCubeChunkKey key;
+        assert(SurfaceCubeChunkAt(a, &key));
+        Chunk staging = {0};
+        assert(TerrainCubeGenerateChunk(ctx, key, &staging));
+        int floorY = c.terrain.bathymetry.seabedY;
+        int sy = SurfaceSectionYFromBlockY(floorY);
+        assert(ChunkTerrainSectionIsResolved(&staging, HOME_SEA_LEVEL/SURFACE_SECTION_HEIGHT));
+        assert(!ChunkTerrainSectionIsResolved(&staging, sy));
+        assert(staging.resolvedTerrainSectionCount < 16);
+        assert(TerrainCubeGenerateChunkSection(ctx, &staging, -100));
+        assert(ChunkGetLocalWaterVolume(&staging, a.u%CHUNK_SIZE, -1600, a.v%CHUNK_SIZE)
+               == WORLD_CELL_WATER_FULL);
+        assert(TerrainCubeGenerateChunkSection(ctx, &staging, sy));
+        BlockType surface;
+        assert(TerrainCubeBlock(ctx, &c, floorY, &surface));
+        assert(ChunkGetLocalBlock(&staging, a.u%CHUNK_SIZE, floorY, a.v%CHUNK_SIZE) == surface);
+        assert(!ChunkTerrainSectionIsResolved(&staging, -80));
+        int before = staging.sectionCount;
+        assert(TerrainCubeGenerateChunkSection(ctx, &staging, 700));
+        assert(ChunkTerrainSectionIsResolved(&staging, 700) && staging.sectionCount == before);
+        ChunkClearBlockStorage(&staging);
+        found = true;
+    }
+    assert(found);
+    TerrainCubeContextRelease(ctx);
 }
 
 static void TestCanonicalCellStorage(void)
@@ -123,6 +165,7 @@ int main(void)
 {
     TestIndexNamespaces();
     TestRealChunkGeneration();
+    TestDeepOceanStreaming();
     TestCanonicalCellStorage();
     TestLegacyWaterNormalization();
     puts("cube chunk storage tests passed");

@@ -5,10 +5,11 @@
 #include "world/world_surface_snapshot.h"
 #include "world/surface_cube.h"
 
-#define TERRAIN_GENERATION_CUBE 10u
-// Keep the entire generated shell outside the center of the existing globe.
-// Shallow water retains its scale; deep oceans are compressed in v9.
-#define TERRAIN_CUBE_MIN_RADIAL (-2048)
+#define TERRAIN_GENERATION_CUBE 11u
+// Signed metres on the reference sphere. Leave room above natural summits
+// for ice, vegetation, structures and flight. Legacy planets keep their own band.
+#define TERRAIN_CUBE_MIN_RADIAL SURFACE_MIN_Y
+#define TERRAIN_CUBE_GROUND_CEILING 10240
 
 typedef struct TerrainCubeContext TerrainCubeContext;
 typedef struct TerrainCubeColumn {

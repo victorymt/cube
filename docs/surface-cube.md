@@ -30,6 +30,23 @@ A V2 face spans 262,144 cells. Radial coordinates are metres above the reference
 
 The neighborhood describes adjacency. Physical coverage uses projected distance and a bounded admission pool. Camera altitude, perspective and terrain height also affect which sections appear on screen.
 
+## Vertical streaming
+
+The cube grid accepts signed heights from −16,384 through 16,383 metres.
+Ground generation stops at 10,240 metres. The water column can reach
+10,900 metres below sea level. Both drainage and voxel sampling use the
+uncompressed bed. The legacy map generation ceiling still applies to the
+older planetary profiles.
+
+Column jobs resolve the exposed ground, adjoining cliffs across face folds,
+shallow beds, water surface and decorations. Deep dives and high flights
+request the current 16-metre section and its two neighbours near the player.
+Only the original shell stays resident for the lifetime of the column.
+The scheduler cancels queued work outside a four-section radius and removes
+temporary solid, water and air results after active workers and fluid hooks
+release them. Edits survive in the address store and replay as complete
+cells, including water volume, when a section returns.
+
 ## Coordinate checks
 
 `make test-surface-cube` measures the collapsed legacy edge and checks the following properties.
@@ -127,10 +144,10 @@ Implemented coordinate and generation primitives:
   caves, and does not use mutable world state. Column samples are tied to
   their context and world generation. New v9 base-material fingerprints are
   pinned for Homeworld and a dry planet; decoration/ecology is still pending.
-- The v9 shell starts at radial -2048. The old Homeworld's maximum water depth
+- The original v9 shell started at radial -2048. The old Homeworld's maximum water depth
   (10,900) exceeds the globe radius (~2,607): depths below the first 200 blocks
-  are compressed, keeping the deepest baseline 32 blocks above the shell floor.
-  The atlas and voxel sampler use the same adjusted baseline.
+  were compressed, keeping the deepest baseline 32 blocks above the shell floor.
+  The new [vertical streaming](#vertical-streaming) policy supersedes that limit.
 - Cube staging columns use existing sparse `ChunkSection` storage, resolving
   air without allocating it and generating deep sections on demand. The real
   chunk index distinguishes cube keys, legacy map keys and Cartesian keys;

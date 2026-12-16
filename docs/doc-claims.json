@@ -577,7 +577,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+10u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+11u"
         },
         {
           "file": "src/world/save_format.h",

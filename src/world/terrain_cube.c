@@ -26,22 +26,13 @@ struct TerrainCubeContext {
     bool historyEnabled;
 };
 
-static float HomeShellElevation(float elevation)
-{
-    const float shelfBottom = HOME_SEA_LEVEL - 200;
-    const float deepest = TERRAIN_CUBE_MIN_RADIAL + 32;
-    if (elevation >= shelfBottom) return elevation;
-    float fraction = (shelfBottom - elevation) / (HOME_BATHYMETRY_MAX_WATER_DEPTH - 200);
-    return shelfBottom + Clamp(fraction, 0, 1)*(deepest - shelfBottom);
-}
-
 static LandformBaseline CubeBaseline(Vector3 direction, void *user)
 {
     const TerrainCubeContext *context = user;
     uint32_t seed = context->snapshot.context.seed;
     if (context->snapshot.context.kind == WORLD_SURFACE_HOME) {
         SurfaceTerrainSample sample = {0};
-        float elevation = HomeShellElevation(TerrainHomeBaselineAtDirection(seed, direction, &sample));
+        float elevation = TerrainHomeBaselineAtDirection(seed, direction, &sample);
         float latitude = fabsf(direction.y);
         float rain = .65f - .56f*expf(-powf((latitude - .45f)/.19f, 2));
         return (LandformBaseline){elevation, rain, .25f + .6f*sample.ridge};
@@ -250,7 +241,7 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->elevation = 8; s->seaLevel = -1; s->continentalness = 1;
         s->biome = BIOME_PLAINS;
     } else if (home) {
-        s->elevation = HomeShellElevation(TerrainHomeBaselineAtDirection(seed, column.direction, s));
+        s->elevation = TerrainHomeBaselineAtDirection(seed, column.direction, s);
         s->seaLevel = HOME_SEA_LEVEL;
         float climate = TerrainDirectionalNoise(seed, column.direction, .0018f, 503u);
         s->biome = s->elevation >= 132 || s->ridge > .58f ? BIOME_MOUNTAIN
@@ -282,19 +273,22 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->historicalRock = VolcanoHistoricalRockBlock(history.rock);
         s->elevation += history.depth;
     }
-    s->elevation = Clamp(s->elevation, TERRAIN_CUBE_MIN_RADIAL + 2, SURFACE_GENERATION_MAX_Y_EXCLUSIVE - 2);
+    s->elevation = Clamp(s->elevation, TERRAIN_CUBE_MIN_RADIAL + 2, TERRAIN_CUBE_GROUND_CEILING);
     s->bathymetry.seaLevel = (int)s->seaLevel;
     s->bathymetry.seabedY = (int)lroundf(s->elevation);
-    s->bathymetry.waterDepth = s->seaLevel >= 0 ? (int)fmaxf(0, s->seaLevel - s->elevation) : 0;
+    s->bathymetry.waterDepth = s->seaLevel >= 0 ?
+        (int)fmaxf(0, s->seaLevel - s->bathymetry.seabedY) : 0;
     int depth = s->bathymetry.waterDepth;
-    s->bathymetry.zone = depth == 0 ? BATHYMETRY_ZONE_LAND : depth <= 6 ? BATHYMETRY_ZONE_COAST
-        : depth <= 20 ? BATHYMETRY_ZONE_SHELF : depth <= 200 ? BATHYMETRY_ZONE_SLOPE : BATHYMETRY_ZONE_ABYSSAL_PLAIN;
+    if (!home || !depth || s->bathymetry.zone == BATHYMETRY_ZONE_LAND)
+        s->bathymetry.zone = depth == 0 ? BATHYMETRY_ZONE_LAND : depth <= 6 ? BATHYMETRY_ZONE_COAST
+            : depth <= 20 ? BATHYMETRY_ZONE_SHELF : depth <= 200 ? BATHYMETRY_ZONE_SLOPE : BATHYMETRY_ZONE_ABYSSAL_PLAIN;
     bool stack = home && s->continentalness < .5f && s->continentalness > .42f &&
                  s->bathymetry.material == BATHYMETRY_MATERIAL_ROCK;
     bool cliff = home && s->continentalness >= .5f && s->continentalness < .514f &&
                  s->ridge > .42f;
-    s->bathymetry.material = stack || cliff ? BATHYMETRY_MATERIAL_ROCK :
-        depth <= 20 ? BATHYMETRY_MATERIAL_SAND : BATHYMETRY_MATERIAL_SEDIMENT;
+    if (!home || depth <= 200)
+        s->bathymetry.material = stack || cliff ? BATHYMETRY_MATERIAL_ROCK :
+            depth <= 20 ? BATHYMETRY_MATERIAL_SAND : BATHYMETRY_MATERIAL_SEDIMENT;
     if (home && s->biome == BIOME_PLAINS && !depth && s->elevation <= s->seaLevel + 12 &&
         s->slope <= 2.4f && TerrainDirectionalNoise(seed, column.direction, .0024f, 607u) > .55f)
         s->biome = BIOME_SWAMP;

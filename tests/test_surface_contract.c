@@ -560,6 +560,12 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(!FarWalls(valley,cliff,walls) && !FarWalls(cliff,cliff,walls));
     FarCell back = {.bed=100,.water=100,.block=BLOCK_STONE};
     assert(FarWalls(back,cliff,walls) == 1 && walls[0].low == 93 && walls[0].high == 97);
+    FarCell high = {.bed=8510, .water=8510, .block=BLOCK_SNOW, .air=1};
+    FarCell trench = {.bed=-10730, .water=81, .block=BLOCK_STONE, .air=3};
+    assert(FarWalls(high,trench,walls) == 3);
+    assert(walls[0].low == 8509 && walls[0].block == BLOCK_SNOW);
+    assert(walls[1].low == -10730 && walls[1].high == 8508);
+    assert(walls[2].low == -10733 && walls[2].high == -10731);
     // Do not extend a transparent ocean wall down through a neighboring
     // aquifer. The sea already covers these heights on both sides.
     valley.water = cliff.water = 105;

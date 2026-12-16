@@ -911,6 +911,45 @@ void ClearSectionFloraRuntime(ChunkSection *section)
     section->floraTargetScaleCount = 0;
 }
 
+void ChunkForgetTerrainSectionResolved(Chunk *chunk, int sectionY)
+{
+    if (!chunk) return;
+    int index = ResolvedTerrainSectionLowerBound(chunk, sectionY);
+    if (index >= chunk->resolvedTerrainSectionCount ||
+        chunk->resolvedTerrainSectionYs[index] != sectionY) {
+        return;
+    }
+    if (index + 1 < chunk->resolvedTerrainSectionCount) {
+        memmove(&chunk->resolvedTerrainSectionYs[index],
+                &chunk->resolvedTerrainSectionYs[index + 1],
+                (size_t)(chunk->resolvedTerrainSectionCount - index - 1) *
+                    sizeof(*chunk->resolvedTerrainSectionYs));
+    }
+    chunk->resolvedTerrainSectionCount--;
+}
+
+bool ChunkRemoveTerrainSection(Chunk *chunk, int sectionY)
+{
+    if (!chunk) return false;
+    int index = ChunkSectionLowerBound(chunk, sectionY);
+    if (index >= chunk->sectionCount ||
+        chunk->sections[index]->sectionY != sectionY) {
+        return false;
+    }
+
+    ChunkSection *section = chunk->sections[index];
+    if (index + 1 < chunk->sectionCount) {
+        memmove(&chunk->sections[index], &chunk->sections[index + 1],
+                (size_t)(chunk->sectionCount - index - 1) *
+                    sizeof(*chunk->sections));
+    }
+    chunk->sectionCount--;
+    ChunkForgetTerrainSectionResolved(chunk, sectionY);
+    FreeChunkSectionStorage(section);
+    MarkGeneratedSectionAndNeighborsDirty(chunk, sectionY);
+    return true;
+}
+
 static void ReleaseSectionModel(Model *model, bool *present)
 {
     if (*present) UnloadModel(*model);
@@ -977,6 +1016,9 @@ void ChunkClearBlockStorage(Chunk *chunk)
     chunk->resolvedTerrainSectionYs = NULL;
     chunk->resolvedTerrainSectionCount = 0;
     chunk->resolvedTerrainSectionCapacity = 0;
+    free(chunk->cubeShellYs);
+    chunk->cubeShellYs = NULL;
+    chunk->cubeShellCount = 0;
 }
 
 void MarkSectionDirty(ChunkSection *section)

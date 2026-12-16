@@ -296,6 +296,8 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
         .duplicates = plan.duplicates, .stale = plan.stale};
     for (unsigned i = 0; i < plan.releaseCount; i++)
         if (ReleaseCubeResident(plan.releases[i])) status.released++;
+    int sectionY = SurfaceSectionYFromBlockY(cell.radial);
+    PruneCubeTerrainSections(sectionY);
 
     // The physical result selects both retention and nearest-first scheduling.
     // A current-generation resident absorbs its request; stale or missing
@@ -315,13 +317,13 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
     }
     // Collision needs the player's radial layer even when it lies far below
     // the initially generated ground shell. Keep this request in the same budget.
-    int sectionY = SurfaceSectionYFromBlockY(cell.radial);
+    static const int offsets[] = {0, -1, 1};
     for (unsigned i = 0; i < coverage.admitted && status.submitted < budget; i++) {
         if (candidates[i].minimumDistance > 2.0 * CHUNK_SIZE) continue;
         Chunk *chunk = plan.residents[i];
         if (!chunk || !chunk->loaded) continue;
-        for (int offset = -1; offset <= 1 && status.submitted < budget; offset++) {
-            int y = sectionY + offset;
+        for (int j = 0; j < 3 && status.submitted < budget; j++) {
+            int y = sectionY + offsets[j];
             if (y < TERRAIN_CUBE_MIN_RADIAL / SURFACE_SECTION_HEIGHT ||
                 y >= SURFACE_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT ||
                 ChunkTerrainSectionIsResolved(chunk, y) || ChunkGetSectionConst(chunk, y) ||

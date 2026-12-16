@@ -158,13 +158,14 @@ void GenerateChunkJobPayload(ChunkGenJob *job, bool preload)
                             &staged, job->scope, job->sectionY)
         : GenerateChunkTerrainSectionBase(
             &staged, job->cx, job->cz, job->sectionY, job->terrainMode);
-    const ChunkSection *section = ChunkGetSectionConst(
-        &staged, job->sectionY);
+    ChunkSection *section = ChunkGetSection(&staged, job->sectionY, false);
     /* Keep every non-empty generated section materialized. An implicit
        section cannot be reclassified when a neighbor is unloaded or edited. */
     if (job->succeeded && section) {
         memcpy(job->sectionBlocks, section->blocks,
                sizeof(job->sectionBlocks));
+        job->sectionWaterVolumes = section->waterVolumes;
+        section->waterVolumes = NULL;
         job->hasSectionBlocks = true;
     }
     if (job->succeeded) {
@@ -182,7 +183,10 @@ void GenerateChunkJobPayload(ChunkGenJob *job, bool preload)
 
 void FreeChunkGenJobResult(ChunkGenJob *job)
 {
-    if (!job || !job->columnResult) return;
+    if (!job) return;
+    free(job->sectionWaterVolumes);
+    job->sectionWaterVolumes = NULL;
+    if (!job->columnResult) return;
     ChunkClearBlockStorage(job->columnResult);
     free(job->columnResult);
     job->columnResult = NULL;
@@ -744,17 +748,6 @@ static void CompleteChunkSectionGenJob(ChunkGenJob *job)
         return;
     }
 
-    if (job->cubeGrid) {
-        if (!job->hasSectionBlocks) memset(job->sectionBlocks, 0, sizeof(job->sectionBlocks));
-        WorldCubeApplySectionEdits(job->cubeKey, job->sectionY, job->sectionBlocks);
-        for (int u = 0; u < CHUNK_SIZE && !job->hasSectionBlocks; u++)
-            for (int y = 0; y < SURFACE_SECTION_HEIGHT && !job->hasSectionBlocks; y++)
-                for (int v = 0; v < CHUNK_SIZE; v++)
-                    if (job->sectionBlocks[u][y][v] != BLOCK_AIR) {
-                        job->hasSectionBlocks = true;
-                        break;
-                    }
-    }
     if (job->hasSectionBlocks) {
         ChunkSection *section = ChunkGetSection(
             chunk, job->sectionY, true);
@@ -766,9 +759,14 @@ static void CompleteChunkSectionGenJob(ChunkGenJob *job)
         }
         memcpy(section->blocks, job->sectionBlocks,
                sizeof(job->sectionBlocks));
+        section->waterVolumes = job->sectionWaterVolumes;
+        job->sectionWaterVolumes = NULL;
     }
-    if (!ChunkMarkTerrainSectionResolved(chunk, job->sectionY) &&
-        !job->hasSectionBlocks) {
+    // Restore whole cells, including partially filled water and submerged
+    // plants. No one may see a half-restored section after allocation failure.
+    if ((job->cubeGrid && !WorldCubeApplySectionEdits(chunk, job->sectionY)) ||
+        !ChunkMarkTerrainSectionResolved(chunk, job->sectionY)) {
+        ChunkRemoveTerrainSection(chunk, job->sectionY);
         pthread_mutex_lock(&genMutex);
         streamingStats.generationCanceled++;
         pthread_mutex_unlock(&genMutex);
@@ -812,6 +810,19 @@ void CompleteChunkGenJob(ChunkGenJob *job)
     bool targetMatches = ChunkGenJobTargetMatchesChunk(job, chunk);
     if (targetMatches && job->cubeGrid && job->succeeded && job->columnResult &&
         !WorldCubeApplyEdits(job->columnResult)) job->succeeded = false;
+    if (targetMatches && job->cubeGrid && job->succeeded && job->columnResult) {
+        Chunk *result = job->columnResult;
+        int count = result->resolvedTerrainSectionCount;
+        if (count) {
+            size_t bytes = (size_t)count * sizeof(*result->cubeShellYs);
+            result->cubeShellYs = malloc(bytes);
+            if (!result->cubeShellYs) job->succeeded = false;
+            else {
+                memcpy(result->cubeShellYs, result->resolvedTerrainSectionYs, bytes);
+                result->cubeShellCount = count;
+            }
+        }
+    }
     bool stale = !job || !job->succeeded || !job->columnResult ||
         !targetMatches;
     if (stale) {

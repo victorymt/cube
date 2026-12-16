@@ -116,6 +116,10 @@ typedef struct Chunk {
     int *resolvedTerrainSectionYs;
     int resolvedTerrainSectionCount;
     int resolvedTerrainSectionCapacity;
+    // A cube column retains its original exposed shell even when the camera
+    // dives or climbs. Additional resolved sections follow the local focus.
+    int *cubeShellYs;
+    int cubeShellCount;
 } Chunk;
 
 typedef struct ChunkGenJob {
@@ -158,6 +162,8 @@ typedef struct ChunkGenJob {
     // snapshot only if the chunk incarnation still matches.
     unsigned short sectionBlocks
         [CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
+    // Present only when a generated block also holds water, e.g. eelgrass.
+    unsigned char *sectionWaterVolumes;
     int sectionFloraStructureCount;
     FloraStructureInstance sectionFloraStructures[MAX_CHUNK_FLORA_STRUCTURES];
 } ChunkGenJob;

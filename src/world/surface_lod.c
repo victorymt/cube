@@ -327,13 +327,20 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
     int bottom = neighbor.bed - 1 - FAR_DEPTH;
     int waterBase = neighbor.water > cell.bed ? neighbor.water : cell.bed;
     if (cell.water > waterBase) walls[count++] = (FarWall){waterBase,cell.water,BLOCK_WATER};
-    for (int y = cell.bed-1; y >= bottom; y--) {
+    // Between masks, the entire cliff is solid against either water or
+    // air. Emit the gap in one span even when the relief is kilometres.
+    for (int y = cell.bed-1; y >= bottom;) {
+        int low = y;
+        if (y < cell.bed - 1 - FAR_DEPTH && y >= neighbor.bed)
+            low = neighbor.bed;
         BlockType own = FarMaterial(cell,y), other = FarMaterial(neighbor,y);
-        if (own == BLOCK_AIR || (other != BLOCK_AIR &&
-            (other != BLOCK_WATER || own == BLOCK_WATER))) continue;
-        if (count && walls[count-1].block == own && walls[count-1].low == y+1)
-            walls[count-1].low = y;
-        else walls[count++] = (FarWall){y,y+1,own};
+        if (own != BLOCK_AIR && (other == BLOCK_AIR ||
+            (other == BLOCK_WATER && own != BLOCK_WATER))) {
+            if (count && walls[count-1].block == own && walls[count-1].low == y+1)
+                walls[count-1].low = low;
+            else walls[count++] = (FarWall){low,y+1,own};
+        }
+        y = low - 1;
     }
     return count;
 }

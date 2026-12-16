@@ -82,8 +82,8 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 2885394353u);
-    assert(dryHash == 2720094249u);
+    assert(expected == 2797728524u);
+    assert(dryHash == 2962687134u);
     TerrainCubeContextRelease(planet);
 }
 

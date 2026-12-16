@@ -22,8 +22,8 @@
 #define SURFACE_SECTION_COUNT \
     (SURFACE_SECTION_MAX_Y_EXCLUSIVE - SURFACE_SECTION_MIN_Y)
 
-// Existing terrain generation remains in this band while signed coordinate
-// support is rolled out independently of the terrain scale model.
+// Legacy map terrain and reference heights for the older planet profiles.
+// Cube-grid terrain uses signed sections and its own natural ground ceiling.
 #define SURFACE_WORLD_HEIGHT 256
 #define SURFACE_GENERATION_MIN_Y 0
 // V11 leaves room for the 240-block initial relief plus at most three

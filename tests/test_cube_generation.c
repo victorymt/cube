@@ -863,7 +863,8 @@ static void TestWorkerQueue(void)
         assert(!ChunkGetSectionConst(&chunks[face], 1));
     }
     context = Context();
-    ChunkGenJob deep = Prepare(context, 0, chunks[0].cubeKey, CHUNK_GEN_SCOPE_SECTION, -128);
+    ChunkGenJob deep = Prepare(context, 0, chunks[0].cubeKey, CHUNK_GEN_SCOPE_SECTION,
+                               SURFACE_SECTION_MIN_Y);
     assert(QueueCubeChunkGenJob(&deep, &chunks[0]));
     ChunkGenJob air = Prepare(context, 1, chunks[1].cubeKey, CHUNK_GEN_SCOPE_SECTION, 3);
     assert(QueueCubeChunkGenJob(&air, &chunks[1]));
@@ -1305,7 +1306,9 @@ static void TestCubeEditIndex(void)
         assert(WorldCubeGetEdit(a, &type) && type == BLOCK_AIR);
     }
     assert(WorldCubeEditCount() == 2048);
-    WorldBlockAddress invalid = Address(0, SURFACE_FACE_POS_Y, 0, 0, -2049);
+    WorldBlockAddress invalid = Address(0, SURFACE_FACE_POS_Y, 0, 0, TERRAIN_CUBE_MIN_RADIAL-1);
+    assert(!WorldCubeSetBlock(invalid, BLOCK_BRICK));
+    invalid.at.surface.radial = SURFACE_MAX_Y_EXCLUSIVE;
     assert(!WorldCubeSetBlock(invalid, BLOCK_BRICK));
     invalid = Address(0, SURFACE_FACE_POS_Y, 0, 0, 5);
     assert(!WorldCubeSetBlock(invalid, (BlockType)-1));
@@ -1379,6 +1382,75 @@ static void TestCubeRuntimeReload(void)
     context = Context();
     assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_READY);
     assert(WorldCubeBlockAt(ground, &type) && type == BLOCK_AIR);
+    TerrainCubeContextRelease(context);
+    Reset();
+}
+
+static bool AllowSectionUnload(Chunk *chunk, int sectionY)
+{
+    return chunk->loaded && ChunkGetSectionConst(chunk, sectionY);
+}
+
+static void TestCubeVerticalTravel(void)
+{
+    Reset();
+    assert(InstallTestSurfaceContract(0));
+    WorldInstallExtensionHooks(&(WorldExtensionHooks){
+        .prepareChunkSectionUnload = AllowSectionUnload
+    });
+    TerrainCubeContext *context = Context();
+    int center = SURFACE_FACE_BLOCKS / 2 + CHUNK_SIZE / 2;
+    SurfaceAddress a = {0, SURFACE_FACE_POS_X, center, center, 8};
+    SurfaceCubeChunkKey key;
+    assert(SurfaceCubeChunkAt(a, &key));
+    assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_READY);
+    Chunk *chunk = FindCubeChunk(key);
+    int shell = chunk->resolvedTerrainSectionCount;
+    assert(shell == 3);
+    WorldBlockAddress wet = Address(0, key.face, a.u, a.v, -1600);
+    assert(WorldCubeSetCell(wet, (WorldCell){BLOCK_AIR, 73}));
+    unsigned wetVisits = 0;
+    SurfaceVector focus;
+    CubeCoverageStatus status;
+    for (int i = 0; i <= 320; ++i) {
+        int sy = (i < 160 ? i : 320-i) * 10 - 800;
+        a.radial = sy * SURFACE_SECTION_HEIGHT + 8;
+        assert(SurfaceCellCenter(a, &focus));
+        assert(ChunksUpdateCubeCoverage(context, focus, 1, 8, &status));
+        assert(FindCubeChunk(key) == chunk);
+        assert(ChunkGetLocalBlock(chunk, 8, 8, 8) == BLOCK_GRASS);
+        assert(ChunkTerrainSectionIsResolved(chunk, sy));
+        assert(ChunkTerrainSectionIsResolved(chunk, sy - 1));
+        assert(ChunkTerrainSectionIsResolved(chunk, sy + 1));
+        assert(chunk->resolvedTerrainSectionCount <= shell + 3);
+        assert(chunk->sectionCount <= shell + 3);
+        if (sy == -100) {
+            assert(ChunkGetLocalWaterVolume(chunk, 8, -1600, 8) == 73);
+            wetVisits++;
+        } else assert(!ChunkTerrainSectionIsResolved(chunk, -100));
+    }
+    assert(wetVisits == 2);
+    // Hold both high and deep jobs in the scheduler. Only the job in the
+    // current window should retain its queue entry and context reference.
+    genWorkerThreadsStarted = 1;
+    assert(ChunksRequestCubeSection(context, key, 555) == CUBE_CHUNK_PENDING);
+    assert(ChunksRequestCubeSection(context, key, -555) == CUBE_CHUNK_PENDING);
+    assert(ChunksRequestCubeSection(context, key, -802) == CUBE_CHUNK_PENDING);
+    assert(ChunksUpdateCubeCoverage(context, focus, 1, 0, &status));
+    int live = 0;
+    for (int i = 0; i < MAX_CHUNK_GEN_JOBS; ++i) {
+        if (!chunkGenJobs[i].inUse) continue;
+        assert(chunkGenJobs[i].sectionY == -802);
+        ++live;
+    }
+    assert(live == 1);
+    a.radial = 8;
+    assert(SurfaceCellCenter(a, &focus));
+    assert(ChunksUpdateCubeCoverage(context, focus, 1, 0, &status));
+    assert(!ChunkTaskQueueHasPending(&generationTaskQueue));
+    assert(chunk->resolvedTerrainSectionCount == shell);
+    genWorkerThreadsStarted = 0;
+    WorldInstallExtensionHooks(NULL);
     TerrainCubeContextRelease(context);
     Reset();
 }
@@ -2545,6 +2617,7 @@ int main(void)
     TestCubeEditPersistence();
     TestCubeEditIndex();
     TestCubeRuntimeReload();
+    TestCubeVerticalTravel();
     TestCubeRuntimeAsyncEdits();
     TestCubePoolAdmission();
     TestCubeReadinessFollowsCubeColumns();

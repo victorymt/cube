@@ -125,13 +125,13 @@ static bool GenerateCubeStructures(const TerrainCubeContext *context,
 {
     StructureTarget target = {context, staging};
     int minY = sectionY == INT_MIN ? TERRAIN_CUBE_MIN_RADIAL : sectionY * SURFACE_SECTION_HEIGHT;
-    int maxY = sectionY == INT_MIN ? SURFACE_GENERATION_MAX_Y_EXCLUSIVE : minY + SURFACE_SECTION_HEIGHT;
+    int maxY = sectionY == INT_MIN ? SURFACE_MAX_Y_EXCLUSIVE : minY + SURFACE_SECTION_HEIGHT;
     return TerrainCubeVisitStructures(context, staging->cubeKey, minY, maxY,
                                      WriteStructureBlock, &target);
 }
 
 /* A section job runs four stages over the same chunk. Each of the base, cover
- * and structure stages samples that chunk's 1024 columns, and the sample is a
+ * and structure stages samples that chunk's 256 columns, and the sample is a
  * pure function of the immutable context plus the cell, so priming the block
  * once turns the repeats into array reads. Trees still sample neighbours; those
  * lookups miss the block and are computed directly. */
@@ -150,6 +150,71 @@ bool TerrainCubeGenerateChunkSection(const TerrainCubeContext *context,
     return ok;
 }
 
+// The union of exposed solid walls in a connected square is contiguous
+// between its lowest and highest ground samples. Water above the floor is
+// a separate band. A high plateau must not allocate its buried sea level.
+enum { WATER_SURFACE_DEPTH = 6 * SURFACE_SECTION_HEIGHT };
+typedef struct SurfaceBand { int first, last; } SurfaceBand;
+
+static void IncludeHeight(SurfaceBand *band, int height)
+{
+    int section = SurfaceSectionYFromBlockY(height);
+    if (section < band->first) band->first = section;
+    if (section > band->last) band->last = section;
+}
+
+static bool GenerateBand(const TerrainCubeContext *context, Chunk *staging,
+                         SurfaceBand band)
+{
+    if (band.first > band.last) return true;
+    int first = band.first - 1, last = band.last + 1;
+    if (first < SURFACE_SECTION_MIN_Y) first = SURFACE_SECTION_MIN_Y;
+    if (last >= SURFACE_SECTION_MAX_Y_EXCLUSIVE) last = SURFACE_SECTION_MAX_Y_EXCLUSIVE - 1;
+    for (int sy = first; sy <= last; ++sy)
+        if (!ChunkTerrainSectionIsResolved(staging, sy) &&
+            !GenerateCubeSectionBase(context, staging, sy)) return false;
+    return true;
+}
+
+static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *staging)
+{
+    SurfaceBand ground = {INT_MAX, INT_MIN}, water = ground;
+    for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
+        SurfaceAddress cell = staging->surfaceAddress;
+        cell.u += u;
+        cell.v += v;
+        TerrainCubeColumn column;
+        if (!TerrainCubeSampleColumn(context, cell, &column)) return false;
+        const SurfaceTerrainSample *s = &column.terrain;
+        int top = (int)lroundf(s->elevation);
+        int liquid = (int)s->seaLevel;
+        if (s->landform.hasWater && s->landform.waterLevel > liquid)
+            liquid = (int)floorf(s->landform.waterLevel);
+        if (liquid >= 0 && liquid > top) {
+            IncludeHeight(&water, liquid);
+            // A submerged abyss is invisible from the surface. Diving requests
+            // the player's section and its neighbors through the normal queue.
+            if (liquid - top > WATER_SURFACE_DEPTH) continue;
+        }
+        IncludeHeight(&ground, top);
+        if (u && v && u != CHUNK_SIZE-1 && v != CHUNK_SIZE-1) continue;
+        // Only exposed boundary cells need the neighboring floor. Integer
+        // transport works across a fold and never samples a diagonal.
+        for (int side = 0; side < 4; ++side) {
+            if ((side < 2 ? u : v) != ((side & 1) ? CHUNK_SIZE - 1 : 0)) continue;
+            SurfaceAddress other;
+            TerrainCubeColumn across;
+            if (!SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &other, NULL) ||
+                !TerrainCubeSampleColumn(context, other, &across)) return false;
+            int low = (int)lroundf(across.terrain.elevation);
+            if (liquid >= 0 && low < liquid - WATER_SURFACE_DEPTH)
+                low = liquid - WATER_SURFACE_DEPTH;
+            if (low < top - SURFACE_SECTION_HEIGHT) IncludeHeight(&ground, low + 1);
+        }
+    }
+    return GenerateBand(context, staging, ground) && GenerateBand(context, staging, water);
+}
+
 bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
                               SurfaceCubeChunkKey key, Chunk *staging)
 {
@@ -165,33 +230,10 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
         key.u*CHUNK_SIZE, key.v*CHUNK_SIZE, 0};
     /* Sample the chunk's columns once and let every later stage read them: the
      * coverage sweep below, each base section, cover, and any section the
-     * decoration stages materialize. Without this the same 1024 columns are
+     * decoration stages materialize. Without this the same 256 columns are
      * sampled once per stage and once per section. */
     if (!TerrainCubeColumnsPrime(context, key)) return false;
-    enum {FIRST = TERRAIN_CUBE_MIN_RADIAL / SURFACE_SECTION_HEIGHT,
-          LAST = SURFACE_GENERATION_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT};
-    bool required[LAST - FIRST] = {false};
-    for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
-        TerrainCubeColumn column;
-        SurfaceAddress cell = {key.bodyId, key.face, key.u*CHUNK_SIZE + u, key.v*CHUNK_SIZE + v, 0};
-        if (!TerrainCubeSampleColumn(context, cell, &column)) {
-            TerrainCubeColumnsDrop();
-            return false;
-        }
-        float surfaces[] = {column.terrain.elevation, column.terrain.seaLevel,
-            column.terrain.landform.hasWater ? column.terrain.landform.waterLevel : column.terrain.elevation};
-        for (unsigned i = 0; i < sizeof(surfaces)/sizeof(surfaces[0]); i++) {
-            if (i == 1 && surfaces[i] < 0) continue;
-            int center = (int)floorf(surfaces[i]/SURFACE_SECTION_HEIGHT);
-            for (int sectionY = center - 1; sectionY <= center + 1; sectionY++)
-                if (sectionY >= FIRST && sectionY < LAST) required[sectionY - FIRST] = true;
-        }
-    }
-    bool ok = true;
-    for (int sectionY = FIRST; sectionY < LAST && ok; sectionY++)
-        if (required[sectionY - FIRST])
-            ok = GenerateCubeSectionBase(context, staging, sectionY);
-    ok = ok &&
+    bool ok = GenerateExposedShell(context, staging) &&
         TerrainCubeGenerateHomeCover(context, staging, INT_MIN) &&
         TerrainCubeGenerateHomeTrees(context, staging, INT_MIN) &&
         GenerateCubeStructures(context, staging, INT_MIN) &&

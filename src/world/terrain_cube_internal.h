@@ -5,10 +5,10 @@
 
 /* One chunk's columns, sampled once and reused by every stage of one job.
  *
- * A section job runs three stages that each walk the same 1024 columns: the base
+ * A column job runs three stages that each walk the same 256 columns: the base
  * template, the ground-cover pass and the section-coverage sweep. Sampling is a
  * pure function of the immutable context plus the face cell, so priming the block
- * once per job turns those repeated 1024-column sweeps into array reads. Measured
+ * once per job turns those repeated 256-column sweeps into array reads. Measured
  * on the section path this removed 9.6 of 10.6 sweeps per chunk.
  *
  * Priming is explicit, never implicit: a caller that samples one lone column must

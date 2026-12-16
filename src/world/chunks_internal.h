@@ -8,6 +8,7 @@
 #define CHUNK_PRELOAD_LOOKAHEAD_SECONDS 2.0f
 #define CHUNK_PRELOAD_MIN_SPEED 0.5f
 #define NEGATIVE_TERRAIN_SECTION_RETAIN_RADIUS 6
+#define CUBE_SECTION_RETAIN_RADIUS 4
 #define MAX_MESH_JOBS MAX_CHUNK_MESH_JOBS
 #define MAX_SYNC_MESH_REBUILDS_PER_FRAME 4
 #define MESH_PENDING_LOOKUP_CAPACITY (MAX_MESH_JOBS * 2)
@@ -272,6 +273,9 @@ void ChunksResetCubeCoverage(void);
 void RebuildChunkSectionMeshSync(Chunk *chunk, ChunkSection *section);
 int CancelDistantNegativeSectionJobs(int playerSectionY);
 int PruneDistantNegativeTerrainSections(int playerSectionY);
+void ChunkForgetTerrainSectionResolved(Chunk *chunk, int sectionY);
+bool ChunkRemoveTerrainSection(Chunk *chunk, int sectionY);
+void PruneCubeTerrainSections(int playerSectionY);
 bool HasPendingMeshJob(void);
 bool HasPendingPriorityMeshJob(void);
 MeshJob *NextPendingMeshJob(void);

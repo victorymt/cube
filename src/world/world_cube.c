@@ -177,19 +177,19 @@ bool WorldCubeSetBlock(WorldBlockAddress address, BlockType type)
     return WorldCubeSetCell(address, cell);
 }
 
-void WorldCubeApplySectionEdits(SurfaceCubeChunkKey key, int sectionY,
-    unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE])
+bool WorldCubeApplySectionEdits(Chunk *chunk, int sectionY)
 {
-    if (!blocks || !SurfaceCubeChunkKeyIsValid(key) ||
-        sectionY < TERRAIN_CUBE_MIN_RADIAL / SURFACE_SECTION_HEIGHT ||
-        sectionY >= SURFACE_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT) return;
-    for (unsigned at = Head(key); at; at = edits[at - 1].nextInChunk) {
+    if (!chunk || !chunk->cubeGrid || !SurfaceCubeChunkKeyIsValid(chunk->cubeKey) ||
+        sectionY < SURFACE_SECTION_MIN_Y || sectionY >= SURFACE_SECTION_MAX_Y_EXCLUSIVE)
+        return false;
+    for (unsigned at = Head(chunk->cubeKey); at; at = edits[at - 1].nextInChunk) {
         const CubeEdit *edit = &edits[at - 1];
         SurfaceAddress cell = edit->address.at.surface;
-        if (SurfaceSectionYFromBlockY(cell.radial) == sectionY)
-            blocks[cell.u % CHUNK_SIZE][SurfaceSectionLocalYFromBlockY(cell.radial)]
-                  [cell.v % CHUNK_SIZE] = (unsigned short)edit->cell.block;
+        if (SurfaceSectionYFromBlockY(cell.radial) == sectionY &&
+            !ChunkSetLocalCell(chunk, cell.u % CHUNK_SIZE, cell.radial,
+                               cell.v % CHUNK_SIZE, edit->cell)) return false;
     }
+    return true;
 }
 
 bool WorldCubeBlockAtPoint(uint32_t bodyId, SurfaceVector point,
