@@ -812,7 +812,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
 | `render.coverage.far_draws`, `render.coverage.far_water` | number | Submitted remote terrain and water models |
 | `render.coverage.far_edited` | number | Extra exact columns for edited terrain and adjacent edges, included in `live_requested` |
-| `render.coverage.far_cached` | number | Selected tiles whose ground samples came from the disk cache |
+| `render.coverage.far_cached` | number | Selected tiles whose ground and cave samples came from the disk cache |
 | `render.coverage.live_held` | number | Columns drawn from backup while a completed local upload is deliberately held |
 | `render.coverage.main_admission_culled_columns` | number | Loaded cube columns rejected because they were outside the consumed admission set |
 | `render.coverage.main_distance_culled_columns` | number | Admitted columns rejected by the main pass physical distance |
@@ -987,7 +987,7 @@ Run `python3 tests/test_distant_terrain_e2e.py` to replay the
 [Pine Bay skyline](visual/pine-bay-distance.dsl) at both distance settings,
 including a lateral flight and a view from a cube face boundary.
 For distant terrain screenshots, use
-`wait until render.coverage.far_patches > 0 && render.coverage.far_pending == 0 timeout 1800`
+`wait until render.coverage.far_patches > 0 && render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 1800`
 after moving the camera or changing detail. Check `render.coverage.far_missing`
 separately for failed requests. A partially loaded frame can have zero uploads
 while workers sample terrain. `stream wait` settles only the nearby surface.

@@ -13,6 +13,7 @@ def verify(root):
     frames, positions = [], []
     for i, path in enumerate(reports):
         info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+        assert info['render.coverage.far_pending'] == info['render.coverage.live_pending'] == '0', path
         assert info['coverage.cube.local_terrain_ready'] == 'true', path
         assert info['render.coverage.main_target_lod_missing_sections'] == '0', path
         assert info['weather.name'] == ('Heavy rain' if i == 4 else 'Clear'), path

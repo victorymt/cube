@@ -3,6 +3,7 @@
  * These tests also pin transactional contract installation and ownership. */
 #include "world/chunks.h"
 #include "world/surface_lod.h"
+#include "world/surface_far.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
 #include "world/chunks_internal.h"
@@ -519,6 +520,46 @@ static void TestLodTopology(void)
     }
 }
 
+// A single-height cliff used to seal every entrance. Compare actual
+// sampled voids with generation and check both directions of a cave seam.
+static void TestFarCaves(const TerrainCubeContext *context)
+{
+    unsigned gaps = 0;
+    for (int f = 0; f < SURFACE_FACE_COUNT; f++) {
+        for (int i = 0; i < 64; i++) {
+            SurfaceAddress a = {0,f, (i*313)%SURFACE_FACE_BLOCKS, (i*67)%SURFACE_FACE_BLOCKS,0};
+            TerrainCubeColumn column;
+            FarCell cell;
+            assert(TerrainCubeSampleColumn(context,a,&column) && FarSampleCell(context,a,&cell));
+            for (int d = 0; d <= FAR_DEPTH; d++) {
+                int y = cell.bed-1-d;
+                BlockType actual;
+                if (y < TERRAIN_CUBE_MIN_RADIAL) continue;
+                assert(TerrainCubeBlock(context,&column,y,&actual));
+                BlockType far = FarMaterial(cell,y);
+                assert((actual == BLOCK_AIR) == (far == BLOCK_AIR));
+                assert((actual == BLOCK_WATER) == (far == BLOCK_WATER));
+                gaps += actual == BLOCK_AIR;
+            }
+        }
+    }
+    assert(gaps);
+    FarCell cliff = {.bed=100,.water=100,.block=BLOCK_STONE,.air=0x1cu,.flooded=0x20u};
+    FarCell valley = {.bed=90,.water=90,.block=BLOCK_STONE};
+    FarWall walls[FAR_MAX_WALLS];
+    int n = FarWalls(cliff,valley,walls);
+    assert(n == 3 && walls[0].low == 97 && walls[0].high == 100);
+    assert(walls[1].block == BLOCK_WATER && walls[1].low == 93 && walls[1].high == 94);
+    assert(walls[2].low == 90 && walls[2].high == 93);
+    assert(!FarWalls(valley,cliff,walls) && !FarWalls(cliff,cliff,walls));
+    FarCell back = {.bed=100,.water=100,.block=BLOCK_STONE};
+    assert(FarWalls(back,cliff,walls) == 1 && walls[0].low == 93 && walls[0].high == 97);
+    // Do not extend a transparent ocean wall down through a neighboring
+    // aquifer. The sea already covers these heights on both sides.
+    valley.water = cliff.water = 105;
+    assert(!FarWalls(valley,cliff,walls));
+}
+
 static void TestLodSnapshot(const SurfaceContract *contract)
 {
     SurfaceAddress anchor = {0, SURFACE_FACE_POS_X, 1856, 1792, 0};
@@ -617,6 +658,7 @@ static void TestCubeContract(void)
 
     TestCubeHydrologySamples();
     TestLodSnapshot(contract);
+    TestFarCaves(SurfaceCubeContractTerrain(contract));
     TestLodTopology();
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(

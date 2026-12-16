@@ -8,7 +8,19 @@
 typedef struct FarCell {
     int16_t bed, water;
     BlockType block;
+    // Bit zero denotes the first block below the bed's top solid block.
+    uint32_t air, flooded;
 } FarCell;
+
+enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 4 };
+typedef struct FarWall {
+    int low, high;
+    BlockType block;
+} FarWall;
+struct TerrainCubeContext;
+bool FarSampleCell(const struct TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell);
+BlockType FarMaterial(FarCell cell, int y);
+int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS]);
 
 typedef struct FarPatch {
     SurfaceAddress origin;

@@ -1,4 +1,5 @@
 #include "world/surface_lod.h"
+#include "world/surface_far.h"
 #include "world/chunks_internal.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
@@ -258,4 +259,74 @@ bool SurfaceLodBuildLevels(SurfaceLodPatch *patch)
         }
     }
     return true;
+}
+
+// Remote columns use the same generator as the full snapshot. Keep a
+// bounded occupancy mask and approximate interior rock by stone.
+bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell)
+{
+    TerrainCubeColumn column;
+    if (!TerrainCubeSampleColumn(terrain, address, &column)) return false;
+    const SurfaceTerrainSample *s = &column.terrain;
+    int y = (int)lroundf(s->elevation);
+    int water = (int)s->seaLevel;
+    if (s->landform.hasWater) water = (int)fmaxf(water, floorf(s->landform.waterLevel));
+    BlockType block;
+    if (!TerrainCubeBlock(terrain, &column, y, &block)) return false;
+    while (block == BLOCK_AIR || block == BLOCK_WATER) {
+        if (block == BLOCK_WATER && water < y) water = y;
+        if (!TerrainCubeBlock(terrain, &column, --y, &block)) return false;
+    }
+    if (water > y) {
+        BlockType surface;
+        if (!TerrainCubeBlock(terrain, &column, water, &surface)) return false;
+        if (surface == BLOCK_ICE) { y = water; block = surface; }
+    }
+    *cell = (FarCell){.bed=y+1, .water=(water > y ? water : y)+1, .block=block};
+    for (int d = 0; d < FAR_DEPTH && y-d-1 >= TERRAIN_CUBE_MIN_RADIAL; d++) {
+        if (!TerrainCubeBlock(terrain, &column, y-d-1, &block)) return false;
+        if (block == BLOCK_AIR) cell->air |= UINT32_C(1) << d;
+        if (block == BLOCK_WATER) cell->flooded |= UINT32_C(1) << d;
+    }
+    return true;
+}
+
+BlockType FarMaterial(FarCell cell, int y)
+{
+    if (y >= cell.water) return BLOCK_AIR;
+    if (y >= cell.bed) return BLOCK_WATER;
+    if (y == cell.bed-1) return cell.block;
+    int depth = cell.bed-2-y;
+    if (depth < FAR_DEPTH) {
+        uint32_t bit = UINT32_C(1) << depth;
+        if (cell.air & bit) return BLOCK_AIR;
+        if (cell.flooded & bit) return BLOCK_WATER;
+    }
+    return BLOCK_STONE;
+}
+
+int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
+{
+    int count = 0;
+    if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded)) {
+        if (cell.bed > neighbor.bed)
+            walls[count++] = (FarWall){neighbor.bed, cell.bed, cell.block};
+        int bottom = neighbor.water > cell.bed ? neighbor.water : cell.bed;
+        if (cell.water > bottom) walls[count++] = (FarWall){bottom, cell.water, BLOCK_WATER};
+        return count;
+    }
+    // Below the neighbor's mask everything is solid. Each column can
+    // introduce at most FAR_DEPTH transitions plus its bed and waterline.
+    int bottom = neighbor.bed - 1 - FAR_DEPTH;
+    int waterBase = neighbor.water > cell.bed ? neighbor.water : cell.bed;
+    if (cell.water > waterBase) walls[count++] = (FarWall){waterBase,cell.water,BLOCK_WATER};
+    for (int y = cell.bed-1; y >= bottom; y--) {
+        BlockType own = FarMaterial(cell,y), other = FarMaterial(neighbor,y);
+        if (own == BLOCK_AIR || (other != BLOCK_AIR &&
+            (other != BLOCK_WATER || own == BLOCK_WATER))) continue;
+        if (count && walls[count-1].block == own && walls[count-1].low == y+1)
+            walls[count-1].low = y;
+        else walls[count++] = (FarWall){y,y+1,own};
+    }
+    return count;
 }

@@ -24,30 +24,7 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     return cell;
 }
 
-static bool Sample(const TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell)
-{
-    TerrainCubeColumn column;
-    if (!TerrainCubeSampleColumn(terrain, address, &column)) return false;
-    const SurfaceTerrainSample *s = &column.terrain;
-    int y = (int)lroundf(s->elevation);
-    int water = (int)s->seaLevel;
-    if (s->landform.hasWater) water = (int)fmaxf(water, floorf(s->landform.waterLevel));
-    BlockType block;
-    if (!TerrainCubeBlock(terrain, &column, y, &block)) return false;
-    while (block == BLOCK_AIR || block == BLOCK_WATER) {
-        if (block == BLOCK_WATER && water < y) water = y;
-        if (!TerrainCubeBlock(terrain, &column, --y, &block)) return false;
-    }
-    if (water > y) {
-        BlockType surface;
-        if (!TerrainCubeBlock(terrain, &column, water, &surface)) return false;
-        if (surface == BLOCK_ICE) { y = water; block = surface; }
-    }
-    *cell = (FarCell){y+1, (water > y ? water : y)+1, block};
-    return true;
-}
-
-// Bounded, disposable, direct-mapped cache. Only deterministic bed samples
+// Bounded, disposable, direct-mapped cache. Only deterministic column samples
 // live here. Edits and their neighbors always take the exact column path.
 // A collision, interrupted write or concurrent replacement is a cache miss.
 typedef struct SampleRecord {
@@ -87,7 +64,7 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
     if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
         p->size / p->step > 16) return false;
     WorldSurfaceContext world = TerrainCubeContextSnapshot(terrain)->context;
-    SampleRecord record = {.key = {1, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
+    SampleRecord record = {.key = {2, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
         world.topology.kind, world.topology.version, p->origin.face, p->origin.u,
         p->origin.v, p->size, p->step}};
     pthread_once(&cacheOnce, OpenCache);
@@ -107,7 +84,7 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
             SurfaceAddress a = p->origin;
             a.u += u + p->step/2;
             a.v += v + p->step/2;
-            if (!Sample(terrain, a, &p->cells[index++])) return false;
+            if (!FarSampleCell(terrain, a, &p->cells[index++])) return false;
         }
     }
     if (fd >= 0) {
@@ -259,16 +236,39 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
                 // transported neighbor to its own sample center, even at a fold.
                 b.u = b.u / width * width + width/2;
                 b.v = b.v / width * width + width/2;
-                if (!Sample(job->terrain,b,&n)) { land->failed = true; return; }
+                if (!FarSampleCell(job->terrain,b,&n)) { land->failed = true; return; }
             }
             if (width > step-t) width = step-t;
             int first = side == 0 || side == 3 ? t : t+width;
             int last = first == t ? t+width : t;
             Cap(land,a,step,side,first,last,c.bed,c.block);
-            Wall(land,a,step,side,first,last,c.bed,n.bed,c.block);
-            if (c.water > c.bed) {
-                Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
-                Wall(water,a,step,side,first,last,c.water,n.water > c.bed ? n.water : c.bed,BLOCK_WATER);
+            if (c.water > c.bed) Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
+            if (c.air || c.flooded) {
+                BlockType above = c.block;
+                for (int y = c.bed-1; y >= c.bed-1-FAR_DEPTH; y--) {
+                    BlockType below = FarMaterial(c,y-1);
+                    // Reverse the fan for downward-facing ceilings. A flooded
+                    // cave has a water surface only where it borders air.
+                    if (below != BLOCK_AIR && (below != BLOCK_WATER || y > HOME_SEA_LEVEL) &&
+                        (above == BLOCK_AIR ||
+                        (above == BLOCK_WATER && below != BLOCK_WATER)))
+                        Cap(below == BLOCK_WATER ? water : land,a,step,side,first,last,y,below);
+                    if (above != BLOCK_AIR && above != BLOCK_WATER &&
+                        (below == BLOCK_AIR || below == BLOCK_WATER))
+                        Cap(land,a,step,side,last,first,y,above);
+                    above = below;
+                }
+            }
+            FarWall walls[FAR_MAX_WALLS];
+            int count = FarWalls(c,n,walls);
+            for (int i = 0; i < count; i++) {
+                FarWall wall = walls[i];
+                // Transparent ocean draws do not write depth. A second,
+                // submerged aquifer must not blend over the sea surface.
+                if (wall.block == BLOCK_WATER && wall.high <= HOME_SEA_LEVEL+1 &&
+                    wall.low < c.bed) continue;
+                Wall(wall.block == BLOCK_WATER ? water : land,a,step,side,first,last,
+                     wall.high,wall.low,wall.block);
             }
             t += width;
         }
