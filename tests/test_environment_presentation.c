@@ -164,8 +164,12 @@ static void TestLocalVisibilityFog(void)
     assert(expf(-(512 - shortView.fogStart)*shortView.fogDensity) > 0.18f);
     input.viewDistanceChunks = 12;
     EnvironmentPresentationState horizon = EnvironmentPresentationEvaluate(&input);
-    float contrast = expf(-(1024 - horizon.fogStart)*horizon.fogDensity);
-    assert(contrast > 0.15f && contrast < 0.40f);
+    float contrast = expf(-(32768 - horizon.fogStart)*horizon.fogDensity);
+    assert(contrast > 0.20f && contrast < 0.40f);
+    input.atmosphereFade = 0.8f;
+    EnvironmentPresentationState altitude = EnvironmentPresentationEvaluate(&input);
+    assert(altitude.fogDensity < horizon.fogDensity*0.1f);
+    input.atmosphereFade = 0;
     input.viewDistanceChunks = 4;
     input.weather = (WeatherVisualState){ .active = true, .fogDensity = 0.6f,
                                          .precipitationVeil = 0.7f };

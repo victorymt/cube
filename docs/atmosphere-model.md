@@ -50,12 +50,12 @@ into the same solver; spatial/seasonal surface differences are intentional.
 
 ## Game integration
 
-Terrain retains one metre per voxel above reference Y=12. Above the highest
-possible terrain plus 18 voxels, a continuous piecewise mapping fits the
-remaining column into the existing launch corridor. It allocates 20%, 40%,
-55%, and 85% of that corridor to the tropopause, stratopause, mesopause, and
-exobase. The existing world-transition threshold is separate from optical
-visibility: a dark sky must not launch a ship prematurely.
+Homeworld altitude in metres equals radial Y minus the sea level of 80,
+clamped to zero below the sea. The troposphere extends to 11 km and the
+exosphere ends at 1000 km. Optical sky visibility follows the remaining
+air column. The transition to the solar scene has its own distance limit.
+Other planets use the local reference Y=12 and a compressed corridor
+above Y=274 until their surface streaming supports full altitude.
 
 - Flight drag/exhaust use mass density, normalized to terrestrial air and
   bounded for the existing flight controller. The ship HUD reports local

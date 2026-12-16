@@ -2,6 +2,8 @@
 #include "world/surface_lod_cache.h"
 #include "presentation/render_horizon.h"
 #include "world/surface_lod.h"
+#include "world/world_environment.h"
+#include <math.h>
 #include <stddef.h>
 
 static int delay;
@@ -23,7 +25,14 @@ const LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
 {
     static LiveLodColumn sources[SURFACE_COVERAGE_MAX_CANDIDATES];
     *count = 0;
-    const SurfaceLodSources *window = SurfaceLodWindow(camera, LIVE_LOD_RADIUS, SurfaceHorizonRange(), stats);
+    // Use clearance rather than sea-level altitude on a high plateau.
+    // No column-sized meshes are useful in orbit, except explicit edits.
+    float clearance = camera.y > 11500 ? camera.y - 10240 :
+        camera.y - fmaxf(HOME_SEA_LEVEL,
+            WorldSurfaceHeightAt((int)floorf(camera.x),(int)floorf(camera.z)));
+    int radius = SurfaceLiveRadius(clearance);
+    const SurfaceLodSources *window = SurfaceLodWindow(camera, radius,
+        SurfaceHorizonRangeAt(camera.y), stats);
     if (!window) return NULL;
     for (unsigned i = 0; i < stats->liveRequested; i++) {
         const SurfaceLodSources *tile = &window[i];
@@ -42,7 +51,8 @@ const LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
         if (ready) stats->liveLocal++;
         else stats->liveBackup++;
         sources[(*count)++] = (LiveLodColumn){ready ? local : tile->backup,
-            admitted ? (int)(local - ChunksView()) : -1, tile->distance};
+            admitted ? (int)(local - ChunksView()) : -1, tile->distance,
+            tile->distance >= (radius-2)*CHUNK_SIZE && tile->distance <= radius*CHUNK_SIZE};
     }
     return sources;
 }

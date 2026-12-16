@@ -1,3 +1,4 @@
+#include "presentation/world_depth.h"
 #include "presentation/render.h"
 #include "presentation/world_lighting.h"
 #include "presentation/render_dependencies.h"
@@ -89,6 +90,7 @@ static const char *cloudVertexShader =
     "    fragPosition = world.xyz;\n"
     "    fragColor = vertexColor;\n"
     "    gl_Position = mvp*vec4(vertexPosition, 1.0);\n"
+    WORLD_DEPTH_VERTEX_GLSL
     "}\n";
 
 static const char *cloudFragmentShader =
@@ -97,6 +99,7 @@ static const char *cloudFragmentShader =
     "in vec4 fragColor;\n"
     "uniform sampler2D texture0;\n"
     "uniform sampler2D texture1;\n"
+    WORLD_DEPTH_DECODE_GLSL
     "uniform vec2 depthProjection;\n"
     "uniform vec4 colDiffuse;\n"
     "uniform vec3 cameraPosition;\n"
@@ -300,7 +303,7 @@ static const char *cloudFragmentShader =
     "    float terrainFade = 1.0;\n"
     "    if (depthProjection.y < 0.0) {\n"
     "        float z = texelFetch(texture1, ivec2(gl_FragCoord.xy), 0).r;\n"
-    "        float depth = -depthProjection.y/max(1.0 - 2.0*z - depthProjection.x, 0.000001);\n"
+    "        float depth = viewDepth(z, depthProjection);\n"
     "        float terrainDistance = depth*gl_FragCoord.w*surfaceDistance;\n"
     "        farDistance = min(farDistance, terrainDistance);\n"
     "        if (farDistance <= nearDistance) discard;\n"

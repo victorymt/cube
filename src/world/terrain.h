@@ -1,6 +1,7 @@
 #ifndef VOXELCRAFT_TERRAIN_H
 #define VOXELCRAFT_TERRAIN_H
 
+#include "core/config.h"
 #include "world/flora_taxa.h"
 #include "space/planet_surface.h"
 #include "world/block_type.h"
@@ -10,7 +11,6 @@
 
 /* Test-only generation seams are declared in `terrain_test.h`. */
 
-#define HOME_SEA_LEVEL 80
 // Homeworld uses one block per vertical metre for ocean depth. The deepest
 // generated trenches fit inside the signed Surface coordinate contract.
 #define HOME_BATHYMETRY_MAX_WATER_DEPTH 10900

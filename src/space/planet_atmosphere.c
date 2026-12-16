@@ -30,7 +30,7 @@ AtmosphereInput PlanetAtmosphereInput(const PlanetProfile *planet)
 
 float PlanetAtmosphereTopHeight(const PlanetProfile *planet)
 {
-    if (!planet) return SPACE_ENTER_Y;
+    if (!planet) return HOME_SEA_LEVEL + 1000000.0f;
     float typeScale = 1.0f;
     switch (planet->atmosphereType) {
     case PLANET_ATMOSPHERE_NONE: typeScale = 0.55f; break;
@@ -49,9 +49,7 @@ static double AtmosphereAltitudeForHeight(const AtmosphereProfile *profile,
                                           float topHeight, float worldY)
 {
     if (!isfinite(worldY)) return NAN;
-    /* Terrain keeps metre-per-voxel altitude. Only the air above the maximum
-     * terrain height is compressed into the existing surface/space corridor.
-     * Both home and planet scenes use the same layer fractions. */
+    // Only non-home planets retain the legacy compressed flight corridor.
     if (worldY <= ATMOSPHERE_COMPRESSION_START)
         return fmax((double)worldY - ATMOSPHERE_REFERENCE_Y, 0.0);
     static const double fractions[] = { 0.0, 0.20, 0.40, 0.55, 0.85, 1.0 };
@@ -80,6 +78,7 @@ double PlanetAtmosphereAltitudeM(const PlanetProfile *planet, float worldY)
     AtmosphereInput input = PlanetAtmosphereInput(planet);
     AtmosphereProfile profile;
     if (!AtmosphereProfileBuild(&input, &profile)) return NAN;
+    if (!planet) return isfinite(worldY) ? fmax(0, (double)worldY - HOME_SEA_LEVEL) : NAN;
     return AtmosphereAltitudeForHeight(&profile, PlanetAtmosphereTopHeight(planet), worldY);
 }
 
@@ -88,8 +87,9 @@ AtmosphereSample PlanetAtmosphereAtHeight(const PlanetProfile *planet, float wor
     AtmosphereInput input = PlanetAtmosphereInput(planet);
     AtmosphereProfile profile;
     if (!AtmosphereProfileBuild(&input, &profile)) return (AtmosphereSample){ 0 };
-    return AtmosphereSampleAt(&profile, AtmosphereAltitudeForHeight(
-        &profile, PlanetAtmosphereTopHeight(planet), worldY));
+    double altitude = planet ? AtmosphereAltitudeForHeight(
+        &profile, PlanetAtmosphereTopHeight(planet), worldY) : (double)worldY - HOME_SEA_LEVEL;
+    return AtmosphereSampleAt(&profile, altitude);
 }
 
 float PlanetAtmosphereSkyVisibility(AtmosphereSample sample)

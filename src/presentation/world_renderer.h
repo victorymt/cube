@@ -43,6 +43,7 @@ void WorldRendererBeginSurfaceBatch(void);
 void WorldRendererEndSurfaceBatch(void);
 // Positive selects exact fragments, negative selects coarse, zero resets.
 void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass);
+void WorldRendererBeginPlanetDepth(void);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
 // Borrow the current frame's resolved depth, or an empty texture if unavailable.

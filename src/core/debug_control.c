@@ -761,7 +761,7 @@ static DebugControlCommand DebugControlParseTeleport(DebugControl *control,
         isfinite(teleport.x) && isfinite(teleport.y) &&
         isfinite(teleport.z) && isfinite(teleport.yaw) &&
         isfinite(teleport.pitch) && fabsf(teleport.x) <= 1000000.0f &&
-        fabsf(teleport.y) <= 1000000.0f &&
+        fabsf(teleport.y) <= 1100000.0f &&
         fabsf(teleport.z) <= 1000000.0f &&
         fabsf(teleport.yaw) <= 1000.0f &&
         teleport.pitch >= -1.45f && teleport.pitch <= 1.45f) {
@@ -1102,7 +1102,7 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
     int frames;
     int range, detail;
     if (sscanf(line, "render far %d %d %c", &range, &detail, &trailing) == 2 &&
-        range >= 16 && range <= 320 && detail >= 1 && detail <= 3) {
+        range >= 16 && range <= 32768 && detail >= 1 && detail <= 3) {
         control->farDistance = range;
         control->farDetail = detail;
         return DEBUG_CONTROL_COMMAND_RENDER_FAR;

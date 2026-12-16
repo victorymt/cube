@@ -9,6 +9,7 @@
 // patches, live columns and edits are resident, even on a full globe view.
 typedef struct Leaf {
     FarPatch patch;
+    Matrix transform;
     uint64_t used;
     unsigned border, queuedBorder;
     bool visible, waterVisible, built, dirty, blocked, standby;
@@ -26,8 +27,9 @@ static Slot roots[SURFACE_FACE_COUNT];
 static Leaf *leaves, *previous;
 static uint64_t generation, frame;
 static Vector3 focus;
-static Matrix transform;
-static int range = 160, quality = 2;
+static SurfaceFrame reference;
+static int range = 2048, quality = 2;
+static float cutRange, cutHeight;
 static struct {
     bool valid;
     int count;
@@ -128,7 +130,14 @@ void ResetSurfaceHorizon(void)
     FarStopWorkers();
 }
 
-int SurfaceHorizonRange(void) { return range; }
+int SurfaceHorizonRangeAt(float altitude)
+{
+    if (range < 2048) return range;
+    float r = SURFACE_RADIUS_BLOCKS;
+    float height = (floorf(fmaxf(altitude,0)/64)+1)*64;
+    float horizon = r*sqrtf(2*height/(r+height));
+    return (int)ceilf(fminf(2*r,range*CHUNK_SIZE+horizon)/CHUNK_SIZE);
+}
 
 void ConfigureSurfaceHorizon(int distance, int detail)
 {
@@ -144,8 +153,11 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     // Normalizing a point on the cube is Lipschitz on each face. The
     // center-to-corner chord is bounded by 0.901 * size in physical blocks.
     float nearest = Vector3Distance(center, focus) - size;
-    if (nearest > range * CHUNK_SIZE) return;
-    bool split = nearest < size * (4 + quality * 2) || slot->exact == frame;
+    if (nearest > cutRange) return;
+    // Projected error depends on slant range. Keep enough samples for
+    // nearby peaks even when the camera is several kilometres above sea.
+    float distance = hypotf(fmaxf(0,nearest), cutHeight);
+    bool split = distance < size * (4 + quality * 2) || slot->exact == frame;
     if (size > CHUNK_SIZE && split) {
         if (!Split(slot)) { stats->farMissing++; return; }
         for (int i = 0; i < 4; i++) {
@@ -158,7 +170,7 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     }
     if (slot->exact == frame && slot->standby != frame) return;
     int step = size / 8;
-    if (size == CHUNK_SIZE && nearest < 224) step = 1;
+    if (size == CHUNK_SIZE && distance < 224) step = 1;
     Leaf *leaf = slot->leaf;
     if (!leaf || leaf->patch.size != size || leaf->patch.step != step) {
         leaf = calloc(1, sizeof(*leaf));
@@ -224,13 +236,39 @@ static bool KeepPrevious(const FarPatch *p)
     return true;
 }
 
+// The horizon is the cone of rays tangent to the reference sphere.
+// Test the entire bounding sphere against both its side and the plane of
+// tangency. A mountain can project above the horizon even with its foot hidden.
+static bool Visible(const Camera3D *camera, Vector3 center, float radius)
+{
+    const float r = SURFACE_RADIUS_BLOCKS;
+    Vector3 pos = camera->position;
+    if (pos.y > 0) {
+        float eye = r + pos.y;
+        float tangent = sqrtf(pos.y*(2*r+pos.y));
+        float depth = pos.y - center.y;
+        if ((depth-radius)*eye > tangent*tangent &&
+            depth*r - hypotf(center.x-pos.x,center.z-pos.z)*tangent > radius*eye)
+            return false;
+    }
+    return SphereInFrustum(camera,center,radius);
+}
+
 static void Cull(Leaf *leaf, const Camera3D *camera, bool eligible)
 {
     const FarPatch *p = &leaf->patch;
-    leaf->visible = eligible && p->solid && SphereInFrustum(camera,
-        Vector3Transform(p->center, transform), p->radius);
-    leaf->waterVisible = eligible && p->wet && SphereInFrustum(camera,
-        Vector3Transform(p->waterCenter, transform), p->waterRadius);
+    leaf->visible = leaf->waterVisible = false;
+    if (!eligible) return;
+    Vector3 t = SurfaceFrameRelativePoint(&reference,p->anchor);
+    Vector3 east = reference.east, up = reference.up, north = reference.north;
+    leaf->transform = (Matrix){
+        .m0=east.x, .m4=east.y, .m8=east.z, .m12=t.x+camera->position.x,
+        .m1=up.x, .m5=up.y, .m9=up.z, .m13=t.y,
+        .m2=north.x, .m6=north.y, .m10=north.z, .m14=t.z+camera->position.z, .m15=1};
+    leaf->visible = p->solid && Visible(camera,
+        Vector3Transform(p->center, leaf->transform), p->radius);
+    leaf->waterVisible = p->wet && Visible(camera,
+        Vector3Transform(p->waterCenter, leaf->transform), p->waterRadius);
 }
 
 static void Handoff(const Camera3D *camera)
@@ -260,32 +298,37 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
     }
     Vector3 pos = camera->position;
     WorldSurfaceContext world = WorldCurrentSurfaceContext();
-    SurfaceFrame view = SurfaceFrameAtMapCoordinates(world.bodyId, world.originX+pos.x, world.originZ+pos.z, 0);
+    reference = SurfaceFrameAtMapCoordinates(world.bodyId,
+        (double)world.originX+pos.x, (double)world.originZ+pos.z, 0);
+    // Quantise only the selection. The camera frame and all culling are
+    // updated on every draw. This avoids changing the cut with head motion.
+    float height = floorf(fmaxf(pos.y,0)/64)*64;
+    float slant = fmaxf(0.0f, fmaxf((height-384)*.22f, height-10240));
+    float reach = SurfaceHorizonRangeAt(pos.y) * CHUNK_SIZE;
     // Each live column has a unique key. Equal cardinality and membership
     // preserve the whole cut, including edited columns outside the window.
-    bool reuse = selection.valid && selection.count == count && focus.x == view.origin.x &&
-                 focus.y == view.origin.y && focus.z == view.origin.z;
+    bool reuse = selection.valid && selection.count == count &&
+                 cutHeight == slant && cutRange == reach &&
+                 Vector3DistanceSqr(focus, reference.origin) < 1.0f;
     for (int i = 0; reuse && i < count; i++) {
         int size;
         Slot *slot = Covering(live[i].source->surfaceAddress, &size, CHUNK_SIZE);
-        reuse = size == CHUNK_SIZE && slot->exact == frame;
+        reuse = size == CHUNK_SIZE && slot->exact == frame &&
+                (slot->standby == frame) == live[i].boundary;
     }
-    focus = view.origin;
-    transform = (Matrix){.m0=view.east.x, .m4=view.east.y, .m8=view.east.z, .m12=pos.x,
-        .m1=view.up.x, .m5=view.up.y, .m9=view.up.z, .m13=-SURFACE_RADIUS_BLOCKS,
-        .m2=view.north.x, .m6=view.north.y, .m10=view.north.z, .m14=pos.z, .m15=1};
     stats->farRange = range;
     stats->farQuality = quality;
     if (reuse) {
         stats->farPatches = selection.patches;
         stats->farFaces = selection.faces;
     } else {
+        focus = reference.origin;
+        cutHeight = slant;
+        cutRange = reach;
         frame++;
         for (int i = 0; i < count; i++) {
             // Build a hidden replacement just inside the live boundary.
-            bool standby = live[i].distance >= (LIVE_LOD_RADIUS-2)*CHUNK_SIZE &&
-                live[i].distance <= LIVE_LOD_RADIUS*CHUNK_SIZE;
-            if (!MarkExact(live[i].source->surfaceAddress, standby)) stats->farMissing++;
+            if (!MarkExact(live[i].source->surfaceAddress, live[i].boundary)) stats->farMissing++;
         }
         for (int face = 0; face < SURFACE_FACE_COUNT; face++)
             Select(roots+face, (SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
@@ -345,8 +388,8 @@ static void DrawList(Leaf *list, bool water, Color tint, ChunkRenderCoverageStat
         FarPatch *p = &leaf->patch;
         if (!(water ? leaf->waterVisible : leaf->visible)) continue;
         const Model *model = water ? &p->water : &p->terrain;
-        if (water) WorldRendererDrawOcean(model, transform, tint);
-        else WorldRendererDrawModelTransformed(model, transform, tint, false);
+        if (water) WorldRendererDrawOcean(model, leaf->transform, tint);
+        else WorldRendererDrawModelTransformed(model, leaf->transform, tint, false);
         if (water) stats->farWater++;
         else stats->farDraws++;
     }

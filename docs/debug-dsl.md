@@ -1001,12 +1001,14 @@ chunks so geometry outside the active draw range is still distinguishable from
 a screen-space-only artifact. This is a world-cell raycast, not a framebuffer
 depth read: if a visible mesh reports a miss, its rendered geometry is not backed
 by a readable cell on that camera ray.
-`render far CHUNKS DETAIL` sets the remote coverage target (16–320 chunks,
-160 by default) and detail preset (1–3, default 2) for Homeworld `varied`
+`render far CHUNKS DETAIL` sets the remote coverage target (16–32768 chunks,
+2048 by default) and detail preset (1–3, default 2) for Homeworld `varied`
 in the `final` pass. Higher detail retains smaller tiles farther away. The
 range is measured in 16-block units of chord distance and includes tiles
-intersecting its boundary. Geometry may be hidden by the planet or camera
-clipping. This process-local command leaves `view distance` unchanged.
+intersecting its boundary. At 2048 and above the engine also covers the
+distance to the geometric horizon at the current altitude. A value of 32768
+selects all six faces for stress tests. The planet occludes hidden tiles
+during drawing. This process-local command leaves `view distance` unchanged.
 Replay [the remote terrain scene](visual/pine-bay-lod-far.dsl) to inspect
 coverage, a saved edit and a three-face corner.
 
@@ -1016,7 +1018,7 @@ blocks and holds one completed section for that many upload passes. Other
 uploads proceed. Zero cancels the hold. Use `wait until render.coverage.live_held == 1 timeout 300`
 to capture the delayed frame and wait for zero to check release. The
 [flight replay](visual/pine-bay-lod-live.dsl) exercises both transitions.
-The window covers a radius of 12 chunks on varied Homeworld terrain. Local
+The window covers up to 12 chunks on varied Homeworld terrain. Between 320 and 1280 metres above the surface the radius shrinks to zero. Edited cells and their edges keep exact coverage. Local
 view distance controls which resident columns may take over. Wait for both `live_pending` and `far_pending` to reach zero before comparing views.
 Fully published windows have `live_local + live_backup == live_requested > 0`. These are
 ownership counts before visibility tests. They do not measure pixel coverage.
@@ -1489,12 +1491,11 @@ and `weather.pressure_atm` remain the regional **surface** weather sample.
 Outside a surface scene, in the Nether, or above the simulated exosphere,
 atmospheric pressure/density are zero and the layer is `Vacuum`.
 
-The physical column uses metres and hydrostatic pressure. Terrain coordinates
-keep one metre per voxel above reference Y=12. Above Y=274, the upper column
-is compressed into the existing launch corridor; on Homeworld, the five layer
-bases are Y=12, 288, 302, 312.5, and 333.5, with vacuum at Y=344. Planet
-corridors depend on their existing atmosphere depth. These heights are
-presentation coordinates, not physical kilometre values.
+Homeworld uses one metre per radial block above sea level at Y=80. The
+five layer bases are Y=80, 11080, 51080, 86080 and 500080. Vacuum begins
+at Y=1000080. The debug teleport command accepts a vertical coordinate
+up to ±1100000 for sampling the full column while paused. Other planets
+retain the compressed corridor above Y=274.
 
 A reproducible Hyprland check covering all five layers, ascent/descent and
 screenshots is available with:

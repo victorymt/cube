@@ -39,7 +39,10 @@ static void ApplyLocalVisibilityFog(EnvironmentPresentationState *state,
     // disappear in opaque fog. Add the weather extinction to the clear air.
     if (input->scene == ENVIRONMENT_SCENE_HOME && input->distantTerrain) {
         state->fogStart = fminf(state->fogStart, 9.0f * chunks);
-        state->fogDensity += 0.00155f + 0.0015f / chunks;
+        // Clear air retains roughly one quarter of surface contrast at
+        // 32 km. The remaining air column decreases with atmospheric height.
+        float column = powf(1.0f-Unit(input->atmosphereFade), 1.5f);
+        state->fogDensity += (0.000040f + 0.000006f / chunks) * column;
         return;
     }
     float fogEnd = chunks * 16.0f * 1.41421356f + 8.0f;

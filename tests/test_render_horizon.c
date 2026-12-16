@@ -95,6 +95,10 @@ FarStatus FarPublishPatch(FarPatch *p, FarJob **ticket, bool borderChanged)
     *ticket = NULL;
     if (borderChanged) return FAR_PENDING;
     if (!p->solid) samples++;
+    SurfaceAddress mid = p->origin;
+    mid.u += p->size/2;
+    mid.v += p->size/2;
+    p->anchor = SurfaceFrameAt(mid).preciseOrigin;
     p->solid = p->wet = true;
     p->waterRadius = 2;
     p->radius = 1;
@@ -146,8 +150,31 @@ static ChunkRenderCoverageStats Prepare(void)
     assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches);
     return stats;
 }
+static void TestCoarseFootprints(void)
+{
+    for (int step=1; step <= SURFACE_FACE_BLOCKS/8; step*=2) {
+        int centres = 0;
+        for (int j=0; j<8; j++) for (int i=0; i<8; i++) {
+            SurfaceAddress a = {0,SURFACE_FACE_POS_X,i*step,j*step,0};
+            SurfaceAddress sample = FarSampleAddress(a,step);
+            assert(sample.u/step == i && sample.v/step == j);
+            a.u += step-1;
+            a.v += step-1;
+            assert(SurfaceAddressEqual(sample,FarSampleAddress(a,step)));
+            centres += sample.u%step == step/2 && sample.v%step == step/2;
+        }
+        assert(step >= 128 ? centres < 4 : centres == 64);
+    }
+}
+
 int main(void)
 {
+    TestCoarseFootprints();
+    assert(SurfaceLiveRadius(-8000) == LIVE_LOD_RADIUS);
+    assert(SurfaceLiveRadius(1350) == 0);
+    assert(SurfaceHorizonRangeAt(30000) > SurfaceHorizonRangeAt(100));
+    for (int h=0; h<1500; ++h)
+        assert(SurfaceLiveRadius(h) >= SurfaceLiveRadius(h+1));
     held = true;
     for (int i = 0; i < 3; i++) {
         ChunkRenderCoverageStats waiting = {0};
@@ -159,7 +186,7 @@ int main(void)
     held = false;
     ChunkRenderCoverageStats a = Prepare();
     assert(cancelled == 256);
-    assert(a.farRange == 160 && a.farQuality == 2 && a.farBuilt == a.farPatches);
+    assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == a.farPatches);
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
@@ -218,6 +245,20 @@ int main(void)
     // Lookups must follow adjacent quadtree nodes, not the physical length
     // of a border in chunks. Includes the six faces and the exact hole.
     assert(lookups-before < 12*whole.farPatches);
+    // A vertical ascent must change the cut even at fixed longitude and
+    // latitude. The back hemisphere remains selected but is occluded.
+    camera.position.y = 12000;
+    ChunkRenderCoverageStats high = Prepare();
+    DrawSurfaceHorizon(false, WHITE, &high);
+    assert(high.farBuilt && high.farPatches < whole.farPatches);
+    assert(high.farDraws > 0 && high.farDraws < high.farPatches/2);
+    assert(!Prepare().farBuilt);
+    camera.position.y = 180000;
+    ChunkRenderCoverageStats orbit = Prepare();
+    DrawSurfaceHorizon(false, WHITE, &orbit);
+    assert(orbit.farFaces == 63 && orbit.farPatches < high.farPatches);
+    assert(orbit.farDraws > 0 && orbit.farDraws < orbit.farPatches);
+    assert(whole.farPatches < 24000);
     Vector2 map;
     assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection((SurfaceAddress){0,0,0,0,0}), &map));
     camera.position = (Vector3){map.x, 100, map.y};

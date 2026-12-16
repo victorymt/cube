@@ -125,20 +125,21 @@ static void TestVacuumAndInvalidInputs(void)
 
 static void TestGameAltitudeMapping(void)
 {
-    // Atmosphere keeps its 256-block reference when generation grows for deposits.
-    const float start = SURFACE_WORLD_HEIGHT + 18.0f;
     const float top = PlanetAtmosphereTopHeight(NULL);
-    Near(PlanetAtmosphereAltitudeM(NULL, 112), 100, 1e-9);
-    const float fractions[] = { 0.10f, 0.30f, 0.48f, 0.70f, 0.92f };
+    Near(PlanetAtmosphereAltitudeM(NULL, HOME_SEA_LEVEL + 100), 100, 1e-9);
+    Near(PlanetAtmosphereAltitudeM(NULL, HOME_SEA_LEVEL + 8999), 8999, 1e-9);
+    const float bases[] = { 0, 11000, 51000, 86000, 500000 };
     for (int i = 0; i < 5; i++) {
-        float y = start + fractions[i] * (top - start);
+        float y = HOME_SEA_LEVEL + bases[i];
         AtmosphereSample air = PlanetAtmosphereAtHeight(NULL, y);
         assert(air.valid && air.layer == (AtmosphereLayer)(i + 1));
+        AtmosphereSample left = PlanetAtmosphereAtHeight(NULL, y - 1);
+        Near(left.pressureAtm, air.pressureAtm, 0.001);
     }
     assert(PlanetAtmosphereAtHeight(NULL, top).layer == ATMOSPHERE_LAYER_VACUUM);
     double last = 0.0;
     float lastDensity = 1.0f;
-    for (float y = 12; y <= top + 2; y += 0.125f) {
+    for (float y = 12; y <= top + 2; y += y < 12000 ? 2 : 128) {
         AtmosphereSample air = PlanetAtmosphereAtHeight(NULL, y);
         assert(air.altitudeM >= last);
         float density = PlanetAtmosphereFlightDensity(air);
@@ -146,9 +147,6 @@ static void TestGameAltitudeMapping(void)
         last = air.altitudeM;
         lastDensity = density;
     }
-    AtmosphereSample left = PlanetAtmosphereAtHeight(NULL, start - 0.001f);
-    AtmosphereSample right = PlanetAtmosphereAtHeight(NULL, start + 0.001f);
-    Near(left.pressureAtm, right.pressureAtm, 0.001);
     PlanetProfile moon = { .equilibriumTempK = 220, .atmosphereType = PLANET_ATMOSPHERE_NONE };
     assert(PlanetAtmosphereAtHeight(&moon, 30).layer == ATMOSPHERE_LAYER_VACUUM);
     PlanetProfile venus = { .equilibriumTempK = 737, .surfacePressureAtm = 92,

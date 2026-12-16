@@ -198,7 +198,9 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
     }
     if (!world.active || world.kind != WORLD_SURFACE_HOME || WorldTerrainMode() != TERRAIN_VARIED)
         return NULL;
-    Vector3 direction = SurfaceDirectionFromMapCoordinates(world.originX + camera.x, world.originZ + camera.z);
+    SurfaceFrame reference = SurfaceFrameAtMapCoordinates(world.bodyId,
+        (double)world.originX+camera.x, (double)world.originZ+camera.z, 0);
+    Vector3 direction = reference.up;
     // Only the geometric candidates are reusable. Re-evaluate edits,
     // pending work and local availability even for a stationary camera.
     static struct {
@@ -211,11 +213,11 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
     if (last.generation != generation || last.radius != radius ||
         last.direction.x != direction.x || last.direction.y != direction.y ||
         last.direction.z != direction.z) {
-        SurfaceCubeCoverageResult fresh;
-        last.radius = 0;
-        if (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
+        SurfaceCubeCoverageResult fresh = {0};
+        last.radius = -1;
+        if (radius && (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
             (radius + 1) * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &fresh) ||
-            fresh.saturated) return NULL;
+            fresh.saturated)) return NULL;
         last.admitted = last.prefetch = 0;
         for (unsigned i = 0; i < fresh.admitted; i++) {
             if (wanted[i].minimumDistance > radius * CHUNK_SIZE + 1e-7)

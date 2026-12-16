@@ -638,11 +638,11 @@ static void TestFlightAtmosphereFollowsAltitude(void)
     player.position.y = 20;
     ShipUpdateWithInput(&player, 0.001f, &input);
     float low = testLastAtmosphereDensity;
-    player.position.y = 295;
+    player.position.y = 23080;
     ShipUpdateWithInput(&player, 0.001f, &input);
     float high = testLastAtmosphereDensity;
     assert(low > 0.7f && high < low * 0.1f && high > 0);
-    player.position.y = 345;
+    player.position.y = 1000080;
     ShipUpdateWithInput(&player, 0.001f, &input);
     assert(testLastAtmosphereDensity == 0);
     ShipReset();

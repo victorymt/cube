@@ -1,3 +1,4 @@
+#include "presentation/world_depth.h"
 #include "presentation/world_renderer.h"
 
 #include "raymath.h"
@@ -122,6 +123,7 @@ static const char *worldVertexShader =
     "    fragColor = vertexColor;\n"
     "    fragLightPosition = lightMatrix*world;\n"
     "    gl_Position = mvp*vec4(pos, 1.0);\n"
+    WORLD_DEPTH_VERTEX_GLSL
     "}\n";
 
 // One fixed screen-space threshold for both representations. The two
@@ -322,9 +324,10 @@ static const char *waterFragmentShader =
     "    }\n"
     "    return slope*(0.055 + 0.105*waveStrength);\n"
     "}\n"
+    WORLD_DEPTH_DECODE_GLSL
     "float sceneDepth(vec2 uv) {\n"
     "    float d = textureLod(texture2, uv, 0.0).r;\n"
-    "    return -depthProjection.y/max(1.0 - 2.0*d - depthProjection.x, 0.000001);\n"
+    "    return viewDepth(d, depthProjection);\n"
     "}\n"
     "// Trace upward into the opaque scene. Fade incomplete rays into the sky.\n"
     "vec3 reflectedScene(vec3 dir, vec3 sky, float strength) {\n"
@@ -1218,6 +1221,11 @@ static void CaptureOpaqueScene(void)
 Texture2D WorldRendererOpaqueDepth(void)
 {
     return resources.opaqueCaptured ? resources.opaqueScene.depth : (Texture2D){0};
+}
+
+void WorldRendererBeginPlanetDepth(void)
+{
+    rlSetMatrixProjection(WorldPlanetProjection(rlGetMatrixProjection()));
 }
 
 void WorldRendererBeginWaterPass(void)

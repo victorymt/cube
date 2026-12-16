@@ -147,8 +147,8 @@ For Homeworld streaming replays use `render lod delay 45` in `final` mode.
 Wait for `render.coverage.live_held == 1` before capturing a delayed upload.
 Wait for zero to capture recovery. `render lod delay 0` ends the hold early.
 
-Use `render far 160 2` to restore default remote coverage and detail after
+Use `render far 2048 2` to restore default remote coverage and detail after
 changing them independently of `view distance`. In `final` mode check
 `render.coverage.far_faces` as a bit mask and `render.coverage.far_draws`
 for actual submissions. Wait for `render.coverage.far_pending == 0` after
-the new range has taken effect. Report version 17 includes `render.coverage.live_pending` for the exact window. Wait for both pending counts to reach zero. The range is 16–320 chunks and detail is 1–3.
+the new range has taken effect. Report version 17 includes `render.coverage.live_pending` for the exact window. Wait for both pending counts to reach zero. The range is 16–32768 chunks and detail is 1–3.

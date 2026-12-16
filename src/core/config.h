@@ -12,6 +12,7 @@
 #define GREEDY_MESH_SPHERICAL_MAX_SPAN 4
 #define GREEDY_MESH_UV_STRIDE 32
 #define ATLAS_PACKED_V_BASE 8192
+#define HOME_SEA_LEVEL 80
 #define SURFACE_MIN_Y (-16384)
 #define SURFACE_MAX_Y_EXCLUSIVE 16384
 #define SURFACE_COORDINATE_SPAN \
@@ -99,8 +100,10 @@
 #define SPACE_LAYER_Y (SURFACE_WORLD_HEIGHT + 64)
 #define SPACE_LAYER_HEIGHT 128
 #define SPACE_LAYER_TOP (SPACE_LAYER_Y + SPACE_LAYER_HEIGHT)
-#define SPACE_ENTER_Y ((float)SPACE_LAYER_Y + 24.0f)
-#define SPACE_EXIT_Y ((float)SURFACE_WORLD_HEIGHT + 48.0f)
+// The solar scene has its own local block layer. Homeworld keeps a
+// metre-scale planet-centred frame through low and high orbit.
+#define SPACE_ENTER_Y 400000.0f
+#define SPACE_EXIT_Y 396000.0f
 #define SPACE_RENDER_DISTANCE_CHUNKS 4
 
 #define NETHER_LAYER_Y (-64)

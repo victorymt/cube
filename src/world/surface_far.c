@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "world/surface_far.h"
+#include "world/surface_pose.h"
 #include "world/home_tree_wood.h"
 #include "world/chunks_internal.h"
 #include "world/surface_cube_contract.h"
@@ -34,7 +35,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 6 };
+enum { SAMPLE_REVISION = 7 };
 
 static uint32_t Hash(const void *data, size_t n)
 {
@@ -85,8 +86,9 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
     for (int v = 0; v < p->size; v += p->step) {
         for (int u = 0; u < p->size; u += p->step) {
             SurfaceAddress a = p->origin;
-            a.u += u + p->step/2;
-            a.v += v + p->step/2;
+            a.u += u;
+            a.v += v;
+            a = FarSampleAddress(a, p->step);
             if (!FarSampleCell(terrain, a, &p->cells[index++])) return false;
         }
     }
@@ -101,7 +103,23 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
 }
 
 typedef struct Vertex { Vector3 position, normal; Vector2 uv; } Vertex;
-typedef struct Buffer { Vertex *data; int count, capacity; bool failed; } Buffer;
+typedef struct Buffer {
+    SurfaceVector anchor;
+    Vertex *data;
+    int count, capacity;
+    bool failed;
+} Buffer;
+
+static Vector3 Relative(Buffer *b, SurfaceFace face, double u, double v, double h)
+{
+    SurfaceVector point;
+    if (!SurfacePointFromCoordinates((SurfaceCoordinates){face,u,v,h}, &point)) {
+        b->failed = true;
+        return (Vector3){0};
+    }
+    SurfaceVector d = SurfaceVectorSubtract(point, b->anchor);
+    return (Vector3){d.x,d.y,d.z};
+}
 
 static void Triangle(Buffer *b, Vector3 a, Vector3 c, Vector3 d, const Vector2 uv[3])
 {
@@ -187,32 +205,32 @@ static bool Upload(Payload *payload, Model *model, bool *hasModel)
 
 // Outward winding on all six faces. The same edge coordinates are used by
 // the cap and its wall, including sub-edges against higher resolution tiles.
-static Vector3 Edge(SurfaceAddress a, int step, int side, int t, int h)
+static Vector3 Edge(Buffer *b, SurfaceAddress a, int step, int side, int t, int h)
 {
     int x = side == 0 ? 0 : side == 1 ? step : t;
     int z = side == 2 ? 0 : side == 3 ? step : t;
-    return FarPoint(a.face,a.u+x,a.v+z,h);
+    return Relative(b,a.face,a.u+x,a.v+z,h);
 }
 
 static void Cap(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
                 int h, BlockType type)
 {
-    Vector3 mid = FarPoint(a.face,a.u+step*.5f,a.v+step*.5f,h);
+    Vector3 mid = Relative(b,a.face,a.u+step*.5f,a.v+step*.5f,h);
     Vector2 uv[6];
     AtlasUVs(TextureForBlockFace(type, 2), uv);
     const int corners[4][2] = {{0,5},{1,2},{0,1},{5,2}};
     Vector2 x = uv[corners[side][0]], y = uv[corners[side][1]];
     Vector2 triangle[3] = {Vector2Lerp(x,y,(float)first/step), Vector2Lerp(x,y,(float)last/step),
                            Vector2Lerp(uv[0],uv[2],.5f)};
-    Triangle(b, Edge(a,step,side,first,h), Edge(a,step,side,last,h), mid, triangle);
+    Triangle(b, Edge(b,a,step,side,first,h), Edge(b,a,step,side,last,h), mid, triangle);
 }
 
 static void Wall(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
                  int h, int low, BlockType type)
 {
     if (low >= h) return;
-    Vector3 p = Edge(a,step,side,first,h), q = Edge(a,step,side,last,h);
-    Vector3 r = Edge(a,step,side,first,low), s = Edge(a,step,side,last,low);
+    Vector3 p = Edge(b,a,step,side,first,h), q = Edge(b,a,step,side,last,h);
+    Vector3 r = Edge(b,a,step,side,first,low), s = Edge(b,a,step,side,last,low);
     Quad(b,q,p,r,s,type,0);
 }
 
@@ -245,10 +263,7 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             FarCell n;
             if (!outside) n = At(p,b);
             else {
-                // Each face grid starts at (0, 0). Snap the
-                // transported neighbor to its own sample center, even at a fold.
-                b.u = b.u / width * width + width/2;
-                b.v = b.v / width * width + width/2;
+                b = FarSampleAddress(b, width);
                 if (!FarSampleCell(job->terrain,b,&n)) { land->failed = true; return; }
             }
             if (width > step-t) width = step-t;
@@ -320,10 +335,10 @@ static void Trees(Buffer *b, FarPatch *p, const TerrainCubeContext *terrain)
         int height = tree.bounds.maxY + 1 - tree.baseY;
         HomeTreeProfile profile = HomeTreeProfileFor(tree.taxonId, tree.shapeHash, height);
         float base = fminf(ground, tree.baseY);
-        Vector3 root = FarPoint(a.face, a.u+.5f, a.v+.5f, base);
-        Vector3 up = Vector3Normalize(root);
-        Vector3 x = Vector3Subtract(FarPoint(a.face, a.u+1, a.v+.5f, base), root);
-        Vector3 z = Vector3Subtract(FarPoint(a.face, a.u+.5f, a.v+1, base), root);
+        Vector3 root = Relative(b,a.face, a.u+.5f, a.v+.5f, base);
+        Vector3 up = Vector3Normalize(FarPoint(a.face, a.u+.5f, a.v+.5f, base));
+        Vector3 x = Vector3Subtract(Relative(b,a.face, a.u+1, a.v+.5f, base), root);
+        Vector3 z = Vector3Subtract(Relative(b,a.face, a.u+.5f, a.v+1, base), root);
         float trunk = tree.baseY - base + profile.crownBase;
         float taper = 1 - (1 - profile.tipRadius / profile.radius) *
             (profile.crownBase - 1) / (profile.trunkHeight - 1);
@@ -365,7 +380,9 @@ static bool Build(FarJob *job)
     FarPatch *p = &job->patch;
     if (!p->sampled && !SamplePatch(p, job->terrain)) return false;
     p->sampled = true;
-    Buffer land = {0}, water = {0};
+    if (!SurfacePointFromCoordinates((SurfaceCoordinates){p->origin.face,
+            p->origin.u+p->size/2, p->origin.v+p->size/2, 0}, &p->anchor)) return false;
+    Buffer land = {.anchor=p->anchor}, water = {.anchor=p->anchor};
     for (int v = 0; v < p->size; v += p->step) for (int u = 0; u < p->size; u += p->step) {
         SurfaceAddress a = p->origin;
         a.u += u; a.v += v;

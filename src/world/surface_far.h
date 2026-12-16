@@ -4,6 +4,31 @@
 #include "world/surface_topology.h"
 #include "world/block_type.h"
 
+// Sampling every coarse square at its centre can turn a river network
+// into an ocean when the stride coincides with the drainage lattice.
+// Use a fixed point inside the central half of each footprint. A patch
+// and any neighbour querying its edge must address exactly the same cell.
+static inline SurfaceAddress FarSampleAddress(SurfaceAddress a, int step)
+{
+    a.u = a.u/step*step;
+    a.v = a.v/step*step;
+    if (step < 128) {
+        a.u += step/2;
+        a.v += step/2;
+    } else {
+        uint32_t h = (uint32_t)(a.u/step)*0x9e3779b9u ^
+                     (uint32_t)(a.v/step)*0x85ebca6bu ^ (uint32_t)a.face*0x27d4eb2fu;
+        h ^= h >> 16;
+        h *= 0x7feb352du;
+        h ^= h >> 15;
+        h *= 0x846ca68bu;
+        h ^= h >> 16;
+        a.u += step/4 + (int)((h & 65535u) * (unsigned)(step/2) >> 16);
+        a.v += step/4 + (int)((h >> 16) * (unsigned)(step/2) >> 16);
+    }
+    return a;
+}
+
 // Heights describe the outer boundary of a cell. A dry bed has water == bed.
 typedef struct FarCell {
     int16_t bed, water;
@@ -26,6 +51,8 @@ typedef struct FarPatch {
     SurfaceAddress origin;
     int size, step;
     FarCell cells[16 * 16];
+    // Planet-centred anchor. All mesh positions and bounds are offsets from it.
+    SurfaceVector anchor;
     Vector3 center, waterCenter;
     float radius, waterRadius;
     bool solid, wet, cached, sampled;

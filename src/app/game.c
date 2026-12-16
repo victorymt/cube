@@ -816,6 +816,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
         stageStarted = now;
     }
     BeginMode3D(game->camera);
+    if (frame->environmentSample.distantTerrain) WorldRendererBeginPlanetDepth();
     DrawWorld(&game->camera, frame->worldTint, frame->inNether,
               &frame->worldLighting);
     PerfMarkDrawStageComplete(PERF_STAGE_WORLD_MAIN);
