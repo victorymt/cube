@@ -7,6 +7,7 @@
 
 #include "world/block_catalog.h"
 #include "world/home_tree_query.h"
+#include "world/flight_motion.h"
 #include "world/monument.h"
 #include "world/fluid.h"
 #include "gameplay/ship.h"
@@ -1237,6 +1238,62 @@ static void TestEditableCeilingIsOpenSky(void)
     cubeSurface = false;
 }
 
+/* Fast hull motion must stop on the first occupied or unresolved volume.
+ * The obstacle sits off the centreline. The return trip clears it by
+ * height, and the seam and pole trials check the transported heading. */
+static void TestPlanetaryFlight(void)
+{
+    cubeSurface=cubeTerrainKnown=true;
+    cubeGroundRadial=10;
+    const ActorCollider hull={.radius=2.2f,.height=1.8f};
+    ActorBody pilot={.position={0,40,0},.velocity={300,0,0}};
+    SurfacePose pose;
+    assert(WorldActorPoseFromLocal(pilot.position,&pose));
+    assert(SurfacePoseDisplace(&pose,55,1.9,.5,&pose));
+    assert(SurfaceCellFromPoint(0,pose.position,&cubeOverrideAddress));
+    cubeOverrideBlock=BLOCK_STONE;
+    cubeOverrideEnabled=true;
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){120,0,0})==FLIGHT_SOLID);
+    assert(pilot.position.x>50 && pilot.position.x<54 && pilot.velocity.x==0);
+    assert(WorldFlightClearance(&pilot,&hull)==FLIGHT_CLEAR);
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){-70,0,0})==FLIGHT_CLEAR);
+    pilot.position=(Vector3){0,40,0};
+    pilot.surfaceRemainder=Vector3Zero();
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){120,6,0})==FLIGHT_CLEAR);
+    assert(pilot.position.x>119);
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){-120,-6,0})==FLIGHT_CLEAR);
+    cubeOverrideEnabled=false;
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){1,-90,0})==FLIGHT_SOLID);
+    assert(fabs(pilot.position.y-11)<.008 && pilot.onGround);
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){0,10,0})==FLIGHT_CLEAR);
+
+    cubeTerrainKnown=false;
+    Vector3 before=pilot.position;
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){100,0,0})==FLIGHT_PENDING);
+    assert(Vector3Distance(before,pilot.position)==0);
+    pilot=(ActorBody){.position={0,SURFACE_MAX_Y_EXCLUSIVE+70,0}};
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){0,-120,0})==FLIGHT_PENDING);
+    assert(fabs(pilot.position.y-SURFACE_MAX_Y_EXCLUSIVE)<.01);
+    cubeTerrainKnown=true;
+    cubeGroundRadial=SURFACE_MAX_Y_EXCLUSIVE-1;
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){0,-120,0})==FLIGHT_SOLID);
+    assert(fabs(pilot.position.y-SURFACE_MAX_Y_EXCLUSIVE)<.01);
+    cubeGroundRadial=0;
+
+    pilot=(ActorBody){.position={SURFACE_EQUATOR_BLOCKS*.5f-1,600,13000},
+                      .velocity={300,0,0},.yaw=PI*.5f};
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){24,0,0})==FLIGHT_CLEAR);
+    assert(pilot.position.x<0 && pilot.velocity.x>299);
+    pilot=(ActorBody){.position={0,600,SURFACE_POLE_TO_POLE_BLOCKS*.5f-1},
+                      .velocity={0,0,300}};
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){0,0,24})==FLIGHT_CLEAR);
+    assert(fabsf(pilot.yaw)>3.14f && pilot.velocity.z<-299);
+    assert(pilot.position.z<SURFACE_POLE_TO_POLE_BLOCKS*.5f-22);
+    assert(WorldFlightMove(&pilot,&hull,(Vector3){0,0,-24})==FLIGHT_CLEAR);
+    assert(pilot.position.z<SURFACE_POLE_TO_POLE_BLOCKS*.5f-46);
+    cubeSurface=false;
+}
+
 static void TestCameraCubePointUsesPhysicalCell(void)
 {
     cubeSurface = true;
@@ -1297,6 +1354,7 @@ int main(void)
     TestCubeMoveIsPhysical();
     TestSubpixelMotionAtMapSeam();
     TestEditableCeilingIsOpenSky();
+    TestPlanetaryFlight();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();

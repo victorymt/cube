@@ -248,7 +248,7 @@ static bool ActorCubeKnown(const WorldBlockBoxQuery *box, void *user)
     return true;
 }
 
-static bool ActorFineSweep(const ActorCollider *collider, const SurfacePose *feet,
+bool WorldActorFineSweep(const ActorCollider *collider, const SurfacePose *feet,
                            Vector3 delta, double *fraction)
 {
     Vector3 half = { collider->radius, collider->height * .5f, collider->radius };
@@ -312,7 +312,7 @@ static bool ActorOverlapsCubePose(const ActorCollider *collider, const SurfacePo
     if (!ActorCubeBox(collider, feet, &body)) return true;
     if (SubvoxelSceneCurrent() || feet->bodyId == 0) {
         double fraction;
-        if (ActorFineSweep(collider, feet, (Vector3){0}, &fraction)) return true;
+        if (WorldActorFineSweep(collider, feet, (Vector3){0}, &fraction)) return true;
     }
     if (!allowUnready && !ActorCubeKnown(&body, NULL)) return true;
     return ActorCubeSolid(&body, NULL);
@@ -426,7 +426,7 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
     if (!delta.x && !delta.y && !delta.z) return true;
     if (!ActorPose(body->position, body->surfaceRemainder, &pose)) return false;
     double fraction;
-    bool stopped = ActorFineSweep(collider, &pose, delta, &fraction);
+    bool stopped = WorldActorFineSweep(collider, &pose, delta, &fraction);
     if (stopped) {
         /* Stop just short of contact so a following tangential axis can slide. */
         float length = Vector3Length(delta);
@@ -460,7 +460,7 @@ static bool ActorCubeWalkAxis(const ActorCollider *collider, ActorBody *body,
     double fraction;
     Vector3 lower = {0,-lift,0};
     if (!ActorPose(trial.position, trial.surfaceRemainder, &pose) ||
-        !ActorFineSweep(collider, &pose, lower, &fraction)) return false;
+        !WorldActorFineSweep(collider, &pose, lower, &fraction)) return false;
     lower.y *= (float)fraction;
     lower.y = fminf(0, lower.y + ACTOR_CUBE_COLLISION_SKIN);
     if (!ActorCubeTryAxis(collider, &trial, lower, allowUnready)) return false;

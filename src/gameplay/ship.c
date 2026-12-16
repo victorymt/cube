@@ -18,6 +18,7 @@
 #include "space/space_physics.h"
 #include "space/planet_atmosphere.h"
 #include "world/world_environment.h"
+#include "world/flight_motion.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -1163,7 +1164,7 @@ static ShipFrameEnvironment ShipFrameEnvironmentAt(const ActorBody *player)
     };
     Vector3 planetDirection = Vector3Zero();
     float surfaceDistance = 0.0f;
-    bool nearPlanet = WorldCurrentDimension() != WORLD_DIMENSION_PLANET &&
+    bool nearPlanet = WorldIsSpaceActive() &&
         PlanetSurfaceAt(player->position, &planetDirection, &surfaceDistance,
                         NULL);
     environment.hasGravity = WorldIsSpaceActive() &&
@@ -1229,6 +1230,21 @@ static void ShipMoveForFrame(ActorBody *player, float dt,
         return;
     }
 
+    if (WorldFlightActive()) {
+        if (Vector3LengthSqr(delta)==0) return;
+        const ActorCollider hull = { .radius=2.2f, .height=1.8f };
+        FlightContact contact=WorldFlightMove(player,&hull,delta);
+        if (contact!=FLIGHT_CLEAR) {
+            player->velocity=Vector3Zero();
+            shipRuntime.relativeSpeed=0;
+            if (contact!=FLIGHT_PENDING) {
+                shipRuntime.cruiseSetSpeed=0;
+                shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;
+            }
+        }
+        return;
+    }
+
     float total = Vector3Length(delta);
     if (total <= 0.001f) return;
     Vector3 direction = Vector3Scale(delta, 1.0f / total);
@@ -1249,8 +1265,7 @@ static void ShipMoveForFrame(ActorBody *player, float dt,
 
 static void ShipCorrectPlanetCollision(ActorBody *player)
 {
-    if (shipRuntime.driveMode == SHIP_DRIVE_ORBIT ||
-        WorldCurrentDimension() == WORLD_DIMENSION_PLANET) return;
+    if (!WorldIsSpaceActive() || shipRuntime.driveMode == SHIP_DRIVE_ORBIT) return;
 
     Vector3 correctionDirection = Vector3Zero();
     float surfaceDistance = 0.0f;

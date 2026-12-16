@@ -10,6 +10,8 @@ Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km
 
 The [atmosphere replay](docs/visual/planet-air.dsl) covers dawn to midnight over the ring and a changing terminator at 180 km. The [image test](tests/test_planet_air_e2e.py) checks the ring opening, limb colour, emptiness of space and which side of the planet receives daylight.
 
+The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. Unresolved terrain stops flight until the corresponding sections are available.
+
 The [convoy replay](docs/visual/planet-convoy.dsl) follows three maintenance ships through the ring. [The image test](tests/test_planet_convoy_e2e.py) tracks the silhouettes relative to the rim. These ships provide a visual scale reference. They have no collision or interaction.
 
 The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views with shadow visibility. The [image test](tests/test_planet_shadows_e2e.py) follows a ring shadow across a lakeshore, a viaduct spanning the valley and the unlit side of a ridge. Medium and high quality cache one 40.96 km projection in addition to local shadows.

@@ -1,5 +1,6 @@
 #include "gameplay/ship.h"
 #include "gameplay/ship_navigation.h"
+#include "world/flight_motion.h"
 #include "gameplay/player_types.h"
 #include "space/space.h"
 #include "raymath.h"
@@ -38,6 +39,13 @@ static void ResetTestWorld(void)
 bool PlanetWorldIsActive(void) { return false; }
 bool HomeWorldSurfaceIsActive(void) { return true; }
 bool WorldIsSurfaceActive(void) { return false; }
+bool WorldFlightActive(void) { return false; }
+FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector3 delta)
+{
+    (void)body; (void)hull; (void)delta;
+    assert(0 && "stellar flight used the surface solver");
+    return FLIGHT_INVALID;
+}
 WorldDimension WorldCurrentDimension(void) { return testWorldDimension; }
 bool WorldIsSpaceActive(void) { return testWorldSpaceActive; }
 WorldBlockRegion WorldBlockRegionAt(int y)

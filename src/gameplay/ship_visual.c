@@ -4,6 +4,7 @@
 #include "gameplay/ship_exhaust.h"
 #include "gameplay/ship_ground_effects.h"
 #include "raymath.h"
+#include "world/flight_motion.h"
 #include "world/block_atlas.h"
 #include "world/chunks.h"
 
@@ -41,12 +42,14 @@ static float ShipVisualRandom(void)
 
 static Matrix ShipVisualRotation(const ActorBody *player)
 {
-    return MatrixRotateXYZ((Vector3){ player->pitch, player->yaw, 0.0f });
+    // Keep the belly inside the swept envelope even during vertical thrust.
+    float pitch = WorldFlightActive() ? -Clamp(player->pitch,-.14f,.14f) : player->pitch;
+    return MatrixRotateXYZ((Vector3){ pitch, player->yaw, 0.0f });
 }
 
 static Vector3 ShipVisualOrigin(const ActorBody *player)
 {
-    return Vector3Add(player->position, (Vector3){ 0.0f, 0.30f, 0.0f });
+    return Vector3Add(player->position, (Vector3){ 0, WorldFlightActive() ? .62f : .30f, 0 });
 }
 
 static Vector3 ShipVisualWorldPoint(const ActorBody *player, Vector3 local)

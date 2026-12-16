@@ -40,6 +40,10 @@ bool WorldActorFindLandingSpot(const ActorCollider *collider, Vector3 start,
                                int minY, int maxY, bool allowUnready,
                                Vector3 *out);
 
+/* Continuous sweep of wood, procedural architecture and subvoxel objects.
+ * Voxel terrain is tested separately by the body-specific solver. */
+bool WorldActorFineSweep(const ActorCollider *collider, const SurfacePose *feet,
+                         Vector3 delta, double *fraction);
 bool WorldActorPoseFromLocal(Vector3 position, SurfacePose *outPose);
 bool WorldActorLocalFromPose(const SurfacePose *pose, Vector3 *outPosition);
 
