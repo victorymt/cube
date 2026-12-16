@@ -261,6 +261,44 @@ static void TestAlpineLake(void)
         before = after;
     }
     CheckSummitRoute(ctx);
+    // Follow the centreline of a steep alpine reach through at least
+    // two lips. Each falling sheet must overlap the next water column.
+    int drops = 0, total = 0, previous = 0, lastDrop = 0, deepest = 0;
+    for (int v = 234501; v <= 235155; ++v) {
+        TerrainCubeColumn c = AlpineColumn(ctx, 54272, v);
+        LandformSample l = c.terrain.landform;
+        int level = (int)floorf(l.waterLevel);
+        int ground = (int)lroundf(l.elevation);
+        assert(l.kind == LANDFORM_RIVER && l.hasWater && ground < level);
+        assert(TerrainCubeBlock(ctx,&c,level,&top) && top == BLOCK_WATER);
+        if (previous) {
+            assert(level <= previous);
+            int drop = previous - level;
+            if (drop > 8) {
+                if (v > lastDrop + 12) drops++;
+                lastDrop = v;
+                TerrainCubeColumn lip = AlpineColumn(ctx, 54272, v-1);
+                assert(TerrainCubeBlock(ctx,&lip,level,&top) && top == BLOCK_WATER);
+                total += drop;
+            }
+        }
+        if (level-ground > deepest) deepest = level-ground;
+        previous = level;
+    }
+    assert(drops >= 2 && total > 155 && deepest > 70);
+    for (int v = 234650; v <= 234700; ++v) {
+        for (int u = 54246; u <= 54298; ++u) {
+            LandformSample a = AlpineColumn(ctx,u,v).terrain.landform;
+            if (!a.hasWater) continue;
+            for (int side = 0; side < 4; ++side) {
+                int x = u + (side == 0) - (side == 1);
+                int z = v + (side == 2) - (side == 3);
+                LandformSample b = AlpineColumn(ctx,x,z).terrain.landform;
+                if (b.hasWater && b.waterLevel < a.waterLevel - 8)
+                    assert(lroundf(a.elevation) < floorf(b.waterLevel));
+            }
+        }
+    }
     TerrainCubeContextRelease(ctx);
 }
 

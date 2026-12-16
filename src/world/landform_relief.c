@@ -75,9 +75,45 @@ bool LandformTraceValleys(LandformAtlas *a, const LandformBuildInput *input)
 }
 
 typedef struct Valley {
-    float distance, width, level, grade, hardness;
+    float distance, width, level, grade, hardness, bedLevel, pool;
     const LandformCell *cell;
 } Valley;
+
+// Preserve the head at both ends of every reach, including confluences.
+// Concentrate the drop of a steep reach at resistant ledges. The channel
+// bed falls ahead of the lip, leaving a connected water curtain over the
+// scarp. A plunge pool dissipates the drop before the next ledge.
+static void Ledge(float head, float tail, float length, float t, float across,
+                  float hardness, float *water, float *floor, float *pool)
+{
+    float drop = head - tail;
+    float level = Lerp(head, tail, t);
+    *water = *floor = level;
+    *pool = 0;
+    if (drop < 85 || drop < .36f*length) return;
+    float weight = Ease((drop - 85)/65) * Ease((drop/length - .36f)/.23f);
+    // On the outer valley walls diffuse the incision into the hillslope.
+    float distance = fabsf(across);
+    float span = 1.6f + 1.25f*fmaxf(0, distance - 17);
+    weight *= 1 - Ease((distance - 65)/110);
+    if (weight <= 0) return;
+    int shelves = drop > 230 && length > 175 ? 2 : 1;
+    float flow = 0, bed = 0;
+    for (int i = 0; i < shelves; ++i) {
+        float lip = (i + .38f + .22f*hardness)/shelves;
+        // Oblique bedding and broken ledges offset each side differently.
+        float fold = 3.2f*sinf(across*.19f + head*.046f) +
+                     1.6f*sinf(across*.57f) + across*(hardness-.5f);
+        float x = (t - lip)*length + fold*Ease(8*t)*Ease(8*(1-t));
+        flow += Ease(.5f + x/span);
+        bed += Ease(.5f + (x+6.5f)/(span+2));
+        *pool += Ease(x/6)*(1-Ease((x-8)/22));
+    }
+    float fraction = weight*(.82f + .12f*hardness);
+    *water = Lerp(level, head - drop*flow/shelves, fraction);
+    *floor = Lerp(level, head - drop*bed/shelves, fraction);
+    *pool *= weight;
+}
 
 static Valley Project(const LandformAtlas *a, const LandformCell *c, Vector3 p)
 {
@@ -104,12 +140,23 @@ static Valley Project(const LandformAtlas *a, const LandformCell *c, Vector3 p)
         if (delta >= tolerance) continue;
         float w = Ease(1 - delta/tolerance), t = positions[k];
         v.width += w * Lerp(c->width, fmaxf(c->width, d->width), (k+t)/SEGMENTS);
-        v.level += w * Lerp(r->level[k], r->level[k+1], t);
-        v.grade += w * (r->level[k] - r->level[k+1]) / (SURFACE_RADIUS_BLOCKS * sqrtf(grades[k]));
+        float length = SURFACE_RADIUS_BLOCKS * sqrtf(grades[k]);
+        float water, floor, pool;
+        Vector3 tangent = Vector3Subtract(r->axis[k+1], r->axis[k]);
+        Vector3 side = Vector3CrossProduct(tangent,r->axis[k]);
+        float sign = Vector3DotProduct(side,Vector3Subtract(p,r->axis[k]));
+        float across = copysignf(sqrtf(v.distance)*SURFACE_RADIUS_BLOCKS, sign);
+        Ledge(r->level[k],r->level[k+1],length,t,across,c->hardness,&water,&floor,&pool);
+        v.level += w * water;
+        v.bedLevel += w * floor;
+        v.pool += w * pool;
+        v.grade += w * (r->level[k] - r->level[k+1]) / length;
         sum += w;
     }
     v.width /= sum;
     v.level /= sum;
+    v.bedLevel /= sum;
+    v.pool /= sum;
     v.grade /= sum;
     v.distance = sqrtf(v.distance) * SURFACE_RADIUS_BLOCKS;
     return v;
@@ -155,14 +202,19 @@ static void CarveValley(LandformSample *s, Valley v, uint32_t reach)
     // A broader valley carries the approach to an incised bed through
     // cliffs. The last few metres form a gravel bar with a dry shoulder.
     float level = v.level;
-    float depth = Clamp(2 + .12f*v.width, 3, 13);
-    float offset = distance - v.width;
+    float depth = Clamp(2 + .12f*v.width, 3, 13) + v.pool*12;
+    float offset = distance - v.width*(1 + .56f*v.pool);
     float relief = fabsf(s->elevation-level);
     float shoulder = Clamp(3*v.width + 1.3f*relief, 75, 560);
     float throat = .66f*v.width;
     float falloff = 1 - Ease((offset - throat)/shoulder);
     if (falloff <= 0) return;
-    float bank = level - depth + (depth+1.2f)*Ease(1 + offset/throat);
+    float bank = Lerp(v.bedLevel - depth, level + 1.2f, Ease(1 + offset/throat));
+    // The scarp recedes under the entire lip, bank to bank. Without
+    // this undercut the usual shallow gravel bar blocks falling water.
+    float undercut = Ease((level-v.bedLevel)/3);
+    if (offset < 0)
+        bank = Lerp(bank,v.bedLevel - depth,undercut);
     float limit = level + 1.2f + fmaxf(0,offset) * (.12f + .45f*v.hardness);
     float target = offset < 0 ? bank :
         Clamp(s->elevation, level + 1.2f - .06f*offset, limit);
@@ -243,7 +295,7 @@ LandformSample LandformValleyAt(const LandformAtlas *a, SurfaceAddress anchor,
     for (int i = 0; i < count; ++i) FillBasin(&s, base, lakes[i]);
     if (s.waterLevel > 0) LakeSediment(&s);
     if (closest.cell) {
-        float total = 0, level = 0, width = 0, hardness = 0;
+        float total = 0, level = 0, width = 0, hardness = 0, bed = 0, pool = 0;
         for (int i = 0; i < branchCount; ++i) {
             Valley b = branches[i];
             float separation = b.distance - closest.distance;
@@ -251,11 +303,15 @@ LandformSample LandformValleyAt(const LandformAtlas *a, SurfaceAddress anchor,
                       Ease((810-b.distance) / 55);
             total += w;
             level += w*b.level;
+            bed += w*b.bedLevel;
+            pool += w*b.pool;
             width += w*b.width;
             hardness += w*b.hardness;
         }
         if (total > 0) {
             closest.level = level/total;
+            closest.bedLevel = bed/total;
+            closest.pool = pool/total;
             closest.width = width/total;
             closest.hardness = hardness/total;
             CarveValley(&s,closest,reach);

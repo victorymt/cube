@@ -195,7 +195,9 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
             IncludeHeight(&water, liquid);
             // A submerged abyss is invisible from the surface. Diving requests
             // the player's section and its neighbors through the normal queue.
-            if (liquid - top > WATER_SURFACE_DEPTH) continue;
+            // A falling sheet is visible from the side at its full height.
+            if (s->landform.kind == LANDFORM_RIVER) IncludeHeight(&water,top+1);
+            else if (liquid - top > WATER_SURFACE_DEPTH) continue;
         }
         IncludeHeight(&ground, top);
         if (u && v && u != CHUNK_SIZE-1 && v != CHUNK_SIZE-1) continue;

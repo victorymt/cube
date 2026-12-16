@@ -97,7 +97,16 @@ static bool SampleSite(void *opaque, int x, int z, TerrainMode mode, CgaTerrainS
         site->failed = true;
         return false;
     }
-    *out = (CgaTerrainSample){(int)lroundf(column.terrain.elevation), column.terrain.biome};
+    // Surface houses and courtyards need a dry footprint, including the
+    // apron. Decline a wet sample as an unsuitable site, not a failed job.
+    const SurfaceTerrainSample *terrain = &column.terrain;
+    if (terrain->landform.hasWater || terrain->bathymetry.waterDepth > 0) {
+        if (x || z) return false;
+        // CgaPlanCubeSite still plans buried passages at this root.
+        *out = (CgaTerrainSample){0, BIOME_PLAINS};
+        return true;
+    }
+    *out = (CgaTerrainSample){(int)lroundf(terrain->elevation), terrain->biome};
     return true;
 }
 

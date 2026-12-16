@@ -293,6 +293,33 @@ static void TestGeneratedSpawnClearance(void)
     TerrainCubeContextRelease(context);
 }
 
+static void TestUnobstructedCascade(void)
+{
+    TerrainCubeContext *ctx = SeededContext(TERRAIN_VARIED, DEFAULT_WORLD_SEED);
+    SurfaceAddress lip = {0, SURFACE_FACE_POS_X, 54272, 234670, 0};
+    SurfaceCubeChunkKey key;
+    assert(SurfaceCubeChunkAt(lip, &key));
+    Chunk *chunk = calloc(1, sizeof(*chunk));
+    assert(chunk && TerrainCubeGenerateChunk(ctx,key,chunk));
+    for (int h = 930; h <= 1108; ++h)
+        assert(ChunkGetLocalWaterVolume(chunk,0,h,lip.v % CHUNK_SIZE) == 255);
+    ChunkClearBlockStorage(chunk);
+    *chunk = (Chunk){0};
+    lip.v = 234623;
+    assert(SurfaceCubeChunkAt(lip,&key));
+    assert(TerrainCubeGenerateChunk(ctx,key,chunk));
+    TerrainCubeColumn column;
+    assert(TerrainCubeSampleColumn(ctx,lip,&column));
+    assert(column.terrain.landform.hasWater);
+    int y = (int)floorf(column.terrain.landform.waterLevel);
+    assert(ChunkGetLocalWaterVolume(chunk,0,y,lip.v % CHUNK_SIZE) == 255);
+    for (int i = 1; i <= 8; ++i)
+        assert(ChunkGetLocalBlock(chunk,0,y+i,lip.v % CHUNK_SIZE) == BLOCK_AIR);
+    ChunkClearBlockStorage(chunk);
+    free(chunk);
+    TerrainCubeContextRelease(ctx);
+}
+
 static void TestGeneratedHomeCover(void)
 {
     TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
@@ -2614,6 +2641,7 @@ int main(void)
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
     TestGeneratedSpawnClearance();
+    TestUnobstructedCascade();
     TestGeneratedHomeCover();
     TestEveryMaterializedSectionIsResolved();
     TestSectionMatchesColumnGeneration();
