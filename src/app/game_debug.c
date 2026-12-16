@@ -941,6 +941,25 @@ static GameDebugDispatchResult GameDebugDispatchShipCommand(
     case DEBUG_CONTROL_COMMAND_SHIP_ENTER:
         GameDebugEnterShip(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_SHIP_BRAKE:
+    case DEBUG_CONTROL_COMMAND_SHIP_CRUISE: {
+        bool brake=command==DEBUG_CONTROL_COMMAND_SHIP_BRAKE;
+        bool ok=brake ? ShipBrake() : ShipSetSurfaceCruise(game->debugControl.shipCruise);
+        if (!ok) {
+            GameDebugMarkCommandError(game,"surface_drive_unavailable");
+            DebugControlReply(&game->debugControl,
+                              "DEBUG_CONTROL ship %s error reason=surface_drive_unavailable\n",
+                              brake ? "brake" : "cruise");
+        } else if (brake) {
+            game->scriptedShipInputFrames=0;
+            game->scriptedShipInputFrameCarry=0;
+            DebugControlReply(&game->debugControl,"DEBUG_CONTROL ship brake ok\n");
+        } else {
+            DebugControlReply(&game->debugControl,"DEBUG_CONTROL ship cruise ok speed=%.3f\n",
+                              game->debugControl.shipCruise);
+        }
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_SHIP_INPUT:
         GameDebugApplyShipInput(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
@@ -1624,6 +1643,20 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         }
     }
 
+    if (phase == GAME_DEBUG_DSL_TAIL && strncmp(name,"ship.",5)==0) {
+        const char *field=name+5;
+        if (!strcmp(field,"speed")) return GameDebugDslNumber(outValue,ShipRelativeSpeed());
+        if (!strcmp(field,"target_speed")) return GameDebugDslNumber(outValue,ShipTargetSpeed());
+        if (!strcmp(field,"braking_distance")) return GameDebugDslNumber(outValue,ShipTargetBrakingDistance());
+        if (!strcmp(field,"travelled")) return GameDebugDslNumber(outValue,ShipSurfaceDistance());
+        if (!strcmp(field,"contact")) return GameDebugDslBool(outValue,ShipHullContact());
+        if (!strcmp(field,"contacts")) return GameDebugDslNumber(outValue,ShipSurfaceContacts());
+        if (!strcmp(field,"waits")) return GameDebugDslNumber(outValue,ShipSurfaceWaits());
+        if (!strcmp(field,"waiting")) return GameDebugDslBool(outValue,ShipWaitingForTerrain());
+        if (!strcmp(field,"braking")) return GameDebugDslBool(outValue,ShipSurfaceBraking());
+        if (!strcmp(field,"fuel")) return GameDebugDslNumber(outValue,ShipGetFuel());
+        if (!strcmp(field,"input_frames")) return GameDebugDslNumber(outValue,game->scriptedShipInputFrames);
+    }
     if (phase == GAME_DEBUG_DSL_TAIL && strcmp(name, "ship.driving") == 0) {
         return GameDebugDslBool(outValue, ShipIsDriving());
     }

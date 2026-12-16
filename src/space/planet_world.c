@@ -1,6 +1,7 @@
 #include "space/space_internal.h"
 
 #include "core/simulation_time.h"
+#include "space/space_units.h"
 
 static Vector3 PlanetReturnPosition(Vector3 center, float parkingRadius,
                                     Vector3 outward)
@@ -79,7 +80,8 @@ bool HomeWorldLaunchTarget(const SpaceTravelPose *surfacePose,
     *outSpacePose = *surfacePose;
     outSpacePose->position = Vector3Subtract(
         homeCenter, Vector3Scale(forward, parkingRadius));
-    outSpacePose->velocity = Vector3Add(surfacePose->velocity,
+    float unit = (float)SpaceUnitsKilometersPerSecondToGameVelocity(.001);
+    outSpacePose->velocity = Vector3Add(Vector3Scale(surfacePose->velocity, unit),
                                         orbitalVelocity);
     return true;
 }

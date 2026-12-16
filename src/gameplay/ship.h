@@ -90,6 +90,15 @@ void ShipTrackParkedAt(int x, int y, int z);
 void ShipForgetParkedAt(int x, int y, int z);
 bool ShipLocatorTargetAt(Vector3 observer, ShipLocatorTarget *out);
 void ShipToggleCruise(void);
+bool ShipSetSurfaceCruise(float metresPerSecond);
+bool ShipBrake(void);
+bool ShipSurfaceBraking(void);
+bool ShipWaitingForTerrain(void);
+bool ShipHullContact(void);
+float ShipSurfaceDistance(void);
+unsigned ShipSurfaceContacts(void);
+unsigned ShipSurfaceWaits(void);
+void ShipChangeFlightFrame(void);
 void ShipUpdate(ActorBody *player, float dt);
 void ShipUpdateWithInput(ActorBody *player, float dt,
                          const ShipControlInput *input);

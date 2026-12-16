@@ -19,6 +19,8 @@ Natural coastal rocks and `render rock lod final` share two indexed meshes outsi
 
 Ship collision sweeps all candidate cells between consecutive poses. A stationary chunk benchmark excludes this work. Use the [pier](visual/planet-hull.dsl) and [rock vault](visual/planet-vault.dsl) replays when checking a change to flight collision.
 
+Use the [return flight](visual/planet-cruise.dsl) to compare moving and stationary views. Check `ship.waits` and `ship.contacts` before attributing a short route to rendering. Low missing counts alone cannot establish that adjacent meshes meet.
+
 The [maintenance convoy](visual/planet-convoy.dsl) shares a model across all three ships. Visible submissions contribute to solid scene counts. The chunk benchmark omits this traffic and the static monument geometry.
 
 Fixed diagnostic views and `timed` use separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).

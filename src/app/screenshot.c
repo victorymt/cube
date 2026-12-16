@@ -228,7 +228,7 @@ static bool ScreenshotWriteDebugFields(
 {
 #define REPORT_LINE(...) do { if (fprintf(file, __VA_ARGS__) < 0) return false; } while (0)
     REPORT_LINE("format=voxelcraft-screenshot-debug\n");
-    REPORT_LINE("format.version=18\n");
+    REPORT_LINE("format.version=19\n");
     REPORT_LINE("image.path=%s\n", imagePath);
     REPORT_LINE("capture.unix_time=%lld\n", (long long)timestamp);
     REPORT_LINE("capture.local_time=%04d-%02d-%02dT%02d:%02d:%02d\n",
@@ -261,6 +261,16 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("player.on_ground=%s\n", ScreenshotBool(info->player.onGround));
     REPORT_LINE("player.floating=%s\n", ScreenshotBool(info->player.floating));
     REPORT_LINE("player.driving=%s\n", ScreenshotBool(info->player.driving));
+    REPORT_LINE("ship.speed=%.6f\n", info->player.flightSpeed);
+    REPORT_LINE("ship.target_speed=%.6f\n", info->player.targetSpeed);
+    REPORT_LINE("ship.braking_distance=%.6f\n", info->player.stoppingDistance);
+    REPORT_LINE("ship.travelled=%.6f\n", info->player.travelled);
+    REPORT_LINE("ship.braking=%s\n", ScreenshotBool(info->player.braking));
+    REPORT_LINE("ship.contact=%s\n", ScreenshotBool(info->player.hullContact));
+    REPORT_LINE("ship.waiting=%s\n", ScreenshotBool(info->player.waiting));
+    REPORT_LINE("ship.contacts=%u\n", info->player.contacts);
+    REPORT_LINE("ship.waits=%u\n", info->player.waits);
+    REPORT_LINE("ship.fuel=%.6f\n", info->player.fuel);
 
     REPORT_LINE("camera.position=%.6f,%.6f,%.6f\n",
                 info->camera.position.x, info->camera.position.y,

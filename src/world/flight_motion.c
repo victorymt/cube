@@ -159,7 +159,7 @@ static bool Geographic(const ActorBody *body, SurfacePose *pose)
 }
 
 static FlightContact MoveSegment(SurfacePose *pose, const ActorCollider *hull,
-                                 Vector3 delta)
+                                 Vector3 delta, double *distance)
 {
     FlightSweep s={.world=WorldCurrentSurfaceContract(),.bottom=SurfacePoseAltitude(pose),
                    .height=hull->height,.radius=hull->radius,.delta=delta,.fraction=1};
@@ -177,11 +177,16 @@ static FlightContact MoveSegment(SurfacePose *pose, const ActorCollider *hull,
     }
     if (!SurfacePoseDisplace(pose,delta.x*s.fraction,delta.z*s.fraction,
                              delta.y*s.fraction,pose)) return FLIGHT_INVALID;
+    *distance+=Vector3Length(delta)*s.fraction;
     return s.contact;
 }
 
-FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector3 delta)
+FlightContact WorldFlightTravel(ActorBody *body, const ActorCollider *hull, Vector3 delta,
+                                double *travelled)
 {
+    if (!travelled) return FLIGHT_INVALID;
+    *travelled=0;
+    double distance=0;
     double length=Vector3Length(delta);
     SurfacePose pose;
     if (!body || !hull || !WorldFlightActive() || !isfinite(length) || length>2048 ||
@@ -193,7 +198,7 @@ FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector
     Vector3 step=Vector3Scale(delta,1.0f/count);
     FlightContact contact=FLIGHT_CLEAR;
     for (int i=0; i<count && contact==FLIGHT_CLEAR; ++i)
-        contact=MoveSegment(&pose,hull,step);
+        contact=MoveSegment(&pose,hull,step,&distance);
     if (contact==FLIGHT_INVALID || length==0) return contact;
 
     // The old north vector was parallel transported by SurfacePoseDisplace.
@@ -212,8 +217,15 @@ FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector
     result.velocity.z=body->velocity.z*c-body->velocity.x*s;
     if (contact!=FLIGHT_CLEAR) result.velocity=Vector3Zero();
     result.onGround=contact==FLIGHT_SOLID && delta.y<0;
+    *travelled=distance;
     *body=result;
     return contact;
+}
+
+FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector3 delta)
+{
+    double travelled;
+    return WorldFlightTravel(body,hull,delta,&travelled);
 }
 
 FlightContact WorldFlightClearance(const ActorBody *body, const ActorCollider *hull)

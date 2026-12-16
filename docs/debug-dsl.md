@@ -780,6 +780,11 @@ Runtime values are sampled when an expression is evaluated:
 | `flora.near_nearest_wind_response` | number | Wind response of the nearest structure |
 | `ship.driving` | bool | Player is driving a ship |
 | `ship.mode` | string | Current ship drive mode |
+| `ship.speed`, `ship.target_speed` | number | Relative speed and forward cruise setting after the altitude limit, in m/s on spherical Homeworld |
+| `ship.braking_distance`, `ship.travelled` | number | Predicted stop distance and actual surface flight path in metres |
+| `ship.braking`, `ship.contact`, `ship.waiting` | bool | Active brake, hull stopped against a solid, or waiting for terrain. A successful move clears contact and waiting. |
+| `ship.contacts`, `ship.waits` | number | Separate solid stops and terrain waits since boarding, including events between screenshots |
+| `ship.fuel`, `ship.input_frames` | number | Fuel remaining and outstanding 60 Hz input frames |
 | `render.pick.active` | bool | Whether `render pick` has completed in this process |
 | `render.pick.hit` | bool | Whether the latest screen-space pick hit a block |
 | `render.pick.screen` | vec3 | Screen X/Y used by the latest pick; Z is zero |
@@ -1196,7 +1201,7 @@ creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
 the command reports `reason=save_failed` and stops the current DSL block.
-Capture report format version 18 adds `render.coverage.landscape_shadows`, `landscape_triangles` and `landscape_monuments`. Version 17 added `render.coverage.live_pending`. Version 16 added `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
+Capture report format version 19 adds the ship speed, setpoint, braking distance, travelled distance, fuel, three flight flags and the contact and wait counts. Version 18 added `render.coverage.landscape_shadows`, `landscape_triangles` and `landscape_monuments`. Version 17 added `render.coverage.live_pending`. Version 16 added `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
 
@@ -2050,10 +2055,14 @@ geology stop ${vent}
 ```text
 ship begin
 ship enter
+ship cruise METRES_PER_SECOND
+ship brake
 ship input FORWARD STRAFE VERTICAL FRAMES
 ship exhaust DEMAND
 ship dust
 ```
+
+On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
 
 Ship input components are in `[-1,1]` for 1-600 frames; exhaust demand is
 0-1. `ship begin` starts a debug flight, while `ship enter` enters a local

@@ -279,9 +279,41 @@ static void DrawShipHeadingTape(Rectangle tape, float heading, Color accent)
                (int)tape.y + 9, 15, accent);
 }
 
+static void DrawSurfaceInstruments(const ShipHudState *hud)
+{
+    const Color pale={206,230,234,255}, amber={255,193,97,255}, cyan={114,232,222,255};
+    int w=310, x=GetScreenWidth()-w-14, y=14;
+    Rectangle panel={x,y,w,183};
+    bool alert=ShipWaitingForTerrain() || ShipHullContact();
+    const char *mode=ShipWaitingForTerrain() ? "TERRAIN PENDING" :
+                     ShipHullContact() ? "CONTACT" : ShipSurfaceBraking() ? "BRAKING" :
+                     hud->cruising ? "CRUISE" : ShipFlightAssistEnabled() ? "ASSIST" : "MANEUVER";
+    DrawRectangleRounded(panel,.045f,5,(Color){8,20,26,200});
+    DrawRectangleRoundedLinesEx(panel,.045f,5,1.0f,Fade(pale,.32f));
+    Color accent=alert || ShipSurfaceBraking() ? amber : cyan;
+    DrawShipHudLamp(x+17,y+17,accent,mode);
+    UiDrawText(TextFormat("FUEL %3.0f%%",ShipGetFuel()),x+219,y+10,14,
+               ShipGetFuel()<20 ? amber : pale);
+    DrawLine(x+12,y+32,x+w-12,y+32,Fade(pale,.26f));
+    UiDrawText("SPEED   M/S",x+13,y+41,13,Fade(pale,.8f));
+    UiDrawText("ALT   M ASL",x+166,y+41,13,Fade(pale,.8f));
+    UiDrawText(TextFormat(hud->speed<10 ? "%.1f" : "%.0f",hud->speed),
+               x+12,y+54,30,accent);
+    UiDrawText(TextFormat("%.0f",hud->altitude),x+165,y+54,30,WHITE);
+    UiDrawText(TextFormat("SET %4.0f M/S",hud->targetSpeed),x+13,y+91,14,pale);
+    UiDrawText(TextFormat("V/S %+5.1f M/S",hud->climb),x+166,y+91,14,pale);
+    UiDrawText(TextFormat("STOP %.0f M",hud->brakingDistance),x+13,y+112,14,amber);
+    UiDrawText(TextFormat("TRIP %.2f KM",ShipSurfaceDistance()/1000),x+166,y+112,14,pale);
+    DrawShipHeadingTape((Rectangle){x+14,y+133,w-28,43},hud->heading,accent);
+}
+
 void DrawShipHud(const ShipHudState *hud)
 {
     if (!hud) return;
+    if (hud->surfaceFlight) {
+        DrawSurfaceInstruments(hud);
+        return;
+    }
     int sw = GetScreenWidth();
     float panelWidth = fminf(500.0f, (float)sw - 24.0f);
     Rectangle panel = {

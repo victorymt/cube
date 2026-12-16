@@ -7,6 +7,7 @@
 #include "space/space_state.h"
 #include "space/space_units.h"
 #include "world/world_environment.h"
+#include "world/flight_motion.h"
 #include "world/world_state.h"
 
 #include "raymath.h"
@@ -36,6 +37,14 @@ float GameBuildShipHud(GameRuntime *game, ShipHudState *shipHud,
     if (!ShipIsDriving()) return shipSpeed;
 
     shipHud->cruising = ShipIsCruising();
+    if (WorldFlightActive()) {
+        shipHud->surfaceFlight=true;
+        shipHud->nearPlanet=true;
+        shipHud->altitude=game->player.position.y-HOME_SEA_LEVEL;
+        shipHud->climb=game->player.velocity.y;
+        shipHud->heading=HudHeadingFromYaw(game->player.yaw);
+        return shipSpeed;
+    }
     Vector3 gravityDir = Vector3Zero();
     float surfaceDist = 0.0f;
     if (PlanetWorldIsActive()) {

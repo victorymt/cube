@@ -2459,6 +2459,11 @@ static void TestWorldTransitionContracts(void)
     assert(isfinite(homeSpace.position.x));
     assert(isfinite(homeSpace.position.y));
     assert(isfinite(homeSpace.position.z));
+    SpaceTravelPose fast=homeSurface, launch;
+    fast.velocity.y+=3200;
+    assert(HomeWorldLaunchTarget(&fast,&launch));
+    assert(fabs(launch.velocity.y-homeSpace.velocity.y-
+                SpaceUnitsKilometersPerSecondToGameVelocity(3.2))<2e-5);
 
     HomeWorldLeaveSurface(homeSurface.position);
     assert(!HomeWorldSurfaceIsActive());

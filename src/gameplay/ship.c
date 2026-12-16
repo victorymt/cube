@@ -790,10 +790,9 @@ static void ShipBeginFlight(ActorBody *player)
     player->velocity = Vector3Zero();
     player->floating = true;
     shipRuntime.driving = true;
-    shipRuntime.driveMode = SHIP_DRIVE_MANEUVER;
-    shipRuntime.cruiseSetSpeed = 0.0f;
-    shipRuntime.relativeSpeed = 0.0f;
-    shipRuntime.gravityPrimary = (SpaceGravitySample){ 0 };
+    shipRuntime.travelled = 0;
+    shipRuntime.waits = shipRuntime.contacts = 0;
+    ShipChangeFlightFrame();
     ClearNavigationTarget();
     ShipResetVisualEffects();
     GameNoticePost("Ship: inertial flight. F toggles braking assist; E exits.");
@@ -1041,6 +1040,11 @@ void ShipToggleCruise(void)
         return;
     }
     ClearOrbitState();
+    if (WorldFlightActive()) {
+        ShipSetSurfaceCruise(150);
+        GameNoticePost("Cruise 150 m/s. W/S set speed. Left Shift brakes.");
+        return;
+    }
     shipRuntime.driveMode = SHIP_DRIVE_MANUAL_CRUISE;
     shipRuntime.cruiseSetSpeed = fmaxf(shipRuntime.cruiseSetSpeed,
                            SHIP_MANUAL_CRUISE_INITIAL_SPEED);
@@ -1117,12 +1121,13 @@ static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
     if (!scripted && IsKeyPressed(KEY_X)) {
         if (ShipDriveIsGuided()) {
             GameNoticePost("Navigation active. Press G to cancel it.");
-        } else if (surfaceActive) {
+        } else if (surfaceActive && !WorldFlightActive()) {
             GameNoticePost("Launch into space before engaging cruise.");
         } else {
             ShipToggleCruise();
         }
     }
+    if (!scripted && IsKeyPressed(KEY_LEFT_SHIFT)) ShipBrake();
     if (!scripted && IsKeyPressed(KEY_R)) ShipRefuel();
     if (!scripted && IsKeyPressed(KEY_F) && !ShipDriveIsGuided()) {
         shipRuntime.flightAssist = !shipRuntime.flightAssist;
@@ -1230,21 +1235,6 @@ static void ShipMoveForFrame(ActorBody *player, float dt,
         return;
     }
 
-    if (WorldFlightActive()) {
-        if (Vector3LengthSqr(delta)==0) return;
-        const ActorCollider hull = { .radius=2.2f, .height=1.8f };
-        FlightContact contact=WorldFlightMove(player,&hull,delta);
-        if (contact!=FLIGHT_CLEAR) {
-            player->velocity=Vector3Zero();
-            shipRuntime.relativeSpeed=0;
-            if (contact!=FLIGHT_PENDING) {
-                shipRuntime.cruiseSetSpeed=0;
-                shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;
-            }
-        }
-        return;
-    }
-
     float total = Vector3Length(delta);
     if (total <= 0.001f) return;
     Vector3 direction = Vector3Scale(delta, 1.0f / total);
@@ -1341,7 +1331,8 @@ static ShipFrameState ShipPrepareFrameState(
     }
     frame.translationInput =
         Vector3LengthSqr(frame.acceleration) > 0.0f;
-    if (frame.translationInput) {
+    if (frame.translationInput && (!WorldFlightActive() ||
+        Vector3LengthSqr(frame.acceleration)>1)) {
         frame.acceleration = Vector3Normalize(frame.acceleration);
     }
     if (frame.translationInput && shipRuntime.driveMode == SHIP_DRIVE_ORBIT) {
@@ -1609,16 +1600,28 @@ void ShipUpdateWithInput(ActorBody *player, float dt,
     if (dt > 0.25f) dt = 0.25f;
 
     ShipFrameState frame = ShipPrepareFrameState(player, input);
-    ShipUpdateManualCruiseSetSpeed(&frame, dt);
+    bool planetary=WorldFlightActive();
+    if (planetary && shipRuntime.driveMode==SHIP_DRIVE_MANUAL_CRUISE) {
+        ShipAdjustSurfaceCruise(player,frame.control.forward,dt);
+    } else ShipUpdateManualCruiseSetSpeed(&frame, dt);
     bool propulsionRequested = frame.translationInput ||
         (shipRuntime.driveMode == SHIP_DRIVE_MANUAL_CRUISE &&
          fabsf(shipRuntime.cruiseSetSpeed) > 0.001f) ||
         ShipDriveIsGuided();
-    if (!ShipConsumeFrameFuel(player, dt, propulsionRequested)) {
+    if (!ShipConsumeFrameFuel(player, dt, propulsionRequested && !shipRuntime.braking)) {
+        if (planetary) ShipBrake();
         frame.translationInput = false;
         frame.acceleration = Vector3Zero();
     }
 
+    if (planetary) {
+        float density=ShipAtmosphereDensityAt(player->position);
+        ShipFlySurface(player,dt,density,frame.forward,frame.acceleration,
+                       frame.control.strafe,frame.control.vertical);
+        ShipUpdateFrameEffects(player,dt,true,false,frame.control.forward,
+                               frame.control.vertical,density);
+        return;
+    }
     ShipApplyFrameGravity(player, dt, &frame);
     bool positionControlledByDrive =
         ShipUpdateDriveForFrame(player, dt, &frame);

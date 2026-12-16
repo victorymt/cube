@@ -124,7 +124,17 @@ void GameCaptureScreenshot(GameRuntime *game,
                 .pitch = game->player.pitch,
                 .onGround = game->player.onGround,
                 .floating = game->player.floating,
-                .driving = ShipIsDriving()
+                .driving = ShipIsDriving(),
+                .flightSpeed = ShipRelativeSpeed(),
+                .targetSpeed = ShipTargetSpeed(),
+                .stoppingDistance = ShipTargetBrakingDistance(),
+                .travelled = ShipSurfaceDistance(),
+                .braking = ShipSurfaceBraking(),
+                .hullContact = ShipHullContact(),
+                .waiting = ShipWaitingForTerrain(),
+                .contacts = ShipSurfaceContacts(),
+                .waits = ShipSurfaceWaits(),
+                .fuel = ShipGetFuel()
             },
             .camera = {
                 .position = ScreenshotVector(game->camera.position),

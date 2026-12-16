@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "42b9ec90aa5158413a88f39cb168a0a4f0b7218d",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "42b9ec90aa5158413a88f39cb168a0a4f0b7218d",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -462,7 +462,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "6a473d92f04774d47670c87fdaa42a0d522e6e71",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -499,7 +499,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "6a473d92f04774d47670c87fdaa42a0d522e6e71",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -552,7 +552,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "6a473d92f04774d47670c87fdaa42a0d522e6e71",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -855,7 +855,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "42b9ec90aa5158413a88f39cb168a0a4f0b7218d",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },
@@ -1425,7 +1425,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "42b9ec90aa5158413a88f39cb168a0a4f0b7218d",
+        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
         "date": "2026-12-16"
       }
     },

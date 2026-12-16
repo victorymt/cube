@@ -2,6 +2,7 @@
 #define VOXELCRAFT_SHIP_INTERNAL_H
 
 #include "gameplay/ship.h"
+#include "world/actor_motion.h"
 #include "space/space_types.h"
 
 #include <stdbool.h>
@@ -40,6 +41,9 @@ typedef struct ShipRuntime {
     bool driving;
     ShipDriveMode driveMode;
     bool flightAssist;
+    bool braking, hullContact, awaitingTerrain;
+    unsigned contacts, waits;
+    double travelled;
     float fuel;
     NavigationTarget navigationTarget;
     ShipOrbitState orbitState;
@@ -56,5 +60,9 @@ typedef struct ShipRuntime {
 extern ShipRuntime shipRuntime;
 
 void ShipRuntimeReset(void);
+extern const ActorCollider ShipHull;
+void ShipAdjustSurfaceCruise(const ActorBody *body, float input, float dt);
+void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
+                    Vector3 thrust, float strafe, float lift);
 
 #endif

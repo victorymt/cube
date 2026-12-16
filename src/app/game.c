@@ -654,6 +654,9 @@ void GameUpdatePlayerMotion(GameRuntime *game, float dt, double simulationTime,
             PlayerApplyActorBody(&game->player, &ship);
         }
         if (GameWorldTransitionTryLaunch(&game->player)) {
+            ShipChangeFlightFrame();
+            game->scriptedShipInputFrames = 0;
+            game->scriptedShipInputFrameCarry = 0;
             game->wasInSpace = true;
         }
     } else if (!game->perfMode && !inputBlocked) {

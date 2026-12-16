@@ -62,10 +62,14 @@ Place a spaceship and right-click to board. Climb to the launch altitude shown b
 | Input | Action |
 | --- | --- |
 | `WASD`, mouse, `Space` / `Left Ctrl` | Apply thrust, steer, rise or descend. |
-| `F`, `X` | Toggle flight assist during manual flight, toggle cruise in space. |
+| `F`, `X` | Toggle braking assist in manual flight, toggle cruise. On spherical Homeworld, cruise starts at 150 m/s. |
+| `W` / `S` in cruise | Raise or lower the speed setting. At zero, use `Space` / `Left Ctrl` for a vertical climb or descent. |
+| `Left Shift` on spherical Homeworld | Cancel cruise and brake to rest. The panel shows stopping distance in metres and trip length in kilometres. |
 | `Q`, `G` | Lock a planet, start or cancel navigation. |
 | `R`, `E` | Refuel, exit the ship or accept a landing prompt. |
 | `L`, `O` | Toggle the ship locator or nearby orbital paths. The locator shows the last parked location for a ship in another world. |
+
+On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it grows to 3,200 m/s. At 150 m/s allow about 234 m to stop. Cruise follows your view. Leave room for the wings when you approach a pier. At 400 km the game switches to star system coordinates and cancels cruise.
 
 ## Saves
 

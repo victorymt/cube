@@ -145,8 +145,15 @@ static DebugControlCommand DebugControlParseShip(DebugControl *control,
         return DEBUG_CONTROL_COMMAND_SHIP_DUST;
     }
 
+    if (strcmp(line, "ship brake") == 0) return DEBUG_CONTROL_COMMAND_SHIP_BRAKE;
     float exhaustDemand = 0.0f;
     char trailing = '\0';
+    float speed;
+    if (sscanf(line,"ship cruise %f %c",&speed,&trailing)==1 &&
+        isfinite(speed) && speed>=0 && speed<=3200) {
+        control->shipCruise=speed;
+        return DEBUG_CONTROL_COMMAND_SHIP_CRUISE;
+    }
     if (sscanf(line, "ship exhaust %f %c", &exhaustDemand, &trailing) == 1 &&
         isfinite(exhaustDemand) && exhaustDemand >= 0.0f &&
         exhaustDemand <= 1.0f) {

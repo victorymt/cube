@@ -208,6 +208,7 @@ static bool LandingTransitionCommit(LandingTransition *transition, Player *playe
         return false;
     }
 
+    ShipChangeFlightFrame();
     transition->committed = true;
     transition->atmosphereStart = player->position;
     transition->landingPosition = landingPosition;

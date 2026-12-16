@@ -47,6 +47,9 @@ typedef struct ScreenshotPlayerDebugInfo {
     bool onGround;
     bool floating;
     bool driving;
+    float flightSpeed, targetSpeed, stoppingDistance, travelled, fuel;
+    bool braking, hullContact, waiting;
+    unsigned contacts, waits;
 } ScreenshotPlayerDebugInfo;
 
 typedef struct ScreenshotCameraDebugInfo {

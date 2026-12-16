@@ -60,6 +60,8 @@ typedef struct WaterRenderDebugInfo {
 typedef WaterRenderDebugInfo WorldWaterRenderDebugInfo;
 
 typedef struct ShipHudState {
+    bool surfaceFlight;
+    float climb;
     float speed;
     float targetSpeed;
     float closingSpeed;

@@ -407,7 +407,12 @@ static void TestDebugReport(void)
 
     char contents[65536];
     assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
-    assert(strstr(contents, "format.version=18\n"));
+    assert(strstr(contents, "format.version=19\n"));
+    assert(strstr(contents, "ship.travelled=0.000000\n"));
+    assert(strstr(contents, "ship.contact=false\n"));
+    assert(strstr(contents, "ship.waiting=false\n"));
+    assert(strstr(contents, "ship.contacts=0\n"));
+    assert(strstr(contents, "ship.waits=0\n"));
     assert(strstr(contents, "render.coverage.landscape_shadows=0\n"));
     assert(strstr(contents, "render.coverage.landscape_triangles=0\n"));
     assert(strstr(contents, "render.coverage.landscape_monuments=0\n"));

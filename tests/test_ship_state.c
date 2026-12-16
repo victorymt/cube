@@ -38,13 +38,19 @@ static void ResetTestWorld(void)
 
 bool PlanetWorldIsActive(void) { return false; }
 bool HomeWorldSurfaceIsActive(void) { return true; }
-bool WorldIsSurfaceActive(void) { return false; }
-bool WorldFlightActive(void) { return false; }
-FlightContact WorldFlightMove(ActorBody *body, const ActorCollider *hull, Vector3 delta)
+static bool surfaceFlight;
+static FlightContact simulatedContact=FLIGHT_CLEAR;
+bool WorldIsSurfaceActive(void) { return surfaceFlight; }
+bool WorldFlightActive(void) { return surfaceFlight; }
+FlightContact WorldFlightTravel(ActorBody *body, const ActorCollider *hull, Vector3 delta,
+                                double *travelled)
 {
-    (void)body; (void)hull; (void)delta;
-    assert(0 && "stellar flight used the surface solver");
-    return FLIGHT_INVALID;
+    assert(surfaceFlight && hull->radius>=2 && hull->height>=1.75f);
+    if (simulatedContact==FLIGHT_CLEAR) {
+        body->position=Vector3Add(body->position,delta);
+        *travelled=Vector3Length(delta);
+    } else *travelled=0;
+    return simulatedContact;
 }
 WorldDimension WorldCurrentDimension(void) { return testWorldDimension; }
 bool WorldIsSpaceActive(void) { return testWorldSpaceActive; }
@@ -656,10 +662,83 @@ static void TestFlightAtmosphereFollowsAltitude(void)
     ShipReset();
 }
 
+static void TestPlanetaryCruise(void)
+{
+    ResetTestWorld();
+    ShipReset();
+    surfaceFlight=true;
+    ActorBody body={.position={0,1200,0}};
+    ShipControlInput neutral={0};
+    const float dt=1.0f/60;
+    assert(!ShipSetSurfaceCruise(150));
+    assert(ShipBeginDebugFlight(&body));
+    assert(!ShipSetSurfaceCruise(NAN) && !ShipSetSurfaceCruise(3201));
+    ShipUpdateWithInput(&body,dt,&(ShipControlInput){.forward=.1f});
+    assert(body.velocity.z>0 && body.velocity.z<.06f);
+    ShipToggleCruise();
+    for (int i=0; i<500; ++i) ShipUpdateWithInput(&body,dt,&neutral);
+    assert(fabs(ShipRelativeSpeed()-150)<.01 && ShipIsCruising());
+    assert(ShipSurfaceDistance()>900 && ShipSurfaceDistance()<1100);
+    float before=ShipSurfaceDistance(), prediction=ShipTargetBrakingDistance();
+    assert(ShipBrake() && ShipSurfaceBraking());
+    for (int i=0; i<300; ++i) ShipUpdateWithInput(&body,dt,&neutral);
+    assert(!ShipSurfaceBraking() && ShipRelativeSpeed()==0 && !ShipIsCruising());
+    assert(fabs(ShipSurfaceDistance()-before-prediction)<2);
+    assert(ShipSetSurfaceCruise(3000));
+    for (int i=0; i<420; ++i) ShipUpdateWithInput(&body,dt,&neutral);
+    assert(fabs(ShipRelativeSpeed()-280)<.01);
+    simulatedContact=FLIGHT_PENDING;
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(ShipRelativeSpeed()==0 && ShipWaitingForTerrain() && ShipIsCruising());
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(ShipSurfaceWaits()==1);
+    simulatedContact=FLIGHT_CLEAR;
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(ShipRelativeSpeed()>0 && !ShipWaitingForTerrain());
+    simulatedContact=FLIGHT_SOLID;
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(ShipRelativeSpeed()==0 && !ShipIsCruising() && ShipHullContact());
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(ShipHullContact() && ShipSurfaceContacts()==1);
+    simulatedContact=FLIGHT_CLEAR;
+    assert(ShipSetSurfaceCruise(0));
+    Vector3 origin=body.position;
+    for (int i=0; i<9600; ++i)
+        ShipUpdateWithInput(&body,dt,&(ShipControlInput){.vertical=1});
+    assert(body.position.z==origin.z && body.position.x==origin.x);
+    assert(body.position.y>180000 && body.velocity.y>3000);
+    prediction=ShipTargetBrakingDistance();
+    before=ShipSurfaceDistance();
+    assert(ShipBrake());
+    for (int i=0; i<900; ++i) ShipUpdateWithInput(&body,dt,&neutral);
+    assert(!ShipSurfaceBraking() && ShipRelativeSpeed()==0);
+    assert(fabs(ShipSurfaceDistance()-before-prediction)<60);
+    assert(!ShipHullContact() && ShipSurfaceContacts()==1 && ShipSurfaceWaits()==1);
+    assert(ShipSetSurfaceCruise(0));
+    for (int i=0; i<15000 && body.position.y>10000; ++i)
+        ShipUpdateWithInput(&body,dt,&(ShipControlInput){.vertical=-1});
+    assert(body.position.y<10000 && fabs(body.velocity.y+280)<.01);
+    float fuel=ShipGetFuel();
+    assert(fuel>0);
+    ShipChangeFlightFrame();
+    assert(ShipIsDriving() && !ShipIsCruising() && !ShipSurfaceBraking());
+    assert(ShipTargetSpeed()==0 && ShipRelativeSpeed()==0 && ShipGetFuel()==fuel);
+    assert(ShipSetSurfaceCruise(150));
+    ShipConsumeFuel(SHIP_MAX_FUEL);
+    ShipUpdateWithInput(&body,dt,&(ShipControlInput){.vertical=1});
+    assert(body.velocity.y>-280 && ShipSurfaceBraking());
+    for (int i=0; i<600; ++i) ShipUpdateWithInput(&body,dt,&neutral);
+    ShipUpdateWithInput(&body,dt,&neutral);
+    assert(!ShipIsCruising() && ShipRelativeSpeed()==0);
+    surfaceFlight=false;
+    ShipReset();
+}
+
 int main(void)
 {
     TestFuelConsumptionContract();
     TestScriptedFlightUpdateContract();
+    TestPlanetaryCruise();
     TestFlightAtmosphereFollowsAltitude();
     TestLoadIsAtomicAndResetsRuntimeState();
     TestParkedShipLayoutAndInteraction();
