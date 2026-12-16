@@ -13,6 +13,7 @@ def captures(directory):
         report = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
         coverage = {k.removeprefix('render.coverage.'): int(v) for k, v in report.items()
                     if k.startswith(('render.coverage.live_', 'render.coverage.far_'))}
+        assert coverage['far_pending'] == 0, path
         assert coverage['far_draws'] > 0 and coverage['far_missing'] == 0, path
         assert coverage['live_requested'] == coverage['live_local'] + coverage['live_backup'] > 0, path
         assert coverage['live_missing'] == coverage['live_duplicates'] == 0, path

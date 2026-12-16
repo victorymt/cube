@@ -7,9 +7,9 @@
 #include <math.h>
 #include <stddef.h>
 
-static uint32_t ShapeSeedMix(uint32_t hash)
+static uint32_t ShapeSeedMix(uint32_t hash, uint32_t seed)
 {
-    uint32_t seed = WorldGetSeed();
+    if (!seed) seed = WorldGetSeed();
     if (seed == DEFAULT_WORLD_SEED) return hash;
     hash ^= seed + 0x9e3779b9u + (hash << 6) + (hash >> 2);
     hash ^= hash >> 16;
@@ -17,10 +17,10 @@ static uint32_t ShapeSeedMix(uint32_t hash)
     return hash ^ (hash >> 13);
 }
 
-static uint32_t ShapeWorldHash3D(int x, int y, int z)
+static uint32_t ShapeWorldHash3D(const HomeTreeShapeSpec *spec, int x, int y, int z)
 {
     SurfaceMapCell cell = SurfaceCanonicalMapCell((float)x, (float)z);
-    return ShapeSeedMix(Hash3D(cell.x, y, cell.z));
+    return ShapeSeedMix(Hash3D(cell.x, y, cell.z), spec->seed);
 }
 
 static void TreeDirection(int direction, int *outX, int *outZ)
@@ -91,7 +91,7 @@ static bool EmitLeafCluster(const HomeTreeShapeSpec *spec,
                 float nz = (float)dz / (float)radiusZ;
                 float distance = nx * nx + ny * ny + nz * nz;
                 if (distance > distanceLimit) continue;
-                uint32_t edgeHash = ShapeWorldHash3D(
+                uint32_t edgeHash = ShapeWorldHash3D(spec,
                     centerX + dx, centerY + dy + (int)(lane % 503u),
                     centerZ + dz);
                 if (distance > 0.72f && edgeHash % 6u == 0u) continue;
@@ -188,7 +188,7 @@ static bool EmitBroadleaf(const HomeTreeShapeSpec *spec,
     int trunkTop = spec->baseY + trunkHeight - 1;
     int baseDirection = (int)((shapeHash >> 9) & 3u);
     for (int branch = 0; branch < branchCount; branch++) {
-        uint32_t branchHash = ShapeWorldHash3D(
+        uint32_t branchHash = ShapeWorldHash3D(spec,
             spec->rootX, 601 + branch * 17, spec->rootZ);
         int startDepth = birch || aspen ? 5 : 3;
         int startY = trunkTop - startDepth +
@@ -256,13 +256,13 @@ static bool EmitConiferWhorl(const HomeTreeShapeSpec *spec,
                              int y, int branchLength, int ringIndex,
                              bool sparse)
 {
-    uint32_t ringHash = ShapeWorldHash3D(
+    uint32_t ringHash = ShapeWorldHash3D(spec,
         spec->rootX, 907 + ringIndex * 23, spec->rootZ);
     int skippedDirection = sparse ? (int)(ringHash & 3u) : -1;
     int baseDirection = (int)((ringHash >> 3) & 3u);
     for (int branch = 0; branch < 4; branch++) {
         if (branch == skippedDirection) continue;
-        uint32_t branchHash = ShapeWorldHash3D(
+        uint32_t branchHash = ShapeWorldHash3D(spec,
             spec->rootX, 991 + ringIndex * 31 + branch * 7,
             spec->rootZ);
         int direction = baseDirection + branch;

@@ -308,6 +308,7 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         RENDER_COVERAGE_NUMBER("far_quality", coverage.farQuality);
         RENDER_COVERAGE_NUMBER("far_patches", coverage.farPatches);
         RENDER_COVERAGE_NUMBER("far_built", coverage.farBuilt);
+        RENDER_COVERAGE_NUMBER("far_pending", coverage.farPending);
         RENDER_COVERAGE_NUMBER("far_faces", coverage.farFaces);
         RENDER_COVERAGE_NUMBER("far_missing", coverage.farMissing);
         RENDER_COVERAGE_NUMBER("far_draws", coverage.farDraws);

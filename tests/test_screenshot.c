@@ -407,7 +407,8 @@ static void TestDebugReport(void)
 
     char contents[65536];
     assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
-    assert(strstr(contents, "format.version=15\n"));
+    assert(strstr(contents, "format.version=16\n"));
+    assert(strstr(contents, "render.coverage.far_pending=0\n"));
     assert(strstr(contents, "render.coastal_rock.visible=0\n"));
     assert(strstr(contents, "render.coastal_rock.site=0,0,0,0\n"));
     assert(strstr(contents, "render.debug_mode=normal\n"));

@@ -228,7 +228,7 @@ static bool ScreenshotWriteDebugFields(
 {
 #define REPORT_LINE(...) do { if (fprintf(file, __VA_ARGS__) < 0) return false; } while (0)
     REPORT_LINE("format=voxelcraft-screenshot-debug\n");
-    REPORT_LINE("format.version=15\n");
+    REPORT_LINE("format.version=16\n");
     REPORT_LINE("image.path=%s\n", imagePath);
     REPORT_LINE("capture.unix_time=%lld\n", (long long)timestamp);
     REPORT_LINE("capture.local_time=%04d-%02d-%02dT%02d:%02d:%02d\n",
@@ -772,6 +772,7 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.far_quality=%" PRIu64 "\n", info->coverage.render.farQuality);
     REPORT_LINE("render.coverage.far_patches=%" PRIu64 "\n", info->coverage.render.farPatches);
     REPORT_LINE("render.coverage.far_built=%" PRIu64 "\n", info->coverage.render.farBuilt);
+    REPORT_LINE("render.coverage.far_pending=%" PRIu64 "\n", info->coverage.render.farPending);
     REPORT_LINE("render.coverage.far_faces=%" PRIu64 "\n", info->coverage.render.farFaces);
     REPORT_LINE("render.coverage.far_missing=%" PRIu64 "\n", info->coverage.render.farMissing);
     REPORT_LINE("render.coverage.far_draws=%" PRIu64 "\n", info->coverage.render.farDraws);

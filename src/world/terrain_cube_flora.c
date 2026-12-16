@@ -175,6 +175,7 @@ bool TerrainCubeHomeTreeAt(const TerrainCubeContext *context,
     if (!taxonInfo) return false;
     uint32_t shapeHash = CubeFloraHash(root, 1319u, seed);
     HomeTreeShapeSpec spec = {
+        .seed = seed,
         .rootX = root.u,
         .baseY = base,
         .rootZ = root.v,
@@ -352,6 +353,7 @@ bool TerrainCubeGenerateHomeTrees(const TerrainCubeContext *context,
                 const FloraTaxon *taxonInfo = FloraTaxonAt(tree.taxonId);
                 if (!taxonInfo) continue;
                 HomeTreeShapeSpec spec = {
+                    .seed = snapshot->context.seed,
                     .rootX = root.u,
                     .baseY = tree.baseY,
                     .rootZ = root.v,

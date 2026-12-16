@@ -10,8 +10,9 @@
 typedef struct Leaf {
     FarPatch patch;
     uint64_t used;
-    unsigned border;
-    bool visible, built;
+    unsigned border, queuedBorder;
+    bool visible, built, dirty;
+    FarJob *ticket;
     struct Leaf *next;
 } Leaf;
 
@@ -29,7 +30,7 @@ static int range = 160, quality = 2;
 static struct {
     bool valid;
     int count;
-    uint64_t patches, faces, cached;
+    uint64_t patches, faces;
 } selection;
 
 static Slot *At(SurfaceAddress a)
@@ -59,6 +60,7 @@ static void Sweep(bool all)
                 if (slot->leaf == leaf) slot->leaf = NULL;
             }
         *link = leaf->next;
+        FarCancelPatch(&leaf->ticket);
         FarReleasePatch(p);
         free(leaf);
     }
@@ -68,6 +70,7 @@ void ResetSurfaceHorizon(void)
 {
     selection.valid = false;
     Sweep(true);
+    FarStopWorkers();
 }
 
 int SurfaceHorizonRange(void) { return range; }
@@ -114,7 +117,7 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
         leaf->patch.origin = origin;
         leaf->patch.size = size;
         leaf->patch.step = step;
-        if (!FarSamplePatch(&leaf->patch)) { free(leaf); stats->farMissing++; return; }
+        leaf->dirty = true;
         leaf->next = leaves;
         leaves = leaf;
         for (int v = 0; v < size; v += CHUNK_SIZE)
@@ -122,7 +125,6 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
                 At((SurfaceAddress){origin.bodyId,origin.face,origin.u+u,origin.v+v,0})->leaf = leaf;
     }
     leaf->used = frame;
-    stats->farCached += leaf->patch.cached;
     stats->farPatches++;
     stats->farFaces |= 1u << origin.face;
 }
@@ -171,7 +173,6 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
     if (reuse) {
         stats->farPatches = selection.patches;
         stats->farFaces = selection.faces;
-        stats->farCached = selection.cached;
     } else {
         frame++;
         for (int i = 0; i < count; i++) At(live[i].source->surfaceAddress)->exact = frame;
@@ -180,20 +181,48 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
         Sweep(false);
         for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
             unsigned border = Border(&leaf->patch);
-            if (leaf->built && leaf->border == border) continue;
-            leaf->built = FarBuildPatch(&leaf->patch, Lookup);
+            if (leaf->border == border) continue;
+            leaf->dirty = true;
             leaf->border = border;
-            if (leaf->built) stats->farBuilt++;
-            else stats->farMissing++;
         }
         selection.valid = !stats->farMissing;
         selection.count = count;
         selection.patches = stats->farPatches;
         selection.faces = stats->farFaces;
-        selection.cached = stats->farCached;
+    }
+    // Keep the previous model on a border rebuild. Bound CPU staging and
+    // GPU submissions independently, including when the camera stands still.
+    enum { MAX_IN_FLIGHT = 256, UPLOAD_LIMIT = 96 };
+    int active = 0;
+    double start = GetTime();
+    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
+        if (!leaf->ticket) continue;
+        if (stats->farBuilt < UPLOAD_LIMIT && (!stats->farBuilt || GetTime()-start < .002)) {
+            FarStatus status = FarPublishPatch(&leaf->patch, &leaf->ticket,
+                                               leaf->border != leaf->queuedBorder);
+            if (status == FAR_READY) {
+                leaf->dirty = false;
+                leaf->built = true;
+                stats->farBuilt++;
+            } else if (status == FAR_FAILED) stats->farMissing++;
+        }
+        if (leaf->ticket) active++;
+    }
+    // Prioritize the band adjacent to the live window, then the skyline.
+    for (int ring = 0; ring < 2 && active < MAX_IN_FLIGHT; ring++) {
+        for (Leaf *leaf = leaves; leaf && active < MAX_IN_FLIGHT; leaf = leaf->next) {
+            if (!leaf->dirty || leaf->ticket || (leaf->patch.size > 32) != ring) continue;
+            FarStatus status = FarQueuePatch(&leaf->patch, Lookup, &leaf->ticket);
+            if (status == FAR_FAILED) { stats->farMissing++; continue; }
+            leaf->queuedBorder = leaf->border;
+            active++;
+            if (status == FAR_READY) break; // no worker available, bound the fallback
+        }
     }
     for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
         FarPatch *p = &leaf->patch;
+        stats->farPending += leaf->dirty;
+        stats->farCached += p->cached;
         leaf->visible = leaf->built && SphereInFrustum(camera,
             Vector3Transform(p->center, transform), p->radius);
     }

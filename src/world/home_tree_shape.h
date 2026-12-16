@@ -19,6 +19,8 @@ typedef struct HomeTreeShapeSpec {
     BlockType accentBlock;
     /* Optional wood pass. Follow the same joints without expanding foliage. */
     HomeTreeBranchEmitter branch;
+    /* Cube jobs retain the generation seed even while the installed world changes. */
+    uint32_t seed;
 } HomeTreeShapeSpec;
 
 typedef struct HomeTreeShapeBounds {

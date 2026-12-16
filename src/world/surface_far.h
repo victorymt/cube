@@ -16,13 +16,19 @@ typedef struct FarPatch {
     FarCell cells[16 * 16];
     Vector3 center;
     float radius;
-    bool solid, wet, cached;
+    bool solid, wet, cached, sampled;
     Model terrain, water;
 } FarPatch;
 
+// Only the renderer owns GPU models. A ticket carries private samples,
+// neighbor resolutions and a retained terrain snapshot across the worker boundary.
+typedef struct FarJob FarJob;
 typedef const FarPatch *(*FarLookup)(SurfaceAddress address);
-bool FarSamplePatch(FarPatch *patch);
-bool FarBuildPatch(FarPatch *patch, FarLookup lookup);
+typedef enum FarStatus { FAR_PENDING, FAR_READY, FAR_FAILED } FarStatus;
+FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket);
+FarStatus FarPublishPatch(FarPatch *patch, FarJob **ticket, bool borderChanged);
+void FarCancelPatch(FarJob **ticket);
+void FarStopWorkers(void);
 void FarReleasePatch(FarPatch *patch);
 SurfaceAddress FarAcross(SurfaceAddress cell, int side);
 Vector3 FarPoint(SurfaceFace face, float u, float v, float height);

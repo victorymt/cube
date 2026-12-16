@@ -6,6 +6,7 @@
 #include "world/terrain_cube_flora.h"
 #include "world/world_surface_snapshot.h"
 #include <fcntl.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -63,35 +64,34 @@ static uint32_t Hash(const void *data, size_t n)
     return h;
 }
 
-static int CacheFile(void)
+static int cacheFile = -1;
+static pthread_once_t cacheOnce = PTHREAD_ONCE_INIT;
+
+static void OpenCache(void)
 {
-    static int fd = -2;
-    if (fd != -2) return fd;
-    fd = -1;
     const char *dir = getenv("XDG_CACHE_HOME");
     const char *suffix = "";
     if (!dir || *dir != '/') {
         dir = getenv("HOME");
         suffix = "/.cache";
     }
-    if (!dir || *dir != '/') return -1;
+    if (!dir || *dir != '/') return;
     char path[4096];
     int len = snprintf(path, sizeof(path), "%s%s/voxelcraft-far.bin", dir, suffix);
     if (len > 0 && (size_t)len < sizeof(path))
-        fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    return fd;
+        cacheFile = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
 }
 
-bool FarSamplePatch(FarPatch *p)
+static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
 {
-    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
     if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
         p->size / p->step > 16) return false;
     WorldSurfaceContext world = TerrainCubeContextSnapshot(terrain)->context;
     SampleRecord record = {.key = {1, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
         world.topology.kind, world.topology.version, p->origin.face, p->origin.u,
         p->origin.v, p->size, p->step}};
-    int fd = CacheFile();
+    pthread_once(&cacheOnce, OpenCache);
+    int fd = cacheFile;
     off_t offset = (Hash(record.key, sizeof(record.key)) % 16381u)*sizeof(record);
     SampleRecord prior;
     if (fd >= 0 && pread(fd, &prior, sizeof(prior), offset) == sizeof(prior) &&
@@ -148,7 +148,21 @@ static void Quad(Buffer *b, Vector3 a, Vector3 c, Vector3 d, Vector3 e, BlockTyp
     Triangle(b,a,d,e,uv+3);
 }
 
-static bool Upload(Buffer *b, Model *model, bool *hasModel)
+typedef struct Payload {
+    Mesh mesh;
+    ChunkUpload upload;
+} Payload;
+
+struct FarJob {
+    TerrainCubeContext *terrain;
+    FarPatch patch;
+    Payload land, water;
+    uint16_t steps[4][SURFACE_FACE_CHUNKS];
+    bool done, cancelled, success;
+    struct FarJob *next;
+};
+
+static bool Pack(Buffer *b, Payload *payload)
 {
     if (b->failed) return false;
     Mesh mesh = {.vertexCount=b->count, .triangleCount=b->count/3};
@@ -172,10 +186,17 @@ static bool Upload(Buffer *b, Model *model, bool *hasModel)
         }
         memset(mesh.colors, 255, b->count*sizeof(Color));
     }
-    ChunkUpload upload = {PackChunkVertices(&mesh, false), false};
-    ReplaceChunkModel(model, hasModel, &mesh, b->count != 0, false, &upload, false);
-    free(upload.data);
-    return !b->count || (*hasModel && model->meshCount > 0 && model->meshes[0].vboId &&
+    payload->mesh = mesh;
+    payload->upload = (ChunkUpload){PackChunkVertices(&mesh, false), false};
+    return true;
+}
+
+static bool Upload(Payload *payload, Model *model, bool *hasModel)
+{
+    bool present = payload->mesh.vertexCount > 0;
+    ReplaceChunkModel(model, hasModel, &payload->mesh, present, false, &payload->upload, false);
+    payload->mesh = (Mesh){0};
+    return !present || (*hasModel && model->meshCount > 0 && model->meshes[0].vboId &&
                          model->meshes[0].vboId[0]);
 }
 
@@ -217,7 +238,7 @@ static FarCell At(const FarPatch *p, SurfaceAddress a)
 }
 
 static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress a,
-                 FarLookup lookup, const TerrainCubeContext *terrain)
+                 const FarJob *job)
 {
     FarCell c = At(p,a);
     int step = p->step;
@@ -226,13 +247,21 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             SurfaceAddress b = a;
             b.u += side < 2 ? (side == 1 ? step-1 : 0) : t;
             b.v += side >= 2 ? (side == 3 ? step-1 : 0) : t;
+            int along = side < 2 ? b.v - p->origin.v : b.u - p->origin.u;
+            bool outside = side == 0 ? b.u == p->origin.u : side == 1 ? b.u == p->origin.u+p->size-1 :
+                           side == 2 ? b.v == p->origin.v : b.v == p->origin.v+p->size-1;
             b = FarAcross(b,side);
-            const FarPatch *neighbor = lookup(b);
-            int width = neighbor ? neighbor->step : 1;
-            if (width > step-t) width = step-t;
+            int width = outside ? job->steps[side][along / CHUNK_SIZE] : step;
             FarCell n;
-            if (neighbor) n = At(neighbor,b);
-            else if (!Sample(terrain,b,&n)) { land->failed = true; return; }
+            if (!outside) n = At(p,b);
+            else {
+                // Each face grid starts at (0, 0). Snap the
+                // transported neighbor to its own sample center, even at a fold.
+                b.u = b.u / width * width + width/2;
+                b.v = b.v / width * width + width/2;
+                if (!Sample(job->terrain,b,&n)) { land->failed = true; return; }
+            }
+            if (width > step-t) width = step-t;
             int first = side == 0 || side == 3 ? t : t+width;
             int last = first == t ? t+width : t;
             Cap(land,a,step,side,first,last,c.bed,c.block);
@@ -300,23 +329,24 @@ static void Trees(Buffer *b, FarPatch *p, const TerrainCubeContext *terrain)
     }
 }
 
-bool FarBuildPatch(FarPatch *p, FarLookup lookup)
+static bool Build(FarJob *job)
 {
-    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
-    if (!terrain) return false;
+    FarPatch *p = &job->patch;
+    if (!p->sampled && !SamplePatch(p, job->terrain)) return false;
+    p->sampled = true;
     Buffer land = {0}, water = {0};
     for (int v = 0; v < p->size; v += p->step) for (int u = 0; u < p->size; u += p->step) {
         SurfaceAddress a = p->origin;
         a.u += u; a.v += v;
-        Cell(&land,&water,p,a,lookup,terrain);
+        Cell(&land,&water,p,a,job);
     }
-    Trees(&land,p,terrain);
+    Trees(&land,p,job->terrain);
     p->center = FarPoint(p->origin.face,p->origin.u+p->size*.5f,p->origin.v+p->size*.5f,80);
     float max = 0;
     for (int i = 0; i < land.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,land.data[i].position));
     for (int i = 0; i < water.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,water.data[i].position));
     p->radius = sqrtf(max)+.01f;
-    bool ok = Upload(&land,&p->terrain,&p->solid) && Upload(&water,&p->water,&p->wet);
+    bool ok = Pack(&land, &job->land) && Pack(&water, &job->water);
     free(land.data);
     free(water.data);
     return ok;
@@ -326,4 +356,148 @@ void FarReleasePatch(FarPatch *p)
 {
     if (p->solid) UnloadModel(p->terrain);
     if (p->wet) UnloadModel(p->water);
+}
+
+// The main thread owns a ticket until it publishes or cancels it. Workers
+// never reference the renderer, the current contract, or a neighbor's model.
+static struct {
+    pthread_mutex_t lock;
+    pthread_cond_t wake;
+    pthread_t workers[3];
+    unsigned started;
+    bool stopping;
+    FarJob *head, *tail;
+} queue = {.lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER};
+
+static void Dispose(FarJob *job)
+{
+    FreeMeshData(&job->land.mesh);
+    FreeMeshData(&job->water.mesh);
+    free(job->land.upload.data);
+    free(job->water.upload.data);
+    TerrainCubeContextRelease(job->terrain);
+    free(job);
+}
+
+static void *FarWorker(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        pthread_mutex_lock(&queue.lock);
+        while (!queue.head && !queue.stopping) pthread_cond_wait(&queue.wake, &queue.lock);
+        FarJob *job = queue.head;
+        if (!job) {
+            pthread_mutex_unlock(&queue.lock);
+            return NULL;
+        }
+        queue.head = job->next;
+        if (!queue.head) queue.tail = NULL;
+        bool cancelled = job->cancelled;
+        pthread_mutex_unlock(&queue.lock);
+        if (!cancelled) job->success = Build(job);
+        pthread_mutex_lock(&queue.lock);
+        job->done = true;
+        cancelled = job->cancelled;
+        pthread_mutex_unlock(&queue.lock);
+        if (cancelled) Dispose(job);
+    }
+}
+
+FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket)
+{
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+    if (!terrain || !lookup || *ticket || patch->size > SURFACE_FACE_BLOCKS) return FAR_FAILED;
+    FarJob *job = calloc(1, sizeof(*job));
+    if (!job) return FAR_FAILED;
+    job->terrain = TerrainCubeContextRetain((TerrainCubeContext *)terrain);
+    if (!job->terrain) { free(job); return FAR_FAILED; }
+    job->patch.origin = patch->origin;
+    job->patch.step = patch->step;
+    job->patch.size = patch->size;
+    if (patch->sampled) {
+        // Border changes do not invalidate this tile's immutable samples.
+        memcpy(job->patch.cells, patch->cells, sizeof(patch->cells));
+        job->patch.cached = patch->cached;
+        job->patch.sampled = true;
+    }
+    for (int side = 0; side < 4; side++) {
+        for (int t = 0; t < patch->size; t += CHUNK_SIZE) {
+            SurfaceAddress a = patch->origin;
+            a.u += side < 2 ? (side ? patch->size - 1 : 0) : t;
+            a.v += side >= 2 ? (side == 3 ? patch->size - 1 : 0) : t;
+            const FarPatch *other = lookup(FarAcross(a, side));
+            job->steps[side][t / CHUNK_SIZE] = other ? other->step : 1;
+        }
+    }
+    if (!queue.started) {
+        while (queue.started < sizeof(queue.workers)/sizeof(*queue.workers) &&
+               pthread_create(&queue.workers[queue.started], NULL, FarWorker, NULL) == 0)
+            queue.started++;
+    }
+    *ticket = job;
+    if (!queue.started) {
+        job->success = Build(job);
+        job->done = true;
+        return FAR_READY;
+    }
+    pthread_mutex_lock(&queue.lock);
+    if (queue.tail) queue.tail->next = job;
+    else queue.head = job;
+    queue.tail = job;
+    pthread_cond_signal(&queue.wake);
+    pthread_mutex_unlock(&queue.lock);
+    return FAR_PENDING;
+}
+
+FarStatus FarPublishPatch(FarPatch *patch, FarJob **ticket, bool borderChanged)
+{
+    FarJob *job = *ticket;
+    pthread_mutex_lock(&queue.lock);
+    bool done = job->done;
+    pthread_mutex_unlock(&queue.lock);
+    if (!done) return FAR_PENDING;
+    *ticket = NULL;
+    FarPatch *next = &job->patch;
+    bool valid = job->success && TerrainCubeContextGeneration(job->terrain) == WorldCurrentGeneration();
+    if (valid && borderChanged) {
+        // Neighbors moved during sampling. Keep only the immutable interior
+        // and queue the new edge layout without a second disk round trip.
+        memcpy(patch->cells, next->cells, sizeof(patch->cells));
+        patch->sampled = true;
+        patch->cached = next->cached;
+        Dispose(job);
+        return FAR_PENDING;
+    }
+    bool ok = valid && Upload(&job->land, &next->terrain, &next->solid) &&
+              Upload(&job->water, &next->water, &next->wet);
+    if (ok) {
+        FarReleasePatch(patch);
+        *patch = *next;
+    } else FarReleasePatch(next);
+    Dispose(job);
+    return ok ? FAR_READY : FAR_FAILED;
+}
+
+void FarCancelPatch(FarJob **ticket)
+{
+    FarJob *job = *ticket;
+    if (!job) return;
+    *ticket = NULL;
+    pthread_mutex_lock(&queue.lock);
+    job->cancelled = true;
+    bool done = job->done;
+    pthread_mutex_unlock(&queue.lock);
+    if (done) Dispose(job);
+}
+
+// The renderer has already cancelled every outstanding ticket.
+void FarStopWorkers(void)
+{
+    pthread_mutex_lock(&queue.lock);
+    queue.stopping = true;
+    pthread_cond_broadcast(&queue.wake);
+    pthread_mutex_unlock(&queue.lock);
+    for (unsigned i = 0; i < queue.started; i++) pthread_join(queue.workers[i], NULL);
+    queue.started = 0;
+    queue.stopping = false;
 }

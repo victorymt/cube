@@ -171,6 +171,7 @@ V31 persistence routes:
   evaporation, saved heat and final collision height. The screenshots show the
   vents. Use the DSL assertions for the water and energy balances.
 - Replay `docs/visual/pine-bay-lod-far.dsl` for fixed remote terrain.
+  Wait for `render.coverage.far_pending == 0` before comparing screenshots.
   Check `render.coverage.far_draws > 0` as well as zero missing tiles.
   A high mountain plus a large altitude offset can put the camera in space,
   where all surface counters can be zero. Compare the red deck after reload.

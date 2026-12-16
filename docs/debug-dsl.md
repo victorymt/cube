@@ -806,6 +806,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
 | `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
+| `render.coverage.far_pending` | number | Selected remote tiles still waiting for sampling, meshing or upload. Wait for zero with `far_patches > 0` before comparing settled views. |
 | `render.coverage.far_faces` | number | Bit mask of selected cube faces in +X, −X, +Y, −Y, +Z, −Z order, starting at bit 0 |
 | `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
 | `render.coverage.far_draws`, `render.coverage.far_water` | number | Submitted remote terrain and water models |
@@ -984,10 +985,11 @@ checks a wet river cell and records four views of the outlet.
 Run `python3 tests/test_distant_terrain_e2e.py` to replay the
 [Pine Bay skyline](visual/pine-bay-distance.dsl) at both distance settings,
 including a lateral flight and a view from a cube face boundary.
-For distant terrain screenshots, warm normal
-streaming with `input 0 0 0 0 180` and
-`wait until player.input_frames == 0 timeout 1200`; `stream wait` settles
-only the nearby surface, not every distant mesh.
+For distant terrain screenshots, use
+`wait until render.coverage.far_patches > 0 && render.coverage.far_pending == 0 timeout 1800`
+after moving the camera or changing detail. Check `render.coverage.far_missing`
+separately for failed requests. A partially loaded frame can have zero uploads
+while workers sample terrain. `stream wait` settles only the nearby surface.
 `render pick SCREEN_X SCREEN_Y` casts the current camera ray through one screen
 pixel and reports the hit cell, block identity, normal, center-ray distance and
 the exact ray used. When the picked block is owned by a generated tree or alien
@@ -1171,7 +1173,7 @@ creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
 the command reports `reason=save_failed` and stops the current DSL block.
-Capture report format version 15 adds `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
+Capture report format version 16 adds `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
 

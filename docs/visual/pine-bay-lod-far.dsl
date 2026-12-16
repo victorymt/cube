@@ -12,15 +12,20 @@ world time 0.5
 fly on
 surface address 0 1871 1807 142 2.85 -0.38
 wait until stream.surface_ready && stream.cube.available timeout 1800
+wait until render.coverage.far_patches > 0 && render.coverage.far_pending == 0 timeout 1800
 wait frames 90
 assert render.coverage.far_range == 160 && render.coverage.far_quality == 2
 assert render.coverage.far_missing == 0 && render.coverage.far_built == 0
 screenshot
 render far 32 1
+wait frames 2
+wait until render.coverage.far_pending == 0 timeout 1800
 wait frames 10
 assert render.coverage.far_range == 32 && render.coverage.far_quality == 1
 screenshot
 render far 320 3
+wait frames 2
+wait until render.coverage.far_pending == 0 timeout 1800
 wait frames 10
 assert render.coverage.far_faces == 63 && render.coverage.far_missing == 0
 screenshot
@@ -58,17 +63,20 @@ block set 104 97 389 Red
 teleport 91 177 135 0 -0.34
 wait until stream.surface_ready && stream.cube.available timeout 1800
 wait frames 100
+wait until render.coverage.far_pending == 0 timeout 1800
 assert render.coverage.far_edited > 0 && render.coverage.far_missing == 0
 screenshot
 save
 load
 wait until game.screen == "playing" && stream.surface_ready timeout 7200
 wait frames 100
+wait until render.coverage.far_pending == 0 timeout 1800
 assert render.coverage.far_edited > 0 && render.coverage.live_missing == 0
 screenshot
 surface address 0 0 0 48 0 -0.55
 wait until stream.surface_ready && stream.cube.available timeout 1800
 wait frames 100
+wait until render.coverage.far_pending == 0 timeout 1800
 assert render.coverage.far_missing == 0 && render.coverage.far_draws > 0
 screenshot
 exit 0

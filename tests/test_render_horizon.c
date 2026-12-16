@@ -32,24 +32,33 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     edges += a.face != cell.face;
     return a;
 }
-bool FarSamplePatch(FarPatch *p)
+static unsigned cancelled;
+static bool held;
+struct FarJob { int unused; };
+static FarJob job;
+double GetTime(void) { return 0; }
+FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
 {
+    assert(!*ticket && lookup(p->origin) == p && !lookup(local.surfaceAddress));
     assert(SurfaceAddressIsValid(p->origin));
     assert(p->origin.u % p->size == 0 && p->origin.v % p->size == 0);
     assert(p->size >= CHUNK_SIZE && (p->step == 1 || p->step == p->size/8));
-    SurfaceAddress a = local.surfaceAddress;
-    assert(a.face != p->origin.face || a.u/p->size != p->origin.u/p->size ||
-           a.v/p->size != p->origin.v/p->size);
-    samples++;
-    return true;
+    *ticket = &job;
+    return FAR_PENDING;
 }
-bool FarBuildPatch(FarPatch *p, FarLookup lookup)
+FarStatus FarPublishPatch(FarPatch *p, FarJob **ticket, bool borderChanged)
 {
-    assert(lookup(p->origin) == p && !lookup(local.surfaceAddress));
+    assert(*ticket == &job);
+    if (held) return FAR_PENDING;
+    *ticket = NULL;
+    if (borderChanged) return FAR_PENDING;
+    if (!p->solid) samples++;
     p->solid = p->wet = true;
-    return true;
+    return FAR_READY;
 }
-void FarReleasePatch(FarPatch *p) { assert(p->solid); released++; }
+void FarCancelPatch(FarJob **ticket) { if (*ticket) cancelled++; *ticket = NULL; }
+void FarReleasePatch(FarPatch *p) { if (p->solid) released++; }
+void FarStopWorkers(void) {}
 bool SphereInFrustum(const Camera3D *view, Vector3 center, float radius)
 {
     (void)center; (void)radius;
@@ -68,13 +77,32 @@ void WorldRendererDrawOcean(const Model *model, Matrix transform, Color tint)
 static ChunkRenderCoverageStats Prepare(void)
 {
     ChunkRenderCoverageStats stats = {0};
-    PrepareSurfaceHorizon(&camera, &owner, 1, &stats);
+    unsigned total = 0;
+    for (int i = 0; i < 500; i++) {
+        stats = (ChunkRenderCoverageStats){0};
+        PrepareSurfaceHorizon(&camera, &owner, 1, &stats);
+        assert(stats.farBuilt <= 96 && !stats.farMissing);
+        total += stats.farBuilt;
+        if (!stats.farPending) break;
+    }
+    assert(!stats.farPending);
+    stats.farBuilt = total;
     assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches);
     return stats;
 }
 int main(void)
 {
+    held = true;
+    for (int i = 0; i < 3; i++) {
+        ChunkRenderCoverageStats waiting = {0};
+        PrepareSurfaceHorizon(&camera, &owner, 1, &waiting);
+        assert(waiting.farPending == waiting.farPatches && waiting.farPending > 256);
+        assert(!waiting.farBuilt && !waiting.farMissing);
+    }
+    generation++;
+    held = false;
     ChunkRenderCoverageStats a = Prepare();
+    assert(cancelled == 256);
     assert(a.farRange == 160 && a.farQuality == 2 && a.farBuilt == a.farPatches);
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
