@@ -15,18 +15,29 @@ typedef struct LiveTile {
     Chunk snapshot;
     SurfaceLodJob *job;
     uint64_t revision, touched, selected, prepared;
-    struct LiveTile *next;
+    struct LiveTile *next, *bucketNext;
     SurfaceCubeChunkKey halo[9];
     uint64_t haloRevision[9];
     int neighbors;
     bool local;
 } LiveTile;
 
-static LiveTile *tiles[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
+// The cache is proportional to the active columns and their halo. Lookup
+// includes the body so overlapping requests cannot alias across worlds.
+enum { BUCKET_COUNT = 2 * SURFACE_COVERAGE_MAX_CANDIDATES };
+static LiveTile *buckets[BUCKET_COUNT];
 static LiveTile *cache;
 static uint64_t generation, frame;
 static unsigned generating, meshing;
 static struct { unsigned uploads, captures, errors; double start; } budget;
+
+static LiveTile **FindTile(SurfaceCubeChunkKey key)
+{
+    LiveTile **slot = &buckets[SurfaceCubeChunkKeyHash(key) % BUCKET_COUNT];
+    while (*slot && !SurfaceCubeChunkKeyEqual(key, (*slot)->snapshot.cubeKey))
+        slot = &(*slot)->bucketNext;
+    return slot;
+}
 
 static void Cancel(LiveTile *tile)
 {
@@ -50,7 +61,7 @@ static void Sweep(bool all)
             continue;
         }
         SurfaceCubeChunkKey key = tile->snapshot.cubeKey;
-        tiles[key.face][key.u][key.v] = NULL;
+        *FindTile(key) = tile->bucketNext;
         *link = tile->next;
         Cancel(tile);
         ChunkClearBlockStorage(&tile->snapshot);
@@ -67,7 +78,7 @@ void SurfaceLodClearWindow(void)
 
 static LiveTile *Acquire(SurfaceCubeChunkKey key)
 {
-    LiveTile **slot = &tiles[key.face][key.u][key.v];
+    LiveTile **slot = FindTile(key);
     LiveTile *tile = *slot;
     if (!tile) {
         tile = calloc(1, sizeof(*tile));
@@ -104,7 +115,7 @@ static LiveTile *Acquire(SurfaceCubeChunkKey key)
 
 static const Chunk *Lookup(SurfaceCubeChunkKey key)
 {
-    LiveTile *tile = tiles[key.face][key.u][key.v];
+    LiveTile *tile = *FindTile(key);
     return tile && tile->snapshot.cubeGrid ? &tile->snapshot : NULL;
 }
 

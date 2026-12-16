@@ -78,17 +78,17 @@ bool SurfaceCubeChunkBounds(SurfaceCubeChunkKey key, double minRadial, double ma
     return true;
 }
 
-static unsigned KeyIndex(SurfaceCubeChunkKey key)
+// Only admitted candidates need a visited entry. An outside neighbor can be
+// checked again from at most three other sides. Zero is empty, the remaining
+// entries point into the unsorted queue. Load factor never exceeds 1/2.
+enum { VISITED_SLOTS = 2 * SURFACE_COVERAGE_MAX_CANDIDATES };
+static unsigned VisitedSlot(const uint16_t *visited, const SurfaceCubeCoverageCandidate *queue,
+                            SurfaceCubeChunkKey key)
 {
-    return ((unsigned)key.face*SURFACE_FACE_CHUNKS + (unsigned)key.v)*SURFACE_FACE_CHUNKS + (unsigned)key.u;
-}
-
-static bool MarkSeen(unsigned char *bits, SurfaceCubeChunkKey key)
-{
-    unsigned index = KeyIndex(key), mask = 1u << (index & 7u);
-    bool seen = (bits[index >> 3u] & mask) != 0;
-    bits[index >> 3u] |= (unsigned char)mask;
-    return seen;
+    unsigned slot = SurfaceCubeChunkKeyHash(key) % VISITED_SLOTS;
+    while (visited[slot] && !SurfaceCubeChunkKeyEqual(queue[visited[slot]-1].key, key))
+        slot = (slot+1) % VISITED_SLOTS;
+    return slot;
 }
 
 static SurfaceCubeCoverageCandidate Candidate(SurfaceCubeChunkKey key, SurfaceVector focus)
@@ -135,19 +135,21 @@ bool SurfaceCoverageCollect(uint32_t bodyId, SurfaceVector focus, double radius,
     if (!SurfaceCellFromPoint(bodyId, SurfaceVectorScale(focus, SURFACE_RADIUS_BLOCKS), &cell) ||
         !SurfaceCubeChunkAt(cell, &first)) return false;
     SurfaceCubeCoverageCandidate *queue = malloc(sizeof(*queue)*SURFACE_COVERAGE_MAX_CANDIDATES);
-    unsigned char seen[(SURFACE_FACE_COUNT*SURFACE_FACE_CHUNKS*SURFACE_FACE_CHUNKS + 7)/8] = {0};
+    uint16_t visited[VISITED_SLOTS] = {0};
     if (!queue) return false;
     unsigned count = 1;
     queue[0] = Candidate(first, focus);
-    MarkSeen(seen, first);
+    visited[VisitedSlot(visited, queue, first)] = 1;
     for (unsigned head = 0; head < count; head++) for (int edge = 0; edge < 4; edge++) {
         SurfaceCubeChunkKey next;
         if (!SurfaceCubeChunkNeighbor(queue[head].key, (SurfaceCubeEdge)edge, &next, NULL)) { free(queue); return false; }
-        if (MarkSeen(seen, next)) continue;
+        unsigned slot = VisitedSlot(visited, queue, next);
+        if (visited[slot]) continue;
         SurfaceCubeCoverageCandidate candidate = Candidate(next, focus);
         if (candidate.minimumDistance > radius + 1e-7) continue;
         if (count == SURFACE_COVERAGE_MAX_CANDIDATES) { free(queue); return false; }
         queue[count++] = candidate;
+        visited[slot] = count;
     }
     qsort(queue, count, sizeof(*queue), CompareCandidates);
     unsigned admitted = count < capacity ? count : capacity;

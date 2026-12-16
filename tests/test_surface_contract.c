@@ -573,6 +573,7 @@ static void TestLodSnapshot(const SurfaceContract *contract)
     tower.at.surface.radial = 1000;
     assert(WorldCubeSetBlock(tower, BLOCK_BRICK));
     assert(!SurfaceLodCapture(anchor, CHUNK_SIZE-1));
+    assert(!SurfaceLodCapture((SurfaceAddress){0}, SURFACE_LOD_CAPTURE_MAX_WIDTH+CHUNK_SIZE));
     SurfaceLodPatch *patch = SurfaceLodCapture(anchor, CHUNK_SIZE);
     assert(patch);
     assert(SurfaceLodAt(patch, patch->columns[0], 1000)->block == BLOCK_BRICK);

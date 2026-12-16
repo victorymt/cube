@@ -8,10 +8,11 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 static uint64_t generation = 1;
 static unsigned samples, released, draws, edges, lookups;
-static Chunk local = {.surfaceAddress = {0,0,2048,2048,0}};
+static Chunk local = {.surfaceAddress = {0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0}};
 static LiveLodColumn owner = {.source = &local};
 static Camera3D camera;
 
@@ -35,13 +36,52 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
 }
 static unsigned cancelled;
 static bool held, track, hideWater;
-static unsigned char covered[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
+// Each aligned square owns a contiguous interval in Morton order. Check the
+// entire cut for overlaps without materializing every chunk on the globe.
+typedef struct Interval { uint64_t start, end; } Interval;
+static Interval *covered;
+static size_t coveredCount, capacity;
+
+static uint64_t Morton(int face, unsigned u, unsigned v)
+{
+    uint64_t index = 0;
+    for (unsigned bit = 1; bit < SURFACE_FACE_CHUNKS; bit *= 2) {
+        index += (uint64_t)(u & bit)*bit;
+        index += (uint64_t)(v & bit)*bit*2;
+    }
+    return (uint64_t)face*SURFACE_FACE_CHUNKS*SURFACE_FACE_CHUNKS + index;
+}
+
+static int CompareIntervals(const void *pa, const void *pb)
+{
+    const Interval *a = pa, *b = pb;
+    return (a->start > b->start) - (a->start < b->start);
+}
+
+static bool Covered(int face, unsigned u, unsigned v)
+{
+    uint64_t index = Morton(face,u,v);
+    size_t lo = 0, hi = coveredCount;
+    while (lo < hi) {
+        size_t mid = (lo+hi)/2;
+        if (covered[mid].end <= index) lo = mid+1;
+        else hi = mid;
+    }
+    return lo < coveredCount && covered[lo].start <= index;
+}
 struct FarJob { int unused; };
 static FarJob job;
 double GetTime(void) { return 0; }
 FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
 {
-    assert(!*ticket && lookup(p->origin) == p && !lookup(local.surfaceAddress));
+    FarNeighbor own = lookup(p->origin), exact = lookup(local.surfaceAddress);
+    assert(!*ticket && own.size == p->size && own.step == p->step);
+    assert(exact.size == CHUNK_SIZE && exact.step == 1);
+    SurfaceAddress corner = p->origin;
+    corner.u += p->size-1;
+    corner.v += p->size-1;
+    FarNeighbor far = lookup(corner);
+    assert(far.size == own.size && far.step == own.step);
     assert(SurfaceAddressIsValid(p->origin));
     assert(p->origin.u % p->size == 0 && p->origin.v % p->size == 0);
     assert(p->size >= CHUNK_SIZE && (p->step == 1 || p->step == p->size/8));
@@ -75,12 +115,14 @@ void WorldRendererDrawModelTransformed(const Model *model, Matrix transform, Col
     if (track) {
         const FarPatch *patch = (const FarPatch *)((const char *)model - offsetof(FarPatch,terrain));
         SurfaceAddress origin = patch->origin;
-        for (int v = 0; v < patch->size; v += CHUNK_SIZE)
-            for (int u = 0; u < patch->size; u += CHUNK_SIZE) {
-                unsigned char *slot = &covered[origin.face][(origin.u+u)/CHUNK_SIZE][(origin.v+v)/CHUNK_SIZE];
-                assert(!*slot);
-                *slot = 1;
-            }
+        if (coveredCount == capacity) {
+            capacity = capacity ? 2*capacity : 256;
+            covered = realloc(covered, capacity*sizeof(*covered));
+            assert(covered);
+        }
+        uint64_t start = Morton(origin.face,origin.u/CHUNK_SIZE,origin.v/CHUNK_SIZE);
+        uint64_t width = patch->size/CHUNK_SIZE;
+        covered[coveredCount++] = (Interval){start,start+width*width};
     }
     draws++;
 }
@@ -140,18 +182,24 @@ int main(void)
     track = false;
     DrawSurfaceHorizon(true, WHITE, &changing);
     assert(changing.farPending && changing.farDraws && changing.farWater == changing.farDraws);
+    qsort(covered, coveredCount, sizeof(*covered), CompareIntervals);
+    for (size_t i = 1; i < coveredCount; i++) assert(covered[i-1].end <= covered[i].start);
     // Refinement can cull extra tiles beyond the range. Verify every chunk
     // center inside the requested range, including folds, exactly once.
     Vector3 origin = SurfaceFrameAtMapCoordinates(0,0,0,0).origin;
+    // At a face center this cap fits within +/- 320 chunks even with
+    // projection distortion. On a smaller fixture visit all six faces.
+    int start = SURFACE_FACE_CHUNKS > 640 ? SURFACE_FACE_CHUNKS/2-320 : 0;
     for (int f = 0; f < SURFACE_FACE_COUNT; f++)
-        for (int v = 0; v < SURFACE_FACE_CHUNKS; v++)
-            for (int u = 0; u < SURFACE_FACE_CHUNKS; u++) {
+        for (int v = start; v < SURFACE_FACE_CHUNKS-start; v++)
+            for (int u = start; u < SURFACE_FACE_CHUNKS-start; u++) {
                 Vector3 point = FarPoint(f, (u+.5f)*CHUNK_SIZE, (v+.5f)*CHUNK_SIZE, 0);
                 if (Vector3Distance(origin, point) > 160 * CHUNK_SIZE) continue;
                 bool exact = f == (int)local.surfaceAddress.face && u == local.surfaceAddress.u/CHUNK_SIZE &&
                              v == local.surfaceAddress.v/CHUNK_SIZE;
-                assert(covered[f][u][v] == !exact);
+                assert(Covered(f,u,v) == !exact);
             }
+    free(covered);
     held = false;
     assert(Prepare().farBuilt);
     ConfigureSurfaceHorizon(160,2);
@@ -163,8 +211,13 @@ int main(void)
     ConfigureSurfaceHorizon(16,1);
     ChunkRenderCoverageStats small = Prepare();
     assert(small.farPatches < a.farPatches && small.farFaces == 1 && released);
-    ConfigureSurfaceHorizon(320,3);
-    assert(Prepare().farFaces == 63 && edges);
+    ConfigureSurfaceHorizon(2*SURFACE_FACE_CHUNKS,2);
+    unsigned before = lookups;
+    ChunkRenderCoverageStats whole = Prepare();
+    assert(whole.farFaces == 63 && edges);
+    // Lookups must follow adjacent quadtree nodes, not the physical length
+    // of a border in chunks. Includes the six faces and the exact hole.
+    assert(lookups-before < 12*whole.farPatches);
     Vector2 map;
     assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection((SurfaceAddress){0,0,0,0,0}), &map));
     camera.position = (Vector3){map.x, 100, map.y};

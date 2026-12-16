@@ -54,6 +54,8 @@ void SurfaceLodCancel(SurfaceLodJob *job);
 void SurfaceLodStop(void);
 
 // Origin and width must be chunk aligned and wholly inside one face.
+// Diagnostic snapshots are dense. Large regions use the streaming hierarchy.
+enum { SURFACE_LOD_CAPTURE_MAX_WIDTH = 256 };
 SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width);
 void SurfaceLodRelease(SurfaceLodPatch *patch);
 const SurfaceLodRun *SurfaceLodAt(const SurfaceLodPatch *patch,

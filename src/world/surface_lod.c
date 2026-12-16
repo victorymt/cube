@@ -154,7 +154,7 @@ SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width)
 {
     const TerrainCubeContext *context = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
     if (!context || TerrainCubeContextGeneration(context) != WorldCurrentGeneration() ||
-        !SurfaceContractAddressIsValid(origin) || width <= 0 || width > SURFACE_FACE_BLOCKS ||
+        !SurfaceContractAddressIsValid(origin) || width <= 0 || width > SURFACE_LOD_CAPTURE_MAX_WIDTH ||
         width % CHUNK_SIZE || origin.u % CHUNK_SIZE || origin.v % CHUNK_SIZE ||
         origin.u + width > SURFACE_FACE_BLOCKS || origin.v + width > SURFACE_FACE_BLOCKS)
         return NULL;
@@ -243,7 +243,7 @@ static SurfaceLodNode Parent(const SurfaceLodPatch *patch, const SurfaceLodNode 
 bool SurfaceLodBuildLevels(SurfaceLodPatch *patch)
 {
     if (!patch || !patch->columns || patch->width <= 0 || patch->width % 8 ||
-        patch->width > SURFACE_FACE_BLOCKS) return false;
+        patch->width > SURFACE_LOD_CAPTURE_MAX_WIDTH) return false;
     for (int level = 0; level < SURFACE_LOD_LEVELS; level++) {
         int width = patch->width >> level;
         if (patch->levels[level]) continue;

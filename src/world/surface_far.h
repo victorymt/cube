@@ -35,7 +35,10 @@ typedef struct FarPatch {
 // Only the renderer owns GPU models. A ticket carries private samples,
 // neighbor resolutions and a retained terrain snapshot across the worker boundary.
 typedef struct FarJob FarJob;
-typedef const FarPatch *(*FarLookup)(SurfaceAddress address);
+// The containing dyadic square, including empty space outside the cut.
+// step is one for live voxels, zero outside, or the remote sampling stride.
+typedef struct FarNeighbor { int size, step; } FarNeighbor;
+typedef FarNeighbor (*FarLookup)(SurfaceAddress address);
 typedef enum FarStatus { FAR_PENDING, FAR_READY, FAR_FAILED } FarStatus;
 FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket);
 FarStatus FarPublishPatch(FarPatch *patch, FarJob **ticket, bool borderChanged);

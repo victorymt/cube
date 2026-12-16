@@ -133,11 +133,16 @@ typedef struct Payload {
     ChunkUpload upload;
 } Payload;
 
+typedef struct EdgeRun {
+    int end, step;
+} EdgeRun;
+
 struct FarJob {
     TerrainCubeContext *terrain;
     FarPatch patch;
     Payload land, water;
-    uint16_t steps[4][SURFACE_FACE_CHUNKS];
+    EdgeRun *edges;
+    int first[4];
     bool done, cancelled, success;
     struct FarJob *next;
 };
@@ -231,7 +236,12 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             bool outside = side == 0 ? b.u == p->origin.u : side == 1 ? b.u == p->origin.u+p->size-1 :
                            side == 2 ? b.v == p->origin.v : b.v == p->origin.v+p->size-1;
             b = FarAcross(b,side);
-            int width = outside ? job->steps[side][along / CHUNK_SIZE] : step;
+            int width = step;
+            if (outside) {
+                const EdgeRun *run = job->edges + job->first[side];
+                while (along >= run->end) run++;
+                width = run->step;
+            }
             FarCell n;
             if (!outside) n = At(p,b);
             else {
@@ -393,6 +403,7 @@ static void Dispose(FarJob *job)
     FreeMeshData(&job->water.mesh);
     free(job->land.upload.data);
     free(job->water.upload.data);
+    free(job->edges);
     TerrainCubeContextRelease(job->terrain);
     free(job);
 }
@@ -438,13 +449,28 @@ FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket
         job->patch.cached = patch->cached;
         job->patch.sampled = true;
     }
+    int count = 0, capacity = 0;
     for (int side = 0; side < 4; side++) {
-        for (int t = 0; t < patch->size; t += CHUNK_SIZE) {
+        job->first[side] = count;
+        for (int t = 0; t < patch->size;) {
             SurfaceAddress a = patch->origin;
             a.u += side < 2 ? (side ? patch->size - 1 : 0) : t;
             a.v += side >= 2 ? (side == 3 ? patch->size - 1 : 0) : t;
-            const FarPatch *other = lookup(FarAcross(a, side));
-            job->steps[side][t / CHUNK_SIZE] = other ? other->step : 1;
+            FarNeighbor other = lookup(FarAcross(a, side));
+            if (other.size < CHUNK_SIZE) { Dispose(job); return FAR_FAILED; }
+            t += other.size;
+            int step = other.step ? other.step : patch->step;
+            if (count > job->first[side] && job->edges[count-1].step == step) {
+                job->edges[count-1].end = t;
+                continue;
+            }
+            if (count == capacity) {
+                capacity = capacity ? 2*capacity : 8;
+                EdgeRun *edges = realloc(job->edges, sizeof(*edges)*capacity);
+                if (!edges) { Dispose(job); return FAR_FAILED; }
+                job->edges = edges;
+            }
+            job->edges[count++] = (EdgeRun){t, step};
         }
     }
     if (!queue.started) {

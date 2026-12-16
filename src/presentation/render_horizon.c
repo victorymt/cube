@@ -5,8 +5,8 @@
 #include "raymath.h"
 #include <stdlib.h>
 
-// The quadtree always starts at the six fixed face origins. Chunk-sized
-// entries index the leaves so even reversed edges use the same lookup.
+// Each cut starts at the six face origins. Only the paths to selected
+// patches, live columns and edits are resident, even on a full globe view.
 typedef struct Leaf {
     FarPatch patch;
     uint64_t used;
@@ -17,11 +17,12 @@ typedef struct Leaf {
 } Leaf;
 
 typedef struct Slot {
+    struct Slot *children;
     Leaf *leaf;
-    uint64_t exact, standby;
+    uint64_t branch, exact, standby;
 } Slot;
 
-static Slot slots[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
+static Slot roots[SURFACE_FACE_COUNT];
 static Leaf *leaves, *previous;
 static uint64_t generation, frame;
 static Vector3 focus;
@@ -33,19 +34,67 @@ static struct {
     uint64_t patches, faces;
 } selection;
 
-static Slot *At(SurfaceAddress a)
+static bool Split(Slot *slot)
 {
-    return &slots[a.face][a.v / CHUNK_SIZE][a.u / CHUNK_SIZE];
+    if (!slot->children) slot->children = calloc(4, sizeof(*slot->children));
+    if (!slot->children) return false;
+    slot->branch = frame;
+    return true;
 }
 
-static const FarPatch *Lookup(SurfaceAddress a)
+static Slot *Child(Slot *slot, SurfaceAddress a, int half)
 {
-    Leaf *leaf = At(a)->leaf;
-    return leaf && leaf->used == frame ? &leaf->patch : NULL;
+    return slot->children + ((a.u & half) != 0) + 2*((a.v & half) != 0);
+}
+
+static bool MarkExact(SurfaceAddress a, bool standby)
+{
+    Slot *slot = &roots[a.face];
+    for (int size = SURFACE_FACE_BLOCKS; size > CHUNK_SIZE; size /= 2) {
+        if (!Split(slot)) return false;
+        slot->exact = frame;
+        slot = Child(slot, a, size/2);
+    }
+    slot->exact = frame;
+    if (standby) slot->standby = frame;
+    return true;
+}
+
+// Find either a containing leaf or the root of the replacement subtree.
+static Slot *Covering(SurfaceAddress a, int *size, int target)
+{
+    Slot *slot = &roots[a.face];
+    *size = SURFACE_FACE_BLOCKS;
+    while (*size > target && slot->children) {
+        *size /= 2;
+        slot = Child(slot, a, *size);
+    }
+    return slot;
+}
+
+static FarNeighbor Lookup(SurfaceAddress a)
+{
+    int size;
+    Slot *slot = Covering(a, &size, CHUNK_SIZE);
+    return (FarNeighbor){size, slot->exact == frame ? 1 :
+        slot->leaf ? slot->leaf->patch.step : 0};
+}
+
+static void Prune(Slot *slot, bool all)
+{
+    if (all || (slot->leaf && slot->leaf->used != frame)) slot->leaf = NULL;
+    if (!slot->children) return;
+    bool drop = all || slot->branch != frame;
+    for (int i = 0; i < 4; i++) Prune(slot->children+i, drop);
+    if (drop) {
+        free(slot->children);
+        slot->children = NULL;
+    }
 }
 
 static void Sweep(bool all)
 {
+    for (int f = 0; f < SURFACE_FACE_COUNT; f++) Prune(roots+f, all);
     Leaf **link = &leaves;
     while (*link) {
         Leaf *leaf = *link;
@@ -54,11 +103,6 @@ static void Sweep(bool all)
             continue;
         }
         FarPatch *p = &leaf->patch;
-        for (int v = 0; v < p->size; v += CHUNK_SIZE)
-            for (int u = 0; u < p->size; u += CHUNK_SIZE) {
-                Slot *slot = At((SurfaceAddress){p->origin.bodyId,p->origin.face,p->origin.u+u,p->origin.v+v,0});
-                if (slot->leaf == leaf) slot->leaf = NULL;
-            }
         *link = leaf->next;
         FarCancelPatch(&leaf->ticket);
         if (!all && leaf->built && !leaf->blocked && !leaf->standby) {
@@ -93,16 +137,7 @@ void ConfigureSurfaceHorizon(int distance, int detail)
     quality = detail;
 }
 
-static bool ContainsExact(SurfaceAddress origin, int size)
-{
-    for (int v = 0; v < size; v += CHUNK_SIZE)
-        for (int u = 0; u < size; u += CHUNK_SIZE)
-            if (At((SurfaceAddress){origin.bodyId,origin.face,origin.u+u,origin.v+v,0})->exact == frame)
-                return true;
-    return false;
-}
-
-static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *stats)
+static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCoverageStats *stats)
 {
     int half = size / 2;
     Vector3 center = FarPoint(origin.face, origin.u+half, origin.v+half, 0);
@@ -110,18 +145,21 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
     // center-to-corner chord is bounded by 0.901 * size in physical blocks.
     float nearest = Vector3Distance(center, focus) - size;
     if (nearest > range * CHUNK_SIZE) return;
-    bool split = nearest < size * (4 + quality * 2) || ContainsExact(origin, size);
+    bool split = nearest < size * (4 + quality * 2) || slot->exact == frame;
     if (size > CHUNK_SIZE && split) {
-        for (int v = 0; v < size; v += half)
-            for (int u = 0; u < size; u += half)
-                Select((SurfaceAddress){origin.bodyId,origin.face,origin.u+u,origin.v+v,0},half,stats);
+        if (!Split(slot)) { stats->farMissing++; return; }
+        for (int i = 0; i < 4; i++) {
+            SurfaceAddress child = origin;
+            child.u += (i&1)*half;
+            child.v += (i>>1)*half;
+            Select(slot->children+i, child, half, stats);
+        }
         return;
     }
-    Slot *first = At(origin);
-    if (first->exact == frame && first->standby != frame) return;
+    if (slot->exact == frame && slot->standby != frame) return;
     int step = size / 8;
     if (size == CHUNK_SIZE && nearest < 224) step = 1;
-    Leaf *leaf = first->leaf;
+    Leaf *leaf = slot->leaf;
     if (!leaf || leaf->patch.size != size || leaf->patch.step != step) {
         leaf = calloc(1, sizeof(*leaf));
         if (!leaf) { stats->farMissing++; return; }
@@ -131,31 +169,29 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
         leaf->dirty = true;
         leaf->next = leaves;
         leaves = leaf;
-        for (int v = 0; v < size; v += CHUNK_SIZE)
-            for (int u = 0; u < size; u += CHUNK_SIZE)
-                At((SurfaceAddress){origin.bodyId,origin.face,origin.u+u,origin.v+v,0})->leaf = leaf;
+        slot->leaf = leaf;
     }
     leaf->used = frame;
-    leaf->standby = first->exact == frame;
+    leaf->standby = slot->exact == frame;
     if (leaf->standby) return;
     stats->farPatches++;
     stats->farFaces |= 1u << origin.face;
 }
 
-// Any change to a neighbor's resolution invalidates the matching side wall
-// and subdivided top. Sample at least once per adjacent chunk.
+// A dyadic neighbor occupies a whole aligned interval even across a
+// reversed face edge. Skip the interval with a single lookup.
 static unsigned Border(const FarPatch *p)
 {
     unsigned hash = 2166136261u;
     for (int side = 0; side < 4; side++) {
-        for (int t = 0; t < p->size; t += CHUNK_SIZE) {
+        for (int t = 0; t < p->size;) {
             SurfaceAddress a = p->origin;
             a.u += side < 2 ? (side ? p->size - 1 : 0) : t;
             a.v += side >= 2 ? (side == 3 ? p->size - 1 : 0) : t;
-            SurfaceAddress b = FarAcross(a, side);
-            const FarPatch *other = Lookup(b);
-            unsigned step = other ? other->step : At(b)->exact == frame ? 1 : 0;
-            hash = (hash ^ step) * 16777619u;
+            FarNeighbor other = Lookup(FarAcross(a, side));
+            hash = (hash ^ other.step) * 16777619u;
+            hash = (hash ^ other.size) * 16777619u;
+            t += other.size;
         }
     }
     return hash;
@@ -164,24 +200,27 @@ static unsigned Border(const FarPatch *p)
 // Quadtree footprints are disjoint or nested. Keep the old parent until
 // every replacement is built, or the old children until their parent is
 // built. An exact edit takes precedence even during a change of resolution.
+static bool Waiting(const Slot *slot)
+{
+    if (slot->leaf) return !slot->leaf->built;
+    if (slot->children)
+        for (int i = 0; i < 4; i++) if (Waiting(slot->children+i)) return true;
+    return false;
+}
+
+static void BlockReplacements(Slot *slot)
+{
+    if (slot->leaf) slot->leaf->blocked = true;
+    if (slot->children)
+        for (int i = 0; i < 4; i++) BlockReplacements(slot->children+i);
+}
+
 static bool KeepPrevious(const FarPatch *p)
 {
-    bool waiting = false;
-    for (int v = 0; v < p->size; v += CHUNK_SIZE) {
-        for (int u = 0; u < p->size; u += CHUNK_SIZE) {
-            Slot *slot = At((SurfaceAddress){p->origin.bodyId, p->origin.face,
-                                            p->origin.u+u, p->origin.v+v, 0});
-            if (slot->exact == frame) return false;
-            if (slot->leaf && !slot->leaf->built) waiting = true;
-        }
-    }
-    if (!waiting) return false;
-    for (int v = 0; v < p->size; v += CHUNK_SIZE)
-        for (int u = 0; u < p->size; u += CHUNK_SIZE) {
-            Leaf *next = At((SurfaceAddress){p->origin.bodyId, p->origin.face,
-                                             p->origin.u+u, p->origin.v+v, 0})->leaf;
-            if (next) next->blocked = true;
-        }
+    int size;
+    Slot *slot = Covering(p->origin, &size, p->size);
+    if (slot->exact == frame || !Waiting(slot)) return false;
+    BlockReplacements(slot);
     return true;
 }
 
@@ -226,8 +265,11 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
     // preserve the whole cut, including edited columns outside the window.
     bool reuse = selection.valid && selection.count == count && focus.x == view.origin.x &&
                  focus.y == view.origin.y && focus.z == view.origin.z;
-    for (int i = 0; reuse && i < count; i++)
-        reuse = At(live[i].source->surfaceAddress)->exact == frame;
+    for (int i = 0; reuse && i < count; i++) {
+        int size;
+        Slot *slot = Covering(live[i].source->surfaceAddress, &size, CHUNK_SIZE);
+        reuse = size == CHUNK_SIZE && slot->exact == frame;
+    }
     focus = view.origin;
     transform = (Matrix){.m0=view.east.x, .m4=view.east.y, .m8=view.east.z, .m12=pos.x,
         .m1=view.up.x, .m5=view.up.y, .m9=view.up.z, .m13=-SURFACE_RADIUS_BLOCKS,
@@ -240,14 +282,13 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
     } else {
         frame++;
         for (int i = 0; i < count; i++) {
-            Slot *slot = At(live[i].source->surfaceAddress);
-            slot->exact = frame;
             // Build a hidden replacement just inside the live boundary.
-            if (live[i].distance >= (LIVE_LOD_RADIUS-2)*CHUNK_SIZE &&
-                live[i].distance <= LIVE_LOD_RADIUS*CHUNK_SIZE) slot->standby = frame;
+            bool standby = live[i].distance >= (LIVE_LOD_RADIUS-2)*CHUNK_SIZE &&
+                live[i].distance <= LIVE_LOD_RADIUS*CHUNK_SIZE;
+            if (!MarkExact(live[i].source->surfaceAddress, standby)) stats->farMissing++;
         }
         for (int face = 0; face < SURFACE_FACE_COUNT; face++)
-            Select((SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
+            Select(roots+face, (SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
         Sweep(false);
         for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
             unsigned border = Border(&leaf->patch);

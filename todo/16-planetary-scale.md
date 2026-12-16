@@ -48,3 +48,19 @@
 - 使用 [调试 DSL](../docs/debug-dsl.md) 复拍，保存截图旁的状态文本。停稳后同时核对本地、备用层与远景队列，运动另取连续帧，不能用传送代替飞行。
 - 保留原始运行目录，按[性能对比规则](../docs/performance-comparison.md)记录设备、窗口、分辨率、场景和缓存状态。每边至少三个独立进程，使用 `scripts/perf-compare.sh` 报告中位数与波动。变化超过两倍先核对环境。世界布局变化时单列画面工作量差异。
 - 基线为 `cdc5638` 的[雪峰湖](../docs/visual/snowpeak-lake.dsl)与[六面远景](14-distant-voxel-lod.md)。旧地址只用于旧版复拍。百米环试验验证了轮廓，整列逐格扫描不进入公里级实现。
+
+## P1 稀疏索引验证
+
+2026-12-16，仍用原面长 4096。覆盖队列以候选索引去重，备用列按天体和区块散列。六面四叉树只保存活动分支，换层时查询交叠子树，远景任务只携带邻边的连续步长区间。`test_render_horizon` 用 Morton 区间检查整批网格是否重叠。`tests/test_far_lod_e2e.py` 已验证冷、热、换种子和截断缓存，以及远处编辑重载。
+
+[松湾固定镜头](../docs/performance/planet-scale-p1/pine-bay.dsl)，Wayland 隐藏窗口 1280×720，NVIDIA GeForce RTX 5060 Laptop，驱动 620.85.02，本地视距 12，远景 160，默认磁盘缓存。旧版 `cdc5638` 和 P1 各独立启动三次。表内为中位数和比较脚本报告的波动。这次比较仅适用于索引迁移，扩大世界后另测。
+
+| 指标 | 旧版 | P1 | 脚本判断 |
+|---|---|---|---|
+| CPU 帧时 P95，毫秒 | 8.130，波动 0.083 | 7.777，波动 0.143 | 改善 |
+| CPU 绘制 P95，毫秒 | 4.608，波动 0.222 | 4.227，波动 0.267 | 改善 |
+| 进程峰值 RSS，字节 | 2797084672，波动 38633472 | 2780024832，波动 9965568 | 波动内 |
+
+```sh
+scripts/perf-compare.sh docs/performance/planet-scale-p1/baseline docs/performance/planet-scale-p1/sparse --metric cpu_frame_p95_ms --metric cpu_draw_p95_ms --metric process_peak_rss_bytes
+```

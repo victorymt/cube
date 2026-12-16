@@ -7,7 +7,7 @@
 static void TestCoverage(void)
 {
     SurfaceCubeCoverageCandidate all[SURFACE_COVERAGE_MAX_CANDIDATES], bounded[625];
-    const double positions[] = {0, 2048, 4096};
+    const double positions[] = {0, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS};
     unsigned maximum = 0;
     for (int face = 0; face < 6; face++) for (int u = 0; u < 3; u++) for (int v = 0; v < 3; v++) {
         SurfaceVector focus;
@@ -53,7 +53,9 @@ static void TestCoverage(void)
 
 static void TestBounds(void)
 {
-    for (int face = 0; face < 6; face++) for (int u = 0; u < 256; u += 17) for (int v = 0; v < 256; v += 17) {
+    const int stride = (SURFACE_FACE_CHUNKS-1)/15;
+    for (int face = 0; face < 6; face++) for (int u = 0; u < SURFACE_FACE_CHUNKS; u += stride)
+        for (int v = 0; v < SURFACE_FACE_CHUNKS; v += stride) {
         SurfaceCubeChunkKey key = {9, (SurfaceFace)face, u, v};
         SurfaceVector center; double radius;
         assert(SurfaceCubeChunkBounds(key, -2048, 256, &center, &radius));
