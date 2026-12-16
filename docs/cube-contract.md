@@ -11,12 +11,12 @@
 | 序列 | 当前值 | 定义位置 | 语义 | 推进条件 |
 |---|---|---|---|---|
 | 地形生成 | **11** | [`TERRAIN_GENERATION_CURRENT`](../src/world/terrain_generation.h) | 第 11 版在基底上叠加历史火山地形层 | 算法或默认参数改变即递增 |
-| cube 基础生成 | **15** | [`TERRAIN_GENERATION_CUBE`](../src/world/terrain_cube.h) | cube 专用采样原语的版本 | cube 采样语义改变即递增 |
+| cube 基础生成 | **16** | [`TERRAIN_GENERATION_CUBE`](../src/world/terrain_cube.h) | cube 专用采样原语的版本 | cube 采样语义改变即递增 |
 | 世界存档 | **V31** | [`WORLD_SAVE_FORMAT_V31`](../src/world/save_format.h) | 保存完整的 `WorldCell` 编辑、规范化的 `SurfacePose` 和展台差量 | 拓扑或字段布局改变即升到 V32 |
 | 表面拓扑 | 母星 `cube-grid/2`、行星 `legacy-map/1` | [`WORLD_SURFACE_TOPOLOGY_DEFAULT`](../src/world/surface_topology_version.h) | V31 记录实际策略。读取时拒绝使用旧地图的母星存档 | 行星迁移或母星拓扑版本变化时更新 |
 | CGA 语法 | 5 / 2 / 3 / 4 / 7 | [cga_voxel.h](../src/world/cga_voxel.h) | 依次为房屋、矿井、地牢、沙漠神庙和中式庭院 | 单类语法改变只递增该类 |
 
-新母星同时使用地形生成 v11 和 cube 基础生成 v15。每面 262144 格，赤道长 1048576 米。V31 中 `TOPOL002` 的母星版本必须为 2，旧母星存档需要重新建档。行星使用地形生成 v11，默认沿用旧地图。V31 的地形版本字段取值从 2 到 `TERRAIN_GENERATION_CURRENT`。
+新母星同时使用地形生成 v11 和 cube 基础生成 v16。每面 262144 格，赤道长 1048576 米。V31 中 `TOPOL002` 的母星版本必须为 2，旧母星存档需要重新建档。行星使用地形生成 v11，默认沿用旧地图。V31 的地形版本字段取值从 2 到 `TERRAIN_GENERATION_CURRENT`。
 
 V31 的 `CUBADDR2` 编辑块按 `WorldBlockAddress` 保存完整的 `WorldCell`。`SUBVOX01` 保存母星展台的配方编号、位置、朝向和已删除的细格序号。地表玩家姿态使用 `SurfacePose`。太空和下界使用局部笛卡尔坐标。文件布局见 [V31 存档契约](surface-cube.md#topology-and-save-contract-v31)。
 

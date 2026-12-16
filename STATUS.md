@@ -14,6 +14,10 @@ The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high
 
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
+The [continuous ascent](docs/visual/planet-ascent.dsl) starts beside a ring, brakes above 285 km and returns to a streamed footprint. A published column can answer queries above the highest generated surface without waiting for workers. Edits and separate monument collisions still apply.
+
+The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice on a lake and the ocean, then observes the ice margin from 3 km and the polar cap from 330 km. The static ice cover follows latitude and seeded temperature variation. River channels remain open.
+
 The [cruise replay](docs/visual/planet-cruise.dsl) flies through a rock arch at 150 m/s, brakes and returns. The speed limit rises from 280 m/s near the surface to 3,200 m/s in orbit. The ship panel reports metres per second, stopping distance, altitude and distance travelled.
 
 The [convoy replay](docs/visual/planet-convoy.dsl) follows three maintenance ships through the ring. [The image test](tests/test_planet_convoy_e2e.py) tracks the silhouettes relative to the rim. These ships provide a visual scale reference. They have no collision or interaction.

@@ -216,6 +216,22 @@ bool TerrainCubeColumnsPrime(const TerrainCubeContext *context,
     return true;
 }
 
+// A single winter margin for ocean and coastal tundra. Broad currents bend
+// it over tens of kilometres. Leads and inlets break up only the fringe.
+// The relief of the seabed must never open gaps in solid pack ice.
+static bool PolarFrost(uint32_t seed, Vector3 direction, float elevation)
+{
+    float pole = fabsf(direction.y);
+    float chill = pole + Clamp((elevation - HOME_SEA_LEVEL) / 31000, 0, .04f);
+    if (chill < .80f) return false;
+    if (chill > .98f) return true;
+    float current = TerrainDirectionalNoise(seed, direction, 1.0f / 38900, 1297u) - .5f;
+    float inlet = TerrainDirectionalNoise(seed, direction, 1.0f / 5900, 1319u) - .5f;
+    float lead = TerrainDirectionalNoise(seed, direction, 1.0f / 870, 1361u) - .5f;
+    float margin = .91f + Clamp(.165f * current + .048f * inlet + .009f * lead, -.085f, .065f);
+    return chill >= margin;
+}
+
 bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
                               SurfaceAddress address, TerrainCubeColumn *out)
 {
@@ -246,7 +262,7 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->seaLevel = HOME_SEA_LEVEL;
         float climate = TerrainDirectionalNoise(seed, column.direction, .0018f, 503u);
         s->biome = s->elevation >= 480 || s->ridge > .76f ? BIOME_MOUNTAIN
-            : fabsf(column.direction.y) > .91f || climate < .19f ? BIOME_SNOW : climate < .35f ? BIOME_DESERT
+            : climate < .35f ? BIOME_DESERT
             : climate > .64f ? BIOME_FOREST : BIOME_PLAINS;
     } else {
         const PlanetProfile *p = &context->snapshot.planetProfile;
@@ -302,6 +318,13 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
     if (!home || depth <= 200)
         s->bathymetry.material = stack || cliff ? BATHYMETRY_MATERIAL_ROCK :
             depth <= 20 ? BATHYMETRY_MATERIAL_SAND : BATHYMETRY_MATERIAL_SEDIMENT;
+    // Keep higher snowfields on the aspect- and slope-aware mountain model.
+    if (home && context->mode != TERRAIN_FLAT) {
+        bool lake = s->landform.kind == LANDFORM_LAKE && s->landform.hasWater;
+        float surface = lake ? fmaxf(s->elevation, s->landform.waterLevel) : s->elevation;
+        if ((lake || surface < 1300) && PolarFrost(seed, column.direction, surface))
+            s->biome = BIOME_SNOW;
+    }
     if (home && s->biome == BIOME_PLAINS && !depth && s->elevation <= s->seaLevel + 12 &&
         s->slope <= 2.4f && TerrainDirectionalNoise(seed, column.direction, .0024f, 607u) > .55f)
         s->biome = BIOME_SWAMP;
@@ -329,9 +352,19 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
     else if (depth < 0) {
         if (s->seaLevel >= 0 && radial <= (int)s->seaLevel) {
             type = !home && style == SOLAR_STYLE_LAVA ? BLOCK_LAVA : BLOCK_WATER;
-            if (radial == (int)s->seaLevel && ((home && s->biome == BIOME_SNOW) ||
-                (!home && (style == SOLAR_STYLE_ICE || column->planet.iceCoverage > .64f)))) type = BLOCK_ICE;
-        } else if (s->landform.hasWater && radial <= (int)floorf(s->landform.waterLevel)) type = BLOCK_WATER;
+            if (radial == (int)s->seaLevel && !home &&
+                (style == SOLAR_STYLE_ICE || column->planet.iceCoverage > .64f))
+                type = BLOCK_ICE;
+        } else if (s->landform.hasWater && radial <= (int)floorf(s->landform.waterLevel))
+            type = BLOCK_WATER;
+        if (home && s->biome == BIOME_SNOW && type == BLOCK_WATER) {
+            // Freeze only the exposed surface. Keep flowing river reaches open
+            // and never put a second ice layer at sea level beneath a lake.
+            int water = s->landform.hasWater ? (int)floorf(s->landform.waterLevel) : INT_MIN;
+            int sea = (int)s->seaLevel;
+            if (water > sea ? s->landform.kind == LANDFORM_LAKE && radial == water : radial == sea)
+                type = BLOCK_ICE;
+        }
     } else if ((unsigned)depth < s->historicalDepth) type = s->historicalRock;
     else if (context->mode == TERRAIN_FLAT) type = depth == 0 ? BLOCK_GRASS : BLOCK_DIRT;
     else if (s->landform.sedimentDepth > 0 && depth <= (int)ceilf(s->landform.sedimentDepth)) {

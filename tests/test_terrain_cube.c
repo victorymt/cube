@@ -84,7 +84,7 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 901938631u);
+    assert(expected == 1938634806u);
     assert(dryHash == 2962687134u);
     TerrainCubeContextRelease(planet);
 }
@@ -508,8 +508,78 @@ static void TestCubeAndLegacyHeightsAgree(void)
     WorldResetTopologyPolicy();
 }
 
+// Track the sea surface along parallel transects across both ice margins.
+// A submarine ridge used to punch holes in every second polar sample.
+static void TestPolarPackIce(void)
+{
+    for (uint32_t seed = 0; seed < 2; ++seed) {
+        WorldSurfaceSnapshot world = Snapshot(true, seed ? 991u : 1448040515u);
+        TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 7u);
+        assert(ctx);
+        unsigned warm = 0, cold = 0, openMargin = 0, frozenMargin = 0, lakes = 0;
+        unsigned edges = 0, pairs = 0;
+        for (int face = SURFACE_FACE_POS_Y; face <= SURFACE_FACE_NEG_Y; ++face)
+            for (int u = 8192; u < SURFACE_FACE_BLOCKS; u += 3072) {
+                int previous = -1;
+                for (int v = 8192; v < SURFACE_FACE_BLOCKS; v += 1024) {
+                    TerrainCubeColumn c;
+                    assert(TerrainCubeSampleColumn(ctx, (SurfaceAddress){0,face,u,v,0}, &c));
+                    int sea = (int)c.terrain.seaLevel;
+                    int level = (int)floorf(c.terrain.landform.waterLevel);
+                    if (c.terrain.landform.hasWater && level > sea &&
+                        lroundf(c.terrain.elevation) < level - 1 && fabsf(c.direction.y) > .98f) {
+                        BlockType surface, water;
+                        assert(TerrainCubeBlock(ctx, &c, level, &surface));
+                        assert(TerrainCubeBlock(ctx, &c, level - 1, &water));
+                        if (c.terrain.landform.kind == LANDFORM_LAKE) {
+                            assert(surface == BLOCK_ICE);
+                            ++lakes;
+                        } else assert(surface == BLOCK_WATER);
+                        assert(water == BLOCK_WATER);
+                    }
+                    if (lroundf(c.terrain.elevation) >= sea ||
+                        (c.terrain.landform.hasWater && c.terrain.landform.waterLevel > sea)) {
+                        previous = -1;
+                        continue;
+                    }
+                    BlockType block;
+                    assert(TerrainCubeBlock(ctx, &c, sea, &block));
+                    assert(block == BLOCK_ICE || block == BLOCK_WATER);
+                    int ice = block == BLOCK_ICE;
+                    float pole = fabsf(c.direction.y);
+                    if (pole > .98f) {
+                        ++cold;
+                        assert(ice);
+                        if (lroundf(c.terrain.elevation) < sea-1) {
+                            assert(TerrainCubeBlock(ctx, &c, sea-1, &block));
+                            assert(block == BLOCK_WATER);
+                        }
+                    } else if (pole < .80f) {
+                        ++warm;
+                        assert(!ice);
+                    } else if (pole > .88f && pole < .94f) {
+                        if (pole < .91f) frozenMargin += ice;
+                        else openMargin += !ice;
+                    }
+                    if (previous != -1) {
+                        ++pairs;
+                        edges += previous != ice;
+                    }
+                    previous = ice;
+                }
+            }
+        printf("polar ocean %u warm %u cold %u open %u frozen, %u edges in %u pairs\n",
+               warm, cold, openMargin, frozenMargin, edges, pairs);
+        assert(warm > 100 && cold > 100 && openMargin > 30 && frozenMargin > 30);
+        assert(lakes > 0);
+        assert(pairs > 1000 && edges < pairs / 25);
+        TerrainCubeContextRelease(ctx);
+    }
+}
+
 int main(void)
 {
+    TestPolarPackIce();
     TestHomeHeadlands();
     TestSeaStackAndChannel();
     TestRidgeAcrossCorner();
