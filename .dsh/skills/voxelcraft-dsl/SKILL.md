@@ -21,7 +21,7 @@ metadata:
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。
 
-`surface monuments` 列出母星遗址。用 `surface monument KIND INDEX X Y Z LOOK_X LOOK_Y LOOK_Z` 按遗址甲板中心的米制坐标定位和朝向。同类序号从零开始。最近遗址会随位置改变，跨区读档用 `world.monument_key` 和 `world.monument_local` 复核。参见 `docs/visual/planet-survey.dsl`。
+`surface monuments` 列出母星遗址。用 `surface monument KIND INDEX X Y Z LOOK_X LOOK_Y LOOK_Z` 按遗址甲板中心的米制坐标定位和朝向。同类序号从零开始。只转向时用 `look monument KIND INDEX X Y Z`，回复包含所在位置的遗址局部坐标。最近遗址会随位置改变，跨区读档用 `world.monument_key` 和 `world.monument_local` 复核。参见 `docs/visual/planet-survey.dsl`。
 
 近看巨构时检查 `render.coverage.monument_walk > 0` 和 `render.coverage.monument_missing == 0`。关掉浮空后可沿甲板移动并用 `world.monument_local.y` 检查相对甲板的脚部高度。阴影贴图复用帧的 `render.coverage.monument_shadows` 可以为零。
 

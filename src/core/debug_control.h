@@ -270,6 +270,7 @@ typedef struct DebugControl {
     float uiY;
     char uiKey[24];
     bool lookAt;
+    bool lookMonument;
     bool lookRelative;
     bool fluidUsePlayerPosition;
     bool streamAuditUsePlayerPosition;

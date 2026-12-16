@@ -6,6 +6,11 @@
 #include "core/debug_control.h"
 #include "gameplay/player.h"
 #include "gameplay/player_state.h"
+#include "gameplay/player_motion.h"
+#include "world/monument.h"
+#include "world/surface_contract.h"
+#include "world/world_surface_snapshot.h"
+#include "world/world_state.h"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -35,11 +40,40 @@ void GameDebugTeleport(GameRuntime *game)
     GameDebugTraceEvent(game, "teleport");
 }
 
+static void LookAtMonument(GameRuntime *game)
+{
+    DebugControl *c = &game->debugControl;
+    const MonumentAtlas *atlas = WorldIsSurfaceActive() ?
+        SurfaceContractMonuments(WorldCurrentSurfaceContract()) : NULL;
+    const MonumentSite *site = MonumentFind(atlas, c->monumentKind, c->monumentOrdinal);
+    SurfacePose observer, view;
+    if (!site || !PlayerSurfacePoseFromLocal(game->player.position, &observer)) {
+        DebugControlReply(c, "DEBUG_CONTROL look monument error reason=unavailable_site\n");
+        return;
+    }
+    Vector3 from = SurfacePointToLocal(&site->frame, observer.position);
+    Vector3 target = {c->lookAtX, c->lookAtY, c->lookAtZ};
+    double yaw;
+    if (!MonumentView(site, from, target, &view, &yaw)) {
+        DebugControlReply(c, "DEBUG_CONTROL look monument error reason=invalid_direction\n");
+        return;
+    }
+    PlayerSetLook(&game->player, (float)yaw, (float)view.pitch);
+    DebugControlReply(c, "DEBUG_CONTROL look monument ok key=%u local=%.3f,%.3f,%.3f "
+                      "yaw=%.7f pitch=%.7f\n", site->key, from.x, from.y, from.z,
+                      game->player.yaw, game->player.pitch);
+    GameDebugTraceEvent(game, "look-monument");
+}
+
 void GameDebugLook(GameRuntime *game)
 {
     if (game->screen != SCREEN_PLAYING) {
         DebugControlReply(&game->debugControl,
                           "DEBUG_CONTROL look error reason=not_playing\n");
+        return;
+    }
+    if (game->debugControl.lookMonument) {
+        LookAtMonument(game);
         return;
     }
     if (game->debugControl.lookAt) {

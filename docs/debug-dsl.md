@@ -1319,6 +1319,7 @@ teleport X Y Z YAW PITCH
 look YAW PITCH
 look delta YAW_DELTA PITCH_DELTA
 look at X Y Z
+look monument KIND INDEX X Y Z
 input FORWARD STRAFE VERTICAL SPRINT FRAMES
 input manual|scripted
 fly on|off
@@ -1356,6 +1357,18 @@ range; relative look deltas are bounded to +/-1,000 and the resulting pitch is
 clamped. `look at X Y Z` computes yaw and pitch from the player's eye height,
 which makes `teleport X Y Z 0 0` followed by `look at ...` a reliable way to
 frame a structure without hand-calculating angles.
+
+`look monument KIND INDEX X Y Z` aims once at a physical point measured in
+metres in the same local frame as `surface monument`. It keeps position,
+velocity and thrust inputs. The origin of the sightline is the player's feet
+so a pilot can aim the ship's flight path at a deck. The reply reports the
+current local position, heading and pitch. The usual pitch limits apply.
+An unavailable site or a coincident target leaves the view unchanged.
+The [continuous expedition](visual/planet-expedition.dsl) starts on foot in
+a forest, flies through the opening from both sides, lands on a pylon and
+returns to flight without repositioning the player. Allow at least 900 seconds
+with `scripts/run-scene.sh --timeout 900 docs/visual/planet-expedition.dsl`.
+
 `mouse left` and `mouse right` inject one button-press edge through their normal
 interaction paths. For `mouse left`, the `status` reply includes the debug frame
 at which the edge was queued, handled, committed with `SetBlock`, and observed

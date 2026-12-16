@@ -937,14 +937,21 @@ int main(void)
         "world time nan", "world time 0.5 extra", "world time" };
     for (unsigned i = 0; i < sizeof(invalidWorldTime)/sizeof(invalidWorldTime[0]); i++)
         assert(DebugControlParseText(&geology, invalidWorldTime[i]) == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&geology, "look monument ring 2 -3120 9.5 -741") ==
+           DEBUG_CONTROL_COMMAND_LOOK);
+    assert(geology.lookMonument && !geology.lookAt && !geology.lookRelative);
+    assert(!strcmp(geology.monumentKind,"ring") && geology.monumentOrdinal==2);
+    assert(geology.lookAtX==-3120 && geology.lookAtY==9.5f && geology.lookAtZ==-741);
     assert(DebugControlParseText(&geology, "look at 12 34 56") ==
            DEBUG_CONTROL_COMMAND_LOOK);
-    assert(geology.lookAt);
+    assert(geology.lookAt && !geology.lookMonument);
     assert(geology.lookAtX == 12.0f && geology.lookAtY == 34.0f &&
            geology.lookAtZ == 56.0f);
     assert(!geology.lookRelative);
     const char *invalidLookAt[] = { "look at", "look at 1 2",
-        "look at 1 2 3 extra", "look at nan 0 0" };
+        "look at 1 2 3 extra", "look at nan 0 0", "look monument ring 0 0 0",
+        "look monument ring -1 2 3 4", "look monument ring 3 2 3 4 extra",
+        "look monument ring 0 1 2 nan", "look monument ring 0 1 2 1000001" };
     for (unsigned i = 0; i < sizeof(invalidLookAt)/sizeof(invalidLookAt[0]); i++)
         assert(DebugControlParseText(&geology, invalidLookAt[i]) ==
                DEBUG_CONTROL_COMMAND_INVALID);

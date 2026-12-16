@@ -723,6 +723,22 @@ static DebugControlCommand DebugControlParseLook(DebugControl *control,
     float atX = 0.0f;
     float atY = 0.0f;
     float atZ = 0.0f;
+    control->lookMonument = false;
+    if (strncmp(line, "look monument", 13) == 0) {
+        if (sscanf(line, "look monument %15[a-z] %6d %f %f %f %c",
+                   control->monumentKind, &control->monumentOrdinal,
+                   &atX, &atY, &atZ, &trailing) != 5 ||
+            control->monumentOrdinal < 0 ||
+            !isfinite(atX) || !isfinite(atY) || !isfinite(atZ) ||
+            fabsf(atX) > 1000000 || fabsf(atY) > 1000000 || fabsf(atZ) > 1000000)
+            return DEBUG_CONTROL_COMMAND_INVALID;
+        control->lookAtX = atX;
+        control->lookAtY = atY;
+        control->lookAtZ = atZ;
+        control->lookMonument = true;
+        control->lookAt = control->lookRelative = false;
+        return DEBUG_CONTROL_COMMAND_LOOK;
+    }
     if (sscanf(line, "look at %f %f %f %c", &atX, &atY, &atZ, &trailing) == 3 &&
         isfinite(atX) && isfinite(atY) && isfinite(atZ) &&
         fabsf(atX) <= 1000000.0f && fabsf(atY) <= 1000000.0f &&
