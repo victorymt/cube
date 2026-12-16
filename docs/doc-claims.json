@@ -49,8 +49,8 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "fd309237260c681c625bfb001972ca3169046325",
-        "date": "2026-12-16"
+        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
+        "date": "2026-12-13"
       }
     },
     "STATUS.md": {
@@ -67,8 +67,8 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "dd29fbeb56ca4d07aac426bacecb8cf5024c7600",
-        "date": "2026-12-15"
+        "commit": "fd309237260c681c625bfb001972ca3169046325",
+        "date": "2026-12-16"
       }
     },
     "assets/LICENSES.md": {
