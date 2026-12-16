@@ -34,7 +34,7 @@ static ChunkRenderCoverageStats worldFrameRenderCoverage;
 #define CACHED_SECTIONS_PER_COLUMN 16
 static SurfaceRenderItem surfaceItems[MAX_ACTIVE_CHUNKS][CACHED_SECTIONS_PER_COLUMN];
 static uint64_t surfaceFrame;
-static const LiveLodColumn *live;
+static LiveLodColumn *live;
 static int liveCount;
 
 static const SurfaceRenderItem *FrameItem(
@@ -216,6 +216,7 @@ static const Chunk *FrameColumn(int index, Vector3 camera, bool shadow, int *slo
     ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
     int distance = shadow ? worldFrameShadowChunkRadius : worldFrameEffectiveRenderDistance;
     if (live) {
+        if (live[index].deferred) return NULL;
         *slot = live[index].landmarkSlot;
         if (shadow && live[index].distance > distance * CHUNK_SIZE) {
             stats->shadowDistanceCulledColumns++;

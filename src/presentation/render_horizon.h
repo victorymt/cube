@@ -3,7 +3,7 @@
 
 #include "presentation/render_lod_live.h"
 
-void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, int count,
+void PrepareSurfaceHorizon(const Camera3D *camera, LiveLodColumn *live, int count,
                            ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizonShadows(ChunkRenderCoverageStats *stats);

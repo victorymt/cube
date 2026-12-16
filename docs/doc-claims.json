@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
+        "commit": "46ef8fd84768377146718145d17f108396b85208",
         "date": "2026-12-16"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
+        "commit": "46ef8fd84768377146718145d17f108396b85208",
         "date": "2026-12-16"
       }
     },
@@ -552,7 +552,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "cca39df705339c4861f35ffd041f6dccfbbaa8a6",
+        "commit": "46ef8fd84768377146718145d17f108396b85208",
         "date": "2026-12-16"
       }
     },

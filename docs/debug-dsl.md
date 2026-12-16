@@ -811,7 +811,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.target_exact`, `render.coverage.target_half`, `render.coverage.target_quarter` | number | Target-LOD histogram copied at render-frame start |
 | `render.coverage.active_exact`, `render.coverage.active_half`, `render.coverage.active_quarter` | number | Active-LOD histogram copied at render-frame start |
 | `render.coverage.target_missing_sections` | number | Loaded materialized sections missing target-LOD readiness at render-frame start |
-| `render.coverage.live_pending` | number | Requested exact columns waiting for terrain, neighbors, meshing or upload. Their footprints remain eligible for remote terrain. |
+| `render.coverage.live_pending` | number | Requested exact columns waiting for terrain, neighbors, meshing, upload or a matching remote tile. Their footprints remain eligible for remote terrain. |
 | `render.coverage.live_requested` | number | Exact columns including remote edit neighbors before frustum culling, zero outside this pass |
 | `render.coverage.live_local`, `render.coverage.live_backup` | number | Columns assigned to resident exact models and to same-source replacement models |
 | `render.coverage.live_changes` | number | Columns present in consecutive frames whose source changed |
@@ -827,7 +827,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.landscape_triangles` | number | Total terrain and monument triangles submitted during a wide shadow refresh |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
 | `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
-| `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements along the live boundary. Wait for zero with `far_patches > 0` before comparing settled views. |
+| `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements under exact columns. Wait for zero with `far_patches > 0` before comparing settled views. |
 | `render.coverage.far_faces` | number | Bit mask of selected cube faces in +X, −X, +Y, −Y, +Z, −Z order, starting at bit 0 |
 | `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
 | `render.coverage.far_draws`, `render.coverage.far_water` | number | Submitted remote terrain and water models |
@@ -1040,7 +1040,7 @@ blocks and holds one completed section for that many upload passes. Other
 uploads proceed. Zero cancels the hold. Use `wait until render.coverage.live_held == 1 timeout 300`
 to capture the delayed frame and wait for zero to check release. The
 [flight replay](visual/pine-bay-lod-live.dsl) exercises both transitions.
-The window covers up to 12 chunks on varied Homeworld terrain. Between 320 and 1280 metres above the surface the radius shrinks to zero. Edited cells and their edges keep exact coverage. Local
+The window covers up to 12 chunks on varied Homeworld terrain. At cruise speed the upper limit falls to four chunks. The horizon follows the direction of travel by up to 64 m. Published tiles retain their old borders until the entire next set can take over. Between 320 and 1280 metres above the surface the radius shrinks to zero. Edited cells and their edges keep exact coverage. Local
 view distance controls which resident columns may take over. Wait for both `live_pending` and `far_pending` to reach zero before comparing views.
 Fully published windows have `live_local + live_backup == live_requested > 0`. These are
 ownership counts before visibility tests. They do not measure pixel coverage.

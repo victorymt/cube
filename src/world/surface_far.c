@@ -418,7 +418,7 @@ void FarReleasePatch(FarPatch *p)
 static struct {
     pthread_mutex_t lock;
     pthread_cond_t wake;
-    pthread_t workers[3];
+    pthread_t workers[5];
     unsigned started;
     bool stopping;
     FarJob *head, *tail;

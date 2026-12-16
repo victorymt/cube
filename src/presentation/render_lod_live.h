@@ -8,11 +8,10 @@ typedef struct LiveLodColumn {
     const Chunk *source;
     int landmarkSlot;
     double distance;
-    bool boundary;
+    bool local, deferred;
 } LiveLodColumn;
 
-// Pull the boundary inward gradually. Two inner rings are kept warm
-// as remote replacements while ascending through these thresholds.
+// Pull the boundary inward gradually as the camera gains clearance.
 static inline int SurfaceLiveRadius(float clearance)
 {
     if (clearance < 320) return LIVE_LOD_RADIUS;
@@ -21,7 +20,7 @@ static inline int SurfaceLiveRadius(float clearance)
 }
 
 // Valid until the next prepare. Shadow, solid and sorted water share this list.
-const LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
+LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
                                    ChunkRenderCoverageStats *stats, int *count);
 void ResetLiveLod(void);
 void DelayLiveLod(int frames);

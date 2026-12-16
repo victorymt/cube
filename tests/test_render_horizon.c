@@ -88,7 +88,7 @@ FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
 {
     FarNeighbor own = lookup(p->origin), exact = lookup(local.surfaceAddress);
     assert(!*ticket && own.size == p->size && own.step == p->step);
-    assert(exact.size == CHUNK_SIZE && exact.step == 1);
+    if (!owner.deferred) assert(exact.size == CHUNK_SIZE && exact.step == 1);
     SurfaceAddress corner = p->origin;
     corner.u += p->size-1;
     corner.v += p->size-1;
@@ -96,7 +96,7 @@ FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
     assert(far.size == own.size && far.step == own.step);
     assert(SurfaceAddressIsValid(p->origin));
     assert(p->origin.u % p->size == 0 && p->origin.v % p->size == 0);
-    assert(p->size >= CHUNK_SIZE && (p->step == 1 || p->step == p->size/8));
+    assert(p->size >= CHUNK_SIZE && p->step == p->size/16);
     if (held) {
         Vector3 point = FarPoint(p->origin.face,p->origin.u+p->size/2,p->origin.v+p->size/2,0);
         horizonAhead += p->size >= 128 && point.y > fabsf(point.z);
@@ -164,7 +164,7 @@ static ChunkRenderCoverageStats Prepare(void)
     }
     assert(!stats.farPending);
     stats.farBuilt = total;
-    assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches);
+    assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches+1);
     return stats;
 }
 static void TestCoarseFootprints(void)
@@ -184,6 +184,49 @@ static void TestCoarseFootprints(void)
     }
 }
 
+// Hold every worker while the pilot advances and then doubles back.
+// Pending children must never open holes in an already loaded area.
+static void TestMovingCut(void)
+{
+    ConfigureSurfaceHorizon(160,2);
+    camera=(Camera3D){.target={0,0,1}};
+    generation++;
+    local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
+    Vector2 start;
+    assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection(local.surfaceAddress),&start));
+    camera.position=(Vector3){start.x,0,start.y};
+    Prepare();
+    for (int tick=0; tick<=96; ++tick) {
+        held=tick%6!=0;
+        int stride=tick<=48 ? tick : 96-tick;
+        local.surfaceAddress.u=SURFACE_FACE_BLOCKS/2+stride*CHUNK_SIZE;
+        Vector3 bearing=SurfaceAddressDirection(local.surfaceAddress);
+        Vector2 coords;
+        assert(SurfaceMapCoordinatesFromDirection(bearing,&coords));
+        camera.position=(Vector3){coords.x,0,coords.y};
+        ChunkRenderCoverageStats stats={0};
+        owner.deferred=true;
+        PrepareSurfaceHorizon(&camera,&owner,1,&stats);
+        assert(stats.liveBackup+stats.livePending==1);
+        coveredCount=0;
+        track=true;
+        DrawSurfaceHorizon(false,WHITE,&stats);
+        track=false;
+        qsort(covered,coveredCount,sizeof(*covered),CompareIntervals);
+        for (size_t i=1; i<coveredCount; ++i) assert(covered[i-1].end<=covered[i].start);
+        for(int u=-24; u<=24; ++u) for(int v=-24; v<=24; ++v) {
+            bool occupied=Covered(0, local.surfaceAddress.u/CHUNK_SIZE+u,
+                                    local.surfaceAddress.v/CHUNK_SIZE+v);
+            if (occupied != (u || v || owner.deferred)) {
+                fprintf(stderr,"uncovered or overlapping at tick %d (%d,%d) covered=%d\n",tick,u,v,occupied);
+                assert(false);
+            }
+        }
+    }
+    held=false;
+    generation++;
+}
+
 int main(void)
 {
     TestCoarseFootprints();
@@ -197,7 +240,7 @@ int main(void)
     for (int i = 0; i < 3; i++) {
         ChunkRenderCoverageStats waiting = {0};
         PrepareSurfaceHorizon(&camera, &owner, 1, &waiting);
-        assert(waiting.farPending == waiting.farPatches && waiting.farPending > 256);
+        assert(waiting.farPending == waiting.farPatches+1 && waiting.farPending > 256);
         assert(!waiting.farBuilt && !waiting.farMissing);
     }
     // The initial queue must contain both a northern skyline and close
@@ -207,7 +250,7 @@ int main(void)
     held = false;
     ChunkRenderCoverageStats a = Prepare();
     assert(cancelled == 256);
-    assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == a.farPatches);
+    assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == a.farPatches+1);
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
@@ -256,13 +299,13 @@ int main(void)
                              v == local.surfaceAddress.v/CHUNK_SIZE;
                 assert(Covered(f,u,v) == !exact);
             }
-    free(covered);
+    coveredCount=0;
     held = false;
     assert(Prepare().farBuilt);
     ConfigureSurfaceHorizon(160,2);
     assert(Prepare().farBuilt);
     local.surfaceAddress.u += CHUNK_SIZE;
-    assert(Prepare().farBuilt && lookups > stable);
+    assert(!Prepare().farBuilt && lookups > stable);
     stable = lookups;
     assert(!Prepare().farBuilt && lookups == stable);
     ConfigureSurfaceHorizon(16,1);
@@ -279,9 +322,19 @@ int main(void)
     // latitude. The back hemisphere remains selected but is occluded.
     camera.position.y = 12000;
     ChunkRenderCoverageStats high = Prepare();
+    track=true;
     DrawSurfaceHorizon(false, WHITE, &high);
+    track=false;
     assert(high.farBuilt && high.farPatches < whole.farPatches);
-    assert(high.farDraws > 0 && high.farDraws < high.farPatches/2);
+    // The visible cap has many more and smaller patches per square
+    // kilometre. Check its footprint and the antipode, independent of LOD.
+    uint64_t area=0;
+    for (size_t i=0; i<coveredCount; ++i)
+        area+=covered[i].end-covered[i].start;
+    assert(high.farDraws>0 && area>0);
+    assert(area<(uint64_t)SURFACE_FACE_CHUNKS*SURFACE_FACE_CHUNKS);
+    assert(!SurfaceHorizonVisible(&camera,(Vector3){0,-2*SURFACE_RADIUS_BLOCKS,0},1));
+    coveredCount=0;
     assert(!Prepare().farBuilt);
     camera.position.y = 180000;
     ChunkRenderCoverageStats orbit = Prepare();
@@ -297,7 +350,9 @@ int main(void)
     assert(__builtin_popcount((unsigned)corner.farFaces) == 3 && !Prepare().farBuilt);
     generation++;
     ChunkRenderCoverageStats cold = Prepare();
-    assert(cold.farBuilt == corner.farPatches && cold.farFaces == corner.farFaces);
+    assert(cold.farBuilt == corner.farPatches+1 && cold.farFaces == corner.farFaces);
+    TestMovingCut();
+    free(covered);
     ResetSurfaceHorizon();
     assert(samples == released);
     puts("render horizon tests passed");

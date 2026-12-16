@@ -12,28 +12,29 @@ typedef struct Leaf {
     Vector3 centre;
     Matrix transform;
     uint64_t used;
-    unsigned border, queuedBorder;
-    bool visible, waterVisible, caster, built, dirty, blocked, standby;
+    unsigned border;
+    bool visible, waterVisible, caster, built, dirty, published, standby;
     FarJob *ticket;
     struct Leaf *next, *queuedNext;
 } Leaf;
 
 typedef struct Slot {
     struct Slot *children;
-    Leaf *leaf;
-    uint64_t branch, exact, standby;
+    Leaf *leaf, *front;
+    uint64_t branch, exact;
 } Slot;
 
 static Slot roots[SURFACE_FACE_COUNT];
-static Leaf *leaves, *previous;
+static Leaf *leaves;
 static uint64_t generation, frame;
-static Vector3 focus;
+static Vector3 focus, lastEye;
+static float lookAhead;
 static SurfaceFrame reference;
+enum { MAX_IN_FLIGHT = 256, UPLOAD_LIMIT = 96 };
 static int range = 2048, quality = 2;
 static float cutRange, cutHeight;
 static struct {
-    bool valid;
-    int count;
+    bool valid, building, cold;
     uint64_t patches, faces;
 } selection;
 
@@ -50,7 +51,7 @@ static Slot *Child(Slot *slot, SurfaceAddress a, int half)
     return slot->children + ((a.u & half) != 0) + 2*((a.v & half) != 0);
 }
 
-static bool MarkExact(SurfaceAddress a, bool standby)
+static bool MarkExact(SurfaceAddress a)
 {
     Slot *slot = &roots[a.face];
     for (int size = SURFACE_FACE_BLOCKS; size > CHUNK_SIZE; size /= 2) {
@@ -59,7 +60,6 @@ static bool MarkExact(SurfaceAddress a, bool standby)
         slot = Child(slot, a, size/2);
     }
     slot->exact = frame;
-    if (standby) slot->standby = frame;
     return true;
 }
 
@@ -68,7 +68,7 @@ static Slot *Covering(SurfaceAddress a, int *size, int target)
 {
     Slot *slot = &roots[a.face];
     *size = SURFACE_FACE_BLOCKS;
-    while (*size > target && slot->children) {
+    while (*size > target && slot->branch == frame && slot->children) {
         *size /= 2;
         slot = Child(slot, a, *size);
     }
@@ -79,16 +79,20 @@ static FarNeighbor Lookup(SurfaceAddress a)
 {
     int size;
     Slot *slot = Covering(a, &size, CHUNK_SIZE);
-    return (FarNeighbor){size, slot->exact == frame ? 1 :
-        slot->leaf ? slot->leaf->patch.step : 0};
+    return (FarNeighbor){size, slot->exact==frame ? 1 :
+        slot->leaf && slot->leaf->used==frame ?
+        slot->leaf->patch.step : 0};
 }
 
-static void Prune(Slot *slot, bool all)
+// Keep a published cut and a staging cut in one sparse tree. They share
+// immutable meshes until either a sample stride or an edge changes.
+static void Commit(Slot *slot, bool drop)
 {
-    if (all || (slot->leaf && slot->leaf->used != frame)) slot->leaf = NULL;
+    if (drop || (slot->leaf && slot->leaf->used != frame)) slot->leaf = NULL;
+    slot->front = slot->leaf;
     if (!slot->children) return;
-    bool drop = all || slot->branch != frame;
-    for (int i = 0; i < 4; i++) Prune(slot->children+i, drop);
+    drop |= slot->branch != frame;
+    for (int i=0; i<4; ++i) Commit(slot->children+i, drop);
     if (drop) {
         free(slot->children);
         slot->children = NULL;
@@ -97,36 +101,29 @@ static void Prune(Slot *slot, bool all)
 
 static void Sweep(bool all)
 {
-    for (int f = 0; f < SURFACE_FACE_COUNT; f++) Prune(roots+f, all);
-    Leaf **link = &leaves;
+    for (int f=0; f<SURFACE_FACE_COUNT; ++f) Commit(roots+f,all);
+    Leaf **link=&leaves;
     while (*link) {
-        Leaf *leaf = *link;
+        Leaf *leaf=*link;
         if (!all && leaf->used == frame) {
-            link = &leaf->next;
-            continue;
-        }
-        FarPatch *p = &leaf->patch;
-        *link = leaf->next;
-        FarCancelPatch(&leaf->ticket);
-        if (!all && leaf->built && !leaf->blocked && !leaf->standby) {
-            leaf->next = previous;
-            previous = leaf;
+            leaf->published = true;
+            link=&leaf->next;
         } else {
-            FarReleasePatch(p);
+            *link=leaf->next;
+            FarCancelPatch(&leaf->ticket);
+            FarReleasePatch(&leaf->patch);
             free(leaf);
         }
     }
+    selection.building=false;
+    selection.cold=all;
 }
 
 void ResetSurfaceHorizon(void)
 {
-    selection.valid = false;
-    while (previous) {
-        Leaf *old = previous;
-        previous = old->next;
-        FarReleasePatch(&old->patch);
-        free(old);
-    }
+    selection.valid=false;
+    selection.patches=selection.faces=0;
+    lastEye=Vector3Zero();
     Sweep(true);
     FarStopWorkers();
 }
@@ -154,11 +151,19 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     // Normalizing a point on the cube is Lipschitz on each face. The
     // center-to-corner chord is bounded by 0.901 * size in physical blocks.
     float nearest = Vector3Distance(center, focus) - size;
-    if (nearest > cutRange) return;
+    if (nearest > cutRange+lookAhead && slot->exact!=frame) return;
     // Projected error depends on slant range. Keep enough samples for
     // nearby peaks even when the camera is several kilometres above sea.
     float distance = hypotf(fmaxf(0,nearest), cutHeight);
-    bool split = distance < size * (4 + quality * 2) || slot->exact == frame;
+    // A cube texel at a corner spans less than half the area of the
+    // same texel at the face centre. The differential area scales as
+    // 1 / length^3 under radial projection. Select by projected spacing.
+    float du=(origin.u+half)*2.0f/SURFACE_FACE_BLOCKS-1;
+    float dv=(origin.v+half)*2.0f/SURFACE_FACE_BLOCKS-1;
+    float inverse=1/sqrtf(1+du*du+dv*dv);
+    float spacing=inverse*sqrtf(inverse);
+    bool split=distance<size*(2+quality)*spacing || slot->exact==frame;
+    if (size>CHUNK_SIZE && distance<80) split=true;
     if (size > CHUNK_SIZE && split) {
         if (!Split(slot)) { stats->farMissing++; return; }
         for (int i = 0; i < 4; i++) {
@@ -169,9 +174,7 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
         }
         return;
     }
-    if (slot->exact == frame && slot->standby != frame) return;
-    int step = size / 8;
-    if (size == CHUNK_SIZE && distance < 224) step = 1;
+    int step=size/16;
     Leaf *leaf = slot->leaf;
     if (!leaf || leaf->patch.size != size || leaf->patch.step != step) {
         leaf = calloc(1, sizeof(*leaf));
@@ -186,8 +189,6 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
         slot->leaf = leaf;
     }
     leaf->used = frame;
-    leaf->standby = slot->exact == frame;
-    if (leaf->standby) return;
     stats->farPatches++;
     stats->farFaces |= 1u << origin.face;
 }
@@ -211,30 +212,32 @@ static unsigned Border(const FarPatch *p)
     return hash;
 }
 
-// Quadtree footprints are disjoint or nested. Keep the old parent until
-// every replacement is built, or the old children until their parent is
-// built. An exact edit takes precedence even during a change of resolution.
-static bool Waiting(const Slot *slot)
+// A changed border needs a second mesh while the old edge is on screen.
+// Neighbour strides are frozen from enqueue to commit. Reuse the sampled
+// interior, including its cache provenance.
+static bool StageEdges(void)
 {
-    if (slot->leaf) return !slot->leaf->built;
-    if (slot->children)
-        for (int i = 0; i < 4; i++) if (Waiting(slot->children+i)) return true;
-    return false;
-}
-
-static void BlockReplacements(Slot *slot)
-{
-    if (slot->leaf) slot->leaf->blocked = true;
-    if (slot->children)
-        for (int i = 0; i < 4; i++) BlockReplacements(slot->children+i);
-}
-
-static bool KeepPrevious(const FarPatch *p)
-{
-    int size;
-    Slot *slot = Covering(p->origin, &size, p->size);
-    if (slot->exact == frame || !Waiting(slot)) return false;
-    BlockReplacements(slot);
+    for (Leaf *leaf=leaves; leaf; leaf=leaf->next) {
+        if (leaf->used != frame) continue;
+        unsigned border=Border(&leaf->patch);
+        if (!leaf->published) { leaf->border=border; continue; }
+        if (border==leaf->border) continue;
+        Leaf *next=calloc(1,sizeof(*next));
+        if (!next) return false;
+        int size;
+        Slot *slot=Covering(leaf->patch.origin,&size,leaf->patch.size);
+        next->patch=leaf->patch;
+        next->patch.terrain=(Model){0};
+        next->patch.water=(Model){0};
+        next->patch.solid=next->patch.wet=false;
+        next->centre=leaf->centre;
+        next->border=border;
+        next->dirty=true;
+        next->used=frame;
+        leaf->used=0;
+        next->next=leaves;
+        slot->leaf=leaves=next;
+    }
     return true;
 }
 
@@ -274,22 +277,21 @@ static void Cull(Leaf *leaf, const Camera3D *camera, bool eligible)
         Vector3Transform(p->waterCenter, leaf->transform), p->waterRadius);
 }
 
-static void Handoff(const Camera3D *camera)
+// A live mesh replaces only a full-resolution tile. If the previous
+// cut is coarser here, keep drawing that parent until all siblings and
+// both sides of the seam are ready.
+static bool OwnLive(SurfaceAddress a)
 {
-    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) leaf->blocked = false;
-    Leaf **link = &previous;
-    while (*link) {
-        Leaf *old = *link;
-        FarPatch *p = &old->patch;
-        if (KeepPrevious(p)) {
-            Cull(old, camera, true);
-            link = &old->next;
-        } else {
-            *link = old->next;
-            FarReleasePatch(p);
-            free(old);
-        }
+    Slot *slot=&roots[a.face];
+    for (int size=SURFACE_FACE_BLOCKS; size>CHUNK_SIZE; size/=2) {
+        if (slot->front || (selection.cold && slot->leaf && slot->leaf->used==frame)) return false;
+        if (!slot->children) return selection.cold;
+        slot=Child(slot,a,size/2);
     }
+    Leaf *leaf=selection.cold ? slot->leaf : slot->front;
+    if (!leaf) return true;
+    leaf->standby=true;
+    return true;
 }
 
 // A cold cut can contain thousands of tiles behind the observer. Order
@@ -312,7 +314,7 @@ static int Priority(const Leaf *leaf, const Camera3D *camera, Vector3 forward)
     bool ahead=along>0 && along*along>range2*(1-forward.y*forward.y)*.32f;
     bool front=dot>0 && cos2>.32f;
     if (camera->position.y<12000) front |= ahead;
-    if (leaf->standby || leaf->built) return 1;
+    if (leaf->patch.step==1) return 1;
     if (front) return size>=128 ? 0 : 1;
     if (size<=32) return 2;
     return 3;
@@ -342,7 +344,6 @@ static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageS
                 heads[i]=leaf->queuedNext;
                 FarStatus status=FarQueuePatch(&leaf->patch,Lookup,&leaf->ticket);
                 if (status==FAR_FAILED) { stats->farMissing++; continue; }
-                leaf->queuedBorder=leaf->border;
                 available--;
                 if (status==FAR_READY) return;
             }
@@ -351,7 +352,56 @@ static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageS
     }
 }
 
-void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, int count,
+// Poll before selection. If the eye moved during a build we can enqueue
+// the next cut on the commit frame, and report only real pending meshes.
+static void Publish(const Camera3D *camera, ChunkRenderCoverageStats *stats)
+{
+    int active=0, pending=0;
+    double start = GetTime();
+    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
+        leaf->standby=false;
+        if (!leaf->dirty) continue;
+        ++pending;
+        if (!leaf->ticket) continue;
+        if (stats->farBuilt < UPLOAD_LIMIT && (!stats->farBuilt || GetTime()-start < .003)) {
+            FarStatus status = FarPublishPatch(&leaf->patch, &leaf->ticket, false);
+            if (status == FAR_READY) {
+                leaf->dirty = false;
+                leaf->built = true;
+                stats->farBuilt++;
+                --pending;
+            } else if (status == FAR_FAILED) stats->farMissing++;
+        }
+        if (leaf->ticket) active++;
+    }
+    if (selection.building && !pending) Sweep(false);
+    stats->farPending=pending;
+    if (pending>active && active<MAX_IN_FLIGHT) Schedule(camera,MAX_IN_FLIGHT-active,stats);
+}
+
+static void Restore(Slot *slot)
+{
+    slot->leaf=slot->front;
+    if (slot->children)
+        for (int i=0; i<4; ++i) Restore(slot->children+i);
+}
+
+static void DiscardTarget(void)
+{
+    for (int f=0; f<SURFACE_FACE_COUNT; ++f) Restore(roots+f);
+    Leaf **link=&leaves;
+    while (*link) {
+        Leaf *leaf=*link;
+        if (leaf->published) { link=&leaf->next; continue; }
+        *link=leaf->next;
+        FarCancelPatch(&leaf->ticket);
+        FarReleasePatch(&leaf->patch);
+        free(leaf);
+    }
+    selection.valid=false;
+}
+
+void PrepareSurfaceHorizon(const Camera3D *camera, LiveLodColumn *live, int count,
                            ChunkRenderCoverageStats *stats)
 {
     if (generation != WorldCurrentGeneration()) {
@@ -367,70 +417,82 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
     float height = floorf(fmaxf(pos.y,0)/64)*64;
     float slant = fmaxf(0.0f, fmaxf((height-384)*.22f, height-10240));
     float reach = SurfaceHorizonRangeAt(pos.y) * CHUNK_SIZE;
-    // Each live column has a unique key. Equal cardinality and membership
-    // preserve the whole cut, including edited columns outside the window.
-    bool reuse = selection.valid && selection.count == count &&
-                 cutHeight == slant && cutRange == reach &&
-                 Vector3DistanceSqr(focus, reference.origin) < 1.0f;
-    for (int i = 0; reuse && i < count; i++) {
-        int size;
-        Slot *slot = Covering(live[i].source->surfaceAddress, &size, CHUNK_SIZE);
-        reuse = size == CHUNK_SIZE && slot->exact == frame &&
-                (slot->standby == frame) == live[i].boundary;
+    // Advance the sampling centre along actual surface motion. This
+    // includes strafing and reversals. Never displace the view or shift
+    // an edit or the required outer radius behind the observer.
+    Vector3 motion=Vector3Subtract(reference.origin,lastEye);
+    lastEye=reference.origin;
+    float stride=Vector3Length(motion);
+    Vector3 next=reference.origin;
+    if (stride>.4f && stride<24 && pos.y<12000 && range>=32) {
+        float lead=fminf(stride*20,64);
+        next=Vector3Add(next,Vector3Scale(motion,lead/stride));
+    }
+    // Freeze the target while workers build it. The live set is tested
+    // independently against the currently published footprints each frame.
+    if ((selection.building || selection.valid) && stride>fmaxf(4096,cutRange)) {
+        // A distant jump cannot reuse the previous cap. Drop it
+        // immediately so the visible skyline can fill in progressively.
+        ResetSurfaceHorizon();
+        lastEye=reference.origin;
+    }
+    Publish(camera,stats);
+    bool moved = cutHeight != slant || cutRange != reach ||
+                 Vector3DistanceSqr(focus,next) >= 16*16;
+    bool refine = false;
+    if (!selection.building && selection.valid && !moved && (stride<=.4f || stats->farEdited)) {
+        for (int i=0; i<count; ++i) {
+            FarNeighbor n=Lookup(live[i].source->surfaceAddress);
+            if (n.size != CHUNK_SIZE || n.step != 1) { refine=true; break; }
+        }
     }
     stats->farRange = range;
     stats->farQuality = quality;
-    if (reuse) {
-        stats->farPatches = selection.patches;
-        stats->farFaces = selection.faces;
-    } else {
-        focus = reference.origin;
-        cutHeight = slant;
-        cutRange = reach;
-        frame++;
-        for (int i = 0; i < count; i++) {
-            // Build a hidden replacement just inside the live boundary.
-            if (!MarkExact(live[i].source->surfaceAddress, live[i].boundary)) stats->farMissing++;
+    if (!selection.building && (!selection.valid || moved || refine)) {
+        uint64_t failures=stats->farMissing;
+        focus=next;
+        lookAhead=Vector3Distance(next,reference.origin);
+        cutHeight=slant;
+        cutRange=reach;
+        ++frame;
+        for (int i=0; i<count; ++i) {
+            // Fast near-field meshes may leave this area before a worker
+            // finishes. Always retain distant edits and stationary columns.
+            if (!stats->farEdited && stride>.4f && stride<24 &&
+                live[i].distance<=96 && range>=32) continue;
+            if (!MarkExact(live[i].source->surfaceAddress)) ++stats->farMissing;
         }
-        for (int face = 0; face < SURFACE_FACE_COUNT; face++)
-            Select(roots+face, (SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
-        Sweep(false);
-        for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
-            unsigned border = Border(&leaf->patch);
-            if (leaf->border == border) continue;
-            leaf->dirty = true;
-            leaf->border = border;
+        for (int face=0; face<SURFACE_FACE_COUNT; ++face)
+            Select(roots+face,(SurfaceAddress){world.bodyId,face,0,0,0},SURFACE_FACE_BLOCKS,stats);
+        if (stats->farMissing!=failures || !StageEdges()) {
+            if (stats->farMissing==failures) ++stats->farMissing;
+            DiscardTarget();
+        } else {
+            selection.valid=true;
+            selection.building=true;
+            selection.patches=stats->farPatches;
+            selection.faces=stats->farFaces;
+            for (Leaf *leaf=leaves; leaf; leaf=leaf->next) stats->farPending+=leaf->dirty;
+            if (stats->farPending) Schedule(camera,MAX_IN_FLIGHT,stats);
+            else Sweep(false);
         }
-        selection.valid = !stats->farMissing;
-        selection.count = count;
-        selection.patches = stats->farPatches;
-        selection.faces = stats->farFaces;
     }
-    // Keep the previous model on a border rebuild. Bound CPU staging and
-    // GPU submissions independently, including when the camera stands still.
-    enum { MAX_IN_FLIGHT = 256, UPLOAD_LIMIT = 96 };
-    int active = 0;
-    double start = GetTime();
-    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
-        if (!leaf->ticket) continue;
-        if (stats->farBuilt < UPLOAD_LIMIT && (!stats->farBuilt || GetTime()-start < .002)) {
-            FarStatus status = FarPublishPatch(&leaf->patch, &leaf->ticket,
-                                               leaf->border != leaf->queuedBorder);
-            if (status == FAR_READY) {
-                leaf->dirty = false;
-                leaf->built = true;
-                stats->farBuilt++;
-            } else if (status == FAR_FAILED) stats->farMissing++;
+    stats->farFaces=selection.faces;
+    stats->farPatches=selection.patches;
+    for (int i=0; i<count; ++i) {
+        live[i].deferred = !OwnLive(live[i].source->surfaceAddress);
+        if (live[i].deferred) {
+            ++stats->livePending;
+        } else {
+            if (live[i].local) ++stats->liveLocal;
+            else ++stats->liveBackup;
+            if (stats->farPatches) --stats->farPatches;
         }
-        if (leaf->ticket) active++;
     }
-    if (active<MAX_IN_FLIGHT) Schedule(camera,MAX_IN_FLIGHT-active,stats);
-    Handoff(camera);
-    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
-        FarPatch *p = &leaf->patch;
-        stats->farPending += leaf->dirty;
-        stats->farCached += p->cached && !leaf->standby;
-        Cull(leaf, camera, leaf->built && !leaf->blocked && !leaf->standby);
+    for (Leaf *leaf=leaves; leaf; leaf=leaf->next) {
+        bool eligible=leaf->built && (selection.cold || leaf->published) && !leaf->standby;
+        stats->farCached+=leaf->patch.cached && eligible;
+        Cull(leaf,camera,eligible);
     }
 }
 
@@ -449,7 +511,6 @@ static void DrawList(Leaf *list, bool water, Color tint, ChunkRenderCoverageStat
 
 void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats)
 {
-    DrawList(previous, water, tint, stats);
     DrawList(leaves, water, tint, stats);
 }
 
@@ -472,7 +533,6 @@ static void ShadowList(Leaf *list, ChunkRenderCoverageStats *stats)
 
 void DrawSurfaceHorizonShadows(ChunkRenderCoverageStats *stats)
 {
-    ShadowList(previous, stats);
     ShadowList(leaves, stats);
 }
 
