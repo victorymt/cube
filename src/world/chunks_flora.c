@@ -1007,6 +1007,47 @@ bool BuildChunkSurfaceWaterMeshDataWithSnapshot(
         faces, nearbyTorchIndices, nearbyTorchCount, boundary, outMesh);
 }
 
+// Cut a step out of one side of each natural leaf cell. Both tiers meet
+// at the same plane. Only the uncovered ledge gets a horizontal face.
+static void LeafFace(ChunkMeshEmitter *out, BlockType type, int face,
+                     Vector3 low, Vector3 high)
+{
+    Vector3 corners[6], normal;
+    Vector2 uv[6];
+    GreedyFaceGeometry(face, 0, 0, 0, 1, 1, corners, &normal);
+    AtlasUVs(TextureForBlockFace(type, face), uv);
+    for (int i = 0; i < 6; i++) {
+        corners[i].x = corners[i].x ? high.x : low.x;
+        corners[i].y = corners[i].y ? high.y : low.y;
+        corners[i].z = corners[i].z ? high.z : low.z;
+    }
+    AddMeshFaceLighting(out, corners, normal, uv, WHITE, NULL, 0);
+}
+
+static void LeafCluster(ChunkMeshEmitter *out, BlockType type, int x, int y, int z,
+                        unsigned hash)
+{
+    float split = y + (3 + ((hash >> 2) % 3)) * .125f;
+    float inset = (2 + ((hash >> 5) & 1)) * .125f;
+    Vector3 base = {x, y, z}, edge = {x+1, split, z+1};
+    Vector3 foot = {x, split, z}, top = {x+1, y+1, z+1};
+    Vector3 ledge = foot, end = edge;
+    switch (hash & 3) {
+        case 0: end.x = foot.x += inset; break;
+        case 1: ledge.x = top.x -= inset; break;
+        case 2: end.z = foot.z += inset; break;
+        case 3: ledge.z = top.z -= inset; break;
+    }
+    LeafFace(out, type, 2, ledge, end);
+    LeafFace(out, type, 2, foot, top);
+    LeafFace(out, type, 3, base, edge);
+    for (int face = 0; face < 6; face++) {
+        if (face == 2 || face == 3) continue;
+        LeafFace(out, type, face, base, edge);
+        LeafFace(out, type, face, foot, top);
+    }
+}
+
 bool BuildChunkFloraMeshDataFromSnapshot(
     const unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE],
     int layerY, int chunkX, int chunkZ,
@@ -1046,6 +1087,10 @@ bool BuildChunkFloraMeshDataFromSnapshot(
     for (int structureIndex = 0; structureIndex < structureCount;
          structureIndex++) {
         unsigned short instanceBlocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE] = { 0 };
+        const FloraStructureInstance *structure = &structures[structureIndex];
+        bool native = structure->cubeNative && structure->kind == FLORA_STRUCTURE_HOME_TREE;
+        FloraMeshBuilder instanceMesh = {0};
+        ChunkMeshEmitter leaves = {.mesh = &instanceMesh.mesh, .dynamicCapacity = true};
         bool hasBlocks = false;
         for (int lx = 0; lx < CHUNK_SIZE; lx++) {
             for (int y = 0; y < SURFACE_SECTION_HEIGHT; y++) {
@@ -1053,61 +1098,73 @@ bool BuildChunkFloraMeshDataFromSnapshot(
                     unsigned short block = blocks[lx][y][lz];
                     if (owners->cells[lx][y][lz] != structureIndex) continue;
                     if (block == (unsigned short)BLOCK_AIR) continue;
-                    /* Native wood is appended once, after cube projection. */
-                    if (structures[structureIndex].cubeNative &&
-                        structures[structureIndex].kind == FLORA_STRUCTURE_HOME_TREE &&
-                        block == structures[structureIndex].primaryBlock) continue;
+                    if (native) {
+                        // Wood is appended separately after cube projection.
+                        if (block == structure->accentBlock)
+                            LeafCluster(&leaves, block, startX+lx, y, startZ+lz,
+                                Hash3D(startX+lx, layerY+y, startZ+lz) ^ structure->shapeHash);
+                        continue;
+                    }
                     instanceBlocks[lx][y][lz] = block;
                     hasBlocks = true;
                 }
             }
         }
-        if (!hasBlocks) continue;
+        if (leaves.failed) {
+            FloraMeshBuilderRelease(&instanceMesh);
+            FloraMeshBuilderRelease(&combined);
+            FloraInstanceBuilderRelease(&instances);
+            return false;
+        }
+        if (!hasBlocks && !leaves.vertexIndex) continue;
+        instanceMesh.mesh.vertexCount = leaves.vertexIndex;
+        instanceMesh.mesh.triangleCount = leaves.vertexIndex / 3;
 
-        Mesh solid = { 0 };
-        Mesh transparent = { 0 };
-        Mesh crossed = { 0 };
-        FloraMeshBuilder instanceMesh = { 0 };
-        ChunkMeshBuildRequest request = {
-            .blocks = (const unsigned short (*)[CHUNK_SIZE])instanceBlocks,
-            .height = SURFACE_SECTION_HEIGHT,
-            .layerY = layerY,
-            .chunkX = chunkX,
-            .chunkZ = chunkZ,
-            .boundary = boundary,
-            .faces = faces,
-            .nearbyTorchIndices = nearbyTorchIndices,
-            .nearbyTorchCount = nearbyTorchCount,
-            .greedyMaxSpan = GREEDY_MESH_MAX_SPAN
-        };
-        if (BuildChunkMeshData(&request, &solid) &&
-            !FloraMeshBuilderAppend(&instanceMesh, &solid)) {
-            FreeMeshData(&solid);
-            FloraMeshBuilderRelease(&instanceMesh);
-            FloraMeshBuilderRelease(&combined);
-            FloraInstanceBuilderRelease(&instances);
-            return false;
-        }
-        request.transparent = true;
-        request.excludeWater = true;
-        if (BuildChunkMeshData(&request, &transparent) &&
-            !FloraMeshBuilderAppend(&instanceMesh, &transparent)) {
-            FreeMeshData(&transparent);
-            FloraMeshBuilderRelease(&instanceMesh);
-            FloraMeshBuilderRelease(&combined);
-            FloraInstanceBuilderRelease(&instances);
-            return false;
-        }
-        if (BuildFloraMeshDataWithSnapshot(
-                (const unsigned short (*)[CHUNK_SIZE])instanceBlocks,
-                SURFACE_SECTION_HEIGHT, layerY, chunkX, chunkZ, faces,
-                nearbyTorchIndices, nearbyTorchCount, boundary, &crossed) &&
-            !FloraMeshBuilderAppend(&instanceMesh, &crossed)) {
-            FreeMeshData(&crossed);
-            FloraMeshBuilderRelease(&instanceMesh);
-            FloraMeshBuilderRelease(&combined);
-            FloraInstanceBuilderRelease(&instances);
-            return false;
+        if (hasBlocks) {
+            Mesh solid = { 0 };
+            Mesh transparent = { 0 };
+            Mesh crossed = { 0 };
+            ChunkMeshBuildRequest request = {
+                .blocks = (const unsigned short (*)[CHUNK_SIZE])instanceBlocks,
+                .height = SURFACE_SECTION_HEIGHT,
+                .layerY = layerY,
+                .chunkX = chunkX,
+                .chunkZ = chunkZ,
+                .boundary = boundary,
+                .faces = faces,
+                .nearbyTorchIndices = nearbyTorchIndices,
+                .nearbyTorchCount = nearbyTorchCount,
+                .greedyMaxSpan = GREEDY_MESH_MAX_SPAN
+            };
+            if (BuildChunkMeshData(&request, &solid) &&
+                !FloraMeshBuilderAppend(&instanceMesh, &solid)) {
+                FreeMeshData(&solid);
+                FloraMeshBuilderRelease(&instanceMesh);
+                FloraMeshBuilderRelease(&combined);
+                FloraInstanceBuilderRelease(&instances);
+                return false;
+            }
+            request.transparent = true;
+            request.excludeWater = true;
+            if (BuildChunkMeshData(&request, &transparent) &&
+                !FloraMeshBuilderAppend(&instanceMesh, &transparent)) {
+                FreeMeshData(&transparent);
+                FloraMeshBuilderRelease(&instanceMesh);
+                FloraMeshBuilderRelease(&combined);
+                FloraInstanceBuilderRelease(&instances);
+                return false;
+            }
+            if (BuildFloraMeshDataWithSnapshot(
+                    (const unsigned short (*)[CHUNK_SIZE])instanceBlocks,
+                    SURFACE_SECTION_HEIGHT, layerY, chunkX, chunkZ, faces,
+                    nearbyTorchIndices, nearbyTorchCount, boundary, &crossed) &&
+                !FloraMeshBuilderAppend(&instanceMesh, &crossed)) {
+                FreeMeshData(&crossed);
+                FloraMeshBuilderRelease(&instanceMesh);
+                FloraMeshBuilderRelease(&combined);
+                FloraInstanceBuilderRelease(&instances);
+                return false;
+            }
         }
         if (instanceMesh.mesh.vertexCount <= 0) {
             FloraMeshBuilderRelease(&instanceMesh);
@@ -1116,7 +1173,6 @@ bool BuildChunkFloraMeshDataFromSnapshot(
 
         int firstVertex = combined.mesh.vertexCount;
         int vertexCount = instanceMesh.mesh.vertexCount;
-        const FloraStructureInstance *structure = &structures[structureIndex];
         Mesh completedInstanceMesh = { 0 };
         FloraMeshBuilderTake(&instanceMesh, &completedInstanceMesh);
         SurfaceVector rootCenter = {0};

@@ -544,6 +544,39 @@ static void TestCubeHomeTreeDecision(void)
             break;
         }
     assert(selectedStructure >= 0);
+    // Isolate an owned leaf before projection. Its step must stay in the
+    // cell, reproduce exactly, and disappear with the edited block.
+    const FloraStructureInstance *tree = &staging->floraStructures[selectedStructure];
+    unsigned short cells[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE] = {0};
+    FloraStructureOwners isolated;
+    memset(&isolated, 0, sizeof(isolated));
+    cells[1][2][3] = tree->accentBlock;
+    Mesh leaf[3];
+    for (int pass = 0; pass < 3; pass++) {
+        FloraVisualInstance *wind;
+        int count;
+        if (pass == 2) cells[1][2][3] = BLOCK_AIR;
+        bool built = BuildChunkFloraMeshDataFromSnapshot(cells, 32, 0, 0, &isolated,
+            tree, 1, faces, NULL, 0, NULL, &leaf[pass], &wind, &count);
+        if (pass == 2) { assert(!built && !wind && !count); break; }
+        assert(built && count == 1 && wind->firstVertex == 0 &&
+               wind->vertexCount == leaf[pass].vertexCount && wind->windResponse > 0);
+        bool inset = false, stepped = false;
+        for (int j = 0; j < leaf[pass].vertexCount * 3; j++) {
+            float value = leaf[pass].vertices[j] - (j % 3 + 1);
+            assert(value >= 0 && value <= 1 && value*8 == roundf(value*8));
+            if (value > 0 && value < 1) {
+                if (j % 3 == 1) stepped = true;
+                else inset = true;
+            }
+        }
+        assert(inset && stepped);
+        free(wind);
+    }
+    assert(leaf[0].vertexCount == leaf[1].vertexCount &&
+           !memcmp(leaf[0].vertices, leaf[1].vertices, leaf[0].vertexCount * sizeof(Vector3)));
+    FreeMeshData(&leaf[0]);
+    FreeMeshData(&leaf[1]);
     int modifiedX = -1, modifiedY = -1, modifiedZ = -1;
     int removedX = -1, removedY = -1, removedZ = -1;
     for (int lx = 0; lx < CHUNK_SIZE; lx++)
