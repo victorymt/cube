@@ -1529,6 +1529,20 @@ static void TestCubeCoverageFollowsDistantFocus(void)
            CUBE_CHUNK_UNAVAILABLE);
     DrainChunkGen();
     assert(ChunksCubeColumnIsLoaded(focusKey));
+    address.radial = 50000;
+    assert(SurfaceCellCenter(address, &focus));
+    assert(ChunksUpdateCubeCoverage(context, focus, 128, 8, &status));
+    assert(!status.admitted && !status.submitted && status.released > 0);
+    assert(!ChunksCubeColumnIsLoaded(focusKey));
+    address.u += 512;
+    address.radial = SURFACE_MAX_Y_EXCLUSIVE + 32;
+    assert(SurfaceCellCenter(address, &focus));
+    assert(SurfaceCubeChunkAt(address, &focusKey));
+    assert(ChunksUpdateCubeCoverage(context, focus, 128, 8, &status));
+    assert(status.submitted > 0 && status.admitted < 100);
+    assert(ChunksCubeCoverageContains(focusKey));
+    DrainChunkGen();
+    assert(ChunksCubeColumnIsLoaded(focusKey));
     TerrainCubeContextRelease(context);
     Reset();
 }

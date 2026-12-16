@@ -275,14 +275,24 @@ static bool ActorCubeBox(const ActorCollider *collider, const SurfacePose *feet,
 {
     if (!outBody || !ActorColliderIsValid(collider)) return false;
     double altitude = SurfacePoseAltitude(feet);
-    if (altitude < SURFACE_MIN_Y || altitude + collider->height > SURFACE_MAX_Y_EXCLUSIVE)
-        return false;
+    if (!isfinite(altitude) || altitude < SURFACE_MIN_Y) return false;
+    double height = collider->height;
+    if (altitude + height > SURFACE_MAX_Y_EXCLUSIVE) {
+        if (feet->bodyId != 0) return false;
+        // The edit limit clips the voxel query only. An actor can straddle
+        // the last row or fly entirely outside the terrain volume.
+        height = SURFACE_MAX_Y_EXCLUSIVE - altitude;
+        if (height <= ACTOR_CUBE_COLLISION_SKIN) {
+            *outBody = (WorldBlockBoxQuery){0};
+            return true;
+        }
+    }
     SurfacePose centre = *feet;
     centre.position = SurfaceVectorAdd(centre.position, SurfaceVectorScale(
-        SurfaceVectorNormalize(centre.position), collider->height*.5));
+        SurfaceVectorNormalize(centre.position), height*.5));
     const Vector3 half = {
         collider->radius - ACTOR_CUBE_COLLISION_SKIN,
-        collider->height * 0.5f - ACTOR_CUBE_COLLISION_SKIN,
+        fmaxf(0, (float)(height*.5) - ACTOR_CUBE_COLLISION_SKIN),
         collider->radius - ACTOR_CUBE_COLLISION_SKIN
     };
     return WorldBlockBoxCollect(&centre, half, outBody);

@@ -282,12 +282,24 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
     SurfaceAddress cell;
     SurfaceCubeChunkKey focusKey;
     SurfaceCubeCoverageCandidate candidates[MAX_ACTIVE_CHUNKS];
-    SurfaceCubeCoverageResult coverage;
+    SurfaceCubeCoverageResult coverage = {0};
     if (!out || !snapshot || !SurfaceCellFromPoint(snapshot->context.bodyId, focus, &cell) ||
         !SurfaceCubeChunkAt(cell, &focusKey) || !ContextMatches(context, focusKey) ||
-        cell.radial < TERRAIN_CUBE_MIN_RADIAL || cell.radial >= SURFACE_MAX_Y_EXCLUSIVE ||
-        !SurfaceCoverageCollect(focusKey.bodyId, focus, radius, candidates,
-                                 MAX_ACTIVE_CHUNKS, &coverage)) return false;
+        cell.radial < TERRAIN_CUBE_MIN_RADIAL || !isfinite(radius) ||
+        radius < 0 || radius > SURFACE_COVERAGE_MAX_RADIUS) return false;
+
+    // Empty admission also retires the old ground footprint. On descent,
+    // prefetch a small patch at the return point before touching the grid.
+    const int top = SURFACE_MAX_Y_EXCLUSIVE;
+    if (cell.bodyId != 0 && cell.radial >= top) return false;
+    if (cell.radial < top + 16 * CHUNK_SIZE) {
+        if (cell.radial >= top) {
+            cell.radial = top - 1;
+            radius = fmin(radius, 2.0 * CHUNK_SIZE);
+        }
+        if (!SurfaceCoverageCollect(focusKey.bodyId, focus, radius, candidates,
+                                     MAX_ACTIVE_CHUNKS, &coverage)) return false;
+    }
     CubeCoveragePlan plan;
     if (!BuildCubeCoveragePlan(context, candidates, coverage.admitted, &plan))
         return false;

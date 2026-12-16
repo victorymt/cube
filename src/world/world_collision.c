@@ -25,7 +25,10 @@ static bool PointIsFinite(Vector3 position)
 
 static bool CubePointInsideSolid(Vector3 position)
 {
+    if (!PointIsFinite(position)) return true;
     WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (context.bodyId == 0 && position.y >= SURFACE_MAX_Y_EXCLUSIVE)
+        return false;
     SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
         (double)context.originX + position.x,
         (double)context.originZ + position.z);
@@ -48,9 +51,19 @@ static bool CubePointInsideSolid(Vector3 position)
     }
     float height = BlockCollisionHeight(type);
     if (height <= 0.0f) return false;
-    float base = floorf(position.y);
-    return position.y > base + CAMERA_POINT_MARGIN &&
-           position.y < base + height - CAMERA_POINT_MARGIN;
+    float offset = position.y - floorf(position.y);
+    if (offset > CAMERA_POINT_MARGIN && offset < height - CAMERA_POINT_MARGIN)
+        return true;
+    // An internal face between two filled cells has no exposed margin.
+    if (offset > CAMERA_POINT_MARGIN && height < 1.0f) return false;
+    float step = offset <= CAMERA_POINT_MARGIN ? -1.0f : 1.0f;
+    if (position.y + step >= SURFACE_MAX_Y_EXCLUSIVE) return false;
+    SurfaceVector other = SurfaceVectorAdd(pose.position, SurfaceVectorScale(
+        SurfaceVectorNormalize(pose.position), step));
+    BlockType adjacent;
+    if (!WorldCubeBlockAtPoint(context.bodyId, other, &adjacent)) return false;
+    return step < 0 ? BlockCollisionHeight(adjacent) >= 1.0f
+                    : BlockCollisionHeight(adjacent) > CAMERA_POINT_MARGIN;
 }
 
 static bool LegacyPointInsideSolid(Vector3 position)

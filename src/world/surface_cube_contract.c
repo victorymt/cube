@@ -466,7 +466,12 @@ static bool CubeCoverageUpdateForContract(const SurfaceContract *contract,
                                SurfaceCoverageStatus *outStatus)
 {
     const CubeContract *cube = contract ? contract->implementation : NULL;
-    if (!outStatus || !cube || !CubeAddressMatches(contract, focus)) return false;
+    // A coverage focus may orbit above the editable grid. Validate its
+    // footprint against the last editable layer, keeping the real altitude.
+    SurfaceAddress footprint = focus;
+    if (focus.bodyId == 0 && focus.radial >= SURFACE_MAX_Y_EXCLUSIVE)
+        footprint.radial = SURFACE_MAX_Y_EXCLUSIVE - 1;
+    if (!outStatus || !cube || !CubeAddressMatches(contract, footprint)) return false;
     SurfaceVector point;
     if (!SurfaceCellCenter(focus, &point)) return false;
     CubeCoverageStatus status;

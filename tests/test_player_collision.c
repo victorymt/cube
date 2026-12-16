@@ -186,7 +186,8 @@ WorldSurfaceContext WorldCurrentSurfaceContext(void)
 bool WorldCubeBlockAt(WorldBlockAddress address, BlockType *outType)
 {
     if (!outType) return false;
-    if (!cubeTerrainKnown) return false;
+    if (!cubeTerrainKnown ||
+        address.at.surface.radial >= SURFACE_MAX_Y_EXCLUSIVE) return false;
     if (cubeOverrideEnabled &&
         SurfaceAddressEqual(address.at.surface, cubeOverrideAddress)) {
         *outType = cubeOverrideBlock;
@@ -1169,6 +1170,36 @@ static void TestSubpixelMotionAtMapSeam(void)
     cubeSurface = false;
 }
 
+static void TestEditableCeilingIsOpenSky(void)
+{
+    const float top = SURFACE_MAX_Y_EXCLUSIVE;
+    cubeSurface = cubeTerrainKnown = true;
+    cubeGroundRadial = 10;
+    Player pilot = {.position = {0.5f, top - 3, 0.5f}};
+    MovePlayer(&pilot, (Vector3){0, 6, 0});
+    assert(fabsf(pilot.position.y - (top + 3)) < .01f);
+    MovePlayer(&pilot, (Vector3){0, -6, 0});
+    assert(fabsf(pilot.position.y - (top - 3)) < .01f);
+
+    cubeGroundRadial = SURFACE_MAX_Y_EXCLUSIVE - 1;
+    assert(PlayerOverlapsWorld((Vector3){0, top - .1f, 0}));
+    assert(!PlayerOverlapsWorld((Vector3){0, top, 0}));
+    assert(PlayerCameraPositionInsideSolid((Vector3){0, top - .5f, 0}));
+    assert(!PlayerCameraPositionInsideSolid((Vector3){0, top, 0}));
+    assert(PlayerCameraPositionInsideSolid((Vector3){0, top - 1, 0}));
+    cubeTerrainKnown = false;
+    assert(PlayerMissingSurfaceChunkCount((Vector3){0, top - .25f, 0}) > 0);
+    assert(PlayerOverlapsWorld((Vector3){0, top - .25f, 0}));
+    pilot = (Player){.position = {0, 50000, 0}};
+    assert(!PlayerOverlapsWorld(pilot.position));
+    assert(!PlayerCameraPositionInsideSolid(pilot.position));
+    assert(PlayerMissingSurfaceChunkCount(pilot.position) == 0);
+    MovePlayer(&pilot, (Vector3){4, 4, 0});
+    assert(pilot.position.y > 50003 && pilot.position.x > 2);
+    cubeTerrainKnown = true;
+    cubeSurface = false;
+}
+
 static void TestCameraCubePointUsesPhysicalCell(void)
 {
     cubeSurface = true;
@@ -1227,6 +1258,7 @@ int main(void)
     TestCubeHeightSurvivesMovement();
     TestCubeMoveIsPhysical();
     TestSubpixelMotionAtMapSeam();
+    TestEditableCeilingIsOpenSky();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();
