@@ -49,8 +49,8 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
-        "date": "2026-12-13"
+        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
+        "date": "2026-12-16"
       }
     },
     "STATUS.md": {
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "2dae450b8c97db492c33b7d625349e47e6815e9e",
+        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
         "date": "2026-12-16"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "c18fb442774dce958a79327c2fe6befd931a3ed8",
+        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
         "date": "2026-12-16"
       }
     },
@@ -597,7 +597,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "72ba8b14c84aecbff239e2d1fd65a6d21ff1fd25",
+        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
         "date": "2026-12-16"
       }
     },

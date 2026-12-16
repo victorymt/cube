@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 
-Vector3 GameFindNewWorldSpawn(void);
+Vector3 GameFindNewWorldSpawn(float *yaw, float *pitch);
 bool GameWorldTransitionBeginDescent(Player *player, bool homeWorldTarget,
                                      Vector3 *outLandingPosition);
 bool GameWorldTransitionTryLaunch(Player *player);

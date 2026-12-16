@@ -16,6 +16,8 @@ The [arch replay](docs/visual/planet-arch.dsl) visits both entrances, the vaulte
 
 The [monument replay](docs/visual/planet-monuments.dsl) approaches a 9.984 km ring, walks through a support and visits a 25.344 km viaduct and a suspended foundry. The [survey replay](docs/visual/planet-survey.dsl) returns to the same site and heading after a save and reload. The structure generator supplies the boxes for drawing, camera occlusion and player collision.
 
+The [forest replay](docs/visual/planet-forest.dsl) starts at the generated spawn. It checks the walk toward a ring over 17 km away and a climb through a clearing. The [generation test](tests/test_cube_generation.c) covers a raised step, a low canopy and a usable path.
+
 **Planetary horizon.** The [deep-ocean replay](docs/visual/planet-deep-ocean.dsl) exercises sparse water sections and reload. The remote terrain renderer expands its 32 km range with altitude. Homeworld air now follows the physical column in [the atmosphere model](docs/atmosphere-model.md).
 
 The [arrival replay](docs/visual/planet-horizon-entry.dsl) checks that distant terrain appears in front of the player while the queue fills, then turns around and climbs through a change in local detail. The [tower replay](docs/visual/planet-orbit.dsl) walks across an orbital deck joint. The [relic tour](docs/visual/planet-relics.dsl) visits the buried machines, wreck and floating citadel.

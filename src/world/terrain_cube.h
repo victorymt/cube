@@ -4,6 +4,7 @@
 #include "world/terrain.h"
 #include "world/world_surface_snapshot.h"
 #include "world/surface_cube.h"
+#include "world/surface_pose.h"
 
 #define TERRAIN_GENERATION_CUBE 15u
 // Signed metres on the reference sphere. Leave room above natural summits
@@ -41,6 +42,9 @@ bool TerrainCubeGenerateSection(const TerrainCubeContext *context,
                                  unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE]);
 // Synchronous clearance check for shortlisted new-world spawn sites.
 bool TerrainCubeSpawnClear(const TerrainCubeContext *context, SurfaceAddress ground);
+// Validate a level way out of the forest, including overhead clearance at 10 m.
+bool TerrainCubeTrailClear(const TerrainCubeContext *context, const SurfaceBasis *eye,
+                           float yaw, int ground);
 
 // Staging-chunk adapters. A new column contains sections around the ground
 // and liquid surfaces; deeper sections are generated explicitly on demand.

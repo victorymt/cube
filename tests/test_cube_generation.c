@@ -290,6 +290,23 @@ static void TestGeneratedSpawnClearance(void)
     SurfaceAddress clearing = SurfaceAddressFromMapCoordinates(0, -65538.5f, -131069.5f, 121);
     assert(!TerrainCubeSpawnClear(context, blocked));
     assert(TerrainCubeSpawnClear(context, clearing));
+    // A single clear starting cell can lead to a raised edge or a low
+    // canopy. Test actual routes found by the in-engine survey.
+    const float routes[][4] = {
+        {309896.5f, 166524.5f, 152, .734571f},
+        {250398.5f, 131330.5f, 216, 2.126610f},
+        {310332.5f, 166402.5f, 155, .725232f}
+    };
+    for (int i = 0; i < 3; ++i) {
+        SurfaceMapProjection geo = SurfaceProjectMapCoordinates(routes[i][0], routes[i][1]);
+        SurfacePose pose;
+        SurfaceBasis eye;
+        assert(SurfacePoseFromGeographic(0, geo.longitude, geo.latitude,
+               routes[i][2]+1+EYE_HEIGHT, 0, 0, &pose));
+        assert(SurfacePoseBasis(&pose, &eye));
+        bool clear = TerrainCubeTrailClear(context, &eye, routes[i][3], routes[i][2]);
+        assert(clear == (i == 2));
+    }
     TerrainCubeContextRelease(context);
 }
 
@@ -2669,13 +2686,13 @@ static void TestCubeUploadPacing(void)
 
 int main(void)
 {
+    TestGeneratedSpawnClearance();
     TestCubeUploadPacing();
     TestSparseCavernShell();
     TestNatureBatch();
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
-    TestGeneratedSpawnClearance();
     TestUnobstructedCascade();
     TestGeneratedHomeCover();
     TestEveryMaterializedSectionIsResolved();

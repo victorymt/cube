@@ -60,6 +60,8 @@ V31 的 `CUBADDR2` 编辑块按 `WorldBlockAddress` 保存完整的 `WorldCell`�
 
 安装成功后，地表快照模块持有新的 `SurfaceContract`。安装失败时，调用者继续持有新契约，原契约和快照保持不变。旧地图适配器只保存快照与采样模式。立方体适配器持有该地表唯一的长期 `TerrainCubeContext`。
 
+新世界的林地步道使用同一上下文。[步道检查](../src/world/terrain_cube_chunk.c)只为通过初筛的候选生成区段，每条路径最多暂存八个区块列。查询结束时释放全部临时列，成功与失败都不写入活跃区块或编辑存档。
+
 [TerrainCubeContextCreate](../src/world/terrain_cube.c) 在创建上下文时读取 `TerrainGenerationVersion()`，据此设置 `historyEnabled`。采样期间这个值保持不变。切换地形版本前要排空任务并重建上下文，避免旧任务继续使用原版本的输入。
 
 ## 4. 容量契约（C 表）

@@ -13,11 +13,12 @@ wait until render.coverage.far_patches > 0 && render.coverage.far_pending == 0 &
 wait frames 60
 assert !water.feet_submerged && !water.eyes_submerged
 screenshot
-let forest = player.position
+assert world.monument_kind == "ring"
+let forest = world.monument_local
 input 1 0 0 0 120
 wait until player.input_frames == 0 timeout 300
 wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 7200
-assert player.position.z < forest.z - 2
+assert world.monument_local.z > forest.z + 7 && !camera.inside_solid
 screenshot
 fly on
 surface address 0 63652 233399 3 2.54 0.19

@@ -11,6 +11,7 @@
 #include "world/fluid.h"
 #include "world/radiation_runtime.h"
 #include "world/hydrology_runtime.h"
+#include "world/monument.h"
 #include "world/terrain.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube_flora.h"
@@ -25,6 +26,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static bool NewWorldSpawnCandidate(int x, int z, Vector3 *outPosition)
 {
@@ -62,9 +64,93 @@ static bool NewWorldSpawnCandidate(int x, int z, Vector3 *outPosition)
     return true;
 }
 
-Vector3 GameFindNewWorldSpawn(void)
+// Test the way out of the clearing in metres in the player's tangent frame.
+// A wooded biome can be bare rock. Require real trees beside the path.
+static bool WoodedTrail(const TerrainCubeContext *terrain, const SurfaceBasis *basis,
+                        float yaw, float ground)
+{
+    bool hasTrees = false;
+    int floorY = (int)lroundf(ground);
+    float dx = sinf(yaw), dz = cosf(yaw);
+    // The sagitta of the 10 m trail is under 1 mm. Convert its footprint
+    // directly through the tangent basis, including at high latitudes.
+    for (int d = 0; d <= 10; ++d) {
+        for (int k = 0; k <= 16; ++k) {
+            int side = (k & 1) ? (k + 1)/2 : -k/2;
+            SurfaceVector point = SurfacePointFromLocal(basis,
+                (Vector3){ d*dx + side*dz, 0, d*dz - side*dx });
+            SurfaceAddress root;
+            if (!SurfaceCellFromPoint(0, point, &root)) return false;
+            // The player can touch either raised neighbour on a diagonal.
+            if (abs(side) <= 1) {
+                TerrainCubeColumn col;
+                if (!TerrainCubeSampleColumn(terrain, root, &col)) return false;
+                int h = (int)lroundf(col.terrain.elevation);
+                if (col.terrain.landform.hasWater || h > floorY || (!side && h != floorY))
+                    return false;
+            }
+            // Only filter trunks here. The final check sees real branches.
+            TerrainCubeHomeTree tree;
+            if (TerrainCubeHomeTreeAt(terrain, root, &tree)) {
+                if (abs(side) <= 1) return false;
+                hasTrees = true;
+            }
+        }
+    }
+    return hasTrees;
+}
+
+// Favour an actual valley seen during the survey. Resolve the local
+// clearing with the same safety checks as the general spawn search.
+static bool FindRingApproach(Vector3 *spawn, float *yaw, float *pitch)
+{
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    const MonumentAtlas *atlas = SurfaceContractMonuments(contract);
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(contract);
+    if (!atlas || !terrain) return false;
+    WorldSurfaceContext ctx = WorldCurrentSurfaceContext();
+    for (int i = 0; i < atlas->count; ++i) {
+        const MonumentSite *site = &atlas->sites[i];
+        if (site->kind != MONUMENT_RING || site->approachDistance <= 0) continue;
+        SurfaceVector centre;
+        SurfaceMapPoint map;
+        if (!SurfaceCellCenter(site->approach, &centre) ||
+            !SurfaceMapPointFromVector(centre, &map)) continue;
+        int cx = (int)floor(map.x) - ctx.originX, cz = (int)floor(map.z) - ctx.originZ;
+        SurfaceVector focus = SurfacePointFromLocal(&site->frame,
+            (Vector3){0, site->span*.5f, 0});
+        for (int j = 0; j < 1024; ++j) {
+            double a = j*2.399963229728653;
+            int x = cx + (int)round(j*1.3*cos(a)), z = cz + (int)round(j*1.3*sin(a));
+            SurfaceContractSample ground;
+            if (!WorldSurfaceSampleAt(x, z, &ground) || !ground.woodedStand ||
+                ground.riverCorridor || ground.waterDepth > 0) continue;
+            SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
+                ctx.originX + x + .5, ctx.originZ + z + .5);
+            SurfacePose pose;
+            SurfaceBasis basis;
+            if (!SurfacePoseFromGeographic(ctx.bodyId, projection.longitude, projection.latitude,
+                    ground.elevation + 1 + EYE_HEIGHT, 0, 0, &pose) ||
+                !SurfacePoseBasis(&pose, &basis)) continue;
+            Vector3 local = SurfacePointToLocal(&basis, focus);
+            float direction = atan2f(local.x, local.z);
+            if (!WoodedTrail(terrain, &basis, direction, ground.elevation) ||
+                !NewWorldSpawnCandidate(x, z, spawn) ||
+                !TerrainCubeTrailClear(terrain, &basis, direction, (int)spawn->y-1)) continue;
+            *yaw = direction;
+            *pitch = Clamp(atan2f(local.y, hypotf(local.x, local.z))*.55f, 0, .19f);
+            return true;
+        }
+    }
+    return false;
+}
+
+Vector3 GameFindNewWorldSpawn(float *yaw, float *pitch)
 {
     Vector3 candidate = {0};
+    *yaw = PI;
+    *pitch = -.25f;
+    if (FindRingApproach(&candidate, yaw, pitch)) return candidate;
     bool found = NewWorldSpawnCandidate(0, 0, &candidate);
     if (found && WorldTerrainMode() == TERRAIN_FLAT) return candidate;
     Vector3 best = candidate;

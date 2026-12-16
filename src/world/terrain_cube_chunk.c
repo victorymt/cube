@@ -307,3 +307,58 @@ bool TerrainCubeSpawnClear(const TerrainCubeContext *ctx, SurfaceAddress ground)
     free(scratch);
     return clear;
 }
+
+// At most a handful of chunks intersect the first few steps. Verify the
+// decorated blocks, including overhanging branches whose roots are off path.
+bool TerrainCubeTrailClear(const TerrainCubeContext *ctx, const SurfaceBasis *eye,
+                           float yaw, int ground)
+{
+    if (!ctx || !eye || !isfinite(yaw) || ground < SURFACE_MIN_Y ||
+        ground >= SURFACE_MAX_Y_EXCLUSIVE - 21) return false;
+    enum { LIMIT = 8 };
+    Chunk *columns[LIMIT] = {0};
+    int count = 0;
+    float dx = sinf(yaw), dz = cosf(yaw);
+    bool clear = true;
+    for (int step = 0; clear && step <= 42; ++step) {
+        float d = step*.25f;
+        for (int k = -1; clear && k <= 1; ++k) {
+            float side = k * .45f;
+            SurfaceVector centre = SurfacePointFromLocal(eye,
+                (Vector3){ d*dx + side*dz, 0, d*dz - side*dx });
+            SurfaceAddress cell;
+            SurfaceCubeChunkKey key;
+            if (!SurfaceCellFromPoint(0, centre, &cell) || !SurfaceCubeChunkAt(cell, &key)) {
+                clear = false;
+                break;
+            }
+            int i = 0;
+            while (i < count && !SurfaceCubeChunkKeyEqual(columns[i]->cubeKey, key)) ++i;
+            if (i == count) {
+                if (count == LIMIT || !(columns[i] = calloc(1, sizeof(Chunk)))) {
+                    clear = false;
+                    break;
+                }
+                ++count;
+                columns[i]->cubeGrid = columns[i]->spherical = true;
+                columns[i]->cubeKey = key;
+                for (int sy = SurfaceSectionYFromBlockY(ground);
+                     clear && sy <= SurfaceSectionYFromBlockY(ground+20); ++sy)
+                    clear = TerrainCubeGenerateChunkSection(ctx, columns[i], sy);
+            }
+            int u = cell.u % CHUNK_SIZE, v = cell.v % CHUNK_SIZE;
+            WorldCell floor = ChunkGetLocalCell(columns[i], u, ground, v);
+            if (!k && (floor.waterVolume || WorldCellCanContainWater(floor.block))) clear = false;
+            int height = d >= 9.5f ? 20 : 3;
+            for (int y = 1; clear && y <= height; ++y) {
+                WorldCell c = ChunkGetLocalCell(columns[i], u, ground+y, v);
+                if (c.waterVolume || !WorldCellCanContainWater(c.block)) clear = false;
+            }
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        ChunkClearBlockStorage(columns[i]);
+        free(columns[i]);
+    }
+    return clear;
+}

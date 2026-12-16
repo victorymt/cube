@@ -8,7 +8,7 @@
 
 `app` 在启动区块线程前读取母星 GLB，在线程退出后释放。`world` 只读模型三角形，用任务中的种子和地形快照合并到精细网格，再做曲面投影。装饰沿用实体网格的上传、阴影与回收流程，不增加碰撞体或存档记录。
 
-新世界由 `app/game_world_transition.c` 按环带搜索干燥的落脚点，使用实际树根判定和相邻地形列检查通行空间。
+新世界由 `app/game_world_transition.c` 在遗迹目录记录的林地中查找落脚点。先按球面切线方向检查地形列与树根，再由 `world/terrain_cube_chunk.c` 按最终生成的方块验证十米步道和林缘净空。搜索失败时按环带寻找干地。
 
 母星山脊由 `world/terrain_mountains.c` 按世界种子和球面方向生成。`world/terrain.c` 先将山脊并入内陆基础高度，再交给水系计算分水岭和河道。`world/landform_relief.c` 沿汇水主干查找鞍部，粗图和剖面随不可变地形上下文释放。远景与近处区块共用同一套地形列采样，修改高度或地表材料时应同步更新 `world/surface_far.c` 的采样缓存版本。
 
@@ -152,7 +152,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 1. `world` 承担共享内核角色。任何共享值类型放错位置，都会变成全仓重建。判断方法是 `python3 scripts/coupling-report.py` 加真实重建半径测量。
 2. `GameRuntime` 是 `app` 内部的耦合中心，几乎所有 `app` 功能都要改它。它不泄漏到 `app/` 之外，但让 `app` 的提交面偏宽。
-3. 母星使用 cube-grid/1，行星默认使用 legacy-map/1。新世界、读档和调试切换都通过地表策略和 `SurfaceContract` 选择实现。详见 [ADR-005](decisions/ADR-005-cube-grid-gated-topology.md) 和 [地表契约](cube-contract.md)。
+3. 母星使用 cube-grid/2，行星默认使用 legacy-map/1。新世界、读档和调试切换都通过地表策略和 `SurfaceContract` 选择实现。详见 [ADR-005](decisions/ADR-005-cube-grid-gated-topology.md) 和 [地表契约](cube-contract.md)。
 
 Cube 世界的方块选择以 cell 边界遍历为准：射线通过 `SurfaceCellTriangles` 的精确交点和拓扑邻居逐格前进，不再用固定距离采样猜 cell；命中 mask 区分固体与液体，命中法线来自实际进入三角形。命中结果携带权威 `WorldBlockAddress`，破坏、拾取和相邻放置不再依赖可能一对多或有损的地图整数坐标。`test_cube_raycast` 覆盖跨面、擦边、mask 和法线契约，Hyprland cube replay 覆盖地址保持与左键破坏。
 

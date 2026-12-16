@@ -159,8 +159,9 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     game->simulationTick = 0u;
 
     GamePluginsReset(game);
-    PlayerPlaceAt(&game->player, GameFindNewWorldSpawn(), Vector3Zero(),
-                  PI, -0.25f, false, false);
+    float yaw, pitch;
+    Vector3 spawn = GameFindNewWorldSpawn(&yaw, &pitch);
+    PlayerPlaceAt(&game->player, spawn, Vector3Zero(), yaw, pitch, false, false);
     PlayerResetRuntimeState(&game->player);
 
     game->autoSaveTimer = AUTO_SAVE_INTERVAL_SECONDS;

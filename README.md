@@ -16,7 +16,7 @@ Run `make prerequisites` from the repository root. Install the missing packages 
 
 **Starting a world**
 
-Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for building and image import. In varied terrain the game searches for dry footing near a wooded slope. Enter a seed or select **Random**, then click **Start** or press `Enter`. Use `F1` for help. To resume a saved world, press `F9` during play before saving over it.
+Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for building and image import. In varied terrain the game looks for a wooded path facing a distant ring. Walk forward into the clearing and rise above the trees for a better view. If the survey finds no clear trail, the game searches for dry footing elsewhere. Enter a seed or select **Random**, then click **Start** or press `Enter`. Use `F1` for help. To resume a saved world, press `F9` during play before saving over it.
 
 ## Controls
 
