@@ -12,8 +12,12 @@
 #define SURFACE_FACE_CHUNKS (SURFACE_FACE_BLOCKS / 16)
 #define SURFACE_EQUATOR_BLOCKS (SURFACE_FACE_BLOCKS * 4)
 #define SURFACE_POLE_TO_POLE_BLOCKS (SURFACE_EQUATOR_BLOCKS / 2)
-#define SURFACE_RADIUS_BLOCKS \
-    ((float)SURFACE_EQUATOR_BLOCKS / (2.0f * PI))
+#define SURFACE_CIRCUMFERENCE_RADIANS 6.283185307179586476925286766559
+#define SURFACE_MAP_RADIUS ((double)SURFACE_EQUATOR_BLOCKS / SURFACE_CIRCUMFERENCE_RADIANS)
+#define SURFACE_RADIUS_BLOCKS ((float)SURFACE_MAP_RADIUS)
+
+typedef struct SurfaceVector { double x, y, z; } SurfaceVector;
+typedef struct SurfaceMapPoint { double x, z; } SurfaceMapPoint;
 
 typedef enum SurfaceFace {
     SURFACE_FACE_POS_X = 0,
@@ -34,8 +38,8 @@ typedef struct SurfaceAddress {
 } SurfaceAddress;
 
 typedef struct SurfaceMapProjection {
-    float longitude;
-    float latitude;
+    double longitude;
+    double latitude;
     float northDirection;
 } SurfaceMapProjection;
 

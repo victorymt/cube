@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.
 
 ## Current work
 
+**Planetary scale.** The [release plan](todo/16-planetary-scale.md) tracks coverage, motion, terrain and flight. Surface coverage indexes only resident columns. The [motion regression](tests/test_player_collision.c) checks small steps near the longitude seam. Spherical saves use the same double-precision position as movement, including the part below the resolution of the local float.
+
 **Snowpeak Lake.** The [same-camera comparison](docs/visual/snowpeak-lake-comparison.jpg) and [shore walk](todo/12-natural-landscapes.md#雪峰湖谷) show the default lake. Seeded ranges in varied Homeworld terrain form a main crest, lower summits and passes. At the default lake the water reaches block 156 and the highest snow block is 237. The [terrain test](tests/test_terrain_cube.c) checks for a route up the bare ground in one-block steps and compares a snowfield with a slate cliff at the same elevation. It also checks that the high inlet meets a solid bank. The [ten-view replay](tests/test_snowpeak_lake_e2e.py) checks the skyline at two view distances, the lake inside and above a rain cloud, landings on both shores and the summit, and an ascent in a ship.
 
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.

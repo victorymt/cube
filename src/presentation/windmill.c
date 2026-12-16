@@ -122,7 +122,7 @@ static void Pose(MillSlot *slot, const Camera3D *camera, uint32_t hash)
     SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, WorldSurfaceMapOriginX()+p.x,
                                                             WorldSurfaceMapOriginZ()+p.z, 0);
     SurfaceFrame patch = SurfaceFrameAt(slot->site);
-    Vector3 origin = SurfaceFramePlanetToLocal(&reference, patch.origin);
+    Vector3 origin = SurfaceFrameRelativePoint(&reference, patch.preciseOrigin);
     Vector3 up = SurfaceFrameTransformVector(&patch, &reference, (Vector3){0,1,0});
     Vector3 front = SurfaceFrameTransformVector(&patch, &reference, (Vector3){0,0,1});
     Vector3 right = Vector3CrossProduct(up, front);

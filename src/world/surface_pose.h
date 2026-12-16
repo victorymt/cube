@@ -3,8 +3,6 @@
 
 #include "world/surface_topology.h"
 
-typedef struct SurfaceVector { double x, y, z; } SurfaceVector;
-
 // Authoritative continuous state, relative to the body's center. Neither
 // velocity nor heading is measured in face cells or geographic map units.
 typedef struct SurfacePose {
@@ -43,6 +41,10 @@ bool SurfaceCoordinatesFromPoint(SurfaceVector point,
 bool SurfaceCellFromPoint(uint32_t bodyId, SurfaceVector point,
                           SurfaceAddress *outCell);
 bool SurfaceCellCenter(SurfaceAddress cell, SurfaceVector *outPoint);
+// Split once at the map interface. Both parts remain relative to the same
+// integer origin. A caller that only needs display coordinates may omit low.
+bool SurfacePoseToMap(const SurfacePose *pose, int originX, int originZ,
+                      Vector3 *high, Vector3 *low);
 // Offset a cell in the root cell's local U/V tangent frame. The result is
 // canonicalized through SurfaceCellFromPoint, so offsets may cross cube faces.
 bool SurfaceCellOffset(SurfaceAddress root, int deltaU, int deltaV, int radial,

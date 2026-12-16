@@ -1,6 +1,7 @@
 #include "gameplay/player_motion.h"
 
 #include "core/config.h"
+#include "gameplay/player_actor.h"
 #include "gameplay/player_state.h"
 #include "gameplay/ship.h"
 
@@ -101,14 +102,7 @@ void PlayerMoveWithOptions(Player *player, Vector3 delta, bool allowUnready,
                            bool canStepUp)
 {
     if (!player) return;
-    ActorBody body = {
-        .position = player->position,
-        .velocity = player->velocity,
-        .yaw = player->yaw,
-        .pitch = player->pitch,
-        .onGround = player->onGround,
-        .floating = player->floating
-    };
+    ActorBody body = PlayerActorBody(player);
     ActorMotionRequest request = {
         .delta = delta,
         .allowUnready = allowUnready,

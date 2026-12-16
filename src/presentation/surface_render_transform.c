@@ -29,19 +29,16 @@ Matrix SurfaceChunkRenderTransform(const Chunk *chunk, int sectionY,
             chunk->cubeKey.u * CHUNK_SIZE,
             chunk->cubeKey.v * CHUNK_SIZE, radialBase
         });
-        patch.origin = (Vector3){
-            (float)anchor.x, (float)anchor.y, (float)anchor.z
-        };
         SurfaceFrame reference = SurfaceFrameAtMapCoordinates(
-            chunk->cubeKey.bodyId, mapOriginX + cameraPosition.x,
-            mapOriginZ + cameraPosition.z, 0);
+            chunk->cubeKey.bodyId, (double)mapOriginX + cameraPosition.x,
+            (double)mapOriginZ + cameraPosition.z, 0);
         Vector3 east = SurfaceFrameTransformVector(
             &patch, &reference, (Vector3){ 1.0f, 0.0f, 0.0f });
         Vector3 up = SurfaceFrameTransformVector(
             &patch, &reference, (Vector3){ 0.0f, 1.0f, 0.0f });
         Vector3 north = SurfaceFrameTransformVector(
             &patch, &reference, (Vector3){ 0.0f, 0.0f, 1.0f });
-        Vector3 origin = SurfaceFramePlanetToLocal(&reference, patch.origin);
+        Vector3 origin = SurfaceFrameRelativePoint(&reference, anchor);
         origin.x += cameraPosition.x;
         origin.z += cameraPosition.z;
         return (Matrix){
@@ -164,11 +161,10 @@ bool SurfaceCubeCellRenderCorners(SurfaceAddress cell, Vector3 cameraPosition,
     SurfaceVector corners[8];
     if (!SurfaceCellCorners(cell, SURFACE_CELL_BOX_FULL, corners)) return false;
     SurfaceFrame reference = SurfaceFrameAtMapCoordinates(
-        cell.bodyId, (float)mapOriginX + cameraPosition.x,
-        (float)mapOriginZ + cameraPosition.z, 0);
+        cell.bodyId, (double)mapOriginX + cameraPosition.x,
+        (double)mapOriginZ + cameraPosition.z, 0);
     for (unsigned i = 0; i < 8; i++) {
-        Vector3 local = SurfaceFramePlanetToLocal(&reference, (Vector3){
-            (float)corners[i].x, (float)corners[i].y, (float)corners[i].z });
+        Vector3 local = SurfaceFrameRelativePoint(&reference, corners[i]);
         local.x += cameraPosition.x;
         local.z += cameraPosition.z;
         outCorners[i] = local;

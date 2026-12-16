@@ -1,6 +1,7 @@
 #include "world/surface_pose.h"
 #include "world/surface_cube.h"
 
+#include <float.h>
 #include <limits.h>
 #include <math.h>
 #include <stddef.h>
@@ -76,7 +77,7 @@ bool SurfaceCellFromPoint(uint32_t bodyId, SurfaceVector point, SurfaceAddress *
         c.radial < INT_MIN || c.radial >= (double)INT_MAX + 1) return false;
     int u = (int)floor(c.u), v = (int)floor(c.v);
     // Boundary ownership is deterministic; the last vertex belongs to the
-    // last cell on the selected face, never to a fictitious 4096th cell.
+    // last cell on the selected face.
     if (u == SURFACE_FACE_BLOCKS) u--;
     if (v == SURFACE_FACE_BLOCKS) v--;
     SurfaceAddress cell = {bodyId, c.face, u, v, (int)floor(c.radial)};
@@ -89,6 +90,18 @@ bool SurfaceCellCenter(SurfaceAddress cell, SurfaceVector *out)
 {
     return SurfaceAddressIsValid(cell) && SurfacePointFromCoordinates(
         (SurfaceCoordinates){cell.face, cell.u + .5, cell.v + .5, cell.radial + .5}, out);
+}
+
+bool SurfacePoseToMap(const SurfacePose *pose, int originX, int originZ,
+                      Vector3 *high, Vector3 *low)
+{
+    SurfaceMapPoint map;
+    if (!pose || !high || !SurfaceMapPointFromVector(pose->position, &map)) return false;
+    double x = map.x-originX, z = map.z-originZ, y = SurfacePoseAltitude(pose);
+    if (!isfinite(y) || fabs(y) > FLT_MAX) return false;
+    *high = (Vector3){x,y,z};
+    if (low) *low = (Vector3){x-high->x,y-high->y,z-high->z};
+    return true;
 }
 
 static bool StepCubeCellOffset(SurfaceAddress *cell,
@@ -165,7 +178,7 @@ bool SurfacePoseFromAddress(SurfaceAddress address, double yaw, double pitch,
     if (!out || !SurfaceAddressIsValid(address) || !isfinite(yaw) ||
         !isfinite(pitch) || fabs(pitch) > halfPi) return false;
     SurfaceFrame frame = SurfaceFrameAt(address);
-    SurfaceVector position = {frame.origin.x, frame.origin.y, frame.origin.z};
+    SurfaceVector position = frame.preciseOrigin;
     SurfaceVector up = SurfaceVectorNormalize(position);
     SurfaceVector east = {frame.east.x, frame.east.y, frame.east.z};
     SurfaceVector north = {frame.north.x, frame.north.y, frame.north.z};

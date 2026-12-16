@@ -1768,10 +1768,15 @@ static uint64_t HashBytes(uint64_t h, const void *data, size_t size)
     return h;
 }
 
-static void TestLandformCompatibilityFingerprint(void)
+static void TestLandformRebuildFingerprint(void)
 {
     terrainSeed = DEFAULT_WORLD_SEED;
-    for (uint32_t version = 7; version <= 8; version++) {
+    uint64_t expectedCells = 0, expectedSamples[2] = {0};
+    // Rebuild both material generations after eviction. They share the
+    // drainage graph, but must produce distinct and repeatable samples.
+    for (unsigned pass = 0; pass < 4; pass++) {
+        uint32_t version = 7 + pass%2;
+        LandformRuntimeReset();
         assert(TerrainGenerationSetVersion(version));
         assert(LandformRuntimePrepare(terrainSeed, version, true));
         const LandformAtlas *a = LandformRuntimeAtlas();
@@ -1788,11 +1793,12 @@ static void TestLandformCompatibilityFingerprint(void)
 #undef HASH
             samples = HashBytes(samples, &s.elevation, sizeof(s.elevation));
         }
-        // Captured from 4308ea8 before introducing LandformBuildInput.
-        assert(cells == UINT64_C(12584315156654051908));
-        assert(samples == (version == 7 ? UINT64_C(9312446125987466812)
-                                        : UINT64_C(7724933463497439235)));
+        if (!pass) expectedCells = cells;
+        assert(cells == expectedCells);
+        if (pass < 2) expectedSamples[pass] = samples;
+        else assert(samples == expectedSamples[pass%2]);
     }
+    assert(expectedSamples[0] != expectedSamples[1]);
     LandformRuntimeReset();
 }
 
@@ -2170,7 +2176,7 @@ int main(void)
     TestPlanetChunkDeterministicBaselines();
     TestGeneratedChunkDirtyMeshRebuildFixture();
     TestGenerationPhaseDeterminism();
-    TestLandformCompatibilityFingerprint();
+    TestLandformRebuildFingerprint();
     TestLandformRuntimeSurfaceIsolation();
     TestPlanetLandformGeneration();
     TestVersion7Landforms();

@@ -1149,6 +1149,26 @@ static void TestCubeMoveIsPhysical(void)
     cubeSurface = false;
 }
 
+static void TestSubpixelMotionAtMapSeam(void)
+{
+    cubeSurface = cubeTerrainKnown = true;
+    cubeGroundRadial = -100000;
+    const double half = SURFACE_EQUATOR_BLOCKS*.5;
+    Player player = {.position = {half-.125, 40, 0}};
+    // At planetary scale a single step is smaller than one float ULP.
+    // Travel through the wrap, then return to the same physical point.
+    for (int pass = 0; pass < 2; pass++) {
+        float delta = pass ? -.001f : .001f;
+        for (int i = 0; i < 256; i++) MovePlayer(&player,(Vector3){delta,0,0});
+        double x = (double)player.position.x + player.surfaceRemainder.x;
+        double arc = remainder(x - (half-.125), 2*half) *
+            (SURFACE_RADIUS_BLOCKS+40.0)/SURFACE_MAP_RADIUS;
+        assert(fabs(arc - (pass ? 0 : .256)) < 1e-6);
+        assert(fabs((double)player.position.y + player.surfaceRemainder.y - 40) < 1e-6);
+    }
+    cubeSurface = false;
+}
+
 static void TestCameraCubePointUsesPhysicalCell(void)
 {
     cubeSurface = true;
@@ -1206,6 +1226,7 @@ int main(void)
     TestCubeGroundedPlayerWalks();
     TestCubeHeightSurvivesMovement();
     TestCubeMoveIsPhysical();
+    TestSubpixelMotionAtMapSeam();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();

@@ -10,6 +10,8 @@
 
 typedef struct SurfaceFrame {
     SurfaceAddress anchor;
+    // Keep the planet-centred origin until the final relative subtraction.
+    SurfaceVector preciseOrigin;
     Vector3 origin;
     Vector3 east;
     Vector3 north;
@@ -24,7 +26,9 @@ SurfaceAddress SurfaceAddressFromDirection(uint32_t bodyId, Vector3 direction,
                                            int radial);
 SurfaceAddress SurfaceAddressFromLatLon(uint32_t bodyId, float longitude,
                                         float latitude, int radial);
-SurfaceMapProjection SurfaceProjectMapCoordinates(float mapX, float mapZ);
+SurfaceMapProjection SurfaceProjectMapCoordinates(double mapX, double mapZ);
+SurfaceMapPoint SurfaceCanonicalMapPoint(double mapX, double mapZ, float *outNorthDirection);
+bool SurfaceMapPointFromVector(SurfaceVector direction, SurfaceMapPoint *out);
 Vector2 SurfaceCanonicalMapPosition(float mapX, float mapZ,
                                     float *outNorthDirection);
 SurfaceMapCell SurfaceCanonicalMapCell(float mapX, float mapZ);
@@ -51,12 +55,13 @@ void SurfaceAddressLatLon(SurfaceAddress address, float *outLongitude,
 SurfaceAddress SurfaceAddressOffset(SurfaceAddress address, int deltaU,
                                     int deltaV, int deltaRadial);
 SurfaceFrame SurfaceFrameAt(SurfaceAddress anchor);
-SurfaceFrame SurfaceFrameAtMapCoordinates(uint32_t bodyId, float mapX,
-                                          float mapZ, int radial);
+SurfaceFrame SurfaceFrameAtMapCoordinates(uint32_t bodyId, double mapX,
+                                          double mapZ, int radial);
 SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
                                        int radial);
 Vector3 SurfaceFrameLocalToPlanet(const SurfaceFrame *frame, Vector3 local);
 Vector3 SurfaceFramePlanetToLocal(const SurfaceFrame *frame, Vector3 planet);
+Vector3 SurfaceFrameRelativePoint(const SurfaceFrame *frame, SurfaceVector planet);
 Vector3 SurfaceFrameTransformPoint(const SurfaceFrame *from,
                                    const SurfaceFrame *to, Vector3 point);
 Vector3 SurfaceFrameTransformVector(const SurfaceFrame *from,

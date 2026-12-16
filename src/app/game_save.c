@@ -308,11 +308,11 @@ static bool GameSaveWritePlayerState(FILE *file, const Player *player,
     if (hasPose) {
         WorldSurfaceContext context = WorldCurrentSurfaceContext();
         SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-            (float)context.originX + savedPosition.x,
-            (float)context.originZ + savedPosition.z);
+            (double)context.originX + savedPosition.x + player->surfaceRemainder.x,
+            (double)context.originZ + savedPosition.z + player->surfaceRemainder.z);
         if (!SurfacePoseFromGeographic(
                 context.bodyId, projection.longitude, projection.latitude,
-                savedPosition.y, player->yaw, player->pitch, &pose)) {
+                (double)savedPosition.y + player->surfaceRemainder.y, player->yaw, player->pitch, &pose)) {
             hasPose = false;
         }
         if (hasPose) {
@@ -560,26 +560,16 @@ static bool GameLoadResolvePlayerPose(LoadedGameSave *data)
     if (!context.active || data->surfacePose.bodyId != context.bodyId) {
         return false;
     }
-    Vector3 direction = Vector3Normalize((Vector3){
-        (float)data->surfacePose.position.x,
-        (float)data->surfacePose.position.y,
-        (float)data->surfacePose.position.z
-    });
-    Vector2 map;
     SurfaceBasis basis;
-    if (!SurfaceMapCoordinatesFromDirection(direction, &map) ||
+    if (!SurfacePoseToMap(&data->surfacePose, context.originX, context.originZ,
+                          &data->player.position, &data->player.surfaceRemainder) ||
         !SurfacePoseBasis(&data->surfacePose, &basis)) return false;
-    data->player.position = (Vector3){
-        map.x - (float)context.originX,
-        (float)SurfacePoseAltitude(&data->surfacePose),
-        map.y - (float)context.originZ
-    };
     // Reproject the saved local point in the restored frame. If it produces
     // the saved physical point exactly, preserve its original block boundary
     // instead of introducing rounding from the inverse map projection.
     SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        (float)context.originX + localPosition.x,
-        (float)context.originZ + localPosition.z);
+        (double)context.originX + localPosition.x,
+        (double)context.originZ + localPosition.z);
     SurfacePose localPose;
     if (SurfacePoseFromGeographic(context.bodyId, projection.longitude,
             projection.latitude, localPosition.y, data->player.yaw,
@@ -588,6 +578,7 @@ static bool GameLoadResolvePlayerPose(LoadedGameSave *data)
         localPose.position.y == data->surfacePose.position.y &&
         localPose.position.z == data->surfacePose.position.z) {
         data->player.position = localPosition;
+        data->player.surfaceRemainder = (Vector3){0};
     }
     data->player.velocity = (Vector3){
         (float)SurfaceVectorDot(data->surfacePose.velocity, basis.right),

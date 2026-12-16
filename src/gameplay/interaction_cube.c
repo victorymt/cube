@@ -33,7 +33,7 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
 
     /* Local cell origin -> planet-centred origin. */
     SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        (float)context.originX + origin.x, (float)context.originZ + origin.z);
+        (double)context.originX + origin.x, (double)context.originZ + origin.z);
     SurfacePose pose;
     /* Local Y is a radial height, matching PlayerSurfacePoseFromLocal. Subtracting
      * the sphere radius here put the ray thousands of blocks below the surface,

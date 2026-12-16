@@ -499,8 +499,25 @@ static void TestMapCoordinatesFromDirection(void)
     assert(!SurfaceMapCoordinatesFromDirection((Vector3){0, 1, 0}, NULL));
 }
 
+static void TestRelativeOriginPrecision(void)
+{
+    double x = SURFACE_EQUATOR_BLOCKS*.5 - .0005;
+    SurfaceFrame a = SurfaceFrameAtMapCoordinates(0,x,0,0);
+    SurfaceFrame b = SurfaceFrameAtMapCoordinates(0,x+.001,0,0);
+    Vector3 delta = SurfaceFrameRelativePoint(&a,b.preciseOrigin);
+    assert(fabs(delta.x-.001) < 1e-8 && fabs(delta.y) < 1e-8 && fabs(delta.z) < 1e-8);
+    double z = SURFACE_POLE_TO_POLE_BLOCKS*.5 - .03;
+    SurfaceFrame polar = SurfaceFrameAtMapCoordinates(0,x,z,8123);
+    SurfaceMapPoint back;
+    assert(SurfaceMapPointFromVector(polar.preciseOrigin,&back));
+    assert(fabs(back.x-x) < 1e-8 && fabs(back.z-z) < 1e-8);
+    assert(!SurfaceMapPointFromVector((SurfaceVector){NAN,0,1},&back));
+    assert(!SurfaceMapPointFromVector((SurfaceVector){0},&back));
+}
+
 int main(void)
 {
+    TestRelativeOriginPrecision();
     TestFaceCenters();
     TestEveryEdgeCrossesAndReturns();
     TestLatLonRoundTrip();

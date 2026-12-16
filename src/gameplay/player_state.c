@@ -63,6 +63,7 @@ bool PlayerPlaceAt(Player *player, Vector3 position, Vector3 velocity,
         return false;
     }
     player->position = position;
+    player->surfaceRemainder = (Vector3){0};
     player->velocity = velocity;
     player->yaw = yaw;
     player->pitch = Clamp(pitch, -1.45f, 1.45f);
@@ -88,6 +89,9 @@ uint64_t PlayerStateHash(const Player *player)
     hash = PlayerHashFloat(hash, player->position.x);
     hash = PlayerHashFloat(hash, player->position.y);
     hash = PlayerHashFloat(hash, player->position.z);
+    hash = PlayerHashFloat(hash, player->surfaceRemainder.x);
+    hash = PlayerHashFloat(hash, player->surfaceRemainder.y);
+    hash = PlayerHashFloat(hash, player->surfaceRemainder.z);
     hash = PlayerHashFloat(hash, player->velocity.x);
     hash = PlayerHashFloat(hash, player->velocity.y);
     hash = PlayerHashFloat(hash, player->velocity.z);

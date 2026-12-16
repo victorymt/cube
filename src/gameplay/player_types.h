@@ -17,6 +17,7 @@ typedef struct Player {
     bool floating;
     bool wasInWater;
     float stepTimer;
+    Vector3 surfaceRemainder;
 } Player;
 
 #endif

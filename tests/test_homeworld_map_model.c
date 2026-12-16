@@ -45,7 +45,13 @@ static void TestSphericalSeamVisibility(void)
     float wrappedX = -(float)SURFACE_EQUATOR_BLOCKS * 0.5f + 4.0f;
     Vector2 screen = HomeWorldMapWorldToScreen(
         bounds, (Rectangle){ 0.0f, 0.0f, 256.0f, 256.0f }, wrappedX, 0.0f);
-    assert(screen.x > 120.0f && screen.x < 136.0f);
+    // Eight metres east across the wrap, exactly eight pixels at this zoom.
+    assert(fabsf(screen.x - 136.0f) < .001f && fabsf(screen.y - 128.0f) < .001f);
+    bounds.centerX = wrappedX;
+    screen = HomeWorldMapWorldToScreen(bounds, (Rectangle){0,0,256,256},
+                                      SURFACE_EQUATOR_BLOCKS*.5f-4,0);
+    assert(fabsf(screen.x - 120.0f) < .001f && fabsf(screen.y - 128.0f) < .001f);
+    bounds.centerX = SURFACE_EQUATOR_BLOCKS*.5f-4;
     assert(HomeWorldMapWorldVisible(bounds, wrappedX, 0.0f));
 }
 

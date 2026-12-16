@@ -14,6 +14,9 @@ typedef struct ActorBody {
     float pitch;
     bool onGround;
     bool floating;
+    // Low part of the map position. Preserve sub-centimetre motion even
+    // when the high part is hundreds of kilometres from the map origin.
+    Vector3 surfaceRemainder;
 } ActorBody;
 
 #endif

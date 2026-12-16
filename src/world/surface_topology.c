@@ -88,11 +88,13 @@ static int SurfaceCoordinateCell(float coordinate)
     return cell;
 }
 
-static float SurfaceWrappedRadians(float value)
+static double WrapLongitude(double x)
 {
-    value = fmodf(value + PI, 2.0f * PI);
-    if (value < 0.0f) value += 2.0f * PI;
-    return value - PI;
+    const double period = SURFACE_EQUATOR_BLOCKS;
+    x = fmod(x, period);
+    if (x >= period*.5) x -= period;
+    if (x < -period*.5) x += period;
+    return x;
 }
 
 bool SurfaceFaceIsValid(SurfaceFace face)
@@ -161,56 +163,35 @@ SurfaceAddress SurfaceAddressFromLatLon(uint32_t bodyId, float longitude,
         radial);
 }
 
-SurfaceMapProjection SurfaceProjectMapCoordinates(float mapX, float mapZ)
+SurfaceMapPoint SurfaceCanonicalMapPoint(double x, double z, float *outNorthDirection)
 {
-    if (!isfinite(mapX)) mapX = 0.0f;
-    if (!isfinite(mapZ)) mapZ = 0.0f;
-
-    const float poleToPole = (float)SURFACE_POLE_TO_POLE_BLOCKS;
-    const float latitudePeriod = poleToPole * 2.0f;
-    const float pole = poleToPole * 0.5f;
-
-    // Crossing a pole reflects latitude and rotates longitude by half a turn.
-    float latitudePhase = fmodf(mapZ, latitudePeriod) + pole;
-    if (latitudePhase < 0.0f) latitudePhase += latitudePeriod;
-    else if (latitudePhase >= latitudePeriod) latitudePhase -= latitudePeriod;
-
-    bool reflected = latitudePhase > poleToPole;
-    float canonicalZ = reflected
-        ? latitudePeriod - latitudePhase - pole
-        : latitudePhase - pole;
-    float longitudePhase = fmodf(
-        mapX, (float)SURFACE_EQUATOR_BLOCKS);
+    if (!isfinite(x)) x = 0;
+    if (!isfinite(z)) z = 0;
+    // Fold in metres. Converting a local displacement to a rounded angle
+    // and back on every frame can move a stationary actor or lose a step.
+    const double pole = SURFACE_POLE_TO_POLE_BLOCKS*.5;
+    z = remainder(z, 4*pole);
+    bool reflected = fabs(z) > pole;
     if (reflected) {
-        longitudePhase += (float)SURFACE_EQUATOR_BLOCKS * 0.5f;
+        z = copysign(2*pole-fabs(z), z);
+        x += SURFACE_EQUATOR_BLOCKS*.5;
     }
-    float longitude = longitudePhase *
-        (2.0f * PI / (float)SURFACE_EQUATOR_BLOCKS);
-    longitude = fmodf(longitude + PI, 2.0f * PI);
-    if (longitude < 0.0f) longitude += 2.0f * PI;
+    if (outNorthDirection) *outNorthDirection = reflected ? -1 : 1;
+    return (SurfaceMapPoint){WrapLongitude(x), z};
+}
 
-    return (SurfaceMapProjection){
-        .longitude = longitude - PI,
-        .latitude = canonicalZ * (PI / poleToPole),
-        // Increasing map Z runs toward canonical south in a reflected band.
-        .northDirection = reflected ? -1.0f : 1.0f
-    };
+SurfaceMapProjection SurfaceProjectMapCoordinates(double mapX, double mapZ)
+{
+    float sign;
+    SurfaceMapPoint p = SurfaceCanonicalMapPoint(mapX, mapZ, &sign);
+    return (SurfaceMapProjection){p.x / SURFACE_MAP_RADIUS, p.z / SURFACE_MAP_RADIUS, sign};
 }
 
 Vector2 SurfaceCanonicalMapPosition(float mapX, float mapZ,
                                     float *outNorthDirection)
 {
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        mapX, mapZ);
-    if (outNorthDirection) {
-        *outNorthDirection = projection.northDirection;
-    }
-    return (Vector2){
-        projection.longitude *
-            ((float)SURFACE_EQUATOR_BLOCKS / (2.0f * PI)),
-        projection.latitude *
-            ((float)SURFACE_POLE_TO_POLE_BLOCKS / PI)
-    };
+    SurfaceMapPoint p = SurfaceCanonicalMapPoint(mapX, mapZ, outNorthDirection);
+    return (Vector2){p.x, p.z};
 }
 
 SurfaceMapCell SurfaceCanonicalMapCell(float mapX, float mapZ)
@@ -265,49 +246,20 @@ SurfaceMapOffset SurfaceShortestMapOffset(float fromX, float fromZ,
 {
     SurfaceMapProjection from = SurfaceProjectMapCoordinates(fromX, fromZ);
     SurfaceMapProjection to = SurfaceProjectMapCoordinates(toX, toZ);
-    float fromCosLatitude = cosf(from.latitude);
-    float toCosLatitude = cosf(to.latitude);
-    Vector3 fromDirection = {
-        fromCosLatitude * cosf(from.longitude), sinf(from.latitude),
-        fromCosLatitude * sinf(from.longitude)
-    };
-    Vector3 toDirection = {
-        toCosLatitude * cosf(to.longitude), sinf(to.latitude),
-        toCosLatitude * sinf(to.longitude)
-    };
-    float dot = SurfaceClamp(
-        Vector3DotProduct(fromDirection, toDirection), -1.0f, 1.0f);
-    Vector3 east = {
-        -sinf(from.longitude), 0.0f, cosf(from.longitude)
-    };
-    Vector3 north = {
-        -sinf(from.latitude) * cosf(from.longitude),
-        cosf(from.latitude),
-        -sinf(from.latitude) * sinf(from.longitude)
-    };
-    Vector3 tangent = Vector3Subtract(
-        toDirection, Vector3Scale(fromDirection, dot));
-    float tangentLength = Vector3Length(tangent);
-    float angle = atan2f(tangentLength, dot);
-    if (tangentLength > 0.000001f) {
-        tangent = Vector3Scale(tangent, 1.0f / tangentLength);
-    } else if (dot < 0.0f) {
-        float longitudeDelta = SurfaceWrappedRadians(
-            to.longitude - from.longitude);
-        tangent = fabsf(longitudeDelta) > 0.000001f ?
-            Vector3Scale(east, longitudeDelta < 0.0f ? -1.0f : 1.0f) :
-            north;
-    } else {
-        tangent = Vector3Zero();
-        angle = 0.0f;
-    }
-    float distance = angle * SURFACE_RADIUS_BLOCKS;
-    return (SurfaceMapOffset){
-        .x = Vector3DotProduct(tangent, east) * distance,
-        .z = Vector3DotProduct(tangent, north) * distance *
-            from.northDirection,
-        .northDirection = to.northDirection
-    };
+    double d = remainder(to.longitude-from.longitude, SURFACE_CIRCUMFERENCE_RADIANS);
+    double ca = cos(from.latitude), sa = sin(from.latitude);
+    double cb = cos(to.latitude), sb = sin(to.latitude);
+    double east = cb*sin(d), north = ca*sb - sa*cb*cos(d);
+    double tangent = hypot(east,north), dot = sa*sb + ca*cb*cos(d);
+    double arc = atan2(tangent,dot) * SURFACE_RADIUS_BLOCKS;
+    if (tangent > 1e-14) {
+        east *= arc/tangent;
+        north *= arc/tangent;
+    } else if (dot < 0) {
+        east = fabs(d) > 1e-14 ? copysign(arc,d) : 0;
+        north = east ? 0 : arc;
+    } else east = north = 0;
+    return (SurfaceMapOffset){east, north*from.northDirection, to.northDirection};
 }
 
 uint32_t SurfaceCanonicalMapHash(uint32_t bodyId, float mapX, float mapZ,
@@ -324,55 +276,39 @@ uint32_t SurfaceCanonicalMapHash(uint32_t bodyId, float mapX, float mapZ,
     return hash * 2246822519u;
 }
 
+bool SurfaceMapPointFromVector(SurfaceVector d, SurfaceMapPoint *out)
+{
+    if (!out || !isfinite(d.x) || !isfinite(d.y) || !isfinite(d.z)) return false;
+    double horizontal = hypot(d.x,d.z);
+    if (!horizontal && !d.y) return false;
+    // atan2 retains polar distance when a normalized float Y rounds to one.
+    double longitude = horizontal > 1e-12*fabs(d.y) ? atan2(d.z,d.x) : 0;
+    *out = (SurfaceMapPoint){WrapLongitude(longitude*SURFACE_MAP_RADIUS),
+                            atan2(d.y,horizontal)*SURFACE_MAP_RADIUS};
+    return true;
+}
+
 bool SurfaceMapCoordinatesFromDirection(Vector3 direction, Vector2 *outMap)
 {
-    if (!outMap || !isfinite(direction.x) || !isfinite(direction.y) ||
-        !isfinite(direction.z)) return false;
-    double length = sqrt((double)direction.x * direction.x +
-                         (double)direction.y * direction.y +
-                         (double)direction.z * direction.z);
-    if (!isfinite(length) || length <= 0.0) return false;
-    double nx = (double)direction.x / length;
-    double ny = (double)direction.y / length;
-    double nz = (double)direction.z / length;
-    /* Clamp the pole so asin stays finite under rounding. */
-    if (ny > 1.0) ny = 1.0;
-    if (ny < -1.0) ny = -1.0;
-    double latitude = asin(ny);
-    double horizontal = sqrt(nx * nx + nz * nz);
-    /* At a pole longitude is undefined; canonicalise to zero. */
-    double longitude = horizontal > 1e-12 ? atan2(nz, nx) : 0.0;
-    double mapX = longitude *
-        ((double)SURFACE_EQUATOR_BLOCKS / (2.0 * PI));
-    double mapZ = latitude *
-        ((double)SURFACE_POLE_TO_POLE_BLOCKS / PI);
-    /* Fold into the canonical ranges used by the forward projection. */
-    const double circumference = SURFACE_EQUATOR_BLOCKS;
-    double canonicalX = fmod(mapX, circumference);
-    if (canonicalX < 0.0) canonicalX += circumference;
-    if (canonicalX >= circumference * 0.5) canonicalX -= circumference;
-    *outMap = (Vector2){ (float)canonicalX, (float)mapZ };
+    SurfaceMapPoint map;
+    if (!outMap || !SurfaceMapPointFromVector((SurfaceVector){
+            direction.x, direction.y, direction.z}, &map)) return false;
+    *outMap = (Vector2){WrapLongitude((float)map.x), map.z};
     return true;
 }
 
 Vector3 SurfaceDirectionFromMapCoordinates(float mapX, float mapZ)
 {
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        mapX, mapZ);
-    float cosine = cosf(projection.latitude);
-    return (Vector3){
-        cosine * cosf(projection.longitude),
-        sinf(projection.latitude),
-        cosine * sinf(projection.longitude)
-    };
+    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(mapX, mapZ);
+    double cosine = cos(projection.latitude);
+    return (Vector3){cosine*cos(projection.longitude), sin(projection.latitude),
+                     cosine*sin(projection.longitude)};
 }
 
 SurfaceAddress SurfaceAddressFromMapCoordinates(uint32_t bodyId, float x,
                                                 float z, int radial)
 {
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(x, z);
-    return SurfaceAddressFromLatLon(
-        bodyId, projection.longitude, projection.latitude, radial);
+    return SurfaceAddressFromDirection(bodyId, SurfaceDirectionFromMapCoordinates(x,z), radial);
 }
 
 bool SurfaceAddressCanonicalMapCell(SurfaceAddress address,
@@ -420,7 +356,7 @@ void SurfaceAddressLatLon(SurfaceAddress address, float *outLongitude,
     Vector3 direction = SurfaceAddressDirection(address);
     if (outLongitude) *outLongitude = atan2f(direction.z, direction.x);
     if (outLatitude) {
-        *outLatitude = asinf(SurfaceClamp(direction.y, -1.0f, 1.0f));
+        *outLatitude = atan2f(direction.y, hypotf(direction.x, direction.z));
     }
 }
 
@@ -437,58 +373,44 @@ SurfaceAddress SurfaceAddressOffset(SurfaceAddress address, int deltaU,
     return moved;
 }
 
+static void SetFrameOrigin(SurfaceFrame *frame, double x, double y, double z, int radial)
+{
+    double scale = (SURFACE_RADIUS_BLOCKS+(double)radial)/sqrt(x*x+y*y+z*z);
+    frame->preciseOrigin = (SurfaceVector){x*scale,y*scale,z*scale};
+    frame->origin = (Vector3){x*scale,y*scale,z*scale};
+}
+
 SurfaceFrame SurfaceFrameAt(SurfaceAddress anchor)
 {
     SurfaceFrame frame = { .anchor = anchor };
     if (!SurfaceAddressIsValid(anchor)) return frame;
-    float s = SurfaceCellCoordinate(anchor.u);
-    float t = SurfaceCellCoordinate(anchor.v);
-    const float epsilon = 1.0f / (float)SURFACE_FACE_BLOCKS;
-    frame.up = SurfaceAddressDirection(anchor);
-    Vector3 west = Vector3Normalize(
-        SurfaceCubePoint(anchor.face, s - epsilon, t));
-    Vector3 east = Vector3Normalize(
-        SurfaceCubePoint(anchor.face, s + epsilon, t));
-    Vector3 south = Vector3Normalize(
-        SurfaceCubePoint(anchor.face, s, t + epsilon));
-    Vector3 north = Vector3Normalize(
-        SurfaceCubePoint(anchor.face, s, t - epsilon));
-    frame.east = Vector3Normalize(Vector3Subtract(east, west));
-    frame.north = Vector3Normalize(Vector3Subtract(north, south));
-    frame.north = Vector3Normalize(Vector3Subtract(
-        frame.north, Vector3Scale(frame.up, Vector3DotProduct(frame.north,
-                                                               frame.up))));
-    frame.east = Vector3Normalize(Vector3CrossProduct(frame.north, frame.up));
-    frame.origin = Vector3Scale(frame.up,
-                                SURFACE_RADIUS_BLOCKS + (float)anchor.radial);
+    Vector3 p = SurfaceCubePoint(anchor.face, SurfaceCellCoordinate(anchor.u),
+                                SurfaceCellCoordinate(anchor.v));
+    // The projected V derivative is the face axis projected onto the tangent
+    // plane. Finite differences of neighboring unit vectors lose precision on
+    // large faces and twist section-local meshes near the corners.
+    Vector3 north = Vector3Subtract(SurfaceCubePoint(anchor.face,0,-1),
+                                    SurfaceCubePoint(anchor.face,0,0));
+    frame.up = Vector3Normalize(p);
+    frame.east = Vector3Normalize(Vector3CrossProduct(north,frame.up));
+    frame.north = Vector3Normalize(Vector3CrossProduct(frame.up,frame.east));
+    SetFrameOrigin(&frame,p.x,p.y,p.z,anchor.radial);
     return frame;
 }
 
-SurfaceFrame SurfaceFrameAtMapCoordinates(uint32_t bodyId, float mapX,
-                                          float mapZ, int radial)
+SurfaceFrame SurfaceFrameAtMapCoordinates(uint32_t bodyId, double mapX,
+                                          double mapZ, int radial)
 {
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        mapX, mapZ);
-    float longitude = projection.longitude;
-    float latitude = projection.latitude;
-    float sinLongitude = sinf(longitude);
-    float cosLongitude = cosf(longitude);
-    float sinLatitude = sinf(latitude);
-    float cosLatitude = cosf(latitude);
+    SurfaceMapProjection p = SurfaceProjectMapCoordinates(mapX,mapZ);
+    double sl = sin(p.longitude), cl = cos(p.longitude);
+    double st = sin(p.latitude), ct = cos(p.latitude);
     SurfaceFrame frame = {
-        .anchor = SurfaceAddressFromLatLon(bodyId, longitude, latitude,
-                                            radial),
-        .east = { -sinLongitude, 0.0f, cosLongitude },
-        .north = {
-            -sinLatitude * cosLongitude * projection.northDirection,
-            cosLatitude * projection.northDirection,
-            -sinLatitude * sinLongitude * projection.northDirection
-        },
-        .up = { cosLatitude * cosLongitude, sinLatitude,
-                cosLatitude * sinLongitude }
+        .east = {-sl, 0, cl},
+        .north = {-st*cl*p.northDirection, ct*p.northDirection, -st*sl*p.northDirection},
+        .up = {ct*cl, st, ct*sl}
     };
-    frame.origin = Vector3Scale(
-        frame.up, SURFACE_RADIUS_BLOCKS + (float)radial);
+    frame.anchor = SurfaceAddressFromDirection(bodyId, frame.up, radial);
+    SetFrameOrigin(&frame,ct*cl,st,ct*sl,radial);
     return frame;
 }
 
@@ -501,6 +423,7 @@ SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
     float distance = sqrtf(offsetX * offsetX + offsetZ * offsetZ);
     if (distance < 0.0001f) {
         return (SurfaceFrame){
+            .preciseOrigin = {0,radial,0},
             .origin = { 0.0f, (float)radial, 0.0f },
             .east = { 1.0f, 0.0f, 0.0f },
             .north = { 0.0f, 0.0f, 1.0f },
@@ -510,9 +433,9 @@ SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
 
     float tangentX = offsetX / distance;
     float tangentZ = offsetZ / distance;
-    float angle = distance / SURFACE_RADIUS_BLOCKS;
-    float sinAngle = sinf(angle);
-    float cosAngle = cosf(angle);
+    double angle = (double)distance / SURFACE_RADIUS_BLOCKS;
+    double sinAngle = sin(angle);
+    double cosAngle = cos(angle);
     Vector3 radialTangent = {
         tangentX * cosAngle, -sinAngle, tangentZ * cosAngle
     };
@@ -520,13 +443,12 @@ SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
     Vector3 up = {
         tangentX * sinAngle, cosAngle, tangentZ * sinAngle
     };
-    float radius = SURFACE_RADIUS_BLOCKS + (float)radial;
+    double radius = SURFACE_RADIUS_BLOCKS + (double)radial;
+    SurfaceVector p = {tangentX*sinAngle*radius, cosAngle*radius-SURFACE_RADIUS_BLOCKS,
+                       tangentZ*sinAngle*radius};
     SurfaceFrame frame = {
-        .origin = {
-            up.x * radius,
-            up.y * radius - SURFACE_RADIUS_BLOCKS,
-            up.z * radius
-        },
+        .preciseOrigin = p,
+        .origin = {p.x,p.y,p.z},
         .east = Vector3Subtract(
             Vector3Scale(radialTangent, tangentX),
             Vector3Scale(azimuthTangent, tangentZ)),
@@ -556,11 +478,20 @@ Vector3 SurfaceFramePlanetToLocal(const SurfaceFrame *frame, Vector3 planet)
                       Vector3DotProduct(offset, frame->north) };
 }
 
+Vector3 SurfaceFrameRelativePoint(const SurfaceFrame *frame, SurfaceVector planet)
+{
+    Vector3 offset = {planet.x-frame->preciseOrigin.x, planet.y-frame->preciseOrigin.y,
+                      planet.z-frame->preciseOrigin.z};
+    return (Vector3){Vector3DotProduct(offset,frame->east), Vector3DotProduct(offset,frame->up),
+                     Vector3DotProduct(offset,frame->north)};
+}
+
 Vector3 SurfaceFrameTransformPoint(const SurfaceFrame *from,
                                    const SurfaceFrame *to, Vector3 point)
 {
-    return SurfaceFramePlanetToLocal(to,
-                                     SurfaceFrameLocalToPlanet(from, point));
+    if (!from || !to) return SurfaceFramePlanetToLocal(to,SurfaceFrameLocalToPlanet(from,point));
+    return Vector3Add(SurfaceFrameRelativePoint(to,from->preciseOrigin),
+                      SurfaceFrameTransformVector(from,to,point));
 }
 
 Vector3 SurfaceFrameTransformVector(const SurfaceFrame *from,
@@ -594,7 +525,7 @@ Matrix SurfacePatchTransform(SurfaceAddress reference,
     Vector3 north = SurfaceFrameTransformVector(
         &patchFrame, &referenceFrame, (Vector3){ 0.0f, 0.0f, 1.0f });
     Vector3 origin = Vector3Add(
-        SurfaceFramePlanetToLocal(&referenceFrame, patchFrame.origin),
+        SurfaceFrameRelativePoint(&referenceFrame, patchFrame.preciseOrigin),
         referenceLocalOrigin);
     return (Matrix){
         .m0 = east.x, .m1 = east.y, .m2 = east.z,
@@ -620,7 +551,7 @@ Matrix SurfacePatchTransformAtMap(
     Vector3 north = SurfaceFrameTransformVector(
         &patchFrame, &referenceFrame, (Vector3){ 0.0f, 0.0f, 1.0f });
     Vector3 origin = Vector3Add(
-        SurfaceFramePlanetToLocal(&referenceFrame, patchFrame.origin),
+        SurfaceFrameRelativePoint(&referenceFrame, patchFrame.preciseOrigin),
         referenceLocalOrigin);
     return (Matrix){
         .m0 = east.x, .m1 = east.y, .m2 = east.z,

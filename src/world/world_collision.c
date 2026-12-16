@@ -27,8 +27,8 @@ static bool CubePointInsideSolid(Vector3 position)
 {
     WorldSurfaceContext context = WorldCurrentSurfaceContext();
     SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        (float)context.originX + position.x,
-        (float)context.originZ + position.z);
+        (double)context.originX + position.x,
+        (double)context.originZ + position.z);
     SurfacePose pose;
     if (!SurfacePoseFromGeographic(
             context.bodyId, (double)projection.longitude,

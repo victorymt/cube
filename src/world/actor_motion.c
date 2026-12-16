@@ -260,38 +260,26 @@ static bool ActorFineSweep(const ActorCollider *collider, const SurfacePose *fee
     return hit;
 }
 
-static bool ActorOverlapsCubeWorld(const ActorCollider *collider,
-                                   Vector3 position, bool allowUnready)
+static bool ActorPose(Vector3 high, Vector3 low, SurfacePose *out)
 {
-    WorldBlockBoxQuery body;
-    if (!ActorCubeBodyQuery(collider, position, &body)) return true;
-    if (SubvoxelSceneCurrent() || WorldCurrentSurfaceContext().bodyId == 0) {
-        SurfacePose feet;
-        double fraction;
-        if (!WorldActorPoseFromLocal(position, &feet) ||
-            ActorFineSweep(collider, &feet, (Vector3){0}, &fraction)) return true;
-    }
-    if (!ActorCubeKnown(&body, NULL)) return !allowUnready;
-    return ActorCubeSolid(&body, NULL);
+    WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (!context.active || !out) return false;
+    SurfaceMapProjection p = SurfaceProjectMapCoordinates(
+        (double)context.originX + high.x + low.x, (double)context.originZ + high.z + low.z);
+    return SurfacePoseFromGeographic(context.bodyId, p.longitude, p.latitude,
+                                      (double)high.y + low.y, 0, 0, out);
 }
 
-static bool ActorCubeBodyQuery(const ActorCollider *collider, Vector3 position,
-                               WorldBlockBoxQuery *outBody)
+static bool ActorCubeBox(const ActorCollider *collider, const SurfacePose *feet,
+                         WorldBlockBoxQuery *outBody)
 {
     if (!outBody || !ActorColliderIsValid(collider)) return false;
-    if (position.y < (float)SURFACE_MIN_Y ||
-        position.y + collider->height > (float)SURFACE_MAX_Y_EXCLUSIVE)
+    double altitude = SurfacePoseAltitude(feet);
+    if (altitude < SURFACE_MIN_Y || altitude + collider->height > SURFACE_MAX_Y_EXCLUSIVE)
         return false;
-    WorldSurfaceContext context = WorldCurrentSurfaceContext();
-    if (!context.active) return false;
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
-        (float)context.originX + position.x,
-        (float)context.originZ + position.z);
-    SurfacePose centre;
-    if (!SurfacePoseFromGeographic(context.bodyId,
-            (double)projection.longitude, (double)projection.latitude,
-            (double)position.y + (double)collider->height * 0.5, 0.0, 0.0,
-            &centre)) return false;
+    SurfacePose centre = *feet;
+    centre.position = SurfaceVectorAdd(centre.position, SurfaceVectorScale(
+        SurfaceVectorNormalize(centre.position), collider->height*.5));
     const Vector3 half = {
         collider->radius - ACTOR_CUBE_COLLISION_SKIN,
         collider->height * 0.5f - ACTOR_CUBE_COLLISION_SKIN,
@@ -300,13 +288,35 @@ static bool ActorCubeBodyQuery(const ActorCollider *collider, Vector3 position,
     return WorldBlockBoxCollect(&centre, half, outBody);
 }
 
+static bool ActorOverlapsCubePose(const ActorCollider *collider, const SurfacePose *feet,
+                                  bool allowUnready)
+{
+    WorldBlockBoxQuery body;
+    if (!ActorCubeBox(collider, feet, &body)) return true;
+    if (SubvoxelSceneCurrent() || feet->bodyId == 0) {
+        double fraction;
+        if (ActorFineSweep(collider, feet, (Vector3){0}, &fraction)) return true;
+    }
+    if (!allowUnready && !ActorCubeKnown(&body, NULL)) return true;
+    return ActorCubeSolid(&body, NULL);
+}
+
+static bool ActorCubeBodyQuery(const ActorCollider *collider, Vector3 position,
+                               WorldBlockBoxQuery *outBody)
+{
+    SurfacePose feet;
+    return WorldActorPoseFromLocal(position, &feet) && ActorCubeBox(collider, &feet, outBody);
+}
+
 bool WorldActorOverlaps(const ActorCollider *collider, Vector3 position,
                         bool allowUnready)
 {
     if (!ActorColliderIsValid(collider)) return true;
     if (WorldIsSurfaceActive() &&
         SurfaceContractSupportsPhysicalPose(WorldCurrentSurfaceContract())) {
-        return ActorOverlapsCubeWorld(collider, position, allowUnready);
+        SurfacePose feet;
+        return !WorldActorPoseFromLocal(position, &feet) ||
+               ActorOverlapsCubePose(collider, &feet, allowUnready);
     }
 
     ActorCollisionBounds bounds;
@@ -380,43 +390,24 @@ bool WorldActorFindLandingSpot(const ActorCollider *collider, Vector3 start,
     return true;
 }
 
-/* Local <-> pose conversion. The legacy local position uses absolute world Y,
- * while a cube pose stores a radial offset above the mean radius, so the two
- * differ by a constant. Both horizontal axes are map cells. */
 bool WorldActorPoseFromLocal(Vector3 position, SurfacePose *outPose)
 {
-    WorldSurfaceContext context = WorldCurrentSurfaceContext();
-    if (!context.active || !outPose) return false;
-    float mapX = (float)context.originX + position.x;
-    float mapZ = (float)context.originZ + position.z;
-    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(mapX, mapZ);
-    return SurfacePoseFromGeographic(context.bodyId,
-        (double)projection.longitude, (double)projection.latitude,
-        (double)position.y, 0.0, 0.0, outPose);
+    return ActorPose(position, (Vector3){0}, outPose);
 }
 
 bool WorldActorLocalFromPose(const SurfacePose *pose, Vector3 *outPosition)
 {
     WorldSurfaceContext context = WorldCurrentSurfaceContext();
-    if (!context.active || !pose || !outPosition) return false;
-    Vector2 map;
-    if (!SurfaceMapCoordinatesFromDirection(
-            (Vector3){ (float)pose->position.x, (float)pose->position.y,
-                       (float)pose->position.z }, &map)) return false;
-    outPosition->x = map.x - (float)context.originX;
-    outPosition->z = map.y - (float)context.originZ;
-    double length = sqrt((double)pose->position.x * (double)pose->position.x +
-                         (double)pose->position.y * (double)pose->position.y +
-                         (double)pose->position.z * (double)pose->position.z);
-    outPosition->y = (float)(length - (double)SURFACE_RADIUS_BLOCKS);
-    return true;
+    return context.active && SurfacePoseToMap(pose, context.originX, context.originZ,
+                                             outPosition, NULL);
 }
 
 static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
                              Vector3 delta, bool allowUnready)
 {
     SurfacePose pose;
-    if (!WorldActorPoseFromLocal(body->position, &pose)) return false;
+    if (!delta.x && !delta.y && !delta.z) return true;
+    if (!ActorPose(body->position, body->surfaceRemainder, &pose)) return false;
     double fraction;
     bool stopped = ActorFineSweep(collider, &pose, delta, &fraction);
     if (stopped) {
@@ -428,10 +419,10 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
     SurfacePose next;
     if (!SurfacePoseDisplace(&pose, (double)delta.x, (double)delta.z,
                              (double)delta.y, &next)) return false;
-    Vector3 candidate;
-    if (!WorldActorLocalFromPose(&next, &candidate)) return false;
-    if (WorldActorOverlaps(collider, candidate, allowUnready)) return false;
-    body->position = candidate;
+    if (ActorOverlapsCubePose(collider, &next, allowUnready)) return false;
+    WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (!SurfacePoseToMap(&next, context.originX, context.originZ,
+                          &body->position, &body->surfaceRemainder)) return false;
     return !stopped;
 }
 
@@ -445,7 +436,7 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
     if (steps > ACTOR_MAX_MOVE_SUBSTEPS) steps = ACTOR_MAX_MOVE_SUBSTEPS;
     Vector3 step = Vector3Scale(delta, 1.0f / (float)steps);
 
-    Vector3 start = body->position;
+    Vector3 start = body->position, low = body->surfaceRemainder;
     for (unsigned i = 0; i < steps; i++) {
         bool verticalOk = ActorCubeTryAxis(
             collider, body, (Vector3){0.0f, step.y, 0.0f}, allowUnready);
@@ -468,7 +459,8 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
             body->velocity.z = 0.0f;
         }
     }
-    return Vector3DistanceSqr(start, body->position) > 0.0f;
+    return Vector3DistanceSqr(start, body->position) > 0.0f ||
+           Vector3DistanceSqr(low, body->surfaceRemainder) > 0.0f;
 }
 
 static void MoveActorStep(const ActorCollider *collider, ActorBody *body,
@@ -523,6 +515,7 @@ bool WorldActorResolveMotion(const ActorBody *body,
         outResult->moved = ActorCubeDisplace(
             collider, &working, request->delta, request->allowUnready);
     } else {
+        working.surfaceRemainder = (Vector3){0};
         bool canStepUp = request->canStepUp && WorldIsSurfaceActive();
         float maxDistance = fmaxf(fabsf(request->delta.x),
             fmaxf(fabsf(request->delta.y), fabsf(request->delta.z)));

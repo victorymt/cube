@@ -120,7 +120,7 @@ static void Pose(RockSlot *slot, Vector3 camera)
     SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, WorldSurfaceMapOriginX()+camera.x,
                                                           WorldSurfaceMapOriginZ()+camera.z, 0);
     SurfaceFrame patch = SurfaceFrameAt(slot->site.base);
-    Vector3 p = SurfaceFramePlanetToLocal(&reference, patch.origin);
+    Vector3 p = SurfaceFrameRelativePoint(&reference, patch.preciseOrigin);
     p.x += camera.x;
     p.z += camera.z;
     Vector3 up = SurfaceFrameTransformVector(&patch, &reference, (Vector3){0,1,0});
