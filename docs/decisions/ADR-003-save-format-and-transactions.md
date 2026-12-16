@@ -30,6 +30,8 @@
 
 `SaveIoWriteAtomic` 在目标路径旁 `mkstemp` 出 `<path>.tmp.XXXXXX`，写完后 `fflush`、`fsync`、`fclose`，再用同样方式把旧文件复制成备份，最后 `rename` 临时文件到目标并 `fsync` 父目录。`SaveIoWriteAtomic(path, backupPath, writer, context)` 的 writer 回调是 `GameSaveWriteFile`，`SaveIoReadTransactional(source, checkpointWriter, reader, context)` 的 checkpoint 就是同一个 writer。
 
+玩家速度在保存和加载时都按当地东向、径向和北向转换。偏航由存档朝向在东向和北向上的分量恢复。用玩家当前朝向充当北向会让偏航在读档后归零。[遗址重访](../visual/planet-survey.dsl) 会核对偏航、俯仰和相对位置。
+
 相机渲染距离和相机 rig 都是运行时派生状态，不写入 V31；读档后的首次流式请求仍由玩家眼高决定。
 
 读档通过 `PlayerRestoreState()` 提交反序列化后的 Player；该 helper 只统一状态复制入口，不改变 V31 字段顺序、校验或事务读取语义。

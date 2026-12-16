@@ -12,6 +12,9 @@
  * chunks, samples and neighbours without exposing which storage topology is
  * active. Backend-specific identities stay inside opaque handles. */
 typedef struct SurfaceContract SurfaceContract;
+struct MonumentAtlas;
+// Borrowed for the lifetime of the installed surface, absent on flat worlds.
+const struct MonumentAtlas *SurfaceContractMonuments(const SurfaceContract *contract);
 
 typedef struct SurfaceChunkHandle {
     uint64_t opaque[5];

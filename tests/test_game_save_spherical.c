@@ -395,6 +395,40 @@ static void TestHydrologyRuntimePayloadRouting(void)
     fclose(file);
 }
 
+// A survey return used to face north for every saved heading. Test the
+// actual player payload and inspect the physical velocity independently.
+static void TestPlayerHeading(void)
+{
+    for (int i=0; i<3; ++i) {
+        Player p = {.position={323392.59375f,3740.62793f,175972.625f},
+                    .surfaceRemainder={-.004f,.00006f,.001f},
+                    .velocity={23.5f,17,-42.25f},
+                    .yaw=i==0 ? .947832f : i==1 ? -2.946018f : 5.1f,
+                    .pitch=.14323f,.floating=true};
+        Player before = p;
+        FILE *file = tmpfile();
+        assert(file && GameSaveTestRoundTripPlayer(file,&p));
+        assert(fabs(remainder(p.yaw-before.yaw,SURFACE_CIRCUMFERENCE_RADIANS))<1e-6);
+        assert(p.pitch==before.pitch && p.floating);
+        assert(p.velocity.x==before.velocity.x && p.velocity.y==before.velocity.y &&
+               p.velocity.z==before.velocity.z);
+        assert(fabs((double)p.position.x-before.position.x+
+                    p.surfaceRemainder.x-before.surfaceRemainder.x)<1e-7);
+        rewind(file);
+        float local[9];
+        uint8_t present;
+        uint32_t body;
+        double physical[10];
+        assert(fread(local,sizeof(local),1,file)==1 && fread(&present,1,1,file)==1 && present);
+        assert(fread(&body,sizeof(body),1,file)==1 && !body);
+        assert(fread(physical,sizeof(physical),1,file)==1);
+        SurfaceVector v = {physical[3],physical[4],physical[5]};
+        double lon = atan2(physical[2],physical[0]);
+        assert(fabs(v.z*cos(lon)-v.x*sin(lon)-before.velocity.x)<1e-7);
+        fclose(file);
+    }
+}
+
 static void TestPlayerSaveFrameBoundary(void)
 {
     Player player = {
@@ -440,6 +474,7 @@ static void TestCellSectionStartsWithItsMagic(void)
 
 int main(void)
 {
+    TestPlayerHeading();
     TestPlayerSaveFrameBoundary();
     TestRemainderPayloadRouting();
     TestAshPayloadRouting();

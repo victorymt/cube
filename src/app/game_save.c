@@ -288,6 +288,17 @@ static bool GameSavePlayerPositionFromSaveFrame(
     return true;
 }
 
+// Player velocity and yaw are expressed in geographic east/up/north.
+// The saved heading is a vector in that frame, never the frame itself.
+static bool GeographicBasis(const SurfacePose *pose, SurfaceBasis *out)
+{
+    SurfaceVector p = pose->position;
+    SurfacePose north;
+    return SurfacePoseFromGeographic(pose->bodyId,atan2(p.z,p.x),atan2(p.y,hypot(p.x,p.z)),
+                                     SurfacePoseAltitude(pose),0,0,&north) &&
+           SurfacePoseBasis(&north,out);
+}
+
 static bool GameSaveWritePlayerState(FILE *file, const Player *player,
                                      WorldDimension dimension)
 {
@@ -317,7 +328,7 @@ static bool GameSaveWritePlayerState(FILE *file, const Player *player,
         }
         if (hasPose) {
             SurfaceBasis basis;
-            if (!SurfacePoseBasis(&pose, &basis)) hasPose = false;
+            if (!GeographicBasis(&pose, &basis)) hasPose = false;
             else pose.velocity = SurfaceVectorAdd(
                 SurfaceVectorAdd(
                     SurfaceVectorScale(basis.right, player->velocity.x),
@@ -563,7 +574,7 @@ static bool GameLoadResolvePlayerPose(LoadedGameSave *data)
     SurfaceBasis basis;
     if (!SurfacePoseToMap(&data->surfacePose, context.originX, context.originZ,
                           &data->player.position, &data->player.surfaceRemainder) ||
-        !SurfacePoseBasis(&data->surfacePose, &basis)) return false;
+        !GeographicBasis(&data->surfacePose, &basis)) return false;
     // Reproject the saved local point in the restored frame. If it produces
     // the saved physical point exactly, preserve its original block boundary
     // instead of introducing rounding from the inverse map projection.
@@ -593,6 +604,19 @@ static bool GameLoadResolvePlayerPose(LoadedGameSave *data)
            isfinite(data->player.position.y) &&
            isfinite(data->player.position.z);
 }
+
+#ifdef GAME_SAVE_TESTING
+bool GameSaveTestRoundTripPlayer(FILE *file, Player *player)
+{
+    LoadedGameSave data = {.dimension=WORLD_DIMENSION_HOME};
+    if (!GameSaveWritePlayerState(file,player,data.dimension)) return false;
+    rewind(file);
+    if (!GameLoadPlayerState(file,&data) || !data.hasSurfacePose ||
+        !GameLoadResolvePlayerPose(&data)) return false;
+    *player = data.player;
+    return true;
+}
+#endif
 
 static bool GameLoadInstallCellEdits(LoadedGameSave *data,
                                      int *outLoadedCount)

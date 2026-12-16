@@ -802,6 +802,14 @@ static GameDebugDispatchResult GameDebugDispatchMapCommand(
                 "DEBUG_CONTROL surface pose error reason=invalid_pose\n");
         }
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_SURFACE_MONUMENTS:
+    case DEBUG_CONTROL_COMMAND_SURFACE_MONUMENT:
+        if (!GameDebugSurfaceMonument(game, command == DEBUG_CONTROL_COMMAND_SURFACE_MONUMENTS)) {
+            GameDebugMarkCommandError(game, "invalid_monument");
+            DebugControlReply(&game->debugControl,
+                "DEBUG_CONTROL surface monument error reason=invalid_site_or_pose\n");
+        }
+        return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS:
         if (!GameDebugSetSurfaceAddress(game)) {
             GameDebugMarkCommandError(game, "surface_address_failed");
@@ -1420,6 +1428,10 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
     if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "player.position") == 0) {
         return GameDebugDslVec3(outValue, game->player.position);
     }
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "player.yaw"))
+        return GameDebugDslNumber(outValue,game->player.yaw);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "player.pitch"))
+        return GameDebugDslNumber(outValue,game->player.pitch);
     if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "camera.inside_solid") == 0) {
         return GameDebugDslBool(outValue, PlayerCameraPositionInsideSolid(game->camera.position));
     }

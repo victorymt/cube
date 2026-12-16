@@ -527,6 +527,11 @@ Runtime values are sampled when an expression is evaluated:
 | `world.surface_topology` | string | `cube-grid` for Homeworld (including after `surface debug home`), `legacy-map` for planets, and `none` outside surface dimensions |
 | `world.surface_topology_version` | number | `1` for both `legacy-map` and `cube-grid`; `0` for no active surface |
 | `world.surface_body` | number | Canonical ID of the active solid body |
+| `world.monument_count` | number | Number of surveyed relic sites on the current surface |
+| `world.monument_kind` | string | Kind of the site whose deck centre is closest to the player, or `none` |
+| `world.monument_key` | number | Seeded site identifier for comparisons within this world |
+| `world.monument_span`, `world.monument_datum` | number | Site width and radial height of the deck centre in metres |
+| `world.monument_local` | vec3 | Player position in the nearest site's frame. Numeric fields return zero when no survey exists |
 | `world.longitude` | number | Canonical longitude in radians |
 | `world.latitude` | number | Canonical latitude in radians |
 | `world.north_sign` | number | Current map chart's north tangent sign (`1` or `-1`) |
@@ -553,6 +558,7 @@ Runtime values are sampled when an expression is evaluated:
 | `evolution.bootstrap_complete` | bool | Whether regional evolution bootstrap has reached generation 24 |
 | `evolution.herbivore_density`, `evolution.omnivore_density`, `evolution.carnivore_density` | number | Current regional fauna density split by trophic class (0 when unavailable) |
 | `player.position` | vec3 | Player world position |
+| `player.yaw`, `player.pitch` | number | Player view angles in radians. On load the heading wraps into the interval from −π to π |
 | `camera.inside_solid` | bool | Same camera collision query as the screenshot report. Wait for local streaming before checking a new location. |
 | `player.velocity` | vec3 | Player velocity |
 | `player.input_frames` | number | Remaining scripted player-input frames |
@@ -945,6 +951,8 @@ map layer liquids on|off
 surface debug home
 surface pose LONGITUDE LATITUDE RADIAL YAW PITCH
 surface address FACE U V ALTITUDE YAW PITCH
+surface monuments
+surface monument KIND INDEX X Y Z LOOK_X LOOK_Y LOOK_Z
 surface debug planet temperate|desert|ice|lava|crater SEED
 water debug
 water debug on|off
@@ -1203,6 +1211,20 @@ cube face cells `0..262143`, `ALTITUDE` is blocks above the sampled terrain
 elevation, and `YAW/PITCH` use the same ranges as `look`. It is rejected on the
 legacy backend or when the address has no representable surface pose. This is
 the preferred matrix route because it avoids geographic round trips at seams.
+
+`surface monuments` lists the active survey in selection order. Each row gives
+a kind, zero-based ordinal within that kind, key, natural ground address, deck
+height and width. For a ring, `approach` gives the forest face, U, V and nominal
+distance in metres. Flat worlds and other planets have no Homeworld survey.
+
+`surface monument` accepts `ring`, `viaduct`, `foundry`, `machine`, `wreck`,
+`citadel` or `spire`. Both triples are positions in metres from the deck centre.
+X runs across the structure, Y points up at the centre and Z points inward
+from the approach. The first triple places the player's feet. The second
+sets a sight line from that point using the local vertical at the actual
+observer. Use `fly on` before positioning in open air. A move can change which
+site is nearest. [The survey replay](visual/planet-survey.dsl) checks that
+loading a save restores the first site's identity and position.
 
 Only V31 world saves are supported. The `TOPOL002` header records independent
 Homeworld and planetary topology descriptors. The core stores a canonical

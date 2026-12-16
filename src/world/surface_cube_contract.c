@@ -3,6 +3,7 @@
 #include "world/chunks.h"
 #include "world/chunks_internal.h"
 #include "world/chunks_cube.h"
+#include "world/monument_internal.h"
 #include "world/surface_contract_internal.h"
 #include "world/surface_coverage.h"
 #include "world/surface_cube.h"
@@ -544,6 +545,7 @@ static void CubeRelease(SurfaceContract *contract)
     if (!contract) return;
     CubeContract *cube = contract->implementation;
     if (cube) TerrainCubeContextRelease(cube->context);
+    free(contract->monuments);
     free(cube);
     free(contract);
 }
@@ -605,6 +607,13 @@ SurfaceContract *SurfaceCubeContractCreate(
     contract->implementation = cube;
     contract->topology = snapshot->context.topology;
     contract->bodyId = snapshot->context.bodyId;
+    if (mode == TERRAIN_VARIED && snapshot->context.kind == WORLD_SURFACE_HOME) {
+        contract->monuments = MonumentAtlasCreate(context);
+        if (!contract->monuments) {
+            CubeRelease(contract);
+            return NULL;
+        }
+    }
     return contract;
 }
 

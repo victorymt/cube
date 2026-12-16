@@ -16,6 +16,7 @@ bool GameLoadMap(Player *player);
 /* Returns true when the active policy writes the cube edit section. */
 bool GameSaveTestPolicyUsesCubeGrid(void);
 bool GameSaveTestWriteCubeEdits(FILE *file);
+bool GameSaveTestRoundTripPlayer(FILE *file, Player *player);
 bool GameSaveTestPlayerPositionToSaveFrame(
     const Player *player, WorldDimension dimension, Vector3 *outPosition);
 bool GameSaveTestPlayerPositionFromSaveFrame(

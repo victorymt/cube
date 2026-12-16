@@ -17,6 +17,8 @@ metadata:
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。
 
+`surface monuments` 列出母星遗址。用 `surface monument KIND INDEX X Y Z LOOK_X LOOK_Y LOOK_Z` 按遗址甲板中心的米制坐标定位和朝向。同类序号从零开始。最近遗址会随位置改变，跨区读档用 `world.monument_key` 和 `world.monument_local` 复核。参见 `docs/visual/planet-survey.dsl`。
+
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
 母星上的 `render subvoxel on` 按脚下位置和当前水平朝向放置细分体素展台，角色自动后退 1.8 格。移动相机后展台保持原位，再次 `on` 会重新放置。用 `docs/visual/subvoxel-gallery.dsl` 核对树干、孔洞和透光阴影，用 `render subvoxel off` 清除展台。V31 保存展台和细格删除记录。用 `target.subvoxel`、`target.owner` 和 `target.fine` 检查选取。`mouse left` 砍树段，`mouse right` 挖一个细格。`render subvoxel carve 27 0 -2 43 8 2` 将窗改成门，支持 `undo` 与 `redo`。

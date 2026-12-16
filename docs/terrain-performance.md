@@ -139,6 +139,11 @@ M1 does not change the measured mesh path or benchmark closure. The new
 `test_surface_contract` joins the normal `make test` sweep; the benchmark
 invariants and its source closure remain unchanged.
 
+The [monument test](../tests/test_monument.c) runs a sparse survey against the
+terrain sampler. Its foundation samples belong to the surface contract and do
+not enter the per-section mesh benchmark. Recheck the live renderer separately
+when adding geometry for these sites.
+
 M3 adds V30 save/cell reload tests to `mk/tests.mk` but does not alter the chunk
 mesh benchmark closure. Re-run `make -s benchmark-chunks` only when changing mesh
 generation or its source closure, not for save-format codec tests.

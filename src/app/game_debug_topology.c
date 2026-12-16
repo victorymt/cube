@@ -15,6 +15,7 @@
 #include "world/surface_contract.h"
 #include "world/surface_cube.h"
 #include "world/surface_pose.h"
+#include "world/monument.h"
 
 #include <math.h>
 #include <limits.h>
@@ -139,6 +140,37 @@ void GameDebugTopologyReply(GameRuntime *game)
         info.lastRebase.northDirection);
 }
 
+static bool MonumentField(const GameRuntime *game, const char *field, DebugDslValue *value)
+{
+    const MonumentAtlas *atlas = WorldIsSurfaceActive() ?
+        SurfaceContractMonuments(WorldCurrentSurfaceContract()) : NULL;
+    if (!strcmp(field,"count")) return DslNumber(value,atlas ? atlas->count : 0);
+    const MonumentSite *nearest = NULL;
+    SurfacePose pose;
+    double distance = INFINITY;
+    if (atlas && PlayerSurfacePoseFromLocal(game->player.position,&pose)) {
+        for (int i=0; i<atlas->count; ++i) {
+            const MonumentSite *s = &atlas->sites[i];
+            double d = SurfaceVectorLength(SurfaceVectorSubtract(s->frame.origin,pose.position));
+            if (d<distance) {
+                distance = d;
+                nearest = s;
+            }
+        }
+    }
+    if (!strcmp(field,"kind")) {
+        *value = (DebugDslValue){.type=DEBUG_DSL_VALUE_STRING};
+        value->as.string = nearest ? MonumentName(nearest->kind) : "none";
+        return true;
+    }
+    if (!strcmp(field,"key")) return DslNumber(value,nearest ? nearest->key : 0);
+    if (!strcmp(field,"span")) return DslNumber(value,nearest ? nearest->span : 0);
+    if (!strcmp(field,"datum")) return DslNumber(value,nearest ? nearest->datum : 0);
+    if (!strcmp(field,"local")) return DslVec3(value,nearest ?
+        SurfacePointToLocal(&nearest->frame,pose.position) : (Vector3){0});
+    return false;
+}
+
 bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
                                  DebugDslValue *outValue)
 {
@@ -148,6 +180,7 @@ bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
          strncmp(name, "ecology.", 8u) != 0)) {
         return false;
     }
+    if (!strncmp(name,"world.monument_",15)) return MonumentField(game,name+15,outValue);
     if (strcmp(name, "world.surface_topology") == 0 ||
         strcmp(name, "world.surface_topology_version") == 0) {
         SurfaceTopologyVersion topology = WorldCurrentSurfaceContext().topology;
@@ -317,5 +350,45 @@ bool GameDebugSetSurfaceAddress(GameRuntime *game)
         control->surfaceAddressV, address.radial,
         control->surfaceAddressAltitude, sample.elevation,
         local.x, local.y, local.z);
+    return true;
+}
+
+bool GameDebugSurfaceMonument(GameRuntime *game, bool list)
+{
+    if (!game || !WorldIsSurfaceActive()) return false;
+    DebugControl *c = &game->debugControl;
+    const MonumentAtlas *atlas = SurfaceContractMonuments(WorldCurrentSurfaceContract());
+    if (list) {
+        DebugControlReply(c,"DEBUG_CONTROL surface monuments count=%d\n",atlas ? atlas->count : 0);
+        int index[MONUMENT_KIND_COUNT] = {0};
+        for (int i=0; atlas && i<atlas->count; ++i) {
+            const MonumentSite *s = &atlas->sites[i];
+            DebugControlReply(c,"DEBUG_CONTROL site %s %d key=%u ground=%d,%d,%d,%d "
+                "datum=%.0f span=%.0f approach=%d,%d,%d,%.0f\n",
+                MonumentName(s->kind),index[s->kind]++,s->key,s->anchor.face,
+                s->anchor.u,s->anchor.v,s->anchor.radial,s->datum,s->span,
+                s->approach.face,s->approach.u,s->approach.v,s->approachDistance);
+        }
+        return true;
+    }
+    const MonumentSite *site = MonumentFind(atlas,c->monumentKind,c->monumentOrdinal);
+    const float *v = c->monumentView;
+    SurfacePose pose;
+    double yaw;
+    if (!MonumentView(site,(Vector3){v[0],v[1],v[2]},(Vector3){v[3],v[4],v[5]},
+                      &pose,&yaw)) return false;
+    Vector3 local, remainder;
+    WorldSurfaceContext surface = WorldCurrentSurfaceContext();
+    if (!SurfacePoseToMap(&pose,surface.originX,surface.originZ,&local,&remainder) ||
+        !PlayerPlaceAt(&game->player,local,(Vector3){0},yaw,pose.pitch,false,game->player.floating))
+        return false;
+    game->player.surfaceRemainder = remainder;
+    PlayerResetRuntimeState(&game->player);
+    game->scriptedInputFrames = 0u;
+    game->scriptedInputFirstFrame = false;
+    GameDebugTraceEvent(game,"surface-monument");
+    DebugControlReply(c,"DEBUG_CONTROL surface monument ok kind=%s ordinal=%d key=%u "
+        "position=%.6f,%.6f,%.6f yaw=%.7f pitch=%.7f\n",c->monumentKind,c->monumentOrdinal,
+        site->key,local.x,local.y,local.z,yaw,pose.pitch);
     return true;
 }

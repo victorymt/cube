@@ -14,6 +14,7 @@ bool GameDebugTransitionSurface(struct GameRuntime *game, bool homeWorld,
                                 SolarBodyStyle style, uint32_t seed);
 bool GameDebugSetSurfacePose(struct GameRuntime *game);
 bool GameDebugSetSurfaceAddress(struct GameRuntime *game);
+bool GameDebugSurfaceMonument(struct GameRuntime *game, bool list);
 bool GameDebugTopologyDslResolve(const struct GameRuntime *game,
                                  const char *name,
                                  DebugDslValue *outValue);

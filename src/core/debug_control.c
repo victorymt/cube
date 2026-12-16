@@ -980,6 +980,20 @@ static DebugControlCommand DebugControlParseBasic(DebugControl *control,
     if (strcmp(line, "surface debug home") == 0) {
         return DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_HOME;
     }
+    if (strcmp(line, "surface monuments") == 0)
+        return DEBUG_CONTROL_COMMAND_SURFACE_MONUMENTS;
+    if (!strncmp(line, "surface monument", 16u)) {
+        char trailing;
+        float *v = control->monumentView;
+        if (sscanf(line, "surface monument %15[a-z] %d %f %f %f %f %f %f %c",
+                   control->monumentKind, &control->monumentOrdinal,
+                   v, v+1, v+2, v+3, v+4, v+5, &trailing) != 8 ||
+            control->monumentOrdinal < 0) return DEBUG_CONTROL_COMMAND_INVALID;
+        for (int i=0; i<6; ++i)
+            if (!isfinite(v[i]) || fabsf(v[i])>1000000)
+                return DEBUG_CONTROL_COMMAND_INVALID;
+        return DEBUG_CONTROL_COMMAND_SURFACE_MONUMENT;
+    }
     int addressFace = 0;
     int addressU = 0;
     int addressV = 0;

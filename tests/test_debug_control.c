@@ -323,6 +323,20 @@ static void TestSurfacePoseCommand(void)
     assert(control.surfaceAddressAltitude == 3.5);
     assert(control.surfaceAddressYaw == -1.25);
     assert(control.surfaceAddressPitch == -0.75);
+    assert(DebugControlParseText(&control,"surface monuments") ==
+           DEBUG_CONTROL_COMMAND_SURFACE_MONUMENTS);
+    assert(DebugControlParseText(&control,"surface monument ring 1 -550 2.5 -1300 0 4000 0") ==
+           DEBUG_CONTROL_COMMAND_SURFACE_MONUMENT);
+    assert(!strcmp(control.monumentKind,"ring") && control.monumentOrdinal==1);
+    assert(control.monumentView[1]==2.5f && control.monumentView[4]==4000);
+    assert(DebugControlParseText(&control,"surface monument ring 0 1 2 3 4 5") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control,"surface monument ring 0 1 2 nan 4 5 6") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control,"surface monument ring -1 1 2 3 4 5 6") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control,"surface monument ring 0 1 2 3 4 5 6 x") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(
                &control, "surface address 1 2 3 4 5") ==
            DEBUG_CONTROL_COMMAND_INVALID);

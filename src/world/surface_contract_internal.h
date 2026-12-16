@@ -106,6 +106,7 @@ typedef struct SurfaceContractOps {
 } SurfaceContractOps;
 
 struct SurfaceContract {
+    struct MonumentAtlas *monuments;
     const SurfaceContractOps *ops;
     void *implementation;
     SurfaceTopologyVersion topology;

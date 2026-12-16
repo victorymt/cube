@@ -53,6 +53,11 @@ static bool OpsChunkIsValid(const SurfaceContract *contract,
            contract->ops->chunk_is_valid(contract, chunk);
 }
 
+const struct MonumentAtlas *SurfaceContractMonuments(const SurfaceContract *contract)
+{
+    return contract ? contract->monuments : NULL;
+}
+
 void SurfaceContractRelease(SurfaceContract *contract)
 {
     if (!contract) return;

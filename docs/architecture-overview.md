@@ -71,6 +71,8 @@ python3 scripts/coupling-report.py
 
 Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列表，`mk/components.mk` 把它们映射成七个归档，`mk/tests.mk` 用 `define_test` 声明每个测试自己的源码闭包，`mk/plugins.mk` 展开 `plugins/manifest.mk` 里的插件条目，`mk/raylib.mk` 负责内置的 raylib，`mk/deps.mk` 是系统依赖的唯一声明处。
 
+母星地表契约拥有[文明遗址目录](../src/world/monument_atlas.c)，在安装地表前根据地形快照选址，卸载时随契约释放。访问方通过 `SurfaceContractMonuments` 借用目录。每个遗址有独立的球心切线系、米制尺寸和地基剖面。[选址测试](../tests/test_monument.c) 使用生产地形采样器复查不同种子和地图原点。
+
 构建要点：
 
 - 每个 `.c` 编译成一个对象和一个 `.d` 依赖文件，头部改动按真实依赖传播。

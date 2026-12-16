@@ -50,6 +50,8 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_PLANET,
     DEBUG_CONTROL_COMMAND_SURFACE_POSE,
     DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS,
+    DEBUG_CONTROL_COMMAND_SURFACE_MONUMENTS,
+    DEBUG_CONTROL_COMMAND_SURFACE_MONUMENT,
     DEBUG_CONTROL_COMMAND_MARKER_ADD,
     DEBUG_CONTROL_COMMAND_MARKER_LIST,
     DEBUG_CONTROL_COMMAND_MARKER_TARGET,
@@ -257,6 +259,9 @@ typedef struct DebugControl {
     double surfaceAddressAltitude;
     double surfaceAddressYaw;
     double surfaceAddressPitch;
+    char monumentKind[16];
+    int monumentOrdinal;
+    float monumentView[6];
     float uiX;
     float uiY;
     char uiKey[24];

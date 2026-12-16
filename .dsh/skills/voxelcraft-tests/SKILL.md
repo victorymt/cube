@@ -26,6 +26,8 @@ metadata:
 
 `test_windmill` 检查 GLB 轴心、选址和转速。运行 `python3 tests/test_windmill_e2e.py` 核对叶片与地面投影、暂停、强风停机和跨区返回。
 
+`make test-one TEST=test_monument` 对照两份种子和不同地图原点下的遗址位置、支座高程与林地来路。用 `docs/visual/planet-survey.dsl` 复查跨区读档。
+
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
 
 `make test-one TEST=test_home_tree_wood` 检查母星六种天然树在面中心、边和角的树干宽度、跨面枝条、命中及切口。运行 `python3 tests/test_home_tree_wood_e2e.py` 核对松湾砍伐、库存、残桩、远景覆盖和读档后的切口。
