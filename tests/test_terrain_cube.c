@@ -3,6 +3,7 @@
  * flooding the shore. These tests cover the bare ground, leaving gameplay,
  * decorations and visual checks to the surface replays. */
 #include "world/terrain_cube.h"
+#include "world/surface_pose.h"
 
 #include <assert.h>
 #include <limits.h>
@@ -83,7 +84,7 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 1760002931u);
+    assert(expected == 901938631u);
     assert(dryHash == 2962687134u);
     TerrainCubeContextRelease(planet);
 }
@@ -235,7 +236,10 @@ static void TestAlpineLake(void)
     assert(pass.terrain.landform.hasWater && pass.terrain.elevation < lake.terrain.landform.waterLevel);
     assert(secondary.terrain.elevation > lake.terrain.landform.waterLevel + 1800);
     assert(main.terrain.elevation > secondary.terrain.elevation + 300 && main.terrain.elevation < 5000);
-    CheckAlpineBank(ctx, 52178, 241779, LANDFORM_RIVER, 385);
+    // The down-valley sill impounds the old 385 m reach as a lake.
+    assert(pass.terrain.landform.kind == LANDFORM_LAKE);
+    assert(floorf(pass.terrain.landform.waterLevel) == 453);
+    CheckAlpineBank(ctx, 54264, 234750, LANDFORM_RIVER, 925);
     CheckAlpineBank(ctx, 63665, 233399, LANDFORM_LAKE, 2244);
     // Two adjacent basins at 1738 and 2244 used to switch levels in
     // a single metre. Walk the divide, including the former hanging bank.
@@ -302,6 +306,92 @@ static void TestAlpineLake(void)
     TerrainCubeContextRelease(ctx);
 }
 
+static TerrainCubeColumn RegionalColumn(const TerrainCubeContext *ctx, SurfaceFace face,
+                                         int u, int v, TerrainProvinceKind kind)
+{
+    TerrainCubeColumn c;
+    assert(TerrainCubeSampleColumn(ctx,(SurfaceAddress){0,face,u,v,0},&c));
+    assert(c.terrain.strata.kind == kind);
+    return c;
+}
+
+static double ArcMetres(SurfaceAddress a, SurfaceAddress b)
+{
+    SurfaceVector p, q;
+    assert(SurfaceCellCenter(a,&p) && SurfaceCellCenter(b,&q));
+    double chord = SurfaceVectorLength(SurfaceVectorSubtract(p,q));
+    return 2*SURFACE_RADIUS_BLOCKS*asin(chord/(2*SURFACE_RADIUS_BLOCKS+1));
+}
+
+static void TestProvinces(void)
+{
+    WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 1);
+    assert(ctx);
+    TerrainCubeColumn lake = RegionalColumn(ctx,0,75292,130012,PROVINCE_RIFT);
+    int level = (int)floorf(lake.terrain.landform.waterLevel);
+    assert(level == 2037 && lake.terrain.landform.hasWater);
+    for (int sign=-1; sign<=1; sign+=2) {
+        TerrainCubeColumn rim = RegionalColumn(ctx,0,75292+sign*2016,130012+sign*2016,PROVINCE_RIFT);
+        double reach = ArcMetres(lake.address,rim.address);
+        assert(rim.terrain.elevation-level > 2250 && reach < 3300);
+        printf("rift rim %.0f m above water, %.0f m away\n",rim.terrain.elevation-level,reach);
+    }
+    // A dry tributary embankment stopped at the first wet cell here.
+    float last = AlpineColumn(ctx,75110,130080).terrain.elevation;
+    for (int u=75111; u<=75170; ++u) {
+        float y = AlpineColumn(ctx,u,130080).terrain.elevation;
+        assert(fabsf(last-y)<12);
+        last = y;
+    }
+    // A submerged drainage segment used to draw two straight dikes.
+    for (int v=129700; v<130100; ++v) {
+        TerrainCubeColumn c = AlpineColumn(ctx,75900,v);
+        assert(c.terrain.landform.hasWater && floorf(c.terrain.landform.waterLevel)==level);
+    }
+
+    TerrainCubeColumn ice = RegionalColumn(ctx,4,103402,71579,PROVINCE_GLACIER);
+    TerrainCubeColumn toe = RegionalColumn(ctx,4,103486,71579,PROVINCE_GLACIER);
+    assert(ice.terrain.strata.iceDepth > 350 && toe.terrain.strata.iceDepth == 0);
+    double length = ArcMetres(ice.address,toe.address);
+    printf("glacier %.0f m fall over %.0f m\n", ice.terrain.elevation-toe.terrain.elevation,length);
+    assert(ice.terrain.elevation-toe.terrain.elevation > 400 && length < 100);
+    BlockType block;
+    for (int d=1; d<ice.terrain.strata.iceDepth; ++d) {
+        assert(TerrainCubeBlock(ctx,&ice,(int)lroundf(ice.terrain.elevation)-d,&block));
+        assert(block == BLOCK_ICE || block == BLOCK_PACKED_ICE);
+    }
+
+    TerrainCubeColumn island = RegionalColumn(ctx,5,131056,35321,PROVINCE_VOLCANO);
+    TerrainCubeColumn ring = RegionalColumn(ctx,5,131056,33641,PROVINCE_VOLCANO);
+    assert(island.terrain.continentalness < .2f && island.terrain.landform.hasWater);
+    assert(ring.terrain.elevation-island.terrain.landform.waterLevel > 2000);
+    assert(TerrainCubeBlock(ctx,&island,(int)lroundf(island.terrain.elevation)-70,&block));
+    assert(block == BLOCK_BASALT || block == BLOCK_ANDESITE || block == BLOCK_OBSIDIAN);
+    TerrainCubeColumn shore = AlpineColumn(ctx,18214,251980);
+    TerrainCubeColumn cape = RegionalColumn(ctx,0,18414,251980,PROVINCE_HEADLAND);
+    assert(shore.terrain.elevation < HOME_SEA_LEVEL && cape.terrain.elevation > 670);
+    printf("cape %.0f m above sea, %.0f m from tidal flat\n",
+           cape.terrain.elevation-HOME_SEA_LEVEL,ArcMetres(shore.address,cape.address));
+    TerrainCubeColumn peak = RegionalColumn(ctx,1,190120,164621,PROVINCE_PINNACLE);
+    assert(peak.terrain.elevation > 7000);
+    SurfaceTerrainSample other = {0};
+    TerrainHomeBaselineAtDirection(991,peak.direction,&other);
+    assert(other.strata.kind != PROVINCE_PINNACLE);
+
+    SurfaceAddress near = {0,1,32210,161395,0}, far = near;
+    for (int i=0; i<=8640; ++i) {
+        far.u = near.u+i;
+        far.v = near.v+i;
+        TerrainCubeColumn c;
+        assert(TerrainCubeSampleColumn(ctx,far,&c));
+        assert(c.terrain.landform.hasWater && floorf(c.terrain.landform.waterLevel)==4563);
+    }
+    printf("alpine lake continuous transect %.0f m\n",ArcMetres(near,far));
+    assert(ArcMetres(near,far) > 11000);
+    TerrainCubeContextRelease(ctx);
+}
+
 static void TestMountainSurface(void)
 {
     WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
@@ -316,6 +406,8 @@ static void TestMountainSurface(void)
     column.terrain.bathymetry.waterDepth = 0;
     column.terrain.landform.sedimentDepth = 0;
     column.terrain.historicalDepth = 0;
+    column.terrain.strata = (TerrainStrata){0};
+    column.terrain.bathymetry.material = BATHYMETRY_MATERIAL_SEDIMENT;
 
     BlockType block = BLOCK_AIR;
     assert(TerrainCubeBlock(context, &column, 83, &block));
@@ -422,6 +514,7 @@ int main(void)
     TestSeaStackAndChannel();
     TestRidgeAcrossCorner();
     TestAlpineLake();
+    TestProvinces();
     TestMountainSurface();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();

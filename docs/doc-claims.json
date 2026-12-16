@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "2d28c71aaec1e23356848e95324eabf850d6d08c",
+        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
         "date": "2026-12-16"
       }
     },
@@ -108,24 +108,14 @@
     "docs/README.md": {
       "tier": "index",
       "trackCode": false,
-      "anchors": [
-        "docs",
-        "todo/00-roadmap.md"
-      ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "anchors": ["docs", "todo/00-roadmap.md"],
+      "recipes": ["make check-docs"]
     },
     "docs/performance/README.md": {
       "tier": "index",
       "trackCode": false,
-      "anchors": [
-        "docs/performance",
-        "docs/performance-comparison.md"
-      ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "anchors": ["docs/performance", "docs/performance-comparison.md"],
+      "recipes": ["make check-docs"]
     },
     "docs/development.md": {
       "tier": "contract",
@@ -139,41 +129,31 @@
         "scripts/run-scene.sh",
         "tools/git-hooks/pre-commit"
       ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "docs/history/cube-block-break-2026-11-11.md": {
       "tier": "record",
       "trackCode": false,
       "anchors": [],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "docs/history/code-review-2026-11-29.md": {
       "tier": "record",
       "trackCode": false,
       "anchors": [],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "docs/history/landscape-review-2026-11-30.md": {
       "tier": "record",
       "trackCode": false,
       "anchors": [],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "docs/history/verification-2026-12-13.md": {
       "tier": "record",
       "trackCode": false,
       "anchors": [],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "docs/architecture/README.md": {
       "tier": "index",
@@ -208,8 +188,8 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
-        "date": "2026-12-13"
+        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
+        "date": "2026-12-16"
       }
     },
     "docs/decisions/README.md": {
@@ -370,9 +350,7 @@
         "src/world/terrain_cube_chunk.c",
         "src/gameplay/ship.c"
       ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "todo/15-subvoxel-system.md": {
       "tier": "plan",
@@ -407,9 +385,7 @@
         "src/world/home_tree_shape.h",
         "src/world/surface_far.c"
       ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "todo/14-distant-voxel-lod.md": {
       "tier": "plan",
@@ -422,10 +398,7 @@
         "src/presentation/render_horizon.c",
         "tests/test_lod_handoff_e2e.py"
       ],
-      "recipes": [
-        "make check-docs",
-        "make docs-probe"
-      ]
+      "recipes": ["make check-docs", "make docs-probe"]
     },
     "todo/13-microvoxels.md": {
       "tier": "plan",
@@ -438,21 +411,13 @@
         "src/world/chunk_types.h",
         "src/world/cube_raycast.c"
       ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "recipes": ["make check-docs"]
     },
     "todo/12-natural-landscapes.md": {
       "tier": "plan",
       "trackCode": false,
-      "anchors": [
-        "docs/visual/pine-bay.dsl",
-        "src/world/terrain.c",
-        "src/world/terrain_cube_flora.c"
-      ],
-      "recipes": [
-        "make check-docs"
-      ]
+      "anchors": ["docs/visual/pine-bay.dsl", "src/world/terrain.c", "src/world/terrain_cube_flora.c"],
+      "recipes": ["make check-docs"]
     },
     "todo/11-runtime-visual-upgrade.md": {
       "tier": "plan",
@@ -612,7 +577,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+13u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+14u"
         },
         {
           "file": "src/world/save_format.h",
@@ -632,7 +597,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "2d28c71aaec1e23356848e95324eabf850d6d08c",
+        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
         "date": "2026-12-16"
       }
     },
@@ -890,8 +855,8 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "fc37ae19d20a34e3dbf8854b000bc6f2d78eaa0a",
-        "date": "2026-12-01"
+        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
+        "date": "2026-12-16"
       }
     },
     "docs/performance/flat-rotation-baseline.md": {
@@ -1460,8 +1425,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
-        "date": "2026-12-13"
+        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
+        "date": "2026-12-16"
       }
     },
     "docs/architecture/28-camera-refactor-implementation-2026-11-13.md": {

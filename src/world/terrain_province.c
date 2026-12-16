@@ -1,0 +1,235 @@
+#include "world/terrain_province_internal.h"
+#include "world/chunks.h"
+#include "raymath.h"
+#include <math.h>
+
+// Only eight neighbouring lattice sites can influence a sample. The shell
+// test limits the number of active sites and their outer fade is complete
+// before a site can leave that set, even at the corners of the cube.
+enum { SPACING = 36000, JITTER = 7200, SHELL = 9500, REACH = 18900 };
+_Static_assert(JITTER + SHELL + REACH < SPACING, "site outside lookup tile");
+
+typedef struct Province {
+    Vector3 center, along, across;
+    float rank;
+    TerrainProvinceKind kind;
+} Province;
+
+typedef struct ProvinceTile {
+    uint32_t seed;
+    int x, y, z, count;
+    bool valid;
+    Province sites[8];
+} ProvinceTile;
+
+static _Thread_local ProvinceTile tile;
+
+static float Ease(float a, float b, float value)
+{
+    float t = Clamp((value-a)/(b-a),0,1);
+    return t*t*(3-2*t);
+}
+
+static float Signed(uint32_t bits)
+{
+    return (float)(bits & 1023u) / 511.5f - 1;
+}
+
+static uint32_t Scramble(uint32_t h)
+{
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    h *= 0x846ca68bu;
+    return h ^ (h >> 16);
+}
+
+static const ProvinceTile *Sites(uint32_t seed, Vector3 p)
+{
+    int x = (int)floorf(p.x/SPACING), y = (int)floorf(p.y/SPACING);
+    int z = (int)floorf(p.z/SPACING);
+    if (tile.valid && tile.seed == seed && tile.x == x && tile.y == y && tile.z == z)
+        return &tile;
+    tile = (ProvinceTile){.valid=true, .seed=seed, .x=x, .y=y, .z=z};
+    for (int i = 0; i < 8; ++i) {
+        int u = x+(i&1), v = y+((i>>1)&1), w = z+(i>>2);
+        uint32_t h = Scramble((Hash3D(u,v,w) ^ seed) + 0xcb3147acu);
+        Vector3 c = {u*SPACING + JITTER*Signed(h),
+                     v*SPACING + JITTER*Signed(h>>10),
+                     w*SPACING + JITTER*Signed(h>>20)};
+        if (fabsf(Vector3Length(c) - SURFACE_RADIUS_BLOCKS) > SHELL) continue;
+        Vector3 n = Vector3Normalize(c);
+        Vector3 pole = fabsf(n.y) > .95f ? (Vector3){1,0,0} : (Vector3){0,1,0};
+        Vector3 east = Vector3Normalize(Vector3CrossProduct(n,pole));
+        Vector3 north = Vector3CrossProduct(east,n);
+        h = Scramble(h + 129373u);
+        float angle = PI*Signed(h);
+        Vector3 axis = Vector3Add(Vector3Scale(east,cosf(angle)),Vector3Scale(north,sinf(angle)));
+        TerrainProvinceKind kind = (TerrainProvinceKind)(1 + (h >> 20) % 4);
+        if (fabsf(n.y) > .65f && (h & 4)) kind = PROVINCE_GLACIER;
+        tile.sites[tile.count++] = (Province){
+            Vector3Scale(n,SURFACE_RADIUS_BLOCKS), axis, Vector3CrossProduct(axis,n),
+            .5f+.5f*Signed(h>>10), kind};
+    }
+    return &tile;
+}
+
+// A scarp has hard ledges and scree at the foot. The central fault and
+// subsidiary gullies cut the uplifted plateau before drainage is routed.
+static float Rift(float x, float z, float rank, float rough)
+{
+    float main = z - 960*sinf(x*.00039f) - 370*sinf(x*.00093f) - 280*rough;
+    float cut = fabsf(main);
+    for (int k = -2; k <= 2; ++k) {
+        float side = (k & 1) ? -main : main;
+        if (side <= 0) continue;
+        float branch = fabsf(x - k*4120 + .68f*side + 230*sinf(side*.0021f));
+        cut = fminf(cut, branch*1.35f + side*.28f);
+    }
+    float rise = 1430+1430*rank;
+    float shelf = .10f*Ease(100,425,cut) + .37f*Ease(350,485,cut) +
+                  .15f*Ease(490,1130,cut) + .31f*Ease(965,1090,cut) +
+                  .07f*Ease(1100,1950,cut);
+    float rim = hypotf(x*.71f,z) + 1350*sinf(.00044f*x+rank*15) +
+                810*sinf(.00073f*z - .0003f*x) + rough*950;
+    float end = Ease(12800,7600,rim);
+    return end*(rise*shelf + 220*rough*Ease(300,1400,cut) + .017f*(x+16000));
+}
+
+static float Cone(float d, float radius, float h)
+{
+    float q = fmaxf(0,1-d/radius);
+    return h*q*q*(1-.72f*Ease(.86f,.97f,q));
+}
+
+// A collapsed shield with a ring fracture, central rebound and parasitic
+// cones along its rift. The same chain emerges as islands in the ocean.
+static float Caldera(float x, float z, float rank, float rough, bool shield)
+{
+    float radius = 2800+2100*rank;
+    float q = atan2f(z,x);
+    float angle = q+rank*4;
+    float slide = Ease(.52f,1,cosf(angle*2+rank*11));
+    float stretch = 1 + .11f*sinf(3*angle) + .055f*sinf(5*q-2) + .04f*cosf(9*angle);
+    float d = hypotf(x,z*(1.03f+.23f*rank))*stretch + rough*465;
+    float height = 2150+1950*rank;
+    float outer = fmaxf(0,1-fmaxf(0,d-radius)/(12500-radius));
+    float rim = height*outer*outer;
+    float inner = height*(.33f + .5f*Ease(.78f*radius,radius,d));
+    float h = d < radius ? Lerp(inner,rim,Ease(.88f*radius,radius,d)) : rim;
+    h *= 1 - (.18f+.23f*rank)*slide*Ease(.4f*radius,.9f*radius,d);
+    h += Cone(hypotf(x+430,z),radius*.59f,height*.4f);
+    if (!shield) h = Cone(d,9500,height*1.25f);
+    for (int i = -2; i <= 2; ++i) {
+        if (!i) continue;
+        float q = hypotf(x-(5500+1250*rank)*i,z-2250*sinf(i*3.8f+rank*14)-rough*180);
+        h = fmaxf(h,Cone(q,3350+rank*1200,1300+620*sinf(i*4.2f+rank*4)));
+    }
+    return fmaxf(0,h);
+}
+// A broad accumulation basin feeds a sinuous, thinning tongue. At the
+// snout the ice face breaks away much faster than the bedrock below it.
+static float Glacier(float x, float z, float rank, float rough, float detail,
+                     float *ice)
+{
+    float across = z + 780*sinf(.00056f*x) + rough*135;
+    float valley = fabsf(across);
+    float d = hypotf(.72f*(x+3300),z);
+    float dome = Ease(12600,4300,d);
+    float bed = (1880+1260*rank-.14f*x) * dome;
+    bed += 900*dome*Ease(900,2500,valley);
+    float lobe = 1 - Ease(400,1200+400*rank,valley);
+    float cirque = hypotf(x+3300,z) + 620*sinf(.0014f*x) + 810*rough;
+    float bowl = 1 - Ease(2300,6240,cirque);
+    float end = 6220+1100*rank - .00034f*valley*valley + rough*310;
+    float toe = 1 - Ease(end-35,end+15,x);
+    float glacier = fmaxf(bowl, lobe*toe*Ease(-8700,-4400,x));
+    glacier = fmaxf(glacier, Ease(1000,350,fabsf(z+.72f*x+2850+rough*270))*
+                    Ease(-7200,-3600,x)*Ease(2100,1950,x)*.72f);
+    float cracks = fabsf(sinf(.031f*(x+160*rough)+.008f*across));
+    float surface = 310+150*rank+33*rough+detail*6;
+    surface -= 37*Ease(.15f,0,cracks)*Ease(-1200,3700,x);
+    *ice = glacier*surface;
+    return fmaxf(0,bed+*ice);
+}
+
+static float Pinnacle(float x, float z, float rank, float rough)
+{
+    float d = hypotf(x,z*1.14f);
+    float flank = (3550+1960*rank)*Ease(5330,0,d);
+    float buttress = 1 - Ease(740,1180,d+240*rough);
+    return fmaxf(0,flank+buttress*(1860-.74f*d)+rough*270*Ease(6100,2400,d));
+}
+
+// Uplifted coasts follow a resistant belt along the continental shelf.
+// The narrow littoral scarp gives way inland to a much longer dip slope.
+static float Headland(uint32_t seed, Vector3 direction, float continent)
+{
+    if (continent <= .5f || continent >= .559f) return 0;
+    float fault = TerrainDirectionalNoise(seed,direction,1.f/15400,1987u);
+    if (fault <= .59f) return 0;
+    float hard = TerrainDirectionalNoise(seed,direction,1.f/1850,1999u);
+    float shore = continent - .5f;
+    float ledge = .0024f + .0022f*hard;
+    float wall = .19f*Ease(0,.0018f,shore) + .66f*Ease(.0009f,ledge,shore) +
+                 .15f*Ease(ledge,ledge+.012f,shore);
+    return wall*Ease(.059f,.009f,shore)*Ease(.59f,.77f,fault)*(320+440*hard);
+}
+
+float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
+                        float continent, float detail, TerrainStrata *out)
+{
+    Vector3 p = Vector3Scale(direction,SURFACE_RADIUS_BLOCKS);
+    const ProvinceTile *sites = Sites(seed,p);
+    TerrainStrata strata = {0};
+    float headland = Headland(seed,direction,continent);
+    float ground = base + headland;
+    if (headland > 14) strata.kind = PROVINCE_HEADLAND;
+    for (int i = 0; i < sites->count; ++i) {
+        const Province *site = sites->sites+i;
+        Vector3 delta = Vector3Subtract(p,site->center);
+        float d2 = Vector3LengthSqr(delta);
+        if (d2 >= (float)REACH*REACH) continue;
+        float r = site->rank;
+        float x = Vector3DotProduct(delta,site->along);
+        float z = Vector3DotProduct(delta,site->across);
+        float fade = Ease((float)REACH*REACH,13500.f*13500,d2);
+        float inland = Ease(.49f,.55f,continent);
+        TerrainProvinceKind kind = site->kind;
+        if (kind != PROVINCE_VOLCANO && inland <= 0) continue;
+        float rough = TerrainDirectionalNoise(seed,direction,1.f/720,1891u)-.5f;
+        float fold = TerrainDirectionalNoise(seed,direction,1.f/6400,1873u)-.5f;
+        x += 1720*fold + rough*62;
+        z += 1460*fold + 340*sinf(x*.0011f);
+        float h = 0, ice = 0;
+        if (kind == PROVINCE_RIFT) {
+            h = Rift(x,z,r,rough);
+            fade *= inland;
+        } else if (kind == PROVINCE_GLACIER) {
+            h = Glacier(x,z,r,rough,detail,&ice);
+            fade *= inland;
+            float snowline = 1850-1600*fabsf(direction.y);
+            float frozen = Ease(snowline-610,snowline+100,base+fade*(h-ice));
+            h -= ice*(1-frozen);
+            ice *= frozen;
+        } else if (kind == PROVINCE_VOLCANO) {
+            h = Caldera(x,z,r,rough,r>.25f);
+            // Shield volcanoes can rise from the abyss. Keep the
+            // submarine approach continuous as the cone meets its base.
+            float pedestal = Ease(0,800,h);
+            h += fmaxf(0, HOME_SEA_LEVEL-440-base)*pedestal;
+        } else {
+            h = Pinnacle(x,z,r,rough);
+            fade *= inland;
+        }
+        float peak = base + fade*h;
+        if (peak <= ground) continue;
+        ground = peak;
+        if (fade*h > 14) strata = (TerrainStrata){kind, (uint16_t)lroundf(ice*fade)};
+    }
+    if (out) *out = strata;
+    // Compressed summits keep their local gradients above the highest
+    // standalone ranges, even where two uplifts coincide.
+    if (ground > 8600) ground = 8600 + 430*tanhf((ground-8600)/430);
+    return ground;
+}

@@ -96,6 +96,8 @@ The December 16 run used the normal build on an AMD Ryzen 9 7845HX. This CPU ben
 
 Three independent processes gave the same counts on the 16-section workload. Each snapshot used 8,192 bytes. Solid meshes averaged 1,270.9 vertices per section, compared with 5,656.5 when merging was disabled, a reduction of 77.5%. The streaming counter read zero synchronous rebuilds. The [invariant check](../tests/test_benchmark_invariants.sh) pins three centre heights as well as the geometry counts.
 
+The repeat with regional relief on December 16 reproduced these counts in three independent processes using the normal build on the same host. The second eight centres measured 90, 1,830, 395, −10,820, 627, 107, 420 and 2,006 m. This fixed sample misses the ice front and the flooded rift. Use [the regional replay](visual/planet-provinces.dsl) to inspect their vertical coverage.
+
 ## Samples
 
 Two sample sets exist. They are not comparable to each other: different hosts,

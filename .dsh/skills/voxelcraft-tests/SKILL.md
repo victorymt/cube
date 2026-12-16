@@ -18,6 +18,8 @@ metadata:
 
 `test_terrain_cube` 覆盖母星湖盆交界、河谷汇合、裸地步行路线和雪线。改动地形后，用 `make -s benchmark-chunks` 核对各区段的中心高度，确认网格输入再比较几何计数。
 
+用 `make test-one TEST=test_terrain_cube` 测量裂谷、海崖、冰川和湖泊的球面剖面。水平距离由 `SurfaceCellCenter` 给出的球心坐标换算为参考球面弧长。用 `docs/visual/planet-provinces.dsl` 对照冰壁、河堤和远海岛链的近远景。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

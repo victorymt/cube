@@ -330,12 +330,12 @@ static void TestGeneratedHomeCover(void)
     } fixtures[] = {
         {117781, 82488, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
         {252179, 233717, 192, BLOCK_BRACKEN, 0},
-        {102844, 206216, 105, BLOCK_MOSS_CARPET, 0},
-        {195904, 137408, 116, BLOCK_HEATHER, 0},
-        {195910, 137418, 114, BLOCK_LEAF_LITTER, 0},
-        {98240, 68755, 117, BLOCK_BIG_BLUESTEM, 0},
+        {102752, 206131, 104, BLOCK_MOSS_CARPET, 0},
+        {157007, 147724, 136, BLOCK_HEATHER, 0},
+        {156992, 147719, 128, BLOCK_LEAF_LITTER, 0},
+        {118896, 10201, 144, BLOCK_BIG_BLUESTEM, 0},
         {84448, 164912, 77, BLOCK_AIR, 255},
-        {98240, 68753, 117, BLOCK_AIR, 0},
+        {118896, 10192, 146, BLOCK_AIR, 0},
         {117776, 82490, 79, BLOCK_EELGRASS, 255}
     };
     for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++) {
@@ -445,7 +445,7 @@ static void TestCubeHomeTreeDecision(void)
     assert(context);
     TerrainCubeHomeTree spruce;
     assert(TerrainCubeHomeTreeAt(context,
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 31601, 233610, 0}, &spruce));
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 31459, 233424, 0}, &spruce));
     assert(spruce.taxonId == FLORA_TAXON_SPRUCE);
     SurfaceAddress origin = spruce.root;
     SurfaceCubeChunkKey originKey;

@@ -6,6 +6,7 @@
 #include "world/terrain_geology_internal.h"
 #include "world/terrain_home_materials_internal.h"
 #include "world/terrain_mountains_internal.h"
+#include "world/terrain_province_internal.h"
 #include "world/terrain_structures_internal.h"
 #include "world/landform_runtime.h"
 #include "world/home_tree_shape.h"
@@ -442,6 +443,13 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
             elevation = TerrainMountainElevation(seed, direction, elevation, continentalness, detail);
         elevation = Clamp(elevation, 8.0f, legacy ? 240.0f : 9030.0f);
         bathymetry.seabedY = (int)lroundf(elevation);
+    }
+    if (!legacy) {
+        elevation = TerrainProvinceAt(seed, direction, elevation, continentalness,
+                                      detail, sample ? &sample->strata : NULL);
+        int floor = (int)lroundf(elevation);
+        if (floor != bathymetry.seabedY)
+            bathymetry = BathymetryForHeight(HOME_SEA_LEVEL, floor, 0, 0);
     }
     if (sample) {
         sample->continentalness = continentalness;

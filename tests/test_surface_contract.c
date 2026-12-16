@@ -548,6 +548,11 @@ static void TestFarCaves(const TerrainCubeContext *context)
     FarCell valley = {.bed=90,.water=90,.block=BLOCK_STONE};
     FarWall walls[FAR_MAX_WALLS];
     FarCell snow = {.bed=100,.water=100,.block=BLOCK_SNOW};
+    FarCell glacier = {.bed=600,.water=600,.block=BLOCK_SNOW,.iceDepth=362};
+    assert(FarWalls(glacier,valley,walls) == 3);
+    assert(walls[0].low == 599 && walls[0].block == BLOCK_SNOW);
+    assert(walls[1].low == 238 && walls[1].high == 599 && walls[1].block == BLOCK_PACKED_ICE);
+    assert(walls[2].low == 90 && walls[2].high == 238 && walls[2].block == BLOCK_STONE);
     assert(FarWalls(snow,valley,walls) == 2);
     assert(walls[0].low == 90 && walls[0].high == 99 && walls[0].block == BLOCK_STONE);
     assert(walls[1].low == 99 && walls[1].high == 100 && walls[1].block == BLOCK_SNOW);

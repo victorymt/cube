@@ -33,11 +33,12 @@ static inline SurfaceAddress FarSampleAddress(SurfaceAddress a, int step)
 typedef struct FarCell {
     int16_t bed, water;
     BlockType block;
+    uint16_t iceDepth;
     // Bit zero denotes the first block below the bed's top solid block.
     uint32_t air, flooded;
 } FarCell;
 
-enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 4 };
+enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 6 };
 typedef struct FarWall {
     int low, high;
     BlockType block;

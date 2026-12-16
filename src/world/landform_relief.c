@@ -198,7 +198,9 @@ static void CarveValley(LandformSample *s, Valley v, uint32_t reach)
     const LandformCell *c = v.cell;
     float distance = v.distance;
     s->channelDistance = distance;
-    if (s->hasWater && v.level >= s->waterLevel - 1) return;
+    // The drainage graph routes through lakes. A submerged reach at
+    // the spill level has no exposed banks inside that lake.
+    if (s->hasWater && fabsf(v.level-s->waterLevel) < 1) return;
     // A broader valley carries the approach to an incised bed through
     // cliffs. The last few metres form a gravel bar with a dry shoulder.
     float level = v.level;
@@ -218,8 +220,23 @@ static void CarveValley(LandformSample *s, Valley v, uint32_t reach)
     float limit = level + 1.2f + fmaxf(0,offset) * (.12f + .45f*v.hardness);
     float target = offset < 0 ? bank :
         Clamp(s->elevation, level + 1.2f - .06f*offset, limit);
+    // A tributary above a lake may need an embankment. Deposit on the
+    // submerged side too, instead of stopping where the lake first
+    // wets the bed. Only erosion extends to the full valley shoulder.
+    if (target > s->elevation)
+        falloff *= 1 - Ease(offset / Clamp(4*v.width, 72, 175));
     float ground = Lerp(s->elevation, target, falloff);
-    if (s->hasWater && ground >= s->elevation) return;
+    if (s->hasWater && level >= s->waterLevel - 1) {
+        if (ground <= s->elevation) return;
+        if (lroundf(ground) < floorf(s->waterLevel)) {
+            s->elevation = ground;
+            LakeSediment(s);
+            return;
+        }
+        s->waterLevel = s->wetness = s->sedimentDepth = 0;
+        s->kind = LANDFORM_UPLAND;
+        s->hasWater = false;
+    }
     s->elevation = ground;
     if (offset >= 0 && s->hasWater) return;
     s->area = c->area;

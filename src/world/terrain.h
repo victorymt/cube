@@ -21,6 +21,16 @@
 #define BATHYMETRY_MIN_SEABED_Y 8
 #define BATHYMETRY_MAX_WATER_DEPTH 72
 
+typedef enum TerrainProvinceKind {
+    PROVINCE_NONE, PROVINCE_RIFT, PROVINCE_VOLCANO, PROVINCE_GLACIER,
+    PROVINCE_PINNACLE, PROVINCE_HEADLAND
+} TerrainProvinceKind;
+
+typedef struct TerrainStrata {
+    TerrainProvinceKind kind;
+    uint16_t iceDepth;
+} TerrainStrata;
+
 typedef struct SurfaceTerrainSample {
     float elevation;
     float seaLevel;
@@ -35,6 +45,7 @@ typedef struct SurfaceTerrainSample {
     BathymetrySample bathymetry;
     unsigned historicalDepth;
     BlockType historicalRock;
+    TerrainStrata strata;
 } SurfaceTerrainSample;
 
 typedef enum TerrainSubsurfaceLiquidKind {

@@ -10,6 +10,8 @@ Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km
 
 The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable layer at 16,384 m in both directions and moves at 50 km. The [cascade replay](docs/visual/planet-cascades.dsl) follows a river over two ledges. The [generated chunk test](tests/test_cube_generation.c) checks the falling water column and clearance above the upstream channel.
 
+The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a flooded rift, an ice front, a high lake, a volcanic island and a sea cliff. The [terrain test](tests/test_terrain_cube.c) checks the two canyon rims, 11.92 km of uninterrupted lake water and the thickness of the ice. These are seed-specific measurements along sampled profiles.
+
 **Planetary horizon.** The [deep-ocean replay](docs/visual/planet-deep-ocean.dsl) exercises sparse water sections and reload. The remote terrain renderer expands its 32 km range with altitude. Homeworld air now follows the physical column in [the atmosphere model](docs/atmosphere-model.md).
 
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.

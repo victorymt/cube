@@ -264,6 +264,10 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
     if (context->atlas) {
         s->landform = LandformSampleAt(context->atlas, column.direction, s->elevation);
         if (!(context->strategy.capabilities & LANDFORM_HAS_SEDIMENT)) s->landform.sedimentDepth = 0;
+        if (s->strata.iceDepth > 0) {
+            float cut = fmaxf(0, s->elevation - s->landform.elevation);
+            s->strata.iceDepth = (uint16_t)fmaxf(0, s->strata.iceDepth - roundf(cut));
+        }
         s->elevation = s->landform.elevation;
         s->slope = s->landform.slope;
     }
@@ -325,6 +329,16 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
         type = choice < s->landform.gravel ? BLOCK_GRAVEL
             : choice < s->landform.gravel + s->landform.sand ? BLOCK_SAND
             : s->landform.hasWater ? BLOCK_MUD : BLOCK_SILT;
+    } else if (home && depth < s->strata.iceDepth) {
+        type = !depth && s->strata.iceDepth > 340 && s->ridge < .65f
+            ? BLOCK_SNOW : (depth % 53 < 7 ? BLOCK_ICE : BLOCK_PACKED_ICE);
+    } else if (home && s->strata.kind == PROVINCE_VOLCANO && depth < 220) {
+        int flow = (radial + (int)(s->erosion*20)) % 61;
+        type = flow < 12 ? BLOCK_ANDESITE : flow < 16 ? BLOCK_OBSIDIAN : BLOCK_BASALT;
+    } else if (home && (s->strata.kind == PROVINCE_HEADLAND ||
+                       (s->strata.kind == PROVINCE_RIFT && height > 240)) && depth < 320) {
+        int bed = (radial + (int)(s->erosion*18)) % 121;
+        type = bed < 17 ? BLOCK_SHALE : bed < 94 ? BLOCK_LIMESTONE : BLOCK_GRANITE;
     } else if (home && s->bathymetry.material == BATHYMETRY_MATERIAL_ROCK &&
                radial >= HOME_SEA_LEVEL - 16) {
         /* Follow one tilted bed across the waterline. Keep the exposed
