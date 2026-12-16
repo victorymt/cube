@@ -8,6 +8,7 @@ typedef struct CloudRenderResources {
     Shader shader;
     Texture2D noiseTexture;
     int cameraPositionLoc;
+    int depthProjectionLoc;
     int boxMinLoc;
     int boxMaxLoc;
     int windOffsetLoc;
@@ -95,6 +96,8 @@ static const char *cloudFragmentShader =
     "in vec3 fragPosition;\n"
     "in vec4 fragColor;\n"
     "uniform sampler2D texture0;\n"
+    "uniform sampler2D texture1;\n"
+    "uniform vec2 depthProjection;\n"
     "uniform vec4 colDiffuse;\n"
     "uniform vec3 cameraPosition;\n"
     "uniform vec3 cloudBoxMin;\n"
@@ -293,6 +296,16 @@ static const char *cloudFragmentShader =
     "    // March only the part within the circular footprint, once per pixel.\n"
     "    float surfaceDistance = length(fragPosition - cameraPosition);\n"
     "    if (!cameraInside && surfaceDistance > (nearDistance + farDistance)*0.5) discard;\n"
+    "    // Preserve nearby terrain in a dense layer without thinning the sky.\n"
+    "    float terrainFade = 1.0;\n"
+    "    if (depthProjection.y < 0.0) {\n"
+    "        float z = texelFetch(texture1, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "        float depth = -depthProjection.y/max(1.0 - 2.0*z - depthProjection.x, 0.000001);\n"
+    "        float terrainDistance = depth*gl_FragCoord.w*surfaceDistance;\n"
+    "        farDistance = min(farDistance, terrainDistance);\n"
+    "        if (farDistance <= nearDistance) discard;\n"
+    "        terrainFade = smoothstep(0.0, 128.0, terrainDistance);\n"
+    "    }\n"
     "    farDistance = min(farDistance, drawDistance/max(length(rayDirection.xz), 0.001));\n"
     "    float segmentLength = farDistance - nearDistance;\n"
     "    // Concentrate samples near the eye on long paths through the cloud.\n"
@@ -353,7 +366,7 @@ static const char *cloudFragmentShader =
     "    float rawAlpha = accumulatedAlpha;\n"
     "    // Fade even optically thick rain clouds into the distant sky.\n"
     "    float haze = smoothstep(drawDistance*0.35, drawDistance, horizontalRange);\n"
-    "    accumulatedAlpha *= colDiffuse.a*fragColor.a*(1.0 - haze);\n"
+    "    accumulatedAlpha *= colDiffuse.a*fragColor.a*(1.0 - haze)*terrainFade;\n"
     "    // Fading layers must reach zero even along optically thick sightlines.\n"
     "    accumulatedAlpha *= smoothstep(0.0, 0.16, cloudOpacity);\n"
     "    if (accumulatedAlpha < 0.008) discard;\n"
@@ -490,6 +503,7 @@ Model LoadCloudModel(void)
 #define CLOUD_LOCATION(field, name) \
     cloudResources.field = GetShaderLocation(cloudResources.shader, name)
     CLOUD_LOCATION(cameraPositionLoc, "cameraPosition");
+    CLOUD_LOCATION(depthProjectionLoc, "depthProjection");
     CLOUD_LOCATION(boxMinLoc, "cloudBoxMin");
     CLOUD_LOCATION(boxMaxLoc, "cloudBoxMax");
     CLOUD_LOCATION(windOffsetLoc, "windOffset");
@@ -522,7 +536,7 @@ Model LoadCloudModel(void)
         cloudResources.cellularityLoc < 0 ||
         cloudResources.verticalDevelopmentLoc < 0 ||
         cloudResources.anvilLoc < 0 || cloudResources.layerPhaseLoc < 0 ||
-        cloudResources.windDirectionLoc < 0) {
+        cloudResources.windDirectionLoc < 0 || cloudResources.depthProjectionLoc < 0) {
         UnloadCloudRenderResources();
         return (Model){ 0 };
     }
@@ -636,6 +650,12 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
         cloudMotion.directionX, cloudMotion.directionZ
     };
 
+    Texture2D depth = WorldRendererOpaqueDepth();
+    Matrix projection = rlGetMatrixProjection();
+    Vector2 depthProjection = depth.id ? (Vector2){projection.m10, projection.m14} : (Vector2){0};
+    SetMaterialTexture(&cloudModel.materials[0], MATERIAL_MAP_METALNESS, depth);
+    SetShaderValue(cloudResources.shader, cloudResources.depthProjectionLoc,
+                   &depthProjection, SHADER_UNIFORM_VEC2);
     BeginBlendMode(BLEND_ALPHA);
     rlDisableBackfaceCulling();
     rlDisableDepthMask();
@@ -741,9 +761,15 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
         }
         cloudTint.a = tint.a;
         PerfRecordDrawCall(PERF_DRAW_CLOUD);
+        // Inside the deck only its exit faces rasterize. Testing those faces
+        // against the scene would discard the entire visible part of the ray.
+        bool inside = depth.id && camera->position.y >= boxMin.y && camera->position.y <= boxMax.y;
+        if (inside) rlDisableDepthTest();
         DrawModelEx(cloudModel, center, (Vector3){ 0.0f, 1.0f, 0.0f }, 0.0f,
                     scale, cloudTint);
+        if (inside) rlEnableDepthTest();
     }
+    SetMaterialTexture(&cloudModel.materials[0], MATERIAL_MAP_METALNESS, (Texture2D){0});
     rlEnableDepthMask();
     rlEnableBackfaceCulling();
     EndBlendMode();

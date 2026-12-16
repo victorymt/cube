@@ -59,6 +59,7 @@ typedef struct WorldRendererResources {
     int frame;
     bool surfaceReady;
     bool waterReady;
+    bool opaqueCaptured;
     bool shadowReady;
     bool shadowPassActive;
 } WorldRendererResources;
@@ -956,6 +957,7 @@ static void SetCommonUniforms(Shader shader)
 
 void WorldRendererPrepare(const WorldLightingState *state)
 {
+    resources.opaqueCaptured = false;
     if (!state) return;
     resources.state = WorldLightingStateSanitize(*state);
     if (resources.surfaceReady) SetCommonUniforms(resources.surfaceShader);
@@ -1203,6 +1205,7 @@ static void CaptureOpaqueScene(void)
     const int opaqueMask = 0x00004000 | 0x00000100; // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
     rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, opaqueMask);
     rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
+    resources.opaqueCaptured = true;
     Matrix projection = rlGetMatrixProjection();
     Vector2 depth = { projection.m10, projection.m14 };
     Shader shader = resources.waterShader;
@@ -1210,6 +1213,11 @@ static void CaptureOpaqueScene(void)
                          MatrixMultiply(rlGetMatrixModelview(), projection));
     SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
                    &depth, SHADER_UNIFORM_VEC2);
+}
+
+Texture2D WorldRendererOpaqueDepth(void)
+{
+    return resources.opaqueCaptured ? resources.opaqueScene.depth : (Texture2D){0};
 }
 
 void WorldRendererBeginWaterPass(void)

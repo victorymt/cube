@@ -45,6 +45,8 @@ void WorldRendererEndSurfaceBatch(void);
 void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass);
 void WorldRendererBeginWaterPass(void);
 void WorldRendererEndWaterPass(void);
+// Borrow the current frame's resolved depth, or an empty texture if unavailable.
+Texture2D WorldRendererOpaqueDepth(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,
                             bool transparent);
 void WorldRendererDrawOcean(const Model *model, Matrix transform, Color tint);

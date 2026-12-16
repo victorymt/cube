@@ -110,6 +110,14 @@ of 72, 104, 144 and 180 blocks above the datum. Rain and storms can lower the
 lowest deck by up to 20 blocks if it belongs to the low cloud band. Higher
 decks extend farther toward the horizon and fade into the sky at the edge.
 
+The cloud shader reuses the opaque depth texture captured for water. It stops
+at the first opaque surface and reduces cloud opacity over nearby terrain.
+When the camera enters a cloud, its back face can lie behind a mountain or lake
+bed. Sampling the visible part of each ray prevents a hard cut across the view.
+Transparent water contributes no depth of its own, so the lake bed still affects
+how much mist appears above the water. Without a depth texture the renderer
+uses its regular depth test.
+
 Cumulus clouds grow upward from the same base. The renderer scales their
 compressed thickness by 1.75 and caps it at 48 blocks. During long views
 through a cloud, the renderer samples more densely near the eye. Fading
