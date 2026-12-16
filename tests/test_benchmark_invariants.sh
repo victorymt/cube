@@ -3,8 +3,8 @@
 # The performance documents quote four numbers as if they were invariants:
 #
 #   mesh_snapshot_bytes=8192
-#   solid_vertices_per_chunk=3476.2
-#   solid_vertex_reduction_percent=56.2
+#   solid_vertices_per_chunk=1270.9
+#   solid_vertex_reduction_percent=77.5
 #   sync_rebuilds=0
 #
 # Three of them are computed from the mesh the benchmark builds. The fourth used
@@ -48,9 +48,13 @@ expect() {
     fi
 }
 
+expect chunks_per_round 16
+expect sample_0_center_y -1950
+expect sample_8_center_y 90
+expect sample_15_center_y 2006
 expect mesh_snapshot_bytes 8192
-expect solid_vertices_per_chunk 3476.2
-expect solid_vertex_reduction_percent 56.2
+expect solid_vertices_per_chunk 1270.9
+expect solid_vertex_reduction_percent 77.5
 expect sync_rebuilds 0
 
 # The counter must be present at all. A stray edit that drops the line would
@@ -69,4 +73,4 @@ if grep -q 'printf("sync_rebuilds=0' tests/benchmark_chunks.c; then
 fi
 
 [ "$fail" -eq 0 ] || exit 1
-echo "benchmark invariants passed: mesh 8192 B, 3476.2 vertices, 56.2% reduction, 0 sync rebuilds"
+echo "benchmark invariants passed: mesh 8192 B, 1270.9 vertices, 77.5% reduction, 0 sync rebuilds"

@@ -7,6 +7,7 @@
 
 #include <limits.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 static bool GenerateCubeJob(const TerrainCubeContext *context,
@@ -240,4 +241,39 @@ bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,
         ResolveDecoratedSections(context, staging);
     TerrainCubeColumnsDrop();
     return ok;
+}
+
+// Only used on a short list of spawn sites before live streaming starts.
+// Ask the final section generator, including structures, for the same
+// support and headroom a player will meet on their first frame.
+bool TerrainCubeSpawnClear(const TerrainCubeContext *ctx, SurfaceAddress ground)
+{
+    if (!ctx || !SurfaceAddressIsValid(ground)) return false;
+    bool clear = true;
+    Chunk *scratch = calloc(1, sizeof(*scratch));
+    if (!scratch) return false;
+    scratch->cubeGrid = scratch->spherical = true;
+    clear = SurfaceCubeChunkAt(ground, &scratch->cubeKey);
+    int u = ground.u % CHUNK_SIZE, v = ground.v % CHUNK_SIZE;
+    // Keep the check inside one chunk. The map search has many alternatives
+    // and can move a few cells sideways when a candidate straddles a seam.
+    if (u < 2 || v < 2 || u >= CHUNK_SIZE-2 || v >= CHUNK_SIZE-2) clear = false;
+    int top = ground.radial + 4;
+    for (int sy = SurfaceSectionYFromBlockY(ground.radial);
+         clear && sy <= SurfaceSectionYFromBlockY(top); ++sy)
+        clear = TerrainCubeGenerateChunkSection(ctx,scratch,sy);
+    if (clear) {
+        WorldCell floor = ChunkGetLocalCell(scratch,u,ground.radial,v);
+        clear = floor.block != BLOCK_AIR && !floor.waterVolume;
+    }
+    for (int x = u-2; clear && x <= u+2; ++x)
+        for (int z = v-2; clear && z <= v+2; ++z)
+            for (int y = ground.radial+1; clear && y <= top; ++y) {
+                WorldCell cell = ChunkGetLocalCell(scratch,x,y,z);
+                if (cell.waterVolume ||
+                    (cell.block != BLOCK_AIR && !WorldCellBlockIsPlant(cell.block))) clear = false;
+            }
+    ChunkClearBlockStorage(scratch);
+    free(scratch);
+    return clear;
 }

@@ -24,6 +24,7 @@ typedef struct LandformBuildInput {
     void *user;
     LandformPhysics physics;
     uint32_t strategyId;
+    bool resolveValleys; // Trace the major rivers over the supplied relief.
 } LandformBuildInput;
 
 typedef struct LandformCell {
@@ -31,10 +32,12 @@ typedef struct LandformCell {
     float elevation, spill, area, discharge;
     float runoff, hardness, slope, width, localArea;
     uint32_t downstream, watershed, order;
+    uint32_t riverIndex;
 } LandformCell;
 
 typedef struct LandformAtlas {
     LandformCell *cells;
+    struct LandformRiver *riversByIndex;
     float seaLevel;
     size_t bytes;
     uint32_t rivers, lakes, closedBasins;

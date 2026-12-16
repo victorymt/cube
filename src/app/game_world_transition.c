@@ -12,6 +12,8 @@
 #include "world/radiation_runtime.h"
 #include "world/hydrology_runtime.h"
 #include "world/terrain.h"
+#include "world/surface_cube_contract.h"
+#include "world/terrain_cube_flora.h"
 #include "world/world_environment.h"
 #include "world/world_state.h"
 #include "world/block_lighting.h"
@@ -23,6 +25,102 @@
 
 #include <math.h>
 #include <stdio.h>
+
+static bool NewWorldSpawnCandidate(int x, int z, Vector3 *outPosition)
+{
+    // Sample at the same point as PlayerPlaceAt, then inspect the actual
+    // adjacent columns. A map step can skip or revisit a cube cell.
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(contract);
+    WorldSurfaceContext world = WorldCurrentSurfaceContext();
+    SurfaceAddress a = SurfaceAddressFromMapCoordinates(world.bodyId,
+        world.originX + x + .5f, world.originZ + z + .5f, 0);
+    int u = a.u % CHUNK_SIZE, v = a.v % CHUNK_SIZE;
+    if (terrain && WorldTerrainMode() != TERRAIN_FLAT &&
+        (u < 2 || u >= CHUNK_SIZE-2 || v < 2 || v >= CHUNK_SIZE-2)) return false;
+    SurfaceContractSample sample;
+    if (!SurfaceContractSampleAt(contract, a, &sample) || sample.waterDepth > 0)
+        return false;
+    int height = (int)lroundf(sample.elevation);
+    if (height < SURFACE_MIN_Y || height + 3 >= SURFACE_MAX_Y_EXCLUSIVE)
+        return false;
+    for (int du = -1; du <= 1; ++du) for (int dv = -1; dv <= 1; ++dv) {
+        SurfaceAddress b = SurfaceAddressOffset(a, du, dv, 0);
+        SurfaceContractSample next;
+        if (!SurfaceContractSampleAt(contract, b, &next) || next.waterDepth > 0 ||
+            next.waterSurface > next.elevation || lroundf(next.elevation) != height) return false;
+        TerrainCubeHomeTree tree;
+        if (terrain && TerrainCubeHomeTreeAt(terrain, b, &tree)) return false;
+    }
+    a.radial = height;
+    if (terrain && WorldTerrainMode() != TERRAIN_FLAT &&
+        !TerrainCubeSpawnClear(terrain, a)) return false;
+    if (outPosition) {
+        *outPosition = (Vector3){ (float)x + 0.5f, (float)height + 1.01f,
+                                  (float)z + 0.5f };
+    }
+    return true;
+}
+
+Vector3 GameFindNewWorldSpawn(void)
+{
+    Vector3 candidate = {0};
+    bool found = NewWorldSpawnCandidate(0, 0, &candidate);
+    if (found && WorldTerrainMode() == TERRAIN_FLAT) return candidate;
+    Vector3 best = candidate;
+    float bestScore = -1;
+    // A new world can open in the middle of an ocean. Search successively
+    // wider rings, then resolve a clear patch locally at block spacing.
+    for (int r = 8; r <= SURFACE_FACE_BLOCKS/2; r *= 2) {
+        int step = r/8;
+        for (int side = 0; side < 4; ++side) for (int t = -r; t < r; t += step) {
+            int x = side == 0 ? t : side == 1 ? r : side == 2 ? -t : -r;
+            int z = side == 0 ? -r : side == 1 ? t : side == 2 ? r : -t;
+            SurfaceContractSample surface;
+            if (!WorldSurfaceSampleAt(x, z, &surface) || surface.waterDepth > 0 ||
+                surface.elevation < surface.seaLevel+2 || surface.elevation > 1700) continue;
+            // Prefer a wooded approach to a high divide. Score the skyline
+            // along the starting bearing, accounting for planetary curvature.
+            if (found && (!surface.woodedStand || surface.riverCorridor)) continue;
+            float score = surface.woodedStand ? 1 : 0;
+            float horizon = 0;
+            for (int d = 64; d <= 16384; d *= 2) {
+                SurfaceContractSample ahead;
+                if (!WorldSurfaceSampleAt(x, z-d, &ahead)) continue;
+                float rise = ahead.elevation - surface.elevation - .5f*d*d/SURFACE_RADIUS_BLOCKS;
+                float angle = rise/d;
+                if (d >= 2048 && angle > horizon)
+                    score += fminf(1, rise/2500) * (angle - horizon);
+                horizon = fmaxf(horizon, angle);
+            }
+            if (score <= bestScore) continue;
+            bool clear = false;
+            for (int dz = -3; dz <= 3 && !clear; ++dz)
+                for (int dx = -3; dx <= 3 && !clear; ++dx)
+                    clear = NewWorldSpawnCandidate(x+dx, z+dz, &candidate);
+            if (clear) {
+                found = true;
+                bestScore = score;
+                best = candidate;
+            }
+        }
+    }
+
+    if (found) return best;
+    SurfaceContractSample sample;
+    int seaLevel = WorldSurfaceSampleAt(0, 0, &sample)
+        ? (int)lroundf(sample.seaLevel) : -1;
+    int platformY = seaLevel >= 0 ? seaLevel + 1
+                                 : WorldSurfaceHeightAt(0, 0) + 1;
+    for (int z = -1; z <= 1; z++) {
+        for (int x = -1; x <= 1; x++) {
+            SetBlockNoUndo(x, platformY, z, BLOCK_PLANK);
+            SetBlockNoUndo(x, platformY + 1, z, BLOCK_AIR);
+            SetBlockNoUndo(x, platformY + 2, z, BLOCK_AIR);
+        }
+    }
+    return (Vector3){ 0.5f, (float)platformY + 1.01f, 0.5f };
+}
 
 static void GameWorldTransitionUnloadSurfaceData(void)
 {

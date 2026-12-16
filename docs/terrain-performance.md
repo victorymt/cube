@@ -92,14 +92,9 @@ closure and invariants remain unchanged.
 
 ## Semantic invariants
 
-On 2026-12-16 the V2 cube grid moved the fixed seed and coordinates to different terrain. Three separate benchmark processes agreed on these geometry counts. The changed mesh input precludes a speed comparison with V1.
+The December 16 run used the normal build on an AMD Ryzen 9 7845HX. This CPU benchmark uses the map height function without opening a window. With the new continents all eight original centres sample seabed at −1,952 to −1,949 m. Retain these samples and add eight spread across the coast, highlands and a deep trench. The benchmark now prints the centre height of each section. The workload has changed, so timings from the eight-section run are historical.
 
-- `mesh_snapshot_bytes = 8192`;
-- `solid_vertices_per_chunk = 3476.2`, `solid_vertex_reduction_percent = 56.2`;
-- `sync_rebuilds = 0`.
-
-`tests/benchmark_chunks.c` also prints `legacy_solid_vertices_per_chunk` (7933.5
-on V2) so the reduction is derivable rather than asserted.
+Three independent processes gave the same counts on the 16-section workload. Each snapshot used 8,192 bytes. Solid meshes averaged 1,270.9 vertices per section, compared with 5,656.5 when merging was disabled, a reduction of 77.5%. The streaming counter read zero synchronous rebuilds. The [invariant check](../tests/test_benchmark_invariants.sh) pins three centre heights as well as the geometry counts.
 
 ## Samples
 

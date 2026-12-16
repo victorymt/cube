@@ -356,22 +356,38 @@ static float HomeSeaStack(uint32_t seed, Vector3 direction, float ocean,
     return Lerp(bed, fmaxf(bed, top), strength * shelf);
 }
 
+// Two long wavelengths locate the ocean basins and continental divides.
+// The shorter band adds bays at the coast, never kilometre-high ripples to
+// the abyss. Coordinates are continuous across all twelve cube edges.
+static float HomeContinent(uint32_t seed, Vector3 p, float local)
+{
+    float plate = WorldValueNoise3D(Vector3Scale(p, 1.0f / 53000), 21u, seed);
+    float basin = WorldValueNoise3D(Vector3Scale(p, 1.0f / 18500), 38u, seed);
+    float margin = .5f + 1.15f*(.72f * plate + .28f * basin - .5f);
+    float coast = 1 - SmoothRange(.026f, .16f, fabsf(margin - .5f));
+    return Clamp(margin + coast * .055f * (local - .5f), 0, 1);
+}
+
 static float HomeBaseline(uint32_t seed, Vector3 direction,
                           SurfaceTerrainSample *sample, bool legacy)
 {
     float continentalness = TerrainDirectionalNoise(seed, direction, 0.00135f, 21u);
+    Vector3 metres = Vector3Scale(direction, SURFACE_RADIUS_BLOCKS);
+    if (!legacy) continentalness = HomeContinent(seed, metres, continentalness);
     float erosion = TerrainDirectionalNoise(seed, direction, 0.0038f, 79u);
     float ridgeNoise = TerrainDirectionalNoise(seed, direction, 0.0026f, 131u);
     float ridge = 1.0f - fabsf(ridgeNoise * 2.0f - 1.0f);
     ridge = SmoothRange(0.56f, 0.94f, ridge);
     float peakNoise = TerrainDirectionalNoise(seed, direction, 0.0065f, 211u);
     float peak = SmoothRange(0.69f, 0.91f, peakNoise) * ridge;
-    float trenchBoundary = 1.0f - fabsf(
-        TerrainDirectionalNoise(seed, direction, 0.0019f, 307u) * 2.0f - 1.0f);
+    float fault = legacy ? TerrainDirectionalNoise(seed, direction, .0019f, 307u)
+                         : WorldValueNoise3D(Vector3Scale(metres, 1.0f / 41000), 307u, seed);
+    float trenchBoundary = 1.0f - fabsf(fault * 2.0f - 1.0f);
     float trench = SmoothRange(0.80f, 0.97f, trenchBoundary);
     float seamount = SmoothRange(
         0.62f, 0.90f,
-        TerrainDirectionalNoise(seed, direction, 0.00105f, 353u));
+        legacy ? TerrainDirectionalNoise(seed, direction, .00105f, 353u)
+               : WorldValueNoise3D(Vector3Scale(metres, 1.0f / 12000), 353u, seed));
     float detail = TerrainDirectionalNoise(seed, direction, 0.021f, 401u) - 0.5f;
     const float coast = 0.50f;
     float elevation = 0.0f;
@@ -379,8 +395,18 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
         HOME_SEA_LEVEL, HOME_SEA_LEVEL, 0.0f, 0.0f);
     if (continentalness < coast) {
         float ocean = Clamp((coast - continentalness) / coast, 0.0f, 1.0f);
-        bathymetry = HomeBathymetryFromSignals(
-            ocean, trench, seamount, detail);
+        float seabed = legacy ? detail :
+            .04f * detail + .40f * (WorldValueNoise3D(
+                Vector3Scale(metres, 1.0f / 520), 419u, seed) - .5f);
+        bathymetry = HomeBathymetryFromSignals(ocean, trench, seamount, seabed);
+        if (!legacy && ocean < .08f) {
+            // Expose beaches and broad tidal flats where the shelf meets
+            // the coast. Retain the abyssal gradient beyond the surf.
+            float tide = SmoothRange(0, .08f, ocean);
+            bathymetry.waterDepth = (int)lroundf(Lerp(1, bathymetry.waterDepth, tide));
+            bathymetry.seabedY = HOME_SEA_LEVEL - bathymetry.waterDepth;
+            HomeBathymetryClassify(&bathymetry, 0, 0);
+        }
         elevation = (float)bathymetry.seabedY;
         if (!legacy) {
             float stack = HomeSeaStack(seed, direction, ocean, ridge, erosion, elevation);
@@ -414,7 +440,7 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
         elevation += detail * (5.0f + land * 8.0f);
         if (!legacy)
             elevation = TerrainMountainElevation(seed, direction, elevation, continentalness, detail);
-        elevation = Clamp(elevation, 8.0f, 240.0f);
+        elevation = Clamp(elevation, 8.0f, legacy ? 240.0f : 9030.0f);
         bathymetry.seabedY = (int)lroundf(elevation);
     }
     if (sample) {

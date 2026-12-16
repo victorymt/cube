@@ -86,7 +86,7 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
     if (!StandRoot(&column, seed, hash)) return false;
     int height = (int)lroundf(surface->elevation);
     if (height <= (int)lroundf(surface->seaLevel) ||
-        height > SURFACE_MAX_Y_EXCLUSIVE - 18) return false;
+        height > 2050 - 1320*fabsf(column.direction.y)) return false;
 
     BlockType substrate = BLOCK_AIR;
     if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;

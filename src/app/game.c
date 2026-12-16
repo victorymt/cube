@@ -108,59 +108,6 @@ static void GameOnWorldBlockCommitted(
     }
 }
 
-static bool NewWorldSpawnCandidate(int x, int z, Vector3 *outPosition)
-{
-    SurfaceContractSample sample;
-    if (!WorldSurfaceSampleAt(x, z, &sample)) return false;
-    int height = (int)lroundf(sample.elevation);
-    int seaLevel = (int)lroundf(sample.seaLevel);
-    if (sample.waterDepth > 0 || (seaLevel >= 0 && height < seaLevel) ||
-        ShouldPlaceTree(x, z, WorldTerrainMode())) {
-        return false;
-    }
-    if (height < SURFACE_MIN_Y ||
-        height + 3 >= SURFACE_MAX_Y_EXCLUSIVE) return false;
-    if (outPosition) {
-        *outPosition = (Vector3){ (float)x + 0.5f, (float)height + 1.01f,
-                                  (float)z + 0.5f };
-    }
-    return true;
-}
-
-static Vector3 FindNewWorldSpawn(void)
-{
-    const int searchRadius = 512;
-    Vector3 candidate = { 0 };
-    for (int radius = 0; radius <= searchRadius; radius++) {
-        if (radius == 0) {
-            if (NewWorldSpawnCandidate(0, 0, &candidate)) return candidate;
-            continue;
-        }
-        for (int offset = -radius; offset <= radius; offset++) {
-            if (NewWorldSpawnCandidate(offset, -radius, &candidate) ||
-                NewWorldSpawnCandidate(radius, offset, &candidate) ||
-                NewWorldSpawnCandidate(-offset, radius, &candidate) ||
-                NewWorldSpawnCandidate(-radius, -offset, &candidate)) {
-                return candidate;
-            }
-        }
-    }
-
-    SurfaceContractSample sample;
-    int seaLevel = WorldSurfaceSampleAt(0, 0, &sample)
-        ? (int)lroundf(sample.seaLevel) : -1;
-    int platformY = seaLevel >= 0 ? seaLevel + 1
-                                 : WorldSurfaceHeightAt(0, 0) + 1;
-    for (int z = -1; z <= 1; z++) {
-        for (int x = -1; x <= 1; x++) {
-            SetBlockNoUndo(x, platformY, z, BLOCK_PLANK);
-            SetBlockNoUndo(x, platformY + 1, z, BLOCK_AIR);
-            SetBlockNoUndo(x, platformY + 2, z, BLOCK_AIR);
-        }
-    }
-    return (Vector3){ 0.5f, (float)platformY + 1.01f, 0.5f };
-}
-
 static RenderResourceSnapshot CurrentRenderResourceSnapshot(void)
 {
     RenderResourceSnapshot snapshot = ChunksGetRenderResourceSnapshot();
@@ -212,7 +159,7 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     game->simulationTick = 0u;
 
     GamePluginsReset(game);
-    PlayerPlaceAt(&game->player, FindNewWorldSpawn(), Vector3Zero(),
+    PlayerPlaceAt(&game->player, GameFindNewWorldSpawn(), Vector3Zero(),
                   PI, -0.25f, false, false);
     PlayerResetRuntimeState(&game->player);
 

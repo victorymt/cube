@@ -89,6 +89,7 @@ TERRAIN_FEATURE_SRC := \
 	src/world/terrain_mountains.c \
 	src/world/terrain_planet_sample.c \
 	src/world/terrain_planet_height.c \
+	src/world/landform_relief.c \
 	src/world/landform_model.c \
 	src/world/landform_physics.c \
 	src/world/planet_landform_strategy.c \

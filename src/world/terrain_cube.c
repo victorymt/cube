@@ -89,6 +89,7 @@ TerrainCubeContext *TerrainCubeContextCreate(const WorldSurfaceSnapshot *snapsho
     }
     if (mode != TERRAIN_FLAT && (context->strategy.capabilities & LANDFORM_HAS_DRAINAGE)) {
         LandformBuildInput build = PlanetLandformBuildInput(&context->strategy);
+        build.resolveValleys = snapshot->context.kind == WORLD_SURFACE_HOME;
         build.baseline = CubeBaseline;
         build.user = context;
         context->atlas = LandformBuildWithInput(&build);
@@ -244,8 +245,8 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->elevation = TerrainHomeBaselineAtDirection(seed, column.direction, s);
         s->seaLevel = HOME_SEA_LEVEL;
         float climate = TerrainDirectionalNoise(seed, column.direction, .0018f, 503u);
-        s->biome = s->elevation >= 132 || s->ridge > .58f ? BIOME_MOUNTAIN
-            : climate < .25f ? BIOME_SNOW : climate < .43f ? BIOME_DESERT
+        s->biome = s->elevation >= 480 || s->ridge > .76f ? BIOME_MOUNTAIN
+            : fabsf(column.direction.y) > .91f || climate < .19f ? BIOME_SNOW : climate < .35f ? BIOME_DESERT
             : climate > .64f ? BIOME_FOREST : BIOME_PLAINS;
     } else {
         const PlanetProfile *p = &context->snapshot.planetProfile;

@@ -5,7 +5,7 @@
 #include "world/world_surface_snapshot.h"
 #include "world/surface_cube.h"
 
-#define TERRAIN_GENERATION_CUBE 11u
+#define TERRAIN_GENERATION_CUBE 12u
 // Signed metres on the reference sphere. Leave room above natural summits
 // for ice, vegetation, structures and flight. Legacy planets keep their own band.
 #define TERRAIN_CUBE_MIN_RADIAL SURFACE_MIN_Y
@@ -39,6 +39,9 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
 bool TerrainCubeGenerateSection(const TerrainCubeContext *context,
                                  SurfaceCubeChunkKey key, int sectionY,
                                  unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE]);
+// Synchronous clearance check for shortlisted new-world spawn sites.
+bool TerrainCubeSpawnClear(const TerrainCubeContext *context, SurfaceAddress ground);
+
 // Staging-chunk adapters. A new column contains sections around the ground
 // and liquid surfaces; deeper sections are generated explicitly on demand.
 // Callers must discard failed staging results, and apply edits after success.

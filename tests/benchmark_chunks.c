@@ -262,8 +262,11 @@ int main(int argc, char **argv)
 {
     WorldInstallSurfaceSnapshot(NULL);
     static const int coordinates[][2] = {
+        // Retain the original local group and sample additional watersheds.
         { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 },
-        { 0, -1 }, { 2, 2 }, { -2, 1 }, { 3, -2 }
+        { 0, -1 }, { 2, 2 }, { -2, 1 }, { 3, -2 },
+        { 1024, 896 }, { 4882, -6394 }, { 5651, -6534 }, { -2560, -4279 },
+        { 1800, 2260 }, { 1100, 1750 }, { 5221, -6788 }, { 4150, -3600 }
     };
     enum {
         warmupRounds = 4,
@@ -306,6 +309,11 @@ int main(int argc, char **argv)
     printf("seed=%u\n", DEFAULT_WORLD_SEED);
     printf("rounds=%d\n", measureRounds);
     printf("chunks_per_round=%zu\n", sizeof(coordinates) / sizeof(coordinates[0]));
+    for (int i = 0; i < chunkCount; ++i) {
+        int x = coordinates[i][0]*CHUNK_SIZE + CHUNK_SIZE/2;
+        int z = coordinates[i][1]*CHUNK_SIZE + CHUNK_SIZE/2;
+        printf("sample_%d_center_y=%d\n", i, TerrainHeight(x,z,TERRAIN_VARIED));
+    }
     double medianMs = samples[measureRounds / 2];
     double p95Ms = samples[(measureRounds * 95) / 100];
     printf("median_total_ms=%.3f\n", medianMs);

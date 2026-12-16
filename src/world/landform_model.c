@@ -1,4 +1,5 @@
 #include "world/landform_model.h"
+#include "world/landform_relief_internal.h"
 #include "raymath.h"
 #include <math.h>
 #include <stdlib.h>
@@ -105,6 +106,7 @@ static uint32_t Pop(uint32_t *heap, uint32_t *count, const LandformCell *cells)
 void LandformDestroy(LandformAtlas *atlas)
 {
     if (!atlas) return;
+    free(atlas->riversByIndex);
     free(atlas->cells);
     free(atlas);
 }
@@ -233,6 +235,10 @@ LandformAtlas *LandformBuildWithInput(const LandformBuildInput *input)
         }
     }
     free(heap); free(order);
+    if (input->resolveValleys && !LandformTraceValleys(a, input)) {
+        LandformDestroy(a);
+        return NULL;
+    }
     return a;
 }
 
@@ -333,6 +339,7 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
     s.slope = home->slope;
     if (base < a->seaLevel) return s;
     SurfaceAddress anchor = CellAddress(center);
+    if (a->riversByIndex) return LandformValleyAt(a, anchor, p, s);
     float nearest = 1e6f;
     float channelBed = INFINITY;
     const LandformCell *channel = NULL;

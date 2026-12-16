@@ -281,6 +281,18 @@ static void TestSectionMatchesColumnGeneration(void)
     }
 }
 
+static void TestGeneratedSpawnClearance(void)
+{
+    TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, DEFAULT_WORLD_SEED);
+    // This clearing passed the undecorated height test, but 12 m of
+    // masonry occupied the generated column. Also require a real clear site.
+    SurfaceAddress blocked = SurfaceAddressFromMapCoordinates(0, -98306.5f, -131074.5f, 283);
+    SurfaceAddress clearing = SurfaceAddressFromMapCoordinates(0, -65538.5f, -131069.5f, 121);
+    assert(!TerrainCubeSpawnClear(context, blocked));
+    assert(TerrainCubeSpawnClear(context, clearing));
+    TerrainCubeContextRelease(context);
+}
+
 static void TestGeneratedHomeCover(void)
 {
     TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
@@ -289,15 +301,15 @@ static void TestGeneratedHomeCover(void)
         BlockType block;
         uint8_t water;
     } fixtures[] = {
-        {131220, 130928, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
-        {130986, 130864, 116, BLOCK_BRACKEN, 0},
-        {130987, 130864, 116, BLOCK_MOSS_CARPET, 0},
-        {130946, 130865, 115, BLOCK_HEATHER, 0},
-        {130966, 130864, 116, BLOCK_LEAF_LITTER, 0},
-        {131051, 130865, 101, BLOCK_BIG_BLUESTEM, 0},
-        {131205, 130951, 76, BLOCK_AIR, 255},
-        {131404, 131144, 133, BLOCK_AIR, 0},
-        {131206, 130952, 79, BLOCK_EELGRASS, 255}
+        {117781, 82488, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
+        {252179, 233717, 192, BLOCK_BRACKEN, 0},
+        {102844, 206216, 105, BLOCK_MOSS_CARPET, 0},
+        {195904, 137408, 116, BLOCK_HEATHER, 0},
+        {195910, 137418, 114, BLOCK_LEAF_LITTER, 0},
+        {98240, 68755, 117, BLOCK_BIG_BLUESTEM, 0},
+        {84448, 164912, 77, BLOCK_AIR, 255},
+        {98240, 68753, 117, BLOCK_AIR, 0},
+        {117776, 82490, 79, BLOCK_EELGRASS, 255}
     };
     for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++) {
         SurfaceAddress cell = {0, SURFACE_FACE_POS_X, fixtures[i].u, fixtures[i].v, fixtures[i].radial};
@@ -316,12 +328,17 @@ static void TestGeneratedHomeCover(void)
                 assert(chunk->resolvedTerrainSectionCount == 1);
             }
             WorldCell actual = ChunkGetLocalCell(chunk, cell.u % CHUNK_SIZE, cell.radial, cell.v % CHUNK_SIZE);
+            if (actual.block != fixtures[i].block || actual.waterVolume != fixtures[i].water) {
+                fprintf(stderr,"cover %d,%d,%d pass %d got %s/%u expected %s/%u\n",
+                    cell.u,cell.v,cell.radial,pass,BlockName(actual.block),actual.waterVolume,
+                    BlockName(fixtures[i].block),fixtures[i].water);
+            }
             assert(actual.block == fixtures[i].block && actual.waterVolume == fixtures[i].water);
             ChunkClearBlockStorage(chunk);
             free(chunk);
         }
     }
-    // Check dry and submerged cover on the same generated coast.
+    // Check dry and submerged cover in the same generated world.
     bool foundDry = false, foundWet = false;
     for (unsigned i = 0; i < sizeof(fixtures)/sizeof(fixtures[0]); i++) {
         SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, fixtures[i].u/CHUNK_SIZE, fixtures[i].v/CHUNK_SIZE};
@@ -401,7 +418,7 @@ static void TestCubeHomeTreeDecision(void)
     assert(context);
     TerrainCubeHomeTree spruce;
     assert(TerrainCubeHomeTreeAt(context,
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 130980, 130864, 0}, &spruce));
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 31601, 233610, 0}, &spruce));
     assert(spruce.taxonId == FLORA_TAXON_SPRUCE);
     SurfaceAddress origin = spruce.root;
     SurfaceCubeChunkKey originKey;
@@ -2582,6 +2599,7 @@ int main(void)
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
+    TestGeneratedSpawnClearance();
     TestGeneratedHomeCover();
     TestEveryMaterializedSectionIsResolved();
     TestSectionMatchesColumnGeneration();

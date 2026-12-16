@@ -16,6 +16,8 @@ metadata:
 
 这条规则有一部分已经是机械检查：`tests/test_declarations.sh`（挂在 `make test` 的 `test-declarations`）要求每个 `tests/test_*.c` 在第一个 `#include` 之前有实质说明（≥ 8 词），并检查登记清单是否与实际欠账一致。它**不能**判断说明是否属实——那仍是评审问题，见 §4。
 
+`test_terrain_cube` 覆盖母星湖盆交界、河谷汇合、裸地步行路线和雪线。改动地形后，用 `make -s benchmark-chunks` 核对各区段的中心高度，确认网格输入再比较几何计数。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。
