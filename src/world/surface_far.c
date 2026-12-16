@@ -33,6 +33,9 @@ typedef struct SampleRecord {
     uint32_t checksum;
 } SampleRecord;
 
+// Height, water and surface material generation all contribute to this key.
+enum { SAMPLE_REVISION = 3 };
+
 static uint32_t Hash(const void *data, size_t n)
 {
     const unsigned char *bytes = data;
@@ -64,7 +67,7 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
     if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
         p->size / p->step > 16) return false;
     WorldSurfaceContext world = TerrainCubeContextSnapshot(terrain)->context;
-    SampleRecord record = {.key = {2, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
+    SampleRecord record = {.key = {SAMPLE_REVISION, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
         world.topology.kind, world.topology.version, p->origin.face, p->origin.u,
         p->origin.v, p->size, p->step}};
     pthread_once(&cacheOnce, OpenCache);

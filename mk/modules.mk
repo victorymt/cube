@@ -86,6 +86,7 @@ TERRAIN_FEATURE_SRC := \
 	src/world/volcano_deposition_model.c \
 	src/world/lava_model.c \
 	src/world/terrain.c \
+	src/world/terrain_mountains.c \
 	src/world/terrain_planet_sample.c \
 	src/world/terrain_planet_height.c \
 	src/world/landform_model.c \

@@ -1,3 +1,7 @@
+/* Verify immutable terrain sampling, generation and material choices on
+ * the cube. Snowpeak Lake needs a real climb from shore to ridge without
+ * flooding the shore. These tests cover the bare ground, leaving gameplay,
+ * decorations and visual checks to the surface replays. */
 #include "world/terrain_cube.h"
 
 #include <assert.h>
@@ -5,6 +9,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static WorldSurfaceSnapshot Snapshot(bool home, uint32_t seed)
@@ -77,7 +82,7 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 2186754455u);
+    assert(expected == 3769314266u);
     assert(dryHash == 1510604102u);
     TerrainCubeContextRelease(planet);
 }
@@ -102,6 +107,26 @@ static void TestHomeHeadlands(void)
     }
 }
 
+// Three adjacent columns straddle a new ridge on the -X, -Y and -Z faces.
+// Its summit and flanks must keep the same frame across the cube corner.
+static void TestRidgeAcrossCorner(void)
+{
+    SurfaceAddress cells[] = {
+        {0, SURFACE_FACE_NEG_X, 0, 4095, 0},
+        {0, SURFACE_FACE_NEG_Y, 0, 4095, 0},
+        {0, SURFACE_FACE_NEG_Z, 4095, 4095, 0}
+    };
+    for (int i = 0; i < 3; ++i) {
+        Vector3 direction = SurfaceAddressDirection(cells[i]);
+        float height = TerrainHomeBaselineAtDirection(1234, direction, NULL);
+        assert(height > 150 && height < 160);
+        if (i) {
+            float first = TerrainHomeBaselineAtDirection(1234, SurfaceAddressDirection(cells[0]), NULL);
+            assert(fabsf(first - height) < 2);
+        }
+    }
+}
+
 static void TestSeaStackAndChannel(void)
 {
     WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
@@ -123,6 +148,71 @@ static void TestSeaStackAndChannel(void)
     assert(TerrainCubeSampleColumn(ctx,
         (SurfaceAddress){0, SURFACE_FACE_POS_X, 1871, 1827, 0}, &channel));
     assert(TerrainCubeBlock(ctx, &channel, HOME_SEA_LEVEL, &block) && block == BLOCK_WATER);
+    TerrainCubeContextRelease(ctx);
+}
+
+static TerrainCubeColumn AlpineColumn(const TerrainCubeContext *ctx, int u, int v)
+{
+    TerrainCubeColumn column;
+    assert(TerrainCubeSampleColumn(ctx, (SurfaceAddress){0, SURFACE_FACE_POS_Y, u, v, 0}, &column));
+    return column;
+}
+
+// Search for a route in either direction with at most a one-block jump.
+// Ignore decorations here, but use the actual top block to reject caves.
+static void CheckSummitRoute(const TerrainCubeContext *ctx)
+{
+    enum { U = 3790, V = 3750, W = 80, H = 140, N = W*H };
+    int ground[N] = {0}, queue[N];
+    bool reached[N] = {false};
+    for (int i = 0; i < N; i++) {
+        TerrainCubeColumn c = AlpineColumn(ctx, U + i%W, V + i/W);
+        if (c.terrain.landform.hasWater) continue;
+        int h = (int)lroundf(c.terrain.elevation);
+        BlockType block;
+        assert(TerrainCubeBlock(ctx, &c, h, &block));
+        if (block != BLOCK_AIR && block != BLOCK_WATER) ground[i] = h;
+    }
+    int start = (3875 - V)*W + 3847 - U;
+    int summit = (3764 - V)*W + 3811 - U;
+    assert(ground[start] == 156 && ground[summit] == 237);
+    int count = 0;
+    queue[count++] = start;
+    reached[start] = true;
+    for (int i = 0; i < count; i++) {
+        int at = queue[i];
+        int neighbors[] = {at-W, at+W, at%W ? at-1 : -1, at%W < W-1 ? at+1 : -1};
+        for (int j = 0; j < 4; j++) {
+            int next = neighbors[j];
+            if (next < 0 || next >= N || reached[next] || !ground[next] ||
+                abs(ground[next] - ground[at]) > 1) continue;
+            reached[next] = true;
+            queue[count++] = next;
+        }
+    }
+    assert(reached[summit]);
+}
+
+static void TestAlpineLake(void)
+{
+    WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 1);
+    assert(ctx);
+    TerrainCubeColumn lake = AlpineColumn(ctx, 3945, 3945);
+    assert(lake.terrain.landform.kind == LANDFORM_LAKE && lake.terrain.landform.hasWater);
+    assert(floorf(lake.terrain.landform.waterLevel) == 156);
+    BlockType top;
+    assert(TerrainCubeBlock(ctx, &lake, 156, &top) && top == BLOCK_WATER);
+    assert(TerrainCubeBlock(ctx, &lake, 157, &top) && top == BLOCK_AIR);
+
+    // The lower pass separates the two silhouettes and drains the lake.
+    TerrainCubeColumn pass = AlpineColumn(ctx, 3760, 3824);
+    TerrainCubeColumn secondary = AlpineColumn(ctx, 3704, 3831);
+    TerrainCubeColumn main = AlpineColumn(ctx, 3811, 3764);
+    assert(pass.terrain.landform.hasWater && pass.terrain.elevation < lake.terrain.landform.waterLevel);
+    assert(secondary.terrain.elevation > lake.terrain.landform.waterLevel + 40);
+    assert(main.terrain.elevation > secondary.terrain.elevation + 20 && main.terrain.elevation <= 240);
+    CheckSummitRoute(ctx);
     TerrainCubeContextRelease(ctx);
 }
 
@@ -238,6 +328,8 @@ int main(void)
 {
     TestHomeHeadlands();
     TestSeaStackAndChannel();
+    TestRidgeAcrossCorner();
+    TestAlpineLake();
     TestMountainSurfaceUsesAltitude();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();

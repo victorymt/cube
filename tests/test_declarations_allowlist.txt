@@ -101,7 +101,6 @@ tests/test_surface_globe.c
 tests/test_surface_pose.c
 tests/test_surface_save.c
 tests/test_surface_topology.c
-tests/test_terrain_cube.c
 tests/test_terrain_scale.c
 tests/test_tornado.c
 tests/test_tornado_model.c
