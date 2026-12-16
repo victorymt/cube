@@ -731,6 +731,20 @@ void MarkGeneratedSectionAndNeighborsDirty(
     }
 }
 
+// The worker and the open-air fast path must both restore player edits and
+// fluid deltas before a section becomes available to the simulation.
+bool PublishTerrainSection(Chunk *chunk, int sectionY)
+{
+    if ((chunk->cubeGrid && !WorldCubeApplySectionEdits(chunk, sectionY)) ||
+        !ChunkMarkTerrainSectionResolved(chunk, sectionY)) {
+        ChunkRemoveTerrainSection(chunk, sectionY);
+        return false;
+    }
+    if (!chunk->cubeGrid) ApplyEditsToChunkSection(chunk, sectionY);
+    WorldNotifyChunkSectionLoaded(chunk, sectionY);
+    return true;
+}
+
 static void CompleteChunkSectionGenJob(ChunkGenJob *job)
 {
     bool stale = !job || !job->succeeded || job->slotIndex < 0 ||
@@ -762,18 +776,12 @@ static void CompleteChunkSectionGenJob(ChunkGenJob *job)
         section->waterVolumes = job->sectionWaterVolumes;
         job->sectionWaterVolumes = NULL;
     }
-    // Restore whole cells, including partially filled water and submerged
-    // plants. No one may see a half-restored section after allocation failure.
-    if ((job->cubeGrid && !WorldCubeApplySectionEdits(chunk, job->sectionY)) ||
-        !ChunkMarkTerrainSectionResolved(chunk, job->sectionY)) {
-        ChunkRemoveTerrainSection(chunk, job->sectionY);
+    if (!PublishTerrainSection(chunk, job->sectionY)) {
         pthread_mutex_lock(&genMutex);
         streamingStats.generationCanceled++;
         pthread_mutex_unlock(&genMutex);
         return;
     }
-    if (!chunk->cubeGrid) ApplyEditsToChunkSection(chunk, job->sectionY);
-    WorldNotifyChunkSectionLoaded(chunk, job->sectionY);
     for (int incoming = 0; incoming < job->sectionFloraStructureCount; incoming++) {
         FloraStructureInstance *next = &job->sectionFloraStructures[incoming];
         bool duplicate = false;

@@ -1504,14 +1504,21 @@ static void TestCubeVerticalTravel(void)
     assert(shell == 3);
     WorldBlockAddress wet = Address(0, key.face, a.u, a.v, -1600);
     assert(WorldCubeSetCell(wet, (WorldCell){BLOCK_AIR, 73}));
-    unsigned wetVisits = 0;
+    WorldBlockAddress sky = Address(0, key.face, a.u, a.v, 11200);
+    assert(WorldCubeSetBlock(sky, BLOCK_BRICK));
+    unsigned wetVisits = 0, skyVisits = 0;
     SurfaceVector focus;
     CubeCoverageStatus status;
     for (int i = 0; i <= 320; ++i) {
         int sy = (i < 160 ? i : 320-i) * 10 - 800;
         a.radial = sy * SURFACE_SECTION_HEIGHT + 8;
         assert(SurfaceCellCenter(a, &focus));
+        // No worker progresses here. Published open sky must be immediately
+        // traversable and must still recover edits on either pass.
+        if (sy > 10) genWorkerThreadsStarted = 1;
         assert(ChunksUpdateCubeCoverage(context, focus, 1, 8, &status));
+        genWorkerThreadsStarted = 0;
+        assert(!ChunkTaskQueueHasPending(&generationTaskQueue));
         assert(FindCubeChunk(key) == chunk);
         assert(ChunkGetLocalBlock(chunk, 8, 8, 8) == BLOCK_GRASS);
         assert(ChunkTerrainSectionIsResolved(chunk, sy));
@@ -1523,8 +1530,12 @@ static void TestCubeVerticalTravel(void)
             assert(ChunkGetLocalWaterVolume(chunk, 8, -1600, 8) == 73);
             wetVisits++;
         } else assert(!ChunkTerrainSectionIsResolved(chunk, -100));
+        if (sy == 700) {
+            assert(ChunkGetLocalBlock(chunk, 8, 11200, 8) == BLOCK_BRICK);
+            ++skyVisits;
+        } else assert(!ChunkTerrainSectionIsResolved(chunk, 700));
     }
-    assert(wetVisits == 2);
+    assert(wetVisits == 2 && skyVisits == 2);
     // Hold both high and deep jobs in the scheduler. Only the job in the
     // current window should retain its queue entry and context reference.
     genWorkerThreadsStarted = 1;

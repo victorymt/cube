@@ -793,6 +793,35 @@ static void TestCubeContract(void)
     InstallCubeFixtureChunks(&layout);
     assert(SurfaceContractCellIsKnown(contract, address));
 
+    // An empty layer is known only after a complete column is published.
+    // The highest decorated section bounds generation, never player edits.
+    SurfaceAddress air = address, buried = address;
+    air.radial = 12001;
+    buried.radial = -1001;
+    WorldCell value;
+    assert(!SurfaceContractCellRead(contract, air, &value));
+    Chunk *published = FindCubeChunk(primaryKey);
+    assert(published && !published->cubeShellCount);
+    published->cubeShellYs = malloc(2 * sizeof(*published->cubeShellYs));
+    assert(published->cubeShellYs);
+    published->cubeShellYs[0] = layout.sectionY;
+    published->cubeShellYs[1] = layout.sectionY + 10;
+    published->cubeShellCount = 2;
+    assert(!SurfaceContractCellRead(contract, buried, &value));
+    SurfaceAddress gap = address;
+    gap.radial += 4 * SURFACE_SECTION_HEIGHT;
+    assert(!SurfaceContractCellIsKnown(contract, gap));
+    assert(SurfaceContractCellIsKnown(contract, air));
+    assert(SurfaceContractCellRead(contract, air, &value));
+    assert(value.block == BLOCK_AIR && !value.waterVolume);
+    published->cubeWorldGeneration++;
+    assert(!SurfaceContractCellRead(contract, air, &value));
+    published->cubeWorldGeneration--;
+    WorldBlockAddress high = {.dimension = WORLD_DIMENSION_HOME, .at.surface = air};
+    assert(WorldCubeSetBlock(high, BLOCK_BRICK));
+    assert(SurfaceContractCellRead(contract, air, &value) && value.block == BLOCK_BRICK);
+    assert(!ChunkGetSectionConst(published, SurfaceSectionYFromBlockY(air.radial)));
+
     SurfaceAddress edge = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS-1, 17, 0};
     SurfaceContractFixture fixture = {
         .contract = contract,

@@ -237,6 +237,15 @@ void GenerateChunkJobPayload(ChunkGenJob *job, bool preload);
 void FreeChunkGenJobResult(ChunkGenJob *job);
 void ReleaseChunkGenJob(ChunkGenJob *job);
 void CompleteChunkGenJob(ChunkGenJob *job);
+bool PublishTerrainSection(Chunk *chunk, int sectionY);
+
+// Captured once, after generating the full exposed surface, trees and buildings.
+// Only bounds unmodified terrain. Reads must still prefer live cells and edits.
+static inline bool ChunkAboveCubeShell(const Chunk *chunk, int sectionY)
+{
+    return chunk && chunk->cubeGrid && chunk->loaded && chunk->cubeShellCount > 0 &&
+           sectionY > chunk->cubeShellYs[chunk->cubeShellCount - 1];
+}
 bool ChunkGenJobTargetMatchesChunk(const ChunkGenJob *job, const Chunk *chunk);
 // Consumes a prepared cube job only on success; caller owns it on failure.
 bool QueueCubeChunkGenJob(ChunkGenJob *prepared, Chunk *destination);

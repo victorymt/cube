@@ -125,7 +125,12 @@ bool WorldCubeCellAt(WorldBlockAddress address, WorldCell *outCell)
         *outCell = edited;
         return true;
     }
-    if (!resident) return false;
+    if (!resident) {
+        if (!ChunkAboveCubeShell(chunk, sectionY) ||
+            chunk->cubeWorldGeneration != WorldCurrentGeneration()) return false;
+        *outCell = (WorldCell){ BLOCK_AIR, 0u };
+        return true;
+    }
     if (ChunkTryGetLocalCell(chunk, address.at.surface.u % CHUNK_SIZE, y,
                              address.at.surface.v % CHUNK_SIZE, outCell)) {
         return true;

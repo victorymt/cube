@@ -326,22 +326,24 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
         if (chunk && chunk->loaded) status.ready++;
         else if (chunk && chunk->generating) status.pending++;
         else status.missing++;
-    }
-    // Collision needs the player's radial layer even when it lies far below
-    // the initially generated ground shell. Keep this request in the same budget.
-    static const int offsets[] = {0, -1, 1};
-    for (unsigned i = 0; i < coverage.admitted && status.submitted < budget; i++) {
-        if (candidates[i].minimumDistance > 2.0 * CHUNK_SIZE) continue;
-        Chunk *chunk = plan.residents[i];
-        if (!chunk || !chunk->loaded) continue;
+
+        // A missing radial layer under the pilot has priority over the outer
+        // footprint. Column and section requests share the same frame budget.
+        if (!chunk || !chunk->loaded || candidates[i].minimumDistance > 2.0 * CHUNK_SIZE)
+            continue;
+        static const int offsets[] = {0, -1, 1};
         for (int j = 0; j < 3 && status.submitted < budget; j++) {
             int y = sectionY + offsets[j];
             if (y < TERRAIN_CUBE_MIN_RADIAL / SURFACE_SECTION_HEIGHT ||
                 y >= SURFACE_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT ||
                 ChunkTerrainSectionIsResolved(chunk, y) || ChunkGetSectionConst(chunk, y) ||
                 SectionPending(chunk, y)) continue;
-            if (ChunksRequestCubeSection(context, chunk->cubeKey, y) != CUBE_CHUNK_UNAVAILABLE)
-                status.submitted++;
+            if (ChunkAboveCubeShell(chunk, y)) {
+                if (!PublishTerrainSection(chunk, y)) continue;
+                MarkGeneratedSectionAndNeighborsDirty(chunk, y);
+            } else if (ChunksRequestCubeSection(context, chunk->cubeKey, y) == CUBE_CHUNK_UNAVAILABLE)
+                continue;
+            status.submitted++;
         }
     }
     lastAdmissionIndex = plan.index;
