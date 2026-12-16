@@ -62,7 +62,7 @@ static void TestCommandStream(void)
         "mouse left\nmouse right\n"
         "ui click 640.5 557\n"
         "ui key i\n"
-        "ship begin\nship enter\nship input 0.75 -0.25 1 180\n"
+        "ship begin\nship enter\nship exit\nship input 0.75 -0.25 1 180\n"
         "ship exhaust 0.65\n"
         "ship dust\nship cruise 132.5\nship brake\n"
         "view third\nview first\nrender pick 640 360\nunknown\nquit\n";
@@ -165,6 +165,7 @@ static void TestCommandStream(void)
     assert(strcmp(control.uiKey, "i") == 0);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_BEGIN);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_ENTER);
+    assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_EXIT);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_INPUT);
     assert(control.shipInput.forward == 0.75f);
     assert(control.shipInput.strafe == -0.25f);

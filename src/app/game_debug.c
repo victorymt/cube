@@ -46,7 +46,9 @@
 #include "gameplay/map_markers.h"
 #include "gameplay/player_state.h"
 #include "gameplay/ship.h"
+#include "gameplay/ship_docking.h"
 #include "presentation/homeworld_map.h"
+#include "presentation/starmap.h"
 #include "presentation/import_dialog_ui.h"
 #include "presentation/render.h"
 #include "presentation/weather_presentation.h"
@@ -295,30 +297,6 @@ static void GameDebugStepFluid(GameRuntime *game)
                       game->debugControl.fluidTicks, stats.activeCells,
                       stats.lastProcessedCells,
                       (unsigned long long)FluidLoadedVolume());
-}
-
-static void GameDebugApplyInput(GameRuntime *game)
-{
-    if (game->screen != SCREEN_PLAYING) {
-        DebugControlReply(&game->debugControl,
-                          "DEBUG_CONTROL input error reason=not_playing\n");
-        return;
-    }
-    game->scriptedPlayerInput = (PlayerInput){
-        .forward = game->debugControl.playerInput.forward,
-        .strafe = game->debugControl.playerInput.strafe,
-        .vertical = game->debugControl.playerInput.vertical,
-        .sprint = game->debugControl.playerInput.sprint
-    };
-    game->scriptedInputFrames = game->debugControl.playerInput.frames;
-    game->scriptedInputFirstFrame = true;
-    DebugControlReply(
-        &game->debugControl,
-        "DEBUG_CONTROL input ok forward=%.3f strafe=%.3f "
-        "vertical=%.3f sprint=%d frames=%u\n",
-        game->scriptedPlayerInput.forward, game->scriptedPlayerInput.strafe,
-        game->scriptedPlayerInput.vertical,
-        game->scriptedPlayerInput.sprint ? 1 : 0, game->scriptedInputFrames);
 }
 
 static void GameDebugEnterShip(GameRuntime *game)
@@ -913,6 +891,14 @@ static GameDebugDispatchResult GameDebugDispatchMotionCommand(
             GameDebugMarkCommandError(game, "invalid_ui_screen");
             return GAME_DEBUG_DISPATCH_HANDLED;
         }
+        // World hotbar selection normally polls raylib directly. Honour the
+        // same 1..9,0 mapping when replaying a key through the UI channel.
+        if (game->screen == SCREEN_PLAYING && !game->inventoryOpen &&
+            !game->paused && !game->cursorReleased && !game->albumOpen &&
+            !game->importDialog.open && !HomeWorldMapIsOpen() && !StarMapIsOpen() &&
+            key>=INPUT_KEY_0 && key<=INPUT_KEY_9) {
+            game->selectedIndex=key==INPUT_KEY_0 ? 9 : (int)key-INPUT_KEY_1;
+        }
         if (!InputSourceInjectKey(&game->inputSource, key, true) ||
             !InputSourceInjectKey(&game->inputSource, key, false)) {
             GameDebugMarkCommandError(game, "input_rejected");
@@ -941,6 +927,18 @@ static GameDebugDispatchResult GameDebugDispatchShipCommand(
     case DEBUG_CONTROL_COMMAND_SHIP_ENTER:
         GameDebugEnterShip(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_SHIP_EXIT: {
+        ActorBody body=PlayerActorBody(&game->player);
+        bool ok=ShipIsDriving() && ShipExit(&body);
+        if (ok) {
+            PlayerApplyActorBody(&game->player,&body);
+            game->scriptedShipInputFrames=0;
+            game->scriptedShipInputFrameCarry=0;
+        }
+        DebugControlReply(&game->debugControl,"DEBUG_CONTROL ship exit %s\n",
+                          ok ? "ok" : "blocked");
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_SHIP_BRAKE:
     case DEBUG_CONTROL_COMMAND_SHIP_CRUISE: {
         bool brake=command==DEBUG_CONTROL_COMMAND_SHIP_BRAKE;
@@ -1631,7 +1629,8 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         if (strcmp(name, "target.block") == 0) {
             BlockType block = BLOCK_AIR;
             WorldCell cell;
-            if (target.fine.revision) block = target.fine.value.material;
+            if (target.landedHull) block = BLOCK_SPACESHIP;
+            else if (target.fine.revision) block = target.fine.value.material;
             else if (target.hit && target.hasAddress &&
                 SurfaceContractCellRead(WorldCurrentSurfaceContract(),
                                         target.address.at.surface, &cell)) {
@@ -1645,6 +1644,12 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
 
     if (phase == GAME_DEBUG_DSL_TAIL && strncmp(name,"ship.",5)==0) {
         const char *field=name+5;
+        if (!strcmp(field,"docked")) return GameDebugDslBool(outValue,WorldLandedHull()!=NULL);
+        if (!strcmp(field,"dock_distance")) {
+            ShipLocatorTarget target;
+            return GameDebugDslNumber(outValue,ShipDockedTarget(game->player.position,&target) ?
+                                      target.distance : -1);
+        }
         if (!strcmp(field,"speed")) return GameDebugDslNumber(outValue,ShipRelativeSpeed());
         if (!strcmp(field,"target_speed")) return GameDebugDslNumber(outValue,ShipTargetSpeed());
         if (!strcmp(field,"braking_distance")) return GameDebugDslNumber(outValue,ShipTargetBrakingDistance());

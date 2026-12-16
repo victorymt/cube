@@ -138,6 +138,7 @@ static DebugControlCommand DebugControlParseShip(DebugControl *control,
     if (strcmp(line, "ship begin") == 0) {
         return DEBUG_CONTROL_COMMAND_SHIP_BEGIN;
     }
+    if (strcmp(line, "ship exit") == 0) return DEBUG_CONTROL_COMMAND_SHIP_EXIT;
     if (strcmp(line, "ship enter") == 0) {
         return DEBUG_CONTROL_COMMAND_SHIP_ENTER;
     }

@@ -1,4 +1,5 @@
 #include "app/game_internal.h"
+#include "gameplay/ship_docking.h"
 
 #include "raymath.h"
 #include "presentation/subvoxel_gallery.h"
@@ -47,7 +48,11 @@ void GameRenderInteractionGuides(GameRuntime *game,
 {
     bool cubeCells = GameCubeCellGuidesActive();
     if (frame->hit.hit) {
-        if (frame->hit.fine.revision) {
+        if (frame->hit.landedHull) {
+            ShipLocatorTarget target;
+            if (ShipLocatorTargetAt(game->camera.position,&target))
+                DrawCubeWires(target.position,4.4f,1.8f,4.4f,WHITE);
+        } else if (frame->hit.fine.revision) {
             SubvoxelGalleryGuide(game->camera.position, frame->hit.fine,
                                  frame->hit.hasAddress ? &frame->hit.treeRoot : NULL);
         } else if (frame->hitParkedShip && !frame->hitShip.legacy) {
@@ -68,6 +73,12 @@ void GameRenderInteractionGuides(GameRuntime *game,
             DrawCubeWires(center, 1.03f, 1.03f, 1.03f, WHITE);
         }
     }
+    if (frame->showHull && !WorldLandedHull()) {
+        Vector3 center=frame->hullPreview;
+        center.y+=.9f;
+        DrawCubeWires(center,4.4f,1.8f,4.4f,Fade(frame->canPlace ? GREEN : RED,.95f));
+        return;
+    }
     if (!frame->canPlace) return;
 
     if (game->hotbar[game->selectedIndex] == BLOCK_SPACESHIP) {
@@ -76,7 +87,7 @@ void GameRenderInteractionGuides(GameRuntime *game,
             frame->placeY + 1.0f,
             frame->placeZ + 1.0f
         };
-        DrawCubeWires(center, 4.02f, 2.02f, 4.02f, Fade(GREEN, 0.9f));
+        if (!WorldFlightActive()) DrawCubeWires(center, 4.02f, 2.02f, 4.02f, Fade(GREEN, 0.9f));
     } else if (!(cubeCells && frame->hasPlaceAddress &&
                  GameDrawCubeCellGuide(game, frame->placeAddress.at.surface,
                                        Fade(GREEN, 0.9f)))) {

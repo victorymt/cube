@@ -16,6 +16,7 @@ typedef struct HitResult {
     int nz;
     float distance;
     bool hasAddress;
+    bool landedHull;
     WorldBlockAddress address;
     WorldBlockSide enteringSide;
     SurfaceAddress treeRoot;

@@ -78,3 +78,26 @@ void GameDebugLook(GameRuntime *game)
     GameDebugTraceEvent(game, "look");
 }
 
+void GameDebugApplyInput(GameRuntime *game)
+{
+    if (game->screen != SCREEN_PLAYING) {
+        DebugControlReply(&game->debugControl,
+                          "DEBUG_CONTROL input error reason=not_playing\n");
+        return;
+    }
+    game->scriptedPlayerInput = (PlayerInput){
+        .forward = game->debugControl.playerInput.forward,
+        .strafe = game->debugControl.playerInput.strafe,
+        .vertical = game->debugControl.playerInput.vertical,
+        .sprint = game->debugControl.playerInput.sprint
+    };
+    game->scriptedInputFrames = game->debugControl.playerInput.frames;
+    game->scriptedInputFirstFrame = true;
+    DebugControlReply(
+        &game->debugControl,
+        "DEBUG_CONTROL input ok forward=%.3f strafe=%.3f "
+        "vertical=%.3f sprint=%d frames=%u\n",
+        game->scriptedPlayerInput.forward, game->scriptedPlayerInput.strafe,
+        game->scriptedPlayerInput.vertical,
+        game->scriptedPlayerInput.sprint ? 1 : 0, game->scriptedInputFrames);
+}

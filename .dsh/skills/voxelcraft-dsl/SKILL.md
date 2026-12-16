@@ -13,6 +13,8 @@ metadata:
 
 缺能力就扩展 DSL，**不要改用 hyprctl 或桌面截图**。扩完必须更新 `docs/debug-dsl.md`。固定视点的性能采样使用 `stream profile`，并等待 `perf.report_written`。跨面方块回归可用 `cell inspect address FACE U V RADIAL` 读取固定格，再断言 `cell.known` 和 `cell.block`。
 
+在母星用 `ui key 0` 选择飞船，瞄准平地 `mouse right` 部署，再瞄准船体右键登船。`ship exit` 只有在近地且刹停时才能离舱，检查 `ship.docked` 和 `ship.dock_distance`。参见 `docs/visual/planet-docking.dsl`。
+
 在球面母星登船后用 `ship cruise 150` 设巡航速度，`ship brake` 取消输入并刹停。用 `ship.input_frames` 和 `ship.braking` 等待输入结束或停车，`ship.waits` 和 `ship.contacts` 覆盖两次截图之间的短暂停船。
 
 检查穿洞时先等 `stream.surface_ready`，再用 `wait until player.input_frames == 0 || camera.inside_solid timeout 660` 监测移动，接着断言 `assert !camera.inside_solid`。字段与截图报告共用碰撞查询。还要检查终点位移，排除被挡在入口外的情况。

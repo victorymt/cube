@@ -10,6 +10,7 @@
 #include "gameplay/player_state.h"
 #include "gameplay/player_motion.h"
 #include "gameplay/ship.h"
+#include "world/flight_motion.h"
 #include "space/space_query.h"
 #include "space/space_state.h"
 #include "space/space_world_transition.h"
@@ -233,6 +234,12 @@ static void LandingTransitionFinishLanding(LandingTransition *transition, Player
         return;
     }
 
+    if (WorldFlightActive()) {
+        // ShipExit already placed the passenger along a clear tangent path.
+        transition->landed = true;
+        LandingTransitionCaptureSummary(transition,player);
+        return;
+    }
     Vector3 besideShip = transition->landingPosition;
     besideShip.x += cosf(player->yaw) * 2.25f;
     besideShip.z -= sinf(player->yaw) * 2.25f;

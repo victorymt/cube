@@ -5,7 +5,7 @@ below is the only part of this page that stays current; every number is a
 snapshot of the host it ran on, and elapsed times are only comparable within one
 host and one session.
 
-`benchmark-chunks` runs without a window. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
+`benchmark-chunks` runs without a window. It excludes pilot collision and docking. For live flight, check `ship.waits` and `ship.contacts` with `ship.travelled` to distinguish a loading stop from a landing. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
 
 The `lod-` diagnostic views synchronously generate a separate frozen sample. Exclude these frames from gameplay timings. The normal terrain counters do not describe this pass.
 

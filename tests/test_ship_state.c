@@ -1,4 +1,5 @@
 #include "gameplay/ship.h"
+#include "gameplay/ship_docking.h"
 #include "gameplay/ship_navigation.h"
 #include "world/flight_motion.h"
 #include "gameplay/player_types.h"
@@ -39,6 +40,13 @@ static void ResetTestWorld(void)
 bool PlanetWorldIsActive(void) { return false; }
 bool HomeWorldSurfaceIsActive(void) { return true; }
 static bool surfaceFlight;
+static LandedHull savedDock;
+const LandedHull *WorldStoredHull(void) { return savedDock.size.radius ? &savedDock : NULL; }
+const LandedHull *WorldLandedHull(void) { return surfaceFlight ? WorldStoredHull() : NULL; }
+void WorldInstallLandedHull(const LandedHull *hull) { savedDock=hull ? *hull : (LandedHull){0}; }
+bool ShipDockedTarget(Vector3 observer, ShipLocatorTarget *out)
+{ (void)observer; (void)out; return false; }
+bool ShipTakeDocked(ActorBody *pilot) { (void)pilot; assert(false); return false; }
 static FlightContact simulatedContact=FLIGHT_CLEAR;
 bool WorldIsSurfaceActive(void) { return surfaceFlight; }
 bool WorldFlightActive(void) { return surfaceFlight; }
@@ -329,6 +337,9 @@ static FILE *FuelStateFile(float value)
     FILE *file = tmpfile();
     assert(file);
     assert(fwrite(&value, sizeof(value), 1, file) == 1);
+    assert(fwrite("FLIGHT01",8,1,file)==1);
+    unsigned char idle[21]={0};
+    assert(fwrite(idle,sizeof(idle),1,file)==1);
     rewind(file);
     return file;
 }
@@ -618,6 +629,61 @@ static void TestSystemWarpTargetsPreferredPlanet(void)
     ShipReset();
 }
 
+static void TestFlightSaveRestoresShip(void)
+{
+    ShipReset();
+    surfaceFlight=true;
+    ActorBody pilot={0};
+    assert(ShipBeginDebugFlight(&pilot));
+    assert(ShipSetSurfaceCruise(125));
+    ShipUpdateWithInput(&pilot,1.0f/60,&(ShipControlInput){0});
+    float distance=ShipSurfaceDistance();
+    FILE *flight=tmpfile();
+    assert(flight && ShipSaveState(flight));
+    rewind(flight);
+    ShipReset();
+    assert(ShipLoadState(flight));
+    assert(ShipIsDriving() && ShipIsCruising() && ShipTargetSpeed()==125);
+    assert(ShipSurfaceDistance()==distance && !ShipSurfaceBraking());
+    fclose(flight);
+    assert(ShipBrake());
+    flight=tmpfile();
+    assert(flight && ShipSaveState(flight));
+    rewind(flight);
+    ShipReset();
+    assert(ShipLoadState(flight) && ShipSurfaceBraking() && !ShipIsCruising());
+    fclose(flight);
+    ShipReset();
+    LandedHull dock={.yaw=-2.14f,.size={.radius=2.2f,.height=1.8f}};
+    assert(SurfacePoseFromGeographic(0,-2.5,1.4,157.123,0,0,&dock.feet));
+    WorldInstallLandedHull(&dock);
+    surfaceFlight=false;
+    FILE *file=tmpfile();
+    assert(file && ShipSaveState(file));
+    assert(ftell(file)==85);
+    rewind(file);
+    ShipReset();
+    assert(ShipLoadState(file) && !ShipIsDriving() && !WorldLandedHull());
+    surfaceFlight=true;
+    const LandedHull *h=WorldLandedHull();
+    assert(h && h->yaw==dock.yaw && h->feet.position.z==dock.feet.position.z);
+    assert(SurfacePoseIsValid(&h->feet));
+    rewind(file);
+    unsigned char wire[85];
+    assert(fread(wire,1,sizeof(wire),file)==sizeof(wire));
+    fclose(file);
+    for (size_t i=0; i<=sizeof(wire); ++i) {
+        if (i==sizeof(wire)) wire[12]=255;
+        file=tmpfile();
+        assert(file && fwrite(wire,1,i,file)==i);
+        rewind(file);
+        assert(!ShipLoadState(file) && WorldLandedHull()->yaw==dock.yaw);
+        fclose(file);
+    }
+    ShipReset();
+    surfaceFlight=false;
+}
+
 static void TestStateFileValidation(void)
 {
     ShipReset();
@@ -626,7 +692,7 @@ static void TestStateFileValidation(void)
     FILE *out = tmpfile();
     assert(out);
     assert(ShipSaveState(out));
-    assert(ftell(out) == (long)sizeof(float));
+    assert(ftell(out) == 33);
     fclose(out);
 
     const float invalidValues[] = { -1.0f, SHIP_MAX_FUEL + 1.0f, INFINITY };
@@ -746,6 +812,7 @@ int main(void)
     TestNavigationRouteSelection();
     TestSystemWarpTargetsPreferredPlanet();
     TestStateFileValidation();
+    TestFlightSaveRestoresShip();
     puts("ship state tests passed");
     return 0;
 }

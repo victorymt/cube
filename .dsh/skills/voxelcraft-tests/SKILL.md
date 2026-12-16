@@ -30,7 +30,7 @@ metadata:
 
 同一测试用穿过环心与撞击外壳的射线检查中空结构。用 `make test-one TEST=test_player_collision` 检查在甲板上横过标线、遇柱停止和下坡返回。
 
-用 `test_ship_state` 检查母星调速、制动、碰撞和断油，`test_space_properties` 核对离开母星时的速度换算。连续飞行用 `docs/visual/planet-cruise.dsl` 复测。
+用 `test_ship_state` 检查母星调速、制动、碰撞、断油与 V32 飞行存档。`docs/visual/planet-docking.dsl` 覆盖离舱、重新登船与停靠读档，`test_space_properties` 核对离开母星时的速度换算。连续飞行用 `docs/visual/planet-cruise.dsl` 复测。
 
 飞船跨越经线和极点的航向、失去地形数据时停船、机翼擦到单格障碍和穿过最高编辑层由 `test_player_collision` 验证。用 `docs/visual/planet-hull.dsl` 复查甲板和廊柱，`docs/visual/planet-vault.dsl` 检查突出的石灰岩。
 

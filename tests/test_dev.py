@@ -74,16 +74,16 @@ class Dev(unittest.TestCase):
         self.dev('repro', run, '-o', archive, status=2)
 
     def test_coord(self):
-        text = self.dev('coord', '0', '4095', '2048', '-1', '--body', '4')
-        self.assertIn('chunk=255,128 local=15,0', text)
-        self.assertIn('u+ face=5 u=0 v=2048 return=u-', text)
-        self.dev('coord', '0', '4096', '0', status=2)
+        text = self.dev('coord', '0', '262143', '131072', '-1', '--body', '4')
+        self.assertIn('chunk=16383,8192 local=15,0', text)
+        self.assertIn('u+ face=5 u=0 v=131072 return=u-', text)
+        self.dev('coord', '0', '262144', '0', status=2)
         self.dev('coord', '4294967296', '0', '0', status=2)
 
     def test_save(self):
         a, b = self.tmp / 'a', self.tmp / 'b'
-        core = b'VOXELCRAFT_SAVE_V31' + struct.pack(
-            '<8s4I4I9fB8sII', b'TOPOL002', 2, 1, 1, 1, 11, 0, 1234, 0,
+        core = b'VOXELCRAFT_SAVE_V32' + struct.pack(
+            '<8s4I4I9fB8sII', b'TOPOL002', 2, 2, 1, 1, 11, 0, 1234, 0,
             *([0.0] * 9), 0, b'CUBADDR2', 2, 2)
         core += struct.pack('<IIIiiiII', 0, 0, 2, 123, 456, -1, 0, 42)
         core += struct.pack('<IiiiII', 2, 11, -22, 33, 0, 0)

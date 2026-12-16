@@ -1,4 +1,4 @@
-# V31 fresh-process recovery, phase 2: restore the saved surface policy.
+# V32 fresh-process recovery, phase 2: restore the saved surface policy.
 assert game.screen == "start"
 start
 wait until game.screen == "playing" timeout 7200

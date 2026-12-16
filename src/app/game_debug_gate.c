@@ -60,6 +60,7 @@ const char *GameDebugDslCommandBlocked(
             ? NULL : "invalid_ui_screen";
     case DEBUG_CONTROL_COMMAND_SHIP_CRUISE:
     case DEBUG_CONTROL_COMMAND_SHIP_BRAKE:
+    case DEBUG_CONTROL_COMMAND_SHIP_EXIT:
     case DEBUG_CONTROL_COMMAND_SHIP_INPUT:
     case DEBUG_CONTROL_COMMAND_SHIP_EXHAUST:
         return game->screen == SCREEN_PLAYING && ShipIsDriving()

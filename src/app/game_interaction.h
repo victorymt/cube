@@ -21,7 +21,8 @@ typedef struct GameInteractionContext {
     int placeZ;
     bool hasPlaceAddress;
     WorldBlockAddress placeAddress;
-    bool canPlace;
+    bool canPlace, showHull;
+    Vector3 hullPreview;
     ShipDirection placementDirection;
     bool meshPriority;
     bool meshPriorityHasAddress;

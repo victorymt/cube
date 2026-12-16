@@ -115,7 +115,8 @@ typedef struct GameFrameView {
     bool inNether;
     bool hitParkedShip;
     bool haveAimBody;
-    bool canPlace;
+    bool canPlace, showHull;
+    Vector3 hullPreview;
 } GameFrameView;
 
 bool GameEnvironmentSheltered(Vector3 position);

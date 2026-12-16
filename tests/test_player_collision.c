@@ -8,6 +8,7 @@
 #include "world/block_catalog.h"
 #include "world/home_tree_query.h"
 #include "world/flight_motion.h"
+#include "world/landed_hull.h"
 #include "world/monument.h"
 #include "world/fluid.h"
 #include "gameplay/ship.h"
@@ -1294,6 +1295,62 @@ static void TestPlanetaryFlight(void)
     cubeSurface=false;
 }
 
+static void TestPhysicalLanding(void)
+{
+    cubeSurface=cubeTerrainKnown=true;
+    cubeGroundRadial=10;
+    const ActorCollider hull={.radius=2.2f,.height=1.8f};
+    const ActorCollider person={.radius=.28f,.height=1.75f};
+    for (int zone=0; zone<3; ++zone) {
+        ActorBody ship={.position={zone==2 ? SURFACE_EQUATOR_BLOCKS*.5f-1:-446850.46875f,
+                                    11.8f, zone==0 ? 243288.859375f : 0},
+                        .yaw=zone==1 ? .76f : 0, .surfaceRemainder={.008f,0,-.002f}};
+        ActorBody walker={0};
+        LandedHull landing;
+        assert(!WorldFindTouchdown(&ship,&hull,&person,.4f,&landing,&walker));
+        assert(WorldFindTouchdown(&ship,&hull,&person,1,&landing,&walker));
+        assert(walker.onGround && !walker.floating && fabs(walker.position.y-11)<.01);
+        assert(fabs(SurfacePoseAltitude(&landing.feet)-11)<.01);
+        assert(!WorldLandedHull());
+        WorldInstallLandedHull(&landing);
+        assert(WorldFlightClearance(&walker,&person)==FLIGHT_CLEAR);
+        Vector3 offset;
+        assert(WorldHullInView(WorldLandedHull(),walker.position,&offset));
+        assert(Vector3Length(offset)>3 && Vector3Length(offset)<4.45f);
+        if (zone==2) assert(walker.position.x<0);
+        SurfacePose eye;
+        assert(WorldActorPoseFromLocal(Vector3Add(walker.position,(Vector3){0,1.55f,0}),&eye));
+        SurfaceVector aim=SurfaceVectorSubtract(landing.feet.position,eye.position);
+        double distance;
+        assert(WorldHullRay(eye.position,aim,6,&distance) && distance>.5 && distance<2);
+        assert(!WorldHullRay(eye.position,aim,.4,&distance));
+        assert(WorldFlightMove(&walker,&person,offset)==FLIGHT_SOLID);
+        assert(WorldFlightClearance(&walker,&person)==FLIGHT_CLEAR);
+        ActorBody restored;
+        assert(WorldHullToActor(WorldLandedHull(),&restored));
+        assert(fabs((double)restored.position.x+restored.surfaceRemainder.x-
+                    ship.position.x-ship.surfaceRemainder.x)<1e-5);
+        assert(fabs(restored.yaw-ship.yaw)<1e-5);
+        WorldInstallLandedHull(NULL);
+        assert(WorldFlightClearance(&restored,&hull)==FLIGHT_CLEAR);
+    }
+    ActorBody ship={.position={0,11.8f,0}}, walker={.position={42,42,42}};
+    LandedHull landing;
+    cubeTerrainKnown=false;
+    assert(!WorldFindTouchdown(&ship,&hull,&person,1,&landing,&walker));
+    cubeTerrainKnown=true;
+    cubeGroundRadial=0;
+    SurfacePose foot;
+    assert(WorldActorPoseFromLocal((Vector3){0,10.5f,0},&foot));
+    assert(SurfaceCellFromPoint(0,foot.position,&cubeOverrideAddress));
+    cubeOverrideEnabled=true;
+    cubeOverrideBlock=BLOCK_STONE;
+    assert(!WorldFindTouchdown(&ship,&hull,&person,1,&landing,&walker));
+    assert(walker.position.x==42 && !WorldLandedHull());
+    cubeOverrideEnabled=false;
+    cubeSurface=false;
+}
+
 static void TestCameraCubePointUsesPhysicalCell(void)
 {
     cubeSurface = true;
@@ -1355,6 +1412,7 @@ int main(void)
     TestSubpixelMotionAtMapSeam();
     TestEditableCeilingIsOpenSky();
     TestPlanetaryFlight();
+    TestPhysicalLanding();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();

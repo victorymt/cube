@@ -92,7 +92,7 @@ typedef struct GameRuntime {
   PlayerInput stagedPlayerInput;
   PlayerWorldOps playerWorldOps;
   /* Runtime-only authoritative rule set; world definitions may populate it,
-   * but V31 does not persist it. PlayerWorldOps stores a stable pointer. */
+   * but V32 does not persist it. PlayerWorldOps stores a stable pointer. */
   WorldRuleSet worldRules;
   ShipControlInput scriptedShipInput;
   BlockType hotbar[HOTBAR_SIZE];

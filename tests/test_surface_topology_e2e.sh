@@ -9,7 +9,7 @@ if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" || -z "${WAYLAND_DISPLAY:-}" ||
 fi
 runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-topology-v31.XXXXXX")
 ln -s "$(pwd)/assets" "$runtime_dir/assets"
-printf 'topology V31 replay artifacts: %s\n' "$runtime_dir"
+printf 'topology V32 replay artifacts: %s\n' "$runtime_dir"
 command_timeout=${TOPOLOGY_E2E_TIMEOUT:-120}
 printf 'assert settings.autosave == false\n' > "$runtime_dir/start.dsl"
 coproc GAME_PROCESS {
@@ -105,7 +105,7 @@ from pathlib import Path
 import struct, sys
 p = Path(sys.argv[1])
 data = (p / 'planet.save').read_bytes()
-assert data[:19] == b'VOXELCRAFT_SAVE_V31'
+assert data[:19] == b'VOXELCRAFT_SAVE_V32'
 assert data[19:27] == b'TOPOL002'
 offset = data.rindex(b'SUBVOX01')
 assert struct.unpack_from('<I', data, offset + 8)[0] == 1
@@ -114,7 +114,7 @@ bad = bytearray(data)
 bad[offset+36:offset+40] = bad[offset+32:offset+36]
 (p / 'duplicate.save').write_bytes(bad)
 assert struct.unpack_from('<4I', data, 27) == (2, 2, 1, 1)
-for version in range(18, 31):
+for version in range(18, 32):
     (p / f'v{version}.save').write_bytes(f'VOXELCRAFT_SAVE_V{version}'.encode() + data[43:])
 for name, offset, value in [('unknown', 35, 99), ('version', 39, 2), ('v1-cube', 31, 1),
                             ('legacy-home', 27, 1)]:
@@ -125,7 +125,7 @@ for name, offset, value in [('unknown', 35, 99), ('version', 39, 2), ('v1-cube',
 (p / 'truncated.save').write_bytes(data[:35])
 (p / 'late.save').write_bytes((p / 'home.save').read_bytes()[:-1])
 PY
-for version in {18..30}; do
+for version in {18..31}; do
     cp "$runtime_dir/v${version}.save" "$runtime_dir/voxelcraft_save.txt"
     reject_load 'unsupported save format\.'
     cmp "$runtime_dir/v${version}.save" "$runtime_dir/voxelcraft_save.txt"
@@ -165,7 +165,7 @@ run_command 'wait until stream.surface_ready timeout 1800'
 send_command 'block set 4 200 8 Glass'
 wait_for_reply '^DEBUG_CONTROL block set ok .*previous_name="Glass"'
 # Normal gameplay ascent provides a non-surface save without a topology switch.
-run_command 'teleport 0 1000 0 0 0'
+run_command 'teleport 0 400100 0 0 0'
 run_command 'pause off'
 run_command 'wait until world.dimension == "space" timeout 600'
 run_command 'pause on'
@@ -178,4 +178,4 @@ run_command 'assert world.surface_topology == "cube-grid" && world.surface_topol
 send_command 'exit 0'
 wait_for_reply '^DEBUG_SCRIPT exit code=0$'
 wait "$game_pid"
-printf '%s\n' 'topology V31 replay passed: round trips, retired/unsupported headers, late rollback, non-surface save'
+printf '%s\n' 'topology V32 replay passed: round trips, retired/unsupported headers, late rollback, non-surface save'

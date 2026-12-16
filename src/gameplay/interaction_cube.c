@@ -7,6 +7,7 @@
 #include "world/world_environment.h"
 #include "world/world_surface_snapshot.h"
 #include "world/monument_shape.h"
+#include "world/landed_hull.h"
 
 #include <math.h>
 
@@ -72,11 +73,15 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
     if (mask & RAYCAST_BLOCK_LIQUID) cubeMask |= CUBE_RAYCAST_BLOCK_LIQUID;
     bool terrain = CubeRaycast(context.bodyId, pose.position, worldDirection,
                                (double)maxDistance, cubeMask, &hit) && hit.valid;
+    double hullDistance;
+    bool parked=(mask & RAYCAST_BLOCK_SOLID) && WorldHullRay(pose.position,worldDirection,
+        terrain ? hit.geometry.distance : maxDistance,&hullDistance);
+    if (parked) maxDistance=(float)hullDistance;
     /* A sample may be rotated and straddle multiple cube faces. Compare its
      * physical hit distance with the terrain before projecting to map cells. */
     if ((mask & RAYCAST_BLOCK_SOLID) &&
         SubvoxelSceneRay(SubvoxelSceneCurrent(), pose.position, worldDirection,
-                         terrain ? hit.geometry.distance : maxDistance, &result.fine)) {
+                         terrain && !parked ? hit.geometry.distance : maxDistance, &result.fine)) {
         result.hit = true;
         result.distance = (float)result.fine.distance;
         SurfaceVector point = SurfaceVectorAdd(pose.position,
@@ -90,6 +95,16 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
         result.nx = result.fine.normal.x;
         result.ny = result.fine.normal.y;
         result.nz = result.fine.normal.z;
+        return result;
+    }
+    if (parked) {
+        ActorBody ship;
+        if (!WorldHullToActor(WorldLandedHull(),&ship)) return result;
+        result.hit=result.landedHull=true;
+        result.distance=(float)hullDistance;
+        result.x=(int)floor((double)ship.position.x+ship.surfaceRemainder.x);
+        result.y=(int)floor((double)ship.position.y+ship.surfaceRemainder.y);
+        result.z=(int)floor((double)ship.position.z+ship.surfaceRemainder.z);
         return result;
     }
     if (!terrain) return result;

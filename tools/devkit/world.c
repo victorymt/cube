@@ -1,4 +1,4 @@
-/* Read-only adapters for the engine's cube geometry and V31 codecs. */
+/* Read-only adapters for the engine's cube geometry and V32 codecs. */
 #include "world/cube_address_save.h"
 #include "world/save_format.h"
 #include "world/surface_cube.h"
@@ -50,9 +50,9 @@ static int inspect(void)
         data[0] > TERRAIN_GENERATION_CURRENT || data[1] > WORLD_DIMENSION_NETHER ||
         data[3] > TERRAIN_FLAT || fread(local, sizeof(local), 1, stdin) != 1 ||
         fread(&present, 1, 1, stdin) != 1 || present > 1 || (local[8] != 0 && local[8] != 1))
-        return error("invalid V31 core or player data");
+        return error("invalid V32 core or player data");
     for (int i = 0; i < 8; i++) if (!isfinite(local[i])) return error("invalid player data");
-    printf("format=V31\nhome=%s/v%u\nplanets=%s/v%u\n", SurfaceTopologyName(policy.home),
+    printf("format=V32\nhome=%s/v%u\nplanets=%s/v%u\n", SurfaceTopologyName(policy.home),
            policy.home.version, SurfaceTopologyName(policy.planets), policy.planets.version);
     printf("generation=%u\ndimension=%u\nseed=%u\nterrain=%u\n", data[0], data[1], data[2], data[3]);
     printf("player.position=%.9g,%.9g,%.9g\nplayer.velocity=%.9g,%.9g,%.9g\n"

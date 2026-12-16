@@ -1,4 +1,5 @@
 #include "gameplay/ship_visual_internal.h"
+#include "gameplay/ship_docking.h"
 
 #include "core/game_effects.h"
 #include "gameplay/ship_exhaust.h"
@@ -440,6 +441,17 @@ void ShipCleanup(void)
     if (shipModel.meshCount > 0) UnloadModel(shipModel);
     shipModel = (Model){ 0 };
     ShipResetVisualEffects();
+}
+
+void ShipDrawDocked(Vector3 eye)
+{
+    const LandedHull *hull=WorldLandedHull();
+    Vector3 relative;
+    if (!hull || !shipModel.meshCount || !WorldHullInView(hull,eye,&relative) ||
+        Vector3LengthSqr(relative)>1024*1024) return;
+    shipModel.transform=MatrixRotateY(hull->yaw);
+    relative.y+=.62f;
+    DrawModel(shipModel,Vector3Add(eye,relative),1.0f,WHITE);
 }
 
 void ShipDraw(const ActorBody *player)

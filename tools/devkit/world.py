@@ -62,4 +62,4 @@ def run(args):
             changes = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
             for key in changes:
                 print(f'{key}: {a.get(key, "∅")} -> {b.get(key, "∅")}')
-            print(f'{len(changes)} changed fields (V31 prefix + unparsed tail digest)')
+            print(f'{len(changes)} changed fields (V32 prefix + unparsed tail digest)')

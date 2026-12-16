@@ -57,7 +57,7 @@ In Flat mode, press `I` and enter or paste a local image path. `Tab` switches be
 
 ### Spaceflight
 
-Place a spaceship and right-click to board. Climb to the launch altitude shown by `F1` on Homeworld. When a landing prompt appears near a solid planet or Homeworld, press `E` to land. Fly out of the atmosphere to return to orbit.
+On Homeworld, press `0` to select your starter ship and aim at level ground. A green outline marks a spot with room to launch. Right-click to deploy, then right-click the hull to board. Brake within 1.5 m of a supported landing area and press `E` to step outside. Climb to the launch altitude shown by `F1` on Homeworld. When a landing prompt appears near a solid planet or Homeworld, press `E` to land. Fly out of the atmosphere to return to orbit.
 
 | Input | Action |
 | --- | --- |
@@ -81,7 +81,7 @@ On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it g
 | `voxelcraft_save.bak` | Previous world save kept during atomic replacement. |
 | `voxelcraft_settings.cfg` | Preferences stored separately from the world. |
 
-This development branch uses a Homeworld with a reference radius of 166.89 km. Saves require V31 with Homeworld topology `cube-grid/2`. Start a fresh world for earlier formats and for V31 saves with the 4096-cell faces. A rejected load leaves the live game and the file intact.
+This development branch uses a Homeworld with a reference radius of 166.89 km. Saves require V32 with Homeworld topology `cube-grid/2`. Start a fresh world for earlier formats and for V32 saves with the 4096-cell faces. A rejected load leaves the live game and the file intact.
 
 ## Features
 

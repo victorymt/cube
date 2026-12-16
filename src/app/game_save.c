@@ -796,7 +796,7 @@ static bool GameLoadApplyFile(FILE *file, void *opaque)
 
     const char *headerError = WorldSaveReadHeader(file, &data.topologyPolicy);
     if (headerError) return GameLoadFail(transaction, headerError);
-    const WorldSaveFormat format = WORLD_SAVE_FORMAT_V31;
+    const WorldSaveFormat format = WORLD_SAVE_FORMAT_V32;
     DrainChunkGen();
     UnloadAllSpaceChunks();
     if (!WorldInstallTopologyPolicy(data.topologyPolicy)) {

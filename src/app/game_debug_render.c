@@ -120,7 +120,9 @@ static void RenderPick(GameRuntime *game)
         };
         game->renderPickDistance = hit.distance;
         WorldCell pickedCell;
-        if (hit.fine.revision) {
+        if (hit.landedHull) {
+            game->renderPickBlock = BLOCK_SPACESHIP;
+        } else if (hit.fine.revision) {
             game->renderPickBlock = hit.fine.value.material;
         } else if (hit.hasAddress &&
             SurfaceContractCellRead(WorldCurrentSurfaceContract(),
@@ -135,7 +137,7 @@ static void RenderPick(GameRuntime *game)
         const Chunk *chunk = hit.hasAddress
             ? ChunkFloraStructureOwnerChunkAtCubeCell(
                   hit.address.at.surface, game->renderPickBlock, &owner)
-            : hit.fine.revision ? NULL : RenderFloraOwnerChunk(
+            : (hit.fine.revision || hit.landedHull) ? NULL : RenderFloraOwnerChunk(
                   hit.x, hit.y, hit.z, game->renderPickBlock, &owner);
         if (chunk && owner >= 0) {
             const FloraStructureInstance *structure =

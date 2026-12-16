@@ -778,6 +778,7 @@ Runtime values are sampled when an expression is evaluated:
 | `flora.near_nearest_primary` | string | Primary block of the nearest structure |
 | `flora.near_nearest_accent` | string | Accent block of the nearest structure |
 | `flora.near_nearest_wind_response` | number | Wind response of the nearest structure |
+| `ship.docked`, `ship.dock_distance` | bool, number | A parked hull on the active Homeworld and its distance in metres, or -1 when absent |
 | `ship.driving` | bool | Player is driving a ship |
 | `ship.mode` | string | Current ship drive mode |
 | `ship.speed`, `ship.target_speed` | number | Relative speed and forward cruise setting after the altitude limit, in m/s on spherical Homeworld |
@@ -1102,7 +1103,7 @@ physical blocks onto the edge to clear the rock. Use `fly on` over dry open
 space with at least one block of clearance underneath. The platform can
 intersect terrain. Repeating `on` replaces it. `render subvoxel off` deletes
 it. These actions discard the sample's edit history. The sample persists in
-V31 across chunk eviction and surface changes. A new world starts empty.
+V32 across chunk eviction and surface changes. A new world starts empty.
 
 The white outline follows the selected fine cell. `mouse right` removes one
 cell. `mouse left` cuts one block of height from the selected tree, or removes
@@ -1242,21 +1243,21 @@ observer. Use `fly on` before positioning in open air. A move can change which
 site is nearest. [The survey replay](visual/planet-survey.dsl) checks that
 loading a save restores the first site's identity and position.
 
-Only V31 world saves are supported. The `TOPOL002` header records independent
+Only V32 world saves are supported. The `TOPOL002` header records independent
 Homeworld and planetary topology descriptors. The core stores a canonical
 `SurfacePose` and a `CUBADDR2` block of complete `WorldBlockAddress + WorldCell`
-edits. V30 and older, missing/invalid topology metadata are rejected before
+edits. V31 and older, missing/invalid topology metadata are rejected before
 applying state. Cube topology is installed from the header during the load
-transaction, so a cube save is loadable in a fresh process. A V31 header that
+transaction, so a cube save is loadable in a fresh process. A V32 header that
 records legacy topology for Homeworld is rejected; planets may still record
 legacy topology. Failures report
 through `DEBUG_CONTROL load result=Load failed: ...`; this reply is not a
 successful load. Follow it with state assertions when testing rejection. Late
-payload errors restore the full V31 checkpoint. Neither failed path deletes the
+payload errors restore the full V32 checkpoint. Neither failed path deletes the
 file or resets caller clocks/input.
 `make test-surface-topology-e2e` runs these checks in a temporary directory.
 The topology fields are read-only. Neither travel command changes the
-installed policy. V31 rejects a legacy Homeworld. Default planets use legacy-map/1.
+installed policy. V32 rejects a legacy Homeworld. Default planets use legacy-map/1.
 
 `map`, `map layer liquids`, `view`, and `look` report their resulting state in
 their `DEBUG_CONTROL` reply; they do not currently expose dedicated typed
@@ -1887,11 +1888,11 @@ inventory while previously emitted lava can still cool. Inspect/vents/typed read
 do not discover or advance anything. Runtime discovery checks eligible dry
 planetary volcanic peaks every two active seconds; Homeworld is debug-only.
 
-The current world save V31 retains versioned `VOLCANO1`, `LAVA0003`, `ASH00002`
+The current world save V32 retains versioned `VOLCANO1`, `LAVA0003`, `ASH00002`
 and `INVFR001` payloads with explicit little-endian scalar encoding, event state,
 material markers, ash erosion credits, collection counters, six inventory
 remainders and fractional step remainder. Old subsystem decoders remain covered
-by unit fixtures, but V30 and older world files are not accepted by the game.
+by unit fixtures, but V31 and older world files are not accepted by the game.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -2055,12 +2056,17 @@ geology stop ${vent}
 ```text
 ship begin
 ship enter
+ship exit
 ship cruise METRES_PER_SECOND
 ship brake
 ship input FORWARD STRAFE VERTICAL FRAMES
 ship exhaust DEMAND
 ship dust
 ```
+
+Use `ui key 0` to select the starter ship in the last hotbar slot. During gameplay, `ui key 1` through `ui key 9` select the other nine slots in order. Aim at a clear spot and use `mouse right` to deploy, then aim at the hull and repeat to board. `target.block` reports `Spaceship`. See the [forest departure](visual/planet-deploy.dsl) and [polar lake](visual/planet-ice-port.dsl).
+
+`ship exit` tries the same landing as the E key. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
 

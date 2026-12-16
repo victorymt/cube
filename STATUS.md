@@ -6,9 +6,11 @@ Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.
 
 **Planetary scale.** The [release plan](todo/16-planetary-scale.md) tracks coverage, motion, terrain and flight. Surface coverage indexes only resident columns. The [motion regression](tests/test_player_collision.c) checks small steps near the longitude seam. Spherical saves use the same double-precision position as movement, including the part below the resolution of the local float.
 
-Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km. V31 saves from the previous grid require a fresh world. The [terrain test](tests/test_terrain_cube.c) checks a lake at 2,244 m, a walkable ridge at 2,391 m, a 4,512 m summit in the same range and an 8,251 m snow peak on another divide. The [current replay](docs/visual/planet-relief.dsl) starts on foot in the forest, then visits the alpine shore and three orbital altitudes. The [Snowpeak Lake images](docs/visual/snowpeak-lake-comparison.jpg) and [ten-view replay](tests/test_snowpeak_lake_e2e.py) document the earlier grid. Their locations need fresh captures for the new terrain.
+Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km. Saves through V31 require a fresh world. The [terrain test](tests/test_terrain_cube.c) checks a lake at 2,244 m, a walkable ridge at 2,391 m, a 4,512 m summit in the same range and an 8,251 m snow peak on another divide. The [current replay](docs/visual/planet-relief.dsl) starts on foot in the forest, then visits the alpine shore and three orbital altitudes. The [Snowpeak Lake images](docs/visual/snowpeak-lake-comparison.jpg) and [ten-view replay](tests/test_snowpeak_lake_e2e.py) document the earlier grid. Their locations need fresh captures for the new terrain.
 
 The [atmosphere replay](docs/visual/planet-air.dsl) covers dawn to midnight over the ring and a changing terminator at 180 km. The [image test](tests/test_planet_air_e2e.py) checks the ring opening, limb colour, emptiness of space and which side of the planet receives daylight.
+
+The [forest departure](docs/visual/planet-deploy.dsl) starts on foot with a ship in the inventory. The [hangar replay](docs/visual/planet-docking.dsl) covers disembarkation, saving, reboarding and loading in the air. V32 stores the vehicle on Homeworld even when the player travels to another body.
 
 The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. Unresolved terrain stops flight until the corresponding sections are available.
 
@@ -44,7 +46,7 @@ The [arrival replay](docs/visual/planet-horizon-entry.dsl) checks that distant t
 
 **Natural wood.** All six Homeworld tree species now have flared roots, tapered trunks and branches on an eighth-block grid. The [earlier Pine Bay comparison](docs/visual/pine-bay-tree.jpg) predates whole-crown removal. The [flight replay](tests/test_home_tree_wood_e2e.py) checks selection, movement, inventory, undo, redo and the saved cut. Nearby natural leaves have stepped silhouettes on the same grid and retain block-level edits. Medium and distant crowns share a layered outline. A trunk cut now clears the upper trunk, limbs and foliage owned by that tree in one undo step. Branch cuts remove a single log.
 
-**Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. The [interaction replay](tests/test_subvoxel_interaction_e2e.py) targets glass through the window, removes the sill, walks through, carves a brick and cuts an oak. V31 saves the Homeworld gallery and removals.
+**Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. The [interaction replay](tests/test_subvoxel_interaction_e2e.py) targets glass through the window, removes the sill, walks through, carves a brick and cuts an oak. V32 saves the Homeworld gallery and removals.
 
 **Six-face Homeworld horizon.** The [comparison](docs/visual/pine-bay-lod-far.jpg) pairs the previous view on the left with fixed terrain tiles on the right. The [remote terrain replay](tests/test_far_lod_e2e.py) checks independent range and detail, a distant edited bridge across save and load, a three-face corner and disposable cache recovery. The default range is now 2,048 chunks before the geometric horizon extension. Workers sample and mesh the remote tiles. The render thread publishes up to 96 replacements per frame with a 2 ms soft budget. `render.coverage.far_pending` tracks outstanding tiles. Distant samples preserve the first 32 layers of small caves and a separate deep interval for karst arches and chambers. The distant pass skips submerged aquifer water to avoid bright patches on the ocean. Trees use generated roots with simplified crowns on tiles up to 64 blocks wide.
 
@@ -88,7 +90,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 The [developer CLI](docs/development.md#developer-cli) checked all 89 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
-The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V31 edit comparisons.
+The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.
 
 The CLI suite checked cleanup protections in temporary directories and parsed all seven editor snippet defaults. Node exercised generated completions and hover text against a VS Code API stub.
 
@@ -100,7 +102,7 @@ The [fixed frame delay](docs/debug-dsl.md#source-layout-and-statements) preserve
 
 ## Activation target
 
-Homeworld uses `cube-grid/2` for new worlds, debug travel and V31 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V31 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
+Homeworld uses `cube-grid/2` for new worlds, debug travel and V32 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V32 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
 
 ## Verified
 

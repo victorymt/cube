@@ -36,7 +36,7 @@ if __name__ == '__main__':
     assert 'mouse left subvoxel removed=738 owner=2' in log
     assert 'subvoxel carve ok removed=512' in log
     save = root / 'save' / 'voxelcraft_save.txt'
-    assert save.read_bytes().startswith(b'VOXELCRAFT_SAVE_V31')
+    assert save.read_bytes().startswith(b'VOXELCRAFT_SAVE_V32')
     (root / 'load').mkdir()
     shutil.copy(save, root / 'load')
     run(root / 'load', 'reload')

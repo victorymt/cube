@@ -1,4 +1,5 @@
 #include "gameplay/ship.h"
+#include "gameplay/ship_docking.h"
 
 #include "core/game_notice.h"
 #include "gameplay/ship_ground_effects.h"
@@ -311,6 +312,7 @@ void ShipForgetParkedAt(int x, int y, int z)
 
 bool ShipLocatorTargetAt(Vector3 observer, ShipLocatorTarget *out)
 {
+    if (ShipDockedTarget(observer,out)) return true;
     if (!ShipLocatorResolve(ShipLocatorContextAt(observer.y), observer, out)) {
         return false;
     }
@@ -789,6 +791,7 @@ static void ShipBeginFlight(ActorBody *player)
 {
     player->velocity = Vector3Zero();
     player->floating = true;
+    player->onGround = false;
     shipRuntime.driving = true;
     shipRuntime.travelled = 0;
     shipRuntime.waits = shipRuntime.contacts = 0;
@@ -801,9 +804,18 @@ static void ShipBeginFlight(ActorBody *player)
 bool ShipTryEnter(int x, int y, int z, ActorBody *player)
 {
     ParkedShip ship;
-    if (shipRuntime.driving || !player || !ShipResolveParkedAt(x, y, z, &ship)) return false;
+    if (shipRuntime.driving || !player) return false;
+    ShipLocatorTarget dock;
+    if (ShipDockedTarget(player->position,&dock) &&
+        dock.blockX==x && dock.blockY==y && dock.blockZ==z) {
+        if (!ShipTakeDocked(player)) return false;
+        ShipBeginFlight(player);
+        return true;
+    }
+    if (!ShipResolveParkedAt(x, y, z, &ship)) return false;
     if (!ShipRemoveParkedAt(x, y, z, false)) return false;
 
+    player->surfaceRemainder = Vector3Zero();
     if (ship.legacy) {
         player->position = (Vector3){
             (float)ship.coreX + 0.5f, (float)ship.coreY + 0.5f,
@@ -822,7 +834,7 @@ bool ShipTryEnter(int x, int y, int z, ActorBody *player)
 
 bool ShipBeginDebugFlight(ActorBody *player)
 {
-    if (shipRuntime.driving || !player) return false;
+    if (shipRuntime.driving || !player || WorldLandedHull()) return false;
     ShipBeginFlight(player);
     return true;
 }
@@ -970,6 +982,7 @@ float ShipDriveTunnelIntensity(void)
 
 void ShipReset(void)
 {
+    WorldInstallLandedHull(NULL);
     ShipRuntimeReset();
     ShipResetVisualEffects();
 }
@@ -1000,27 +1013,6 @@ bool ShipRefuel(void)
 {
     shipRuntime.fuel = SHIP_MAX_FUEL;
     GameNoticePost("Ship fuel restored to maximum.");
-    return true;
-}
-
-bool ShipSaveState(FILE *file)
-{
-    if (!file || !isfinite(shipRuntime.fuel) || shipRuntime.fuel < 0.0f ||
-        shipRuntime.fuel > SHIP_MAX_FUEL) {
-        return false;
-    }
-    return fwrite(&shipRuntime.fuel, sizeof(shipRuntime.fuel), 1, file) == 1;
-}
-
-bool ShipLoadState(FILE *file)
-{
-    float loadedFuel = 0.0f;
-    if (!file || fread(&loadedFuel, sizeof(loadedFuel), 1, file) != 1 ||
-        !isfinite(loadedFuel) || loadedFuel < 0.0f || loadedFuel > SHIP_MAX_FUEL) {
-        return false;
-    }
-    ShipReset();
-    shipRuntime.fuel = loadedFuel;
     return true;
 }
 
@@ -1696,18 +1688,19 @@ static bool ShipPlaceAfterExit(ActorBody *player)
     int sx = 0;
     int sy = 0;
     int sz = 0;
+    if (!player) return false;
     ShipDirection direction = ShipDirectionFromYaw(player->yaw);
-    if (!FindShipPlacement(&sx, &sy, &sz, direction, player) ||
+    if (WorldFlightActive()) {
+        if (!ShipDockSurface(player)) return false;
+    } else if (!FindShipPlacement(&sx, &sy, &sz, direction, player) ||
         !ShipPlaceParked(sx, sy, sz, direction, false)) {
         GameNoticePost("Cannot exit: spaceship needs a clear 4x4 area.");
         return false;
     }
     shipRuntime.driving = false;
-    shipRuntime.driveMode = SHIP_DRIVE_MANEUVER;
-    shipRuntime.cruiseSetSpeed = 0.0f;
+    ShipChangeFlightFrame();
     player->floating = WorldIsSpaceActive();
-    player->onGround = false;
-    shipRuntime.gravityPrimary = (SpaceGravitySample){ 0 };
+    if (!WorldFlightActive()) player->onGround = false;
     ClearNavigationTarget();
     ShipResetVisualEffects();
     return true;

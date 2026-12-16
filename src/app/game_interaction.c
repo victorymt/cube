@@ -13,6 +13,7 @@
 #include "world/fluid.h"
 #include "app/game_runtime.h"
 #include "gameplay/interaction.h"
+#include "gameplay/ship_docking.h"
 #include "gameplay/player_actor.h"
 #include "gameplay/player_motion.h"
 #include "gameplay/player_state.h"
@@ -146,9 +147,9 @@ static int GameUpdateInteractionTargets(GameRuntime *game, bool inputBlocked,
         }
     }
     context->hitParkedShip =
-        context->hit.hit && !context->hit.fine.revision &&
+        context->hit.landedHull || (context->hit.hit && !context->hit.fine.revision &&
         ShipResolveParkedAt(context->hit.x, context->hit.y,
-                            context->hit.z, &context->hitShip);
+                            context->hit.z, &context->hitShip));
     return effectiveRenderDistance;
 }
 
@@ -168,6 +169,7 @@ static bool GameCollectBlockAt(int x, int y, int z, BlockType type, bool *overla
 static BlockType GameHitBlockType(const HitResult *hit)
 {
     if (!hit || !hit->hit) return BLOCK_AIR;
+    if (hit->landedHull) return BLOCK_SPACESHIP;
     if (hit->fine.revision) return hit->fine.value.material;
     if (hit->hasAddress) {
         WorldCell cell;
@@ -288,6 +290,13 @@ static void GameHandleLeftInteraction(
         EntityKill(context->entityHit, ENTITY_DEATH_PLAYER,
                    harvestDaylight);
     } else if (!inputBlocked && context->hitParkedShip && leftPressed) {
+        if (context->hit.landedHull) {
+            if (InventoryCount(BLOCK_SPACESHIP)<INVENTORY_MAX_PER_BLOCK && ShipStowDocked()) {
+                InventoryAdd(BLOCK_SPACESHIP,1);
+                AudioPlayPick();
+            }
+            return;
+        }
         if (InventoryAdd(BLOCK_SPACESHIP, 1) > 0) {
             Vector3 center = {
                 (float)context->hitShip.coreX +
@@ -387,6 +396,7 @@ static void GamePreparePlacement(GameRuntime *game, bool inputBlocked,
     context->hasPlaceAddress = false;
     context->canPlace = false;
     context->placementDirection = ShipDirectionFromYaw(game->player.yaw);
+    if (context->hit.landedHull) return;
     if (!inputBlocked && context->hit.hit && (!context->hit.fine.revision || context->hit.hasAddress)) {
         if (context->hit.hasAddress) {
             WorldBlockAddress place;
@@ -415,11 +425,15 @@ static void GamePreparePlacement(GameRuntime *game, bool inputBlocked,
         }
         if (game->hotbar[game->selectedIndex] == BLOCK_SPACESHIP) {
             ActorBody ship = PlayerActorBody(&game->player);
-            context->canPlace =
-                InventoryCount(BLOCK_SPACESHIP) > 0 &&
-                ShipCanPlaceParked(
-                    context->placeX, context->placeY, context->placeZ,
-                    context->placementDirection, &ship);
+            if (InventoryCount(BLOCK_SPACESHIP)<=0) return;
+            if (WorldFlightActive()) {
+                context->showHull=context->hasPlaceAddress && !WorldLandedHull() && !ShipIsDriving();
+                context->canPlace=context->showHull &&
+                    ShipDeploySurface(context->placeAddress.at.surface,&ship,false,&context->hullPreview);
+            } else {
+                context->canPlace=ShipCanPlaceParked(context->placeX,context->placeY,context->placeZ,
+                                                      context->placementDirection,&ship);
+            }
         } else {
             BlockType selectedType = game->hotbar[game->selectedIndex];
             BlockType targetType = context->hasPlaceAddress
@@ -515,11 +529,15 @@ static bool GamePlaceSelectedBlock(GameRuntime *game,
     BlockType placedType = game->hotbar[game->selectedIndex];
     if (placedType == BLOCK_SPACESHIP) {
         if (InventoryConsume(placedType, 1)) {
-            if (!ShipPlaceParked(
-                    context->placeX, context->placeY, context->placeZ,
-                    context->placementDirection, true)) {
+            ActorBody owner = PlayerActorBody(&game->player);
+            bool placed = WorldFlightActive() ?
+                context->hasPlaceAddress &&
+                    ShipDeploySurface(context->placeAddress.at.surface,&owner,true,NULL) :
+                ShipPlaceParked(context->placeX, context->placeY, context->placeZ,
+                                context->placementDirection, true);
+            if (!placed) {
                 InventoryAdd(placedType, 1);
-                GameNoticePost("Spaceship needs a clear 4x4 area.");
+                GameNoticePost("Find level ground with space for the whole ship.");
             } else {
                 ParticlesEmitBurst(
                     (Vector3){ context->placeX + 1.0f,
@@ -602,7 +620,9 @@ static void GameHandleRightInteraction(
     BlockType targetType = GameHitBlockType(&context->hit);
     if (targetType == BLOCK_ALBUM) {
         GameOpenAlbumFromWorld(game);
-    } else if (GameTryEnterShip(game, &context->hit)) {
+    } else if (context->hitParkedShip) {
+        if (!GameTryEnterShip(game,&context->hit))
+            GameNoticePost("Check the hull for obstructions.");
     } else if (targetType == BLOCK_NETHER_PORTAL) {
         GameUseNetherPortal(game);
     } else if (targetType == BLOCK_DOOR || targetType == BLOCK_DOOR_OPEN) {
@@ -641,7 +661,7 @@ static void GameHandleRightInteraction(
         }
     } else if (game->hotbar[game->selectedIndex] == BLOCK_SPACESHIP &&
                InventoryCount(BLOCK_SPACESHIP) > 0) {
-        GameNoticePost("Spaceship needs a clear 4x4 area.");
+        GameNoticePost("Find level ground with space for the whole ship.");
     }
 }
 

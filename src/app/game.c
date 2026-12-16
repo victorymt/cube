@@ -69,6 +69,7 @@
 #include "world/world_environment.h"
 #include "world/world_surface_snapshot.h"
 #include "gameplay/ship.h"
+#include "gameplay/ship_docking.h"
 #include "world/nether.h"
 #include "ecology/entity.h"
 #include "presentation/entity_renderer.h"
@@ -784,6 +785,8 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     if (ShipIsDriving() && game->thirdPerson) {
         ActorBody ship = PlayerActorBody(&game->player);
         ShipDraw(&ship);
+    } else if (!ShipIsDriving()) {
+        ShipDrawDocked(game->camera.position);
     }
     if (!frame->underwater) {
         DrawHomePlanet(&game->camera, frame->spaceFade);
@@ -1204,6 +1207,8 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
         .localWorldActive = localWorldActive,
         .hitParkedShip = interaction.hitParkedShip,
         .haveAimBody = interaction.haveAimBody,
+        .showHull = interaction.showHull,
+        .hullPreview = interaction.hullPreview,
         .canPlace = interaction.canPlace
     };
     frame.debugSimulationMainCpuMs = debugSimulationMainCpuMs;

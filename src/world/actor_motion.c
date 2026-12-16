@@ -1,4 +1,5 @@
 #include "world/actor_motion.h"
+#include "world/landed_hull.h"
 #include "world/subvoxel_scene.h"
 #include "world/home_tree_query.h"
 #include "world/monument_shape.h"
@@ -258,6 +259,11 @@ bool WorldActorFineSweep(const ActorCollider *collider, const SurfacePose *feet,
     if (MonumentSweep(atlas, feet, half, delta, &relic) && (!hit || relic < *fraction)) {
         *fraction = relic;
         hit = true;
+    }
+    double parked;
+    if (WorldHullSweep(feet,half,delta,&parked) && (!hit || parked<*fraction)) {
+        *fraction=parked;
+        hit=true;
     }
     double tree;
     if (HomeTreeSweep(feet, half, delta, &tree) && (!hit || tree < *fraction)) {
