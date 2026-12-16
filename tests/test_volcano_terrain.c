@@ -84,24 +84,44 @@ static void TestCraterOutlet(void)
 
 static void TestNeighborhoodCoverage(void)
 {
-    /* Compare the optimized lookup with every center, including cube edges. */
+    VolcanoSearchBounds bounds;
+    assert(!VolcanoTerrainBounds(0, (Vector3){1e35f,0,0}, .01f, &bounds));
+    assert(!VolcanoTerrainBounds(0, (Vector3){1,0,0}, -1, &bounds));
+    /* Compare the optimized lookup with all vents in an independently
+       selected broad patch. Also compare corners with every vent. */
     for (int i = 0; i < 500; i++) {
         Vector3 p = Vector3Normalize((Vector3){sinf(i*2.17f), cosf(i*.73f), sinf(i*1.19f+.1f)});
         if (i < 6) p = Vector3Normalize((Vector3){1, i%2 ? -1 : 1, (i/2-1)*1.0f});
         float brute = 0;
-        for (SurfaceFace face=0; face<SURFACE_FACE_COUNT; face++)
-            for (int v=320; v<4096; v+=512) for (int u=320; u<4096; u+=512) {
+        SurfaceAddress nearest = SurfaceAddressFromDirection(0, p, 0);
+        for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT; face++) {
+            bool exhaustive = i < 6 || SURFACE_FACE_BLOCKS <= 4096;
+            if (!exhaustive && face != nearest.face) {
+                // Query the adjacent face as well when the patch touches an edge.
+                if (nearest.u > 800 && nearest.v > 800 &&
+                    nearest.u < SURFACE_FACE_BLOCKS-800 && nearest.v < SURFACE_FACE_BLOCKS-800) continue;
+                exhaustive = true;
+            }
+            int u0 = exhaustive ? 0 : (nearest.u / 512 - 2) * 512;
+            int v0 = exhaustive ? 0 : (nearest.v / 512 - 2) * 512;
+            int size = exhaustive ? SURFACE_FACE_BLOCKS : 5 * 512;
+            for (int v=v0+320; v<v0+size; v+=512) for (int u=u0+320; u<u0+size; u+=512) {
                 VolcanoTerrainDefinition d;
                 if (VolcanoTerrainDefine(88, 1, (SurfaceAddress){0,face,u,v,0}, &d))
-                    brute = fmaxf(brute, VolcanoTerrainShape(&d,p).height);
+                    brute = fmaxf(brute, VolcanoTerrainShape(&d,Vector3Normalize(p)).height);
             }
-        assert(fabsf(VolcanoTerrainAt(88,1,p).height-brute) < .001f);
+        }
+        float actual = VolcanoTerrainAt(88,1,p).height;
+        if (fabsf(actual-brute) >= .001f)
+            fprintf(stderr, "chord lookup %d %d %d %d actual=%g expected=%g\n", i,
+                    nearest.face, nearest.u, nearest.v, actual, brute);
+        assert(fabsf(actual-brute) < .001f);
     }
     /* Unit-sphere queries share their support across longitude wrap/poles. */
     for (int i=0; i<400; i++) {
         float latitude = -1.57f + i * 3.14f / 399;
-        Vector3 left = { -cosf(latitude), sinf(latitude), .0000001f };
-        Vector3 right = { -cosf(latitude), sinf(latitude), -.0000001f };
+        Vector3 left = { -cosf(latitude), sinf(latitude), 1e-6f / SURFACE_RADIUS_BLOCKS };
+        Vector3 right = { -cosf(latitude), sinf(latitude), -1e-6f / SURFACE_RADIUS_BLOCKS };
         assert(fabsf(VolcanoTerrainAt(88,1,left).height - VolcanoTerrainAt(88,1,right).height) < .02f);
     }
 }

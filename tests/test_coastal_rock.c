@@ -10,7 +10,7 @@
 
 static void TestCandidates(void)
 {
-    Chunk chunk = {.cubeGrid=true, .cubeKey={0,2,128,128}};
+    Chunk chunk = {.cubeGrid=true, .cubeKey={0,2,SURFACE_FACE_CHUNKS/2,SURFACE_FACE_CHUNKS/2}};
     int selected = 0;
     uint32_t hash, again;
     for (unsigned seed = 1; seed <= 100; ++seed) {
@@ -31,7 +31,7 @@ static void TestCandidates(void)
 
 static void TestShelf(int du, int dv)
 {
-    Chunk chunk = {.cubeGrid=true, .cubeKey={0,2,125,128}};
+    Chunk chunk = {.cubeGrid=true, .cubeKey={0,2,SURFACE_FACE_CHUNKS/2-3,SURFACE_FACE_CHUNKS/2}};
     unsigned char water[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE] = {0};
     ChunkSection s = {.sectionY=HOME_SEA_LEVEL/SURFACE_SECTION_HEIGHT,
                       .waterVolumes=&water[0][0][0]};
@@ -42,7 +42,7 @@ static void TestShelf(int du, int dv)
     assert(!CoastalRockFind(&chunk, &s, 123, &site));
     water[8+4*du][0][8+4*dv] = 255;
     assert(CoastalRockFind(&chunk, &s, 123, &site));
-    assert(site.base.face == 2 && site.base.u == 2008 && site.base.v == 2056);
+    assert(site.base.face == 2 && site.base.u == SURFACE_FACE_BLOCKS/2-40 && site.base.v == SURFACE_FACE_BLOCKS/2+8);
     assert(site.base.radial == HOME_SEA_LEVEL+3 && site.alongU == (du != 0));
     s.blocks[8+2*du][4][8+2*dv] = BLOCK_STONE;
     assert(!CoastalRockFind(&chunk, &s, 123, &site));

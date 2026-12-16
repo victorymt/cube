@@ -18,7 +18,7 @@ allowlist=tests/surface_contract_boundary_allowlist.txt
 
 tokens='SurfaceTopologyKind
 SURFACE_TOPOLOGY_LEGACY_MAP
-SURFACE_TOPOLOGY_CUBE_V1
+SURFACE_TOPOLOGY_CUBE_V2
 SURFACE_TOPOLOGY_MAP_V1
 SURFACE_TOPOLOGY_CUBE_GRID
 SurfaceCubeChunkKey

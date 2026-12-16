@@ -437,20 +437,20 @@ static SurfaceMapCell CheckHydrologySample(SurfaceAddress bound)
 
 static void TestCubeHydrologySamples(void)
 {
-    SurfaceAddress seam = SurfaceAddressFromMapCoordinates(0, 1827.5f, 1666.5f, 0);
-    SurfaceAddress center = SurfaceAddressFromMapCoordinates(0, 1856, 1728, 0);
+    SurfaceAddress seam = SurfaceAddressFromMapCoordinates(0, SURFACE_FACE_BLOCKS/2 - 1, 1, 0);
+    SurfaceAddress center = SurfaceAddressFromMapCoordinates(0, SURFACE_FACE_BLOCKS/2 + 64, 64, 0);
     assert(seam.face != center.face);
     assert(HydrologyRuntimeGlobalReset(NULL));
     assert(HydrologyRuntimeGlobalBindAddress(seam));
     CheckHydrologySample(seam);
     uint64_t generation = HydrologyRuntimeGlobalGeneration();
-    assert(HydrologyRuntimeGlobalBind(0, 1856, 1728));
+    assert(HydrologyRuntimeGlobalBind(0, SURFACE_FACE_BLOCKS/2 + 64, 64));
     assert(HydrologyRuntimeGlobalGeneration() != generation);
     CheckHydrologySample(center);
     HydrologyRuntimeFeedback feedback;
     assert(!HydrologyRuntimeGlobalFeedbackAtAddress(seam, &feedback));
     generation = HydrologyRuntimeGlobalGeneration();
-    assert(HydrologyRuntimeGlobalBind(0, 1856, 1728));
+    assert(HydrologyRuntimeGlobalBind(0, SURFACE_FACE_BLOCKS/2 + 64, 64));
     assert(HydrologyRuntimeGlobalGeneration() == generation);
     assert(HydrologyRuntimeGlobalBindAddress(seam));
     assert(HydrologyRuntimeGlobalGeneration() != generation);
@@ -461,7 +461,7 @@ static void TestCubeHydrologySamples(void)
 
     /* At the tip of this face the old post-load scan chose a different
        cell near the very end of a 128x128 search. */
-    SurfaceAddress tip = SurfaceAddressFromMapCoordinates(0, 127, 2047, 0);
+    SurfaceAddress tip = SurfaceAddressFromMapCoordinates(0, 127, SURFACE_FACE_BLOCKS/2 - 1, 0);
     assert(HydrologyRuntimeGlobalBindAddress(tip));
     SurfaceMapCell before = CheckHydrologySample(tip);
     FILE *save = tmpfile();
@@ -652,7 +652,7 @@ static void TestCubeContract(void)
 {
     ResetWorldMemory();
     WorldSurfaceTopologyPolicy policy = {
-        { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
+        SURFACE_TOPOLOGY_CUBE_V2, SURFACE_TOPOLOGY_MAP_V1
     };
     assert(WorldInstallTopologyPolicy(policy));
     WorldSurfaceSnapshot snapshot = Snapshot(
@@ -693,7 +693,7 @@ static void TestCubeContract(void)
     InstallCubeFixtureChunks(&layout);
     assert(SurfaceContractCellIsKnown(contract, address));
 
-    SurfaceAddress edge = {0, SURFACE_FACE_POS_Y, 4095, 17, 0};
+    SurfaceAddress edge = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS-1, 17, 0};
     SurfaceContractFixture fixture = {
         .contract = contract,
         .primary = address,
@@ -756,7 +756,7 @@ static void TestMixedPolicyAndTransaction(void)
 {
     ResetWorldMemory();
     WorldSurfaceTopologyPolicy mixed = {
-        { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
+        SURFACE_TOPOLOGY_CUBE_V2, SURFACE_TOPOLOGY_MAP_V1
     };
     assert(WorldInstallTopologyPolicy(mixed));
     WorldSurfaceSnapshot home = Snapshot(

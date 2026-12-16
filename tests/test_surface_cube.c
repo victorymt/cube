@@ -39,6 +39,10 @@ static void TestEdges(void)
                 SurfaceCubeEdge returnEdge;
                 assert(SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)edge, &next, &returnEdge));
                 assert(next.face != cell.face);
+                SurfaceAddress projected = SurfaceAddressOffset(cell,
+                    (edge == SURFACE_CUBE_U_PLUS) - (edge == SURFACE_CUBE_U_MINUS),
+                    (edge == SURFACE_CUBE_V_PLUS) - (edge == SURFACE_CUBE_V_MINUS), 0);
+                assert(SurfaceAddressEqual(projected, next));
                 assert(next.bodyId == cell.bodyId && next.radial == cell.radial);
                 assert(SurfaceCubeCellNeighbor(next, returnEdge, &back, NULL));
                 assert(SurfaceAddressEqual(back, cell));
@@ -61,13 +65,13 @@ static void TestEdges(void)
 static void TestMetric(void)
 {
     // Regression: the legacy 16-map-block width near the captured pole is < .02.
-    Vector3 legacyA = SurfaceFrameAtMapCoordinates(37u, 0, 4094.5f, 0).origin;
-    Vector3 legacyB = SurfaceFrameAtMapCoordinates(37u, 16, 4094.5f, 0).origin;
+    Vector3 legacyA = SurfaceFrameAtMapCoordinates(37u, 0, SURFACE_FACE_BLOCKS - 1.5f, 0).origin;
+    Vector3 legacyB = SurfaceFrameAtMapCoordinates(37u, 16, SURFACE_FACE_BLOCKS - 1.5f, 0).origin;
     assert(Vector3Distance(legacyA, legacyB) < .02f);
     float minWidth = INFINITY, maxWidth = 0;
     for (int face = 0; face < SURFACE_FACE_COUNT; face++) {
-        for (int v = 0; v <= SURFACE_FACE_BLOCKS; v += 16) {
-            for (int u = 0; u < SURFACE_FACE_BLOCKS; u += 16) {
+        for (int v = 0; v <= SURFACE_FACE_BLOCKS; v += SURFACE_FACE_BLOCKS/256) {
+            for (int u = 0; u < SURFACE_FACE_BLOCKS; u += SURFACE_FACE_BLOCKS/256) {
                 Vector3 a, b;
                 assert(SurfaceCubeVertex((SurfaceFace)face, (float)u, (float)v, 0, &a));
                 assert(SurfaceCubeVertex((SurfaceFace)face, (float)u + 16, (float)v, 0, &b));
@@ -77,9 +81,9 @@ static void TestMetric(void)
                 assert(width > 9.0f && width < 21.0f);
             }
         }
-        SurfaceAddress cell = {37u, (SurfaceFace)face, 2048, 2048, 0};
+        SurfaceAddress cell = {37u, (SurfaceFace)face, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 0};
         Vector3 center;
-        assert(SurfaceCubeVertex(cell.face, 2048.5f, 2048.5f, 0, &center));
+        assert(SurfaceCubeVertex(cell.face, cell.u+.5f, cell.v+.5f, 0, &center));
         assert(Vector3Distance(Vector3Normalize(center), SurfaceAddressDirection(cell)) < .000001f);
     }
     printf("cube 16-cell edge width: %.3f..%.3f blocks (including poles)\n", minWidth, maxWidth);
@@ -89,7 +93,7 @@ static void TestNeighborhoods(void)
 {
     SurfaceCubeCandidate candidates[SURFACE_CUBE_NEIGHBORHOOD_CAPACITY];
     SurfaceCubeCandidate replay[SURFACE_CUBE_NEIGHBORHOOD_CAPACITY];
-    const int centers[] = {0, 128, 255};
+    const int centers[] = {0, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS-1};
     for (int face = 0; face < SURFACE_FACE_COUNT; face++) {
         for (int u = 0; u < 3; u++) for (int v = 0; v < 3; v++) {
             SurfaceCubeChunkKey center = {37u, (SurfaceFace)face, centers[u], centers[v]};
@@ -126,7 +130,7 @@ static void TestNeighborhoods(void)
     // At each pole, a small neighborhood must cover BOTH tangent directions.
     for (int face = SURFACE_FACE_POS_Y; face <= SURFACE_FACE_NEG_Y; face++) {
         unsigned int count;
-        SurfaceCubeChunkKey center = {37u, (SurfaceFace)face, 128, 128};
+        SurfaceCubeChunkKey center = {37u, (SurfaceFace)face, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2};
         assert(SurfaceCubeNeighborhood(center, 3, candidates,
             SURFACE_CUBE_NEIGHBORHOOD_CAPACITY, &count));
         float minX = INFINITY, maxX = -INFINITY, minZ = INFINITY, maxZ = -INFINITY;
@@ -151,7 +155,7 @@ static void TestInvalidAndIdentity(void)
     other.bodyId++;
     assert(!SurfaceCubeChunkKeyEqual(key, other));
     assert(SurfaceCubeChunkKeyHash(key) != SurfaceCubeChunkKeyHash(other));
-    assert(SurfaceCubeChunkKeyHash(key) == 1677130179u);
+    assert(SurfaceCubeChunkKeyHash(key) == 2161607472u);
     other = key; other.face = SURFACE_FACE_NEG_Y;
     assert(!SurfaceCubeChunkKeyEqual(key, other));
     unsigned int count = 999;

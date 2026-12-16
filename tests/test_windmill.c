@@ -37,7 +37,7 @@ static void TestSite(void)
     ChunkSection ground = {.sectionY=5}, air = {.sectionY=6};
     ChunkSection *sections[] = {&ground, &air};
     Chunk chunk = {.cubeGrid=true, .sections=sections, .sectionCount=2,
-                   .cubeKey={0,0,128,128}};
+                   .cubeKey={0,0,SURFACE_FACE_CHUNKS/2,SURFACE_FACE_CHUNKS/2}};
     uint32_t h, again;
     int selected = 0;
     for (unsigned seed = 1; seed <= 100; seed++) {
@@ -56,7 +56,7 @@ static void TestSite(void)
     for (int x = 0; x < 16; x++) for (int z = 13; z < 16; z++)
         for (int y = 10; y < 16; y++) ground.blocks[x][y][z] = BLOCK_AIR;
     assert(HomeWindmillSite(&chunk, &site) == -1);
-    assert(site.radial == 96 && site.u == 2056 && site.v == 2056);
+    assert(site.radial == 96 && site.u == SURFACE_FACE_BLOCKS/2+8 && site.v == SURFACE_FACE_BLOCKS/2+8);
     air.blocks[12][6][11] = BLOCK_PINE_LOG;
     assert(!HomeWindmillSite(&chunk, &site));
     air.blocks[12][6][11] = BLOCK_AIR;

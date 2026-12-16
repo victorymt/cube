@@ -335,7 +335,7 @@ static void TestFrameRoundTrip(void)
     assert(fabsf(Vector3DotProduct(frame.north, frame.up)) < 0.0001f);
 
     const Vector3 local = { 13.25f, -2.5f, 8.75f };
-    Vector3 restored = SurfaceFramePlanetToLocal(
+    Vector3 restored = SurfaceFrameRelativePoint(
         &frame, SurfaceFrameLocalToPlanet(&frame, local));
     assert(Vector3Distance(local, restored) < 0.001f);
 
@@ -356,9 +356,8 @@ static Vector3 LocalPatchPoint(float offsetX, float localY, float offsetZ,
         0.0f, 0.0f, radialBase);
     SurfaceFrame point = SurfaceLocalFrameAtOffset(
         offsetX, offsetZ, radialBase);
-    Vector3 planet = Vector3Add(
-        point.origin, Vector3Scale(point.up, localY));
-    return SurfaceFramePlanetToLocal(&anchor, planet);
+    SurfaceVector planet = SurfaceFrameLocalToPlanet(&point, (Vector3){0, localY, 0});
+    return SurfaceFrameRelativePoint(&anchor, planet);
 }
 
 static void TestLocalSurfaceMetric(void)
@@ -374,8 +373,8 @@ static void TestLocalSurfaceMetric(void)
     assert(fabsf(Vector3DotProduct(east.north, east.up)) < 0.0001f);
     assert(Near(origin.origin.y, 0.0f, 0.0001f));
 
-    Vector2 polarReference = { -70.0f, -3993.0f };
-    Vector3 localReference = { -70.0f, 0.0f, -3993.0f };
+    Vector2 polarReference = { -70.0f, -3993.0f * (SURFACE_FACE_BLOCKS / 4096) };
+    Vector3 localReference = { -70.0f, 0.0f, -3993.0f * (SURFACE_FACE_BLOCKS / 4096) };
     Matrix leftTransform = SurfacePatchTransformAtMap(
         1u, polarReference, localReference,
         (Vector2){ polarReference.x - 160.0f, polarReference.y }, 0);
@@ -463,8 +462,8 @@ static void TestContinuousPatchAcrossAliases(void)
 static void TestMapCoordinatesFromDirection(void)
 {
     double worst = 0.0;
-    for (int z = -4096; z <= 4096; z += 256) {
-        for (int x = -8192; x <= 8192; x += 1024) {
+    for (int z = -SURFACE_FACE_BLOCKS; z <= SURFACE_FACE_BLOCKS; z += SURFACE_FACE_BLOCKS/16) {
+        for (int x = -SURFACE_EQUATOR_BLOCKS/2; x <= SURFACE_EQUATOR_BLOCKS/2; x += SURFACE_EQUATOR_BLOCKS/16) {
             Vector3 direction = SurfaceDirectionFromMapCoordinates(
                 (float)x, (float)z);
             Vector2 map;

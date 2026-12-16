@@ -57,9 +57,9 @@ int main(void)
     AssertBaseline(&water, (Vector3){0, 1, 0});
     AssertBaseline(&water, (Vector3){0, -1, 0});
     // The two longitude representations of the date line denote one column.
-    for (int z = -4096; z <= 4096; z += 128) {
-        int left = TerrainPlanetBaselineElevation(1234, &p, -8192, z, NULL);
-        int right = TerrainPlanetBaselineElevation(1234, &p, 8192, z, NULL);
+    for (int z = -SURFACE_FACE_BLOCKS; z <= SURFACE_FACE_BLOCKS; z += SURFACE_FACE_BLOCKS/32) {
+        int left = TerrainPlanetBaselineElevation(1234, &p, -SURFACE_EQUATOR_BLOCKS/2, z, NULL);
+        int right = TerrainPlanetBaselineElevation(1234, &p, SURFACE_EQUATOR_BLOCKS/2, z, NULL);
         assert(left == right);
     }
     LandformBuildInput input = PlanetLandformBuildInput(&water);

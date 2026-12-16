@@ -64,3 +64,11 @@
 ```sh
 scripts/perf-compare.sh docs/performance/planet-scale-p1/baseline docs/performance/planet-scale-p1/sparse --metric cpu_frame_p95_ms --metric cpu_draw_p95_ms --metric process_peak_rss_bytes
 ```
+
+## P2 米制母星验证
+
+运动层保留双精度球心位置和局部余数，网格以双精度减去锚点。新母星每面 262144 格，参考半径 166.886 公里。新版拓扑 `cube-grid/2` 写入 V31 头，拒绝旧母星。火山历史只在四个局部窗口缓存候选，跨窗口比较时包含相邻沉积域。远程地质查询按距离下界剪枝。
+
+2026-12-16 的 `make test-surface-cube` 通过九项测试。六面 6291456 个有向边界格逐一对照整数邻接和投影，16 格边实测 9.600–20.372 米。拓扑、垂直几何和跨进程读档实机回放通过。湖面 143 米，裸地步行搜索到达 212 米雪脊，另有 229 米陡峰。三次离线区块基准的几何计数相同，记录见[地形基准](../docs/terrain-performance.md)。旧坐标已落在不同地貌上。
+
+BrowserOS 对照了新面中心和林地海岸。面中心的地面低于海平面 137 米，抬高 90 米仍在水下。面 0 的 (130980, 130864) 以相对高度 29 米、偏航 1、俯仰 −0.2 拍到林间海岸和海蚀柱，雾仍然遮住远方轮廓。P3 起以连续航线再测，P4 后需重新选取地貌样本。

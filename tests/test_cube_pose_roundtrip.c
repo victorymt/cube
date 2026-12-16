@@ -22,8 +22,8 @@ static void TestCellRoundTrip(void)
 {
     /* Every cell centre must map to exactly that cell. */
     for (int face = 0; face < SURFACE_FACE_COUNT; face++) {
-        for (int u = 0; u < SURFACE_FACE_BLOCKS; u += 137) {
-            for (int v = 0; v < SURFACE_FACE_BLOCKS; v += 311) {
+        for (int u = 0; u < SURFACE_FACE_BLOCKS; u += SURFACE_FACE_BLOCKS/31) {
+            for (int v = 0; v < SURFACE_FACE_BLOCKS; v += SURFACE_FACE_BLOCKS/15) {
                 SurfaceAddress cell = {7, (SurfaceFace)face, u, v, 12};
                 SurfaceVector centre;
                 SurfaceAddress back;
@@ -79,7 +79,7 @@ static void TestPolarWalk(void)
     /* Walking over the north pole must not collapse or reverse unexpectedly. */
     SurfacePose pose;
     assert(SurfacePoseFromGeographic(2, 0.0, 1.4, 0.0, 0.0, 0.0, &pose));
-    for (int i = 0; i < 200; i++) {
+    for (int i = 0; i < 200 * (SURFACE_FACE_BLOCKS / 4096); i++) {
         SurfacePose next;
         assert(SurfacePoseDisplace(&pose, 0.0, 4.0, 0.0, &next));
         pose = next;

@@ -24,7 +24,7 @@ static void TestNullResetsSnapshot(void)
         .context = {
             .active = true,
             .kind = WORLD_SURFACE_HOME,
-            .topology = SURFACE_TOPOLOGY_CUBE_V1,
+            .topology = SURFACE_TOPOLOGY_CUBE_V2,
             .seed = 0x134679acu,
             .originX = 27,
             .originZ = -41
@@ -43,7 +43,7 @@ static void TestHomeSnapshotIsCopiedByValue(void)
         .context = {
             .active = true,
             .kind = WORLD_SURFACE_HOME,
-            .topology = SURFACE_TOPOLOGY_CUBE_V1,
+            .topology = SURFACE_TOPOLOGY_CUBE_V2,
             .bodyId = 0u,
             .seed = 0x2468ace0u,
             .originX = 123,
@@ -110,19 +110,19 @@ static void TestTopologyValidation(void)
 {
     const SurfaceTopologyVersion none = { SURFACE_TOPOLOGY_NONE, 0u };
     const SurfaceTopologyVersion map = SURFACE_TOPOLOGY_MAP_V1;
-    const SurfaceTopologyVersion cube = SURFACE_TOPOLOGY_CUBE_V1;
+    const SurfaceTopologyVersion cube = SURFACE_TOPOLOGY_CUBE_V2;
     assert(SurfaceTopologyIsKnown(none) && SurfaceTopologyIsRuntimeSupported(none));
     assert(SurfaceTopologyIsKnown(map) && SurfaceTopologyIsRuntimeSupported(map));
     assert(SurfaceTopologyIsKnown(cube) && SurfaceTopologyIsRuntimeSupported(cube));
     assert(strcmp(SurfaceTopologyName(cube), "cube-grid") == 0);
     assert(!SurfaceTopologyIsKnown((SurfaceTopologyVersion){ SURFACE_TOPOLOGY_NONE, 1u }));
     assert(!SurfaceTopologyIsKnown((SurfaceTopologyVersion){ SURFACE_TOPOLOGY_LEGACY_MAP, 0u }));
-    assert(!SurfaceTopologyIsKnown((SurfaceTopologyVersion){ SURFACE_TOPOLOGY_CUBE_GRID, 2u }));
+    assert(!SurfaceTopologyIsKnown((SurfaceTopologyVersion){ SURFACE_TOPOLOGY_CUBE_GRID, 1u }));
     assert(!SurfaceTopologyIsKnown((SurfaceTopologyVersion){ (SurfaceTopologyKind)99, 1u }));
 
     WorldResetTopologyPolicy();
     WorldSurfaceTopologyPolicy policy = WorldCurrentTopologyPolicy();
-    assert(policy.home.kind == cube.kind && policy.home.version == 1u);
+    assert(policy.home.kind == cube.kind && policy.home.version == SURFACE_CUBE_TOPOLOGY_VERSION);
     assert(policy.planets.kind == map.kind && policy.planets.version == 1u);
 
     policy.home = map;

@@ -13,6 +13,8 @@ metadata:
 
 缺能力就扩展 DSL，**不要改用 hyprctl 或桌面截图**。扩完必须更新 `docs/debug-dsl.md`。固定视点的性能采样使用 `stream profile`，并等待 `perf.report_written`。跨面方块回归可用 `cell inspect address FACE U V RADIAL` 读取固定格，再断言 `cell.known` 和 `cell.block`。
 
+母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。
+
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。
 
 母星上的 `render subvoxel on` 按脚下位置和当前水平朝向放置细分体素展台，角色自动后退 1.8 格。移动相机后展台保持原位，再次 `on` 会重新放置。用 `docs/visual/subvoxel-gallery.dsl` 核对树干、孔洞和透光阴影，用 `render subvoxel off` 清除展台。V31 保存展台和细格删除记录。用 `target.subvoxel`、`target.owner` 和 `target.fine` 检查选取。`mouse left` 砍树段，`mouse right` 挖一个细格。`render subvoxel carve 27 0 -2 43 8 2` 将窗改成门，支持 `undo` 与 `redo`。

@@ -239,13 +239,13 @@ static void TestCellInspectAddressBounds(void)
     DebugControlInit(&control, true);
 
     /* Valid addresses: face is a SurfaceFace ordinal (0-5), U/V are face-block
-     * coordinates (0-4095) and RADIAL keeps the block-coordinate range. */
+     * coordinates (0-262143) and RADIAL keeps the block-coordinate range. */
     assert(DebugControlParseText(
-               &control, "cell inspect address 4 4093 1032 10") ==
+               &control, "cell inspect address 4 262143 1032 10") ==
            DEBUG_CONTROL_COMMAND_CELL_INSPECT);
     assert(control.cellInspectByAddress);
     assert(control.cellInspectFace == 4);
-    assert(control.cellInspectX == 4093 && control.cellInspectZ == 1032 &&
+    assert(control.cellInspectX == 262143 && control.cellInspectZ == 1032 &&
            control.cellInspectY == 10);
     assert(DebugControlParseText(
                &control, "cell inspect address 0 0 0 -1000000") ==
@@ -264,8 +264,8 @@ static void TestCellInspectAddressBounds(void)
     control.cellInspectZ = -1;
     const char *invalid[] = {
         "cell inspect address 99 5000 5000 3",
-        "cell inspect address 0 9999 0 0",
-        "cell inspect address 0 0 4096 0",
+        "cell inspect address 0 262144 0 0",
+        "cell inspect address 0 0 262144 0",
         "cell inspect address 6 0 0 0",
         "cell inspect address -1 0 0 0",
         "cell inspect address 0 -1 0 0",
@@ -315,10 +315,10 @@ static void TestSurfacePoseCommand(void)
     assert(DebugControlParseText(&control, "surface pose 1 2 3 4 5 trailing") ==
            DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(
-               &control, "surface address 3 4095 2040 3.5 -1.25 -0.75") ==
+               &control, "surface address 3 262143 2040 3.5 -1.25 -0.75") ==
            DEBUG_CONTROL_COMMAND_SURFACE_ADDRESS);
     assert(control.surfaceAddressFace == 3);
-    assert(control.surfaceAddressU == 4095);
+    assert(control.surfaceAddressU == 262143);
     assert(control.surfaceAddressV == 2040);
     assert(control.surfaceAddressAltitude == 3.5);
     assert(control.surfaceAddressYaw == -1.25);

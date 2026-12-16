@@ -103,6 +103,39 @@ VolcanoTerrainSample VolcanoTerrainShape(const VolcanoTerrainDefinition *d, Vect
     return result;
 }
 
+static int FirstVent(float coordinate)
+{
+    float start = fmaxf(coordinate, VOLCANO_TERRAIN_OFFSET);
+    return (int)ceilf((start-VOLCANO_TERRAIN_OFFSET)/VOLCANO_TERRAIN_SPACING)*
+        VOLCANO_TERRAIN_SPACING + VOLCANO_TERRAIN_OFFSET;
+}
+
+bool VolcanoTerrainBounds(SurfaceFace face, Vector3 direction, float chord,
+                          VolcanoSearchBounds *out)
+{
+    if (!out || !SurfaceFaceIsValid(face) || !(chord >= 0 && chord <= 2) ||
+        !(fabsf(Vector3LengthSqr(direction) - 1) < 1e-4f)) return false;
+    float a, s, t;
+    switch (face) {
+    case SURFACE_FACE_POS_X: a=direction.x; s=-direction.z; t=-direction.y; break;
+    case SURFACE_FACE_NEG_X: a=-direction.x; s=direction.z; t=-direction.y; break;
+    case SURFACE_FACE_POS_Y: a=direction.y; s=direction.x; t=direction.z; break;
+    case SURFACE_FACE_NEG_Y: a=-direction.y; s=direction.x; t=-direction.z; break;
+    case SURFACE_FACE_POS_Z: a=direction.z; s=direction.x; t=-direction.y; break;
+    default: a=-direction.z; s=-direction.x; t=-direction.y; break;
+    }
+    // A face-owned point q has q.a >= 1/sqrt(3) and |q.s/q.a| <= 1.
+    // Thus |p.s/p.a - q.s/q.a| <= 2*chord/p.a, also on reversed edges.
+    if (a + chord < .57735f) return false;
+    float half = SURFACE_FACE_BLOCKS*.5f;
+    float pad = a > .01f ? 2*chord/a*half + 2 : half;
+    float u = a > .01f ? (1+s/a)*half : half;
+    float v = a > .01f ? (1+t/a)*half : half;
+    *out = (VolcanoSearchBounds){FirstVent(u-pad), FirstVent(v-pad),
+        (int)fminf(u+pad,SURFACE_FACE_BLOCKS-1), (int)fminf(v+pad,SURFACE_FACE_BLOCKS-1)};
+    return out->minU <= out->maxU && out->minV <= out->maxV;
+}
+
 VolcanoTerrainSample VolcanoTerrainAt(uint32_t seed, float activity, Vector3 direction)
 {
     VolcanoTerrainSample best = { 0 };
@@ -112,25 +145,16 @@ VolcanoTerrainSample VolcanoTerrainAt(uint32_t seed, float activity, Vector3 dir
     /* Project onto every facing cube plane. Neighbor support is enumerated
        on both sides of edges/corners, independent of dominant-face tie breaks. */
     for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT; face++) {
-        float a, s, t;
-        switch (face) {
-        case SURFACE_FACE_POS_X: a=direction.x; s=-direction.z; t=-direction.y; break;
-        case SURFACE_FACE_NEG_X: a=-direction.x; s=direction.z; t=-direction.y; break;
-        case SURFACE_FACE_POS_Y: a=direction.y; s=direction.x; t=direction.z; break;
-        case SURFACE_FACE_NEG_Y: a=-direction.y; s=direction.x; t=-direction.z; break;
-        case SURFACE_FACE_POS_Z: a=direction.z; s=direction.x; t=-direction.y; break;
-        default: a=-direction.z; s=-direction.x; t=-direction.y; break;
-        }
-        if (a < .5f) continue;
-        int u = (int)floorf(((s/a + 1) * .5f * SURFACE_FACE_BLOCKS - VOLCANO_TERRAIN_OFFSET) / VOLCANO_TERRAIN_SPACING);
-        int v = (int)floorf(((t/a + 1) * .5f * SURFACE_FACE_BLOCKS - VOLCANO_TERRAIN_OFFSET) / VOLCANO_TERRAIN_SPACING);
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-            SurfaceAddress address = {0, face, (u+i)*VOLCANO_TERRAIN_SPACING + VOLCANO_TERRAIN_OFFSET,
-                (v+j)*VOLCANO_TERRAIN_SPACING + VOLCANO_TERRAIN_OFFSET, 0};
-            VolcanoTerrainDefinition d;
-            if (!VolcanoTerrainDefine(seed, activity, address, &d)) continue;
-            VolcanoTerrainSample candidate = VolcanoTerrainShape(&d, direction);
-            if (candidate.height > best.height) best = candidate;
+        VolcanoSearchBounds bounds;
+        if (!VolcanoTerrainBounds(face, direction, 180 / SURFACE_RADIUS_BLOCKS, &bounds)) continue;
+        for (int v = bounds.minV; v <= bounds.maxV; v += VOLCANO_TERRAIN_SPACING) {
+            for (int u = bounds.minU; u <= bounds.maxU; u += VOLCANO_TERRAIN_SPACING) {
+                SurfaceAddress address = {0,face,u,v,0};
+                VolcanoTerrainDefinition d;
+                if (!VolcanoTerrainDefine(seed, activity, address, &d)) continue;
+                VolcanoTerrainSample candidate = VolcanoTerrainShape(&d, direction);
+                if (candidate.height > best.height) best = candidate;
+            }
         }
     }
     return best;

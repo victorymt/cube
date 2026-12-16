@@ -3,8 +3,9 @@
 bool SurfaceTopologyIsKnown(SurfaceTopologyVersion topology)
 {
     if (topology.kind == SURFACE_TOPOLOGY_NONE) return topology.version == 0u;
-    return (topology.kind == SURFACE_TOPOLOGY_LEGACY_MAP ||
-            topology.kind == SURFACE_TOPOLOGY_CUBE_GRID) && topology.version == 1u;
+    if (topology.kind == SURFACE_TOPOLOGY_LEGACY_MAP) return topology.version == 1u;
+    return topology.kind == SURFACE_TOPOLOGY_CUBE_GRID &&
+           topology.version == SURFACE_CUBE_TOPOLOGY_VERSION;
 }
 
 bool SurfaceTopologyIsRuntimeSupported(SurfaceTopologyVersion topology)
@@ -30,7 +31,7 @@ bool WorldSurfaceTopologyPolicyIsSupported(WorldSurfaceTopologyPolicy policy)
     /* Homeworld no longer supports the legacy map backend. Planets still do
      * while their migration is pending. */
     return policy.home.kind == SURFACE_TOPOLOGY_CUBE_GRID &&
-           policy.home.version == 1u &&
+           policy.home.version == SURFACE_CUBE_TOPOLOGY_VERSION &&
            SurfaceTopologyIsKnown(policy.planets) &&
            SurfaceTopologyIsRuntimeSupported(policy.planets) &&
            policy.planets.kind != SURFACE_TOPOLOGY_NONE;

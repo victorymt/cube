@@ -2490,7 +2490,9 @@ static void TestChunkUnloadReloadDeterminism(void)
         assert(BuildChunkFloraMesh(
             crossingChunks[fragment], &mesh, &instances, &instanceCount));
 
-        int matchingInstance = -1;
+        // Each non-empty vertical section contributes a separate vertex range
+        // for the same root. Compare all ranges across horizontal fragments.
+        bool matched = false;
         for (int instanceIndex = 0; instanceIndex < instanceCount;
              instanceIndex++) {
             FloraVisualInstance *instance = &instances[instanceIndex];
@@ -2502,69 +2504,62 @@ static void TestChunkUnloadReloadDeterminism(void)
                     (float)crossingStructure.rootZ + 0.5f) {
                 continue;
             }
-            assert(matchingInstance < 0);
-            matchingInstance = instanceIndex;
-        }
-        // Structure bounds are conservative: a sparse crown may intersect a
-        // diagonal chunk without emitting a block or visual instance there.
-        if (matchingInstance < 0) {
-            free(instances);
-            FreeCpuMesh(&mesh);
-            continue;
-        }
-        if (!floraChunk) floraChunk = crossingChunks[fragment];
-        FloraVisualInstance *instance = &instances[matchingInstance];
-        assert(instance->height ==
-               (float)(crossingStructure.maxY - crossingStructure.groundY));
-        assert(instance->windResponse == crossingStructure.windResponse);
+            if (!floraChunk) floraChunk = crossingChunks[fragment];
 
-        size_t coordinateCount = (size_t)mesh.vertexCount * 3u;
-        float *baseVertices = malloc(coordinateCount * sizeof(float));
-        assert(baseVertices);
-        memcpy(baseVertices, mesh.vertices,
-               coordinateCount * sizeof(float));
-        float appliedScale = 0.0f;
-        bool changed = false;
-        assert(DeformFloraMeshInstance(
-            mesh.vertices, baseVertices, mesh.vertexCount, instance,
-            0.63f, 1.0f, 0.14f, 0.79f,
-            &appliedScale, &changed));
-        assert(changed);
-        assert(fabsf(appliedScale - 0.63f) < 0.000001f);
-        matchedFragmentMeshCount++;
+            assert(instance->height ==
+                   (float)(crossingStructure.maxY - crossingStructure.groundY));
+            assert(instance->windResponse == crossingStructure.windResponse);
 
-        int firstVertex = instance->firstVertex;
-        int lastVertex = firstVertex + instance->vertexCount;
-        assert(firstVertex >= 0 && lastVertex <= mesh.vertexCount);
-        for (int vertex = firstVertex; vertex < lastVertex; vertex++) {
-            const float *base = &baseVertices[vertex * 3];
-            const float *current = &mesh.vertices[vertex * 3];
-            float heightFraction = fminf(fmaxf(
-                (base[1] - instance->anchor.y) / instance->height,
-                0.0f), 1.0f);
-            float expectedY = instance->anchor.y +
-                (base[1] - instance->anchor.y) * 0.63f;
-            assert(fabsf(current[1] - expectedY) < 0.000001f);
-            if (heightFraction <= 0.001f) continue;
+            size_t coordinateCount = (size_t)mesh.vertexCount * 3u;
+            float *baseVertices = malloc(coordinateCount * sizeof(float));
+            assert(baseVertices);
+            memcpy(baseVertices, mesh.vertices,
+                   coordinateCount * sizeof(float));
+            float appliedScale = 0.0f;
+            bool changed = false;
+            assert(DeformFloraMeshInstance(
+                mesh.vertices, baseVertices, mesh.vertexCount, instance,
+                0.63f, 1.0f, 0.14f, 0.79f,
+                &appliedScale, &changed));
+            assert(changed);
+            assert(fabsf(appliedScale - 0.63f) < 0.000001f);
+            matched = true;
 
-            int layer = (int)lroundf(base[1]);
-            if (layer < 0 || layer > WORLD_HEIGHT ||
-                fabsf(base[1] - (float)layer) >= 0.0001f) {
-                continue;
+            int firstVertex = instance->firstVertex;
+            int lastVertex = firstVertex + instance->vertexCount;
+            assert(firstVertex >= 0 && lastVertex <= mesh.vertexCount);
+            for (int vertex = firstVertex; vertex < lastVertex; vertex++) {
+                const float *base = &baseVertices[vertex * 3];
+                const float *current = &mesh.vertices[vertex * 3];
+                float heightFraction = fminf(fmaxf(
+                    (base[1] - instance->anchor.y) / instance->height,
+                    0.0f), 1.0f);
+                float expectedY = instance->anchor.y +
+                    (base[1] - instance->anchor.y) * 0.63f;
+                assert(fabsf(current[1] - expectedY) < 0.000001f);
+                if (heightFraction <= 0.001f) continue;
+
+                int layer = (int)lroundf(base[1]);
+                if (layer < 0 || layer > WORLD_HEIGHT ||
+                    fabsf(base[1] - (float)layer) >= 0.0001f) {
+                    continue;
+                }
+                float dx = current[0] - base[0];
+                float dz = current[2] - base[2];
+                if (heightOwner[layer] < 0) {
+                    heightOwner[layer] = fragment;
+                    displacementX[layer] = dx;
+                    displacementZ[layer] = dz;
+                } else if (heightOwner[layer] != fragment) {
+                    assert(fabsf(dx - displacementX[layer]) < 0.000001f);
+                    assert(fabsf(dz - displacementZ[layer]) < 0.000001f);
+                    sharedHeightComparisons++;
+                }
             }
-            float dx = current[0] - base[0];
-            float dz = current[2] - base[2];
-            if (heightOwner[layer] < 0) {
-                heightOwner[layer] = fragment;
-                displacementX[layer] = dx;
-                displacementZ[layer] = dz;
-            } else if (heightOwner[layer] != fragment) {
-                assert(fabsf(dx - displacementX[layer]) < 0.000001f);
-                assert(fabsf(dz - displacementZ[layer]) < 0.000001f);
-                sharedHeightComparisons++;
-            }
+            free(baseVertices);
+
         }
-        free(baseVertices);
+        if (matched) matchedFragmentMeshCount++;
         free(instances);
         FreeCpuMesh(&mesh);
     }

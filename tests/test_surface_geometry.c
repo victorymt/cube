@@ -17,7 +17,7 @@ static SurfacePose Above(SurfaceAddress cell, double altitude)
 
 static void TestQueries(void)
 {
-    const int positions[] = {0, 2048, 4095};
+    const int positions[] = {0, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS-1};
     for (int face = 0; face < 6; face++) for (int u = 0; u < 3; u++) for (int v = 0; v < 3; v++) {
         SurfaceAddress cell = {9, (SurfaceFace)face, positions[u], positions[v], 12};
         SurfacePose pose = Above(cell, 22);
@@ -62,7 +62,7 @@ static void TestQueries(void)
 
 static void TestInvalid(void)
 {
-    SurfaceAddress cell = {9, SURFACE_FACE_POS_Y, 2048, 2048, 12};
+    SurfaceAddress cell = {9, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 12};
     SurfaceGeometryHit hit = {.distance = 999}, before = hit;
     SurfaceCellBox box = SURFACE_CELL_BOX_FULL;
     box.maxU = NAN;

@@ -69,7 +69,6 @@ void FluidOnChunkLoaded(Chunk *chunk)
 
 typedef struct FertileSite {
     uint32_t seed;
-    int originZ;
     int x;
     int z;
     float initialActivity;
@@ -384,10 +383,11 @@ static int CollectFertileSites(FertileSite *sites, int maximumSites,
     int count = 0;
     for (uint32_t index = 0; index < 4096u && count < maximumSites; index++) {
         uint32_t seed = 0x738bc19du + index * 0x9e3779b9u;
-        int latitudeBand = 1536 + (int)(index % 3u) * 256;
+        // Sample at 33.75, 39.375 and 45 degrees on either hemisphere.
+        int latitudeBand = (6 + (int)(index % 3u)) * (SURFACE_EQUATOR_BLOCKS / 64);
         int originZ = (index & 1u) ? latitudeBand : -latitudeBand;
         EcologyTestSetSeed(seed);
-        EcologyTestActivatePlanet(seed, 0, originZ);
+        EcologyTestActivatePlanet(seed, 0, 0);
         PlanetEcologyResetState();
         if (PlanetEcologyCurrent().faunaDensity <= 0.04f) continue;
 
@@ -395,7 +395,7 @@ static int CollectFertileSites(FertileSite *sites, int maximumSites,
         FertileSite best = { 0 };
         for (int sample = 0; sample < 256; sample++) {
             int x = ((sample * 83) % 512) - 256;
-            int z = ((sample * sample * 47) % 512) - 256;
+            int z = originZ + ((sample * sample * 47) % 512) - 256;
             if (!TestBiomeSupportsFauna(x, z)) continue;
             PlanetLocalEcology local = PlanetEcologyLocalAt(
                 x, z, daylight);
@@ -413,7 +413,6 @@ static int CollectFertileSites(FertileSite *sites, int maximumSites,
                 bestScore = score;
                 best = (FertileSite){
                     .seed = seed,
-                    .originZ = originZ,
                     .x = x,
                     .z = z,
                     .initialActivity = local.suitability.faunaActivity
@@ -421,6 +420,9 @@ static int CollectFertileSites(FertileSite *sites, int maximumSites,
             }
         }
         if (bestScore < 0.0f) continue;
+        float longitude, latitude;
+        PlanetSurfaceLatLonAt(best.x, best.z, &longitude, &latitude);
+        assert(fabsf(latitude) > .58f && fabsf(latitude) < .79f);
 
         int lowX = best.x;
         int lowZ = best.z;
@@ -534,7 +536,7 @@ static void TestCrossSeedSeasonalEntityProperties(void)
         rewind(spaceBaseline);
         assert(SpaceLoadState(spaceBaseline));
         EcologyTestSetSeed(site->seed);
-        EcologyTestActivatePlanet(site->seed, 0, site->originZ);
+        EcologyTestActivatePlanet(site->seed, 0, 0);
         PlanetEcologyResetState();
         EntitiesInit();
         UnloadAllChunks();
@@ -770,7 +772,7 @@ static void TestCrossSeedEntityHarvestFeedback(void)
     for (int siteIndex = 0; siteIndex < siteCount; siteIndex++) {
         const FertileSite *site = &sites[siteIndex];
         EcologyTestSetSeed(site->seed);
-        EcologyTestActivatePlanet(site->seed, 0, site->originZ);
+        EcologyTestActivatePlanet(site->seed, 0, 0);
         PlanetEcologyResetState();
         ActorBody player = { 0 };
         PlacePlayerAt(&player, site->x, site->z);

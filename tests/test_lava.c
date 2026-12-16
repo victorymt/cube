@@ -236,7 +236,7 @@ static void TestCoolingIgnoresParkedLava(void)
     LavaContext lava = Context();
     assert(LavaRuntimeDeposit(&lava, 0, 1, 0, 128u, 1450.0) == 128u);
     VolcanoDefinition d = VolcanoDefine(7u, 123u, 161, 1, 0, 1.0f, true);
-    assert(VolcanoRuntimeForce(d, 1.0f, 10u) && VolcanoRuntimeStop(d.id));
+    assert(VolcanoRuntimeForce(d, 1.0f, 10u) && VolcanoRuntimeStop(d.address.bodyId, d.id));
     VolcanoContext volcano = { .valid = true, .bodyId = 7u, .seed = 123u,
         .observerMap = { 161, 1, 0 }, .ready = Ready, .hasHotLava = Hot, .userData = &lava };
     for (unsigned i = 0u; i < 120u; i++) VolcanoRuntimeUpdate(0.5, &volcano);
@@ -414,7 +414,7 @@ static void TestCrossFaceAddressIdentity(void)
     LavaRuntimeReset();
     LavaContext ctx = { .valid = true, .bodyId = 7u,
         .addressBoundary = OpenAddressBoundary };
-    SurfaceAddress source = { 7u, SURFACE_FACE_POS_X, 4095, 100, 1 };
+    SurfaceAddress source = { 7u, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS-1, 100, 1 };
     SurfaceAddress across;
     assert(SurfaceCubeCellNeighbor(source, SURFACE_CUBE_U_PLUS, &across, NULL));
     assert(across.face != source.face);

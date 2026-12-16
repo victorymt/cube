@@ -41,6 +41,12 @@ static void AssertSame(VolcanoRecord a, VolcanoRecord b)
 
 static void TestIdentityAndLifecycle(void)
 {
+    if (SURFACE_FACE_BLOCKS > 4096) {
+        SurfaceAddress a = {7, 1, 1, 1, 0}, b = {7, 1, 0, 4097, 0};
+        assert(VolcanoId(a) && VolcanoId(b) && VolcanoId(a) != VolcanoId(b));
+        b = a; b.u += 4096;
+        assert(VolcanoId(a) != VolcanoId(b));
+    }
     VolcanoDefinition d = Definition(24);
     VolcanoDefinition alias = VolcanoDefine(7u, 123u,
         24 + SURFACE_EQUATOR_BLOCKS, 20, 0, 0.8f, true);
@@ -65,7 +71,8 @@ static void TestIdentityAndLifecycle(void)
     assert(First().state.reservoir == 256.0f);
     assert(VolcanoRuntimeForce(d, 0.5f, 10u));
     assert(First().state.event == 2u);
-    assert(VolcanoRuntimeStop(d.id));
+    assert(!VolcanoRuntimeStop(d.address.bodyId + 1u, d.id));
+    assert(VolcanoRuntimeStop(d.address.bodyId, d.id));
     assert(First().state.phase == VOLCANO_COOLING);
 }
 
@@ -223,7 +230,7 @@ static void TestPersistence(void)
 static void TestSurfaceAddressRuntimeIdentity(void)
 {
     VolcanoRuntimeReset();
-    SurfaceAddress center = { 7u, SURFACE_FACE_POS_Y, 2048, 2048, 20 };
+    SurfaceAddress center = { 7u, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 20 };
     VolcanoDefinition definition = VolcanoDefine(
         7u, 123u, 0, 20, 0, 0.8f, true);
     definition.address = center;

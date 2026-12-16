@@ -26,14 +26,14 @@ static Vector3 SurfaceCubePoint(SurfaceFace face, float s, float t)
 }
 
 static void SurfaceDirectionToFaceUv(Vector3 direction, SurfaceFace *outFace,
-                                     float *outS, float *outT)
+                                     double *outS, double *outT)
 {
-    float ax = fabsf(direction.x);
-    float ay = fabsf(direction.y);
-    float az = fabsf(direction.z);
+    double ax = fabs(direction.x);
+    double ay = fabs(direction.y);
+    double az = fabs(direction.z);
     SurfaceFace face = SURFACE_FACE_POS_Z;
-    float s = 0.0f;
-    float t = 0.0f;
+    double s = 0.0f;
+    double t = 0.0f;
 
     if (ax >= ay && ax >= az && ax > 0.0f) {
         if (direction.x >= 0.0f) {
@@ -68,8 +68,8 @@ static void SurfaceDirectionToFaceUv(Vector3 direction, SurfaceFace *outFace,
     }
 
     if (outFace) *outFace = face;
-    if (outS) *outS = SurfaceClamp(s, -1.0f, 1.0f);
-    if (outT) *outT = SurfaceClamp(t, -1.0f, 1.0f);
+    if (outS) *outS = s;
+    if (outT) *outT = t;
 }
 
 static float SurfaceCellCoordinate(int coordinate)
@@ -79,10 +79,12 @@ static float SurfaceCellCoordinate(int coordinate)
            1.0f;
 }
 
-static int SurfaceCoordinateCell(float coordinate)
+static int SurfaceCoordinateCell(double coordinate)
 {
-    float unit = (SurfaceClamp(coordinate, -1.0f, 1.0f) + 1.0f) * 0.5f;
-    int cell = (int)floorf(unit * (float)SURFACE_FACE_BLOCKS);
+    // A unit step just over an edge can project within 1/N of the next
+    // integer. Keep the quotient and the addition of 1 in double so the
+    // first step is identical to integer cube adjacency at both corners.
+    int cell = (int)floor((coordinate + 1) * (.5 * SURFACE_FACE_BLOCKS));
     if (cell < 0) return 0;
     if (cell >= SURFACE_FACE_BLOCKS) return SURFACE_FACE_BLOCKS - 1;
     return cell;
@@ -137,8 +139,8 @@ SurfaceAddress SurfaceAddressFromDirection(uint32_t bodyId, Vector3 direction,
         };
     }
     SurfaceFace face;
-    float s;
-    float t;
+    double s;
+    double t;
     SurfaceDirectionToFaceUv(direction, &face, &s, &t);
     return (SurfaceAddress){
         .bodyId = bodyId,
@@ -315,13 +317,11 @@ bool SurfaceAddressCanonicalMapCell(SurfaceAddress address,
                                     SurfaceMapCell *outCell)
 {
     if (!outCell || !SurfaceAddressIsValid(address)) return false;
-    float longitude = 0.0f;
-    float latitude = 0.0f;
-    SurfaceAddressLatLon(address, &longitude, &latitude);
-    int estimateX = (int)floorf(longitude *
-        ((float)SURFACE_EQUATOR_BLOCKS / (2.0f * PI)));
-    int estimateZ = (int)floorf(latitude *
-        ((float)SURFACE_POLE_TO_POLE_BLOCKS / PI));
+    Vector3 d = SurfaceAddressDirection(address);
+    SurfaceMapPoint center;
+    if (!SurfaceMapPointFromVector((SurfaceVector){d.x,d.y,d.z}, &center)) return false;
+    int estimateX = (int)round(center.x);
+    int estimateZ = (int)round(center.z);
     int bestDistance = INT32_MAX;
     SurfaceMapCell best = SurfaceCanonicalMapCell(
         (float)estimateX, (float)estimateZ);
@@ -460,26 +460,19 @@ SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
     return frame;
 }
 
-Vector3 SurfaceFrameLocalToPlanet(const SurfaceFrame *frame, Vector3 local)
+SurfaceVector SurfaceFrameLocalToPlanet(const SurfaceFrame *frame, Vector3 local)
 {
-    if (!frame) return local;
-    Vector3 planet = frame->origin;
-    planet = Vector3Add(planet, Vector3Scale(frame->east, local.x));
-    planet = Vector3Add(planet, Vector3Scale(frame->up, local.y));
-    return Vector3Add(planet, Vector3Scale(frame->north, local.z));
-}
-
-Vector3 SurfaceFramePlanetToLocal(const SurfaceFrame *frame, Vector3 planet)
-{
-    if (!frame) return planet;
-    Vector3 offset = Vector3Subtract(planet, frame->origin);
-    return (Vector3){ Vector3DotProduct(offset, frame->east),
-                      Vector3DotProduct(offset, frame->up),
-                      Vector3DotProduct(offset, frame->north) };
+    if (!frame) return (SurfaceVector){local.x,local.y,local.z};
+    SurfaceVector p = frame->preciseOrigin;
+    p.x += (double)frame->east.x*local.x + (double)frame->up.x*local.y + (double)frame->north.x*local.z;
+    p.y += (double)frame->east.y*local.x + (double)frame->up.y*local.y + (double)frame->north.y*local.z;
+    p.z += (double)frame->east.z*local.x + (double)frame->up.z*local.y + (double)frame->north.z*local.z;
+    return p;
 }
 
 Vector3 SurfaceFrameRelativePoint(const SurfaceFrame *frame, SurfaceVector planet)
 {
+    if (!frame) return (Vector3){planet.x,planet.y,planet.z};
     Vector3 offset = {planet.x-frame->preciseOrigin.x, planet.y-frame->preciseOrigin.y,
                       planet.z-frame->preciseOrigin.z};
     return (Vector3){Vector3DotProduct(offset,frame->east), Vector3DotProduct(offset,frame->up),
@@ -489,7 +482,7 @@ Vector3 SurfaceFrameRelativePoint(const SurfaceFrame *frame, SurfaceVector plane
 Vector3 SurfaceFrameTransformPoint(const SurfaceFrame *from,
                                    const SurfaceFrame *to, Vector3 point)
 {
-    if (!from || !to) return SurfaceFramePlanetToLocal(to,SurfaceFrameLocalToPlanet(from,point));
+    if (!from || !to) return SurfaceFrameRelativePoint(to,SurfaceFrameLocalToPlanet(from,point));
     return Vector3Add(SurfaceFrameRelativePoint(to,from->preciseOrigin),
                       SurfaceFrameTransformVector(from,to,point));
 }

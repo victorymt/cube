@@ -755,6 +755,83 @@ static float GeologyFaceEdgeDistance(Vector3 direction)
     return SURFACE_RADIUS_BLOCKS * asinf((largest - second) * 0.70710678118f);
 }
 
+typedef struct GeologySearch {
+    DebugControl *control;
+    const WorldSurfaceSnapshot *surface;
+    Vector3 observer, direction;
+    float best;
+} GeologySearch;
+
+static void CheckGeologyVent(GeologySearch *search, SurfaceFace face, int u, int v)
+{
+    DebugControl *c = search->control;
+    const WorldSurfaceSnapshot *s = search->surface;
+    VolcanoTerrainDefinition d;
+    if (!VolcanoTerrainDefine(s->context.seed, s->planetProfile.volcanicActivity,
+            (SurfaceAddress){s->context.bodyId,face,u,v,0}, &d)) return;
+    Vector3 direction = SurfaceAddressDirection(d.center);
+    float ay = fabsf(direction.y);
+    float edgeDistance = GeologyFaceEdgeDistance(direction);
+    if (c->geologyFindRegion == 1 && edgeDistance >= d.radius) return;
+    if (c->geologyFindRegion == 2 && ay < 0.95f) return;
+    SurfaceMapCell cell = VolcanoMapCell(d.center);
+    SurfaceMapOffset delta = SurfaceShortestMapOffset(search->observer.x, search->observer.z, cell.x, cell.z);
+    float distance = hypotf(delta.x, delta.z);
+    if (distance >= search->best) return;
+    if (c->geologyFindHistorical && !VolcanoHistoricalTerrainEligible(
+        s->context.seed, &s->planetProfile, d.center)) return;
+    int localX = cell.x - s->context.originX;
+    int localZ = cell.z - s->context.originZ;
+    int height = WorldSurfaceHeightAt(localX, localZ) + 1;
+    SurfaceContractSample sample;
+    if (!WorldSurfaceSampleAt(localX, localZ, &sample) ||
+        height <= sample.seaLevel) return;
+    search->best = distance;
+    c->geologyTerrainFound = true;
+    c->geologyTerrainBody = s->context.bodyId; c->geologyTerrainSeed = s->context.seed;
+    c->geologyTerrainX = cell.x; c->geologyTerrainY = height; c->geologyTerrainZ = cell.z;
+    c->geologyTerrainRadius = d.radius; c->geologyTerrainHeight = d.height;
+    c->geologyTerrainEdgeDistance = edgeDistance;
+    c->geologyTerrainAbsLatitude = asinf(ay) * 180.0f / PI;
+    c->geologyCraterRadius = d.craterRadius;
+    c->geologyTerrainFace = face; c->geologyTerrainU = u; c->geologyTerrainV = v;
+}
+
+// Visit the nearest children first. Normalizing a face vector whose normal
+// component is one cannot expand lengths. The half diagonal on its plane
+// therefore bounds every chord in a tile, including the three-face corners.
+static void SearchGeologyTiles(GeologySearch *search, SurfaceFace parent, int u, int v, int size)
+{
+    typedef struct Tile { SurfaceFace face; int u, v; float nearest; } Tile;
+    Tile tiles[SURFACE_FACE_COUNT];
+    bool root = parent == SURFACE_FACE_COUNT;
+    int width = root ? size : size / 2;
+    float radius = 1.415f * (width + 2) / SURFACE_FACE_BLOCKS;
+    int count = 0;
+    for (int i = 0; i < (root ? SURFACE_FACE_COUNT : 4); i++) {
+        SurfaceFace face = root ? (SurfaceFace)i : parent;
+        const DebugControl *c = search->control;
+        if (c->geologyFindFace >= 0 && (int)face != c->geologyFindFace) continue;
+        int x = root ? 0 : u + (i % 2) * width;
+        int y = root ? 0 : v + (i / 2) * width;
+        if (c->geologyFindRegion == 1 && x > 0 && x + width < SURFACE_FACE_BLOCKS &&
+            y > 0 && y + width < SURFACE_FACE_BLOCKS) continue;
+        Vector3 center = SurfaceAddressDirection((SurfaceAddress){0,face,x+width/2,y+width/2,0});
+        if (c->geologyFindRegion == 2 && fabsf(center.y) + radius < .95f) continue;
+        float chord = fmaxf(0, Vector3Distance(center, search->direction) - radius);
+        float nearest = 2 * SURFACE_RADIUS_BLOCKS * asinf(fminf(1, chord * .5f)) - 3;
+        int j = count++;
+        while (j && tiles[j-1].nearest > nearest) { tiles[j] = tiles[j-1]; j--; }
+        tiles[j] = (Tile){face, x, y, nearest};
+    }
+    for (int i = 0; i < count && tiles[i].nearest < search->best; i++) {
+        Tile t = tiles[i];
+        if (width == VOLCANO_TERRAIN_SPACING)
+            CheckGeologyVent(search, t.face, t.u + VOLCANO_TERRAIN_OFFSET, t.v + VOLCANO_TERRAIN_OFFSET);
+        else SearchGeologyTiles(search, t.face, t.u, t.v, width);
+    }
+}
+
 bool GameDebugGeologyDispatch(GameRuntime *game, DebugControlCommand command)
 {
     if (command == DEBUG_CONTROL_COMMAND_GEOLOGY_LOCATE) {
@@ -821,45 +898,10 @@ bool GameDebugGeologyDispatch(GameRuntime *game, DebugControlCommand command)
             snprintf(game->debugCommandFailure, sizeof(game->debugCommandFailure), "geology_planet_required");
             return true;
         }
-        float best = INFINITY;
         Vector3 observer = ContextFor(game).observerMap;
-        SurfaceFace firstFace = c->geologyFindFace >= 0 ? (SurfaceFace)c->geologyFindFace : 0;
-        SurfaceFace lastFace = c->geologyFindFace >= 0 ? firstFace + 1 : SURFACE_FACE_COUNT;
-        for (SurfaceFace face = firstFace; face < lastFace; face++) {
-            for (int v = VOLCANO_TERRAIN_OFFSET; v < SURFACE_FACE_BLOCKS; v += VOLCANO_TERRAIN_SPACING) {
-                for (int u = VOLCANO_TERRAIN_OFFSET; u < SURFACE_FACE_BLOCKS; u += VOLCANO_TERRAIN_SPACING) {
-                    VolcanoTerrainDefinition d;
-                    if (!VolcanoTerrainDefine(s->context.seed, s->planetProfile.volcanicActivity,
-                            (SurfaceAddress){s->context.bodyId,face,u,v,0}, &d)) continue;
-                    if (c->geologyFindHistorical && !VolcanoHistoricalTerrainEligible(
-                        s->context.seed, &s->planetProfile, d.center)) continue;
-                    Vector3 direction = SurfaceAddressDirection(d.center);
-                    float ay = fabsf(direction.y);
-                    float edgeDistance = GeologyFaceEdgeDistance(direction);
-                    if (c->geologyFindRegion == 1 && edgeDistance >= d.radius) continue;
-                    if (c->geologyFindRegion == 2 && ay < 0.95f) continue;
-                    SurfaceMapCell cell = VolcanoMapCell(d.center);
-                    SurfaceMapOffset delta = SurfaceShortestMapOffset(observer.x, observer.z, cell.x, cell.z);
-                    float distance = hypotf(delta.x, delta.z);
-                    if (distance >= best) continue;
-                    int localX = cell.x - s->context.originX;
-                    int localZ = cell.z - s->context.originZ;
-                    int height = WorldSurfaceHeightAt(localX, localZ) + 1;
-                    SurfaceContractSample sample;
-                    if (!WorldSurfaceSampleAt(localX, localZ, &sample) ||
-                        height <= sample.seaLevel) continue;
-                    best = distance;
-                    c->geologyTerrainFound = true;
-                    c->geologyTerrainBody = s->context.bodyId; c->geologyTerrainSeed = s->context.seed;
-                    c->geologyTerrainX = cell.x; c->geologyTerrainY = height; c->geologyTerrainZ = cell.z;
-                    c->geologyTerrainRadius = d.radius; c->geologyTerrainHeight = d.height;
-                    c->geologyTerrainEdgeDistance = edgeDistance;
-                    c->geologyTerrainAbsLatitude = asinf(ay) * 180.0f / PI;
-                    c->geologyCraterRadius = d.craterRadius;
-                    c->geologyTerrainFace = face; c->geologyTerrainU = u; c->geologyTerrainV = v;
-                }
-            }
-        }
+        GeologySearch search = {c, s, observer, SurfaceDirectionFromMapCoordinates(observer.x, observer.z), INFINITY};
+        if (s->planetProfile.volcanicActivity > 0)
+            SearchGeologyTiles(&search, SURFACE_FACE_COUNT, 0, 0, SURFACE_FACE_BLOCKS);
         DebugControlReply(c, "DEBUG_CONTROL geology find found=%d position=%d,%d,%d radius=%.3f height=%.3f crater_radius=%.3f face=%d u=%d v=%d region=%u edge_distance=%.3f abs_latitude=%.3f\n",
             c->geologyTerrainFound, c->geologyTerrainX, c->geologyTerrainY, c->geologyTerrainZ,
             c->geologyTerrainRadius, c->geologyTerrainHeight, c->geologyCraterRadius,
@@ -916,7 +958,7 @@ bool GameDebugGeologyDispatch(GameRuntime *game, DebugControlCommand command)
         VolcanoRuntimeUpdate(0.0, &context);
     } else if (ok && command == DEBUG_CONTROL_COMMAND_GEOLOGY_STOP) {
         uint64_t id = game->debugControl.geologyId;
-        ok = (uint32_t)(id >> 32) == context.bodyId && VolcanoRuntimeStop(id);
+        ok = VolcanoRuntimeStop(context.bodyId, id);
     } else if (ok && command == DEBUG_CONTROL_COMMAND_GEOLOGY_STEP) {
         for (unsigned i = 0u; i < game->debugControl.geologyTicks; i++) {
             GameGeologyUpdate(game, VOLCANO_STEP_SECONDS);

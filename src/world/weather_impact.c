@@ -178,7 +178,8 @@ static float ImpactHashUnit(uint64_t tick, uint32_t lane)
 
 static bool ImpactCoordinateValid(int value)
 {
-    return value >= -1000000 && value <= 1000000;
+    // A complete turn must survive validation before canonicalization.
+    return value >= -2*SURFACE_EQUATOR_BLOCKS && value <= 2*SURFACE_EQUATOR_BLOCKS;
 }
 
 static void ImpactCanonicalizeXZ(int *x, int *z)

@@ -23,9 +23,12 @@ typedef struct WorldSurfaceTopologyPolicy {
 } WorldSurfaceTopologyPolicy;
 
 #define SURFACE_TOPOLOGY_MAP_V1 { SURFACE_TOPOLOGY_LEGACY_MAP, 1u }
-#define SURFACE_TOPOLOGY_CUBE_V1 { SURFACE_TOPOLOGY_CUBE_GRID, 1u }
+// Version 2 changes the meaning of every cube address. Never decode a 4096
+// cell V1 face as the north-west corner of a V2 face.
+#define SURFACE_CUBE_TOPOLOGY_VERSION 2u
+#define SURFACE_TOPOLOGY_CUBE_V2 { SURFACE_TOPOLOGY_CUBE_GRID, SURFACE_CUBE_TOPOLOGY_VERSION }
 #define WORLD_SURFACE_TOPOLOGY_DEFAULT \
-    { SURFACE_TOPOLOGY_CUBE_V1, SURFACE_TOPOLOGY_MAP_V1 }
+    { SURFACE_TOPOLOGY_CUBE_V2, SURFACE_TOPOLOGY_MAP_V1 }
 
 bool SurfaceTopologyIsKnown(SurfaceTopologyVersion topology);
 bool SurfaceTopologyIsRuntimeSupported(SurfaceTopologyVersion topology);

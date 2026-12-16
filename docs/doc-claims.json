@@ -577,7 +577,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+9u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+10u"
         },
         {
           "file": "src/world/save_format.h",
@@ -585,7 +585,7 @@
         },
         {
           "file": "src/world/surface_topology_version.h",
-          "pattern": "SURFACE_TOPOLOGY_CUBE_V1, SURFACE_TOPOLOGY_MAP_V1"
+          "pattern": "SURFACE_TOPOLOGY_CUBE_V2, SURFACE_TOPOLOGY_MAP_V1"
         },
         {
           "file": "src/world/cga_voxel.h",

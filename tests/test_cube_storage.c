@@ -41,7 +41,7 @@ static void TestIndexNamespaces(void)
 static void TestRealChunkGeneration(void)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true, .kind = WORLD_SURFACE_HOME,
-        .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1}, .bodyId = 0, .seed = 123}};
+        .topology = SURFACE_TOPOLOGY_CUBE_V2, .bodyId = 0, .seed = 123}};
     TerrainCubeContext *context = TerrainCubeContextCreate(&snapshot, TERRAIN_FLAT, 3);
     assert(context);
     for (int face = 0; face < 6; face++) {

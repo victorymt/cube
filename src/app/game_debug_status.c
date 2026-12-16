@@ -62,10 +62,8 @@ static int GameDebugCountSurfaceFaceVertices(
             float localY = (float)(cornerY - radialBase);
             SurfaceFrame vertexFrame = SurfaceLocalFrameAtOffset(
                 offsetX, offsetZ, radialBase);
-            Vector3 planet = Vector3Add(
-                vertexFrame.origin, Vector3Scale(vertexFrame.up, localY));
-            Vector3 expected = SurfaceFramePlanetToLocal(
-                &anchorFrame, planet);
+            SurfaceVector planet = SurfaceFrameLocalToPlanet(&vertexFrame, (Vector3){0,localY,0});
+            Vector3 expected = SurfaceFrameRelativePoint(&anchorFrame, planet);
             Vector3 planetNormal = Vector3Add(
                 Vector3Scale(vertexFrame.east, (float)nx),
                 Vector3Scale(vertexFrame.up, (float)ny));

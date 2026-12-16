@@ -25,7 +25,7 @@ static void TestDeposits(void)
     c->downstream = LandformNeighbor(id, 1);
     LandformCell *d = &a->cells[c->downstream];
     d->downstream = LandformNeighbor(c->downstream, 1);
-    c->width = 4; c->area = 100000; c->discharge = 60000;
+    c->width = 4; c->localArea = 1600; c->area = 100000; c->discharge = 60000;
     c->elevation = c->spill = 150; c->slope = .2f;
     d->elevation = d->spill = 140; d->slope = .01f;
     a->cells[LandformNeighbor(id, 2)].elevation = 160;
@@ -82,7 +82,7 @@ static void TestTerraces(void)
     LandformCell *c = &a->cells[id];
     c->downstream = LandformNeighbor(id, 1);
     LandformCell *d = &a->cells[c->downstream];
-    c->width = 4; c->area = 100000; c->discharge = 60000;
+    c->width = 4; c->localArea = 1600; c->area = 100000; c->discharge = 60000;
     c->elevation = c->spill = 140; c->slope = .01f;
     d->elevation = d->spill = 139;
     Vector3 middle = Vector3Normalize(Vector3Lerp(c->direction, d->direction, .5f));

@@ -1,6 +1,7 @@
 #ifndef VOXELCRAFT_SURFACE_TYPES_H
 #define VOXELCRAFT_SURFACE_TYPES_H
 
+#include "core/config.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -8,10 +9,7 @@
  * are stored, hashed and compared in modules that never draw anything, and
  * `raylib.h` alone rebuilds 187 of 235 objects. The one surface type that needs
  * a vector (SurfaceFrame) stays in surface_topology.h. */
-#define SURFACE_FACE_BLOCKS 4096
-#define SURFACE_FACE_CHUNKS (SURFACE_FACE_BLOCKS / 16)
-#define SURFACE_EQUATOR_BLOCKS (SURFACE_FACE_BLOCKS * 4)
-#define SURFACE_POLE_TO_POLE_BLOCKS (SURFACE_EQUATOR_BLOCKS / 2)
+#define SURFACE_FACE_CHUNKS (SURFACE_FACE_BLOCKS / CHUNK_SIZE)
 #define SURFACE_CIRCUMFERENCE_RADIANS 6.283185307179586476925286766559
 #define SURFACE_MAP_RADIUS ((double)SURFACE_EQUATOR_BLOCKS / SURFACE_CIRCUMFERENCE_RADIANS)
 #define SURFACE_RADIUS_BLOCKS ((float)SURFACE_MAP_RADIUS)

@@ -142,7 +142,7 @@ static void TestTopologyHeader(void)
     // Pinned V31 wire bytes, including LE topology integers.
     const unsigned char expected[] =
         "VOXELCRAFT_SAVE_V31" "TOPOL002"
-        "\x02\x00\x00\x00" "\x01\x00\x00\x00"
+        "\x02\x00\x00\x00" "\x02\x00\x00\x00"
         "\x01\x00\x00\x00" "\x01\x00\x00\x00";
     WorldSurfaceTopologyPolicy policy = WORLD_SURFACE_TOPOLOGY_DEFAULT;
     FILE *file = tmpfile();
@@ -155,7 +155,7 @@ static void TestTopologyHeader(void)
     rewind(file);
     WorldSurfaceTopologyPolicy loaded = { 0 };
     assert(WorldSaveReadHeader(file, &loaded) == NULL);
-    assert(loaded.home.kind == SURFACE_TOPOLOGY_CUBE_GRID && loaded.home.version == 1);
+    assert(loaded.home.kind == SURFACE_TOPOLOGY_CUBE_GRID && loaded.home.version == SURFACE_CUBE_TOPOLOGY_VERSION);
     assert(loaded.planets.kind == SURFACE_TOPOLOGY_LEGACY_MAP && loaded.planets.version == 1);
     assert(fgetc(file) == 'T');
     fclose(file);
@@ -183,6 +183,11 @@ static void TestTopologyHeader(void)
         unsigned char cube[sizeof(expected) - 1];
         memcpy(cube, expected, sizeof(cube));
         cube[offset] = SURFACE_TOPOLOGY_CUBE_GRID;
+        cube[offset + 4] = 1; // Pre-scale cube addresses must be rejected.
+        file = BytesFile(cube, sizeof(cube));
+        assert(WorldSaveReadHeader(file, &loaded));
+        fclose(file);
+        cube[offset + 4] = SURFACE_CUBE_TOPOLOGY_VERSION;
         file = BytesFile(cube, sizeof(cube));
         assert(WorldSaveReadHeader(file, &loaded) == NULL);
         fclose(file);
@@ -201,7 +206,7 @@ static void TestTopologyHeader(void)
         else assert(error);
         fclose(file);
     }
-    policy.planets = (SurfaceTopologyVersion){ SURFACE_TOPOLOGY_CUBE_GRID, 1 };
+    policy.planets = (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V2;
     file = tmpfile();
     assert(file && WorldSaveWriteHeader(file, policy));
     rewind(file);
@@ -220,6 +225,7 @@ static void TestTopologyHeader(void)
     unsigned char legacyHomeHeader[sizeof(expected) - 1];
     memcpy(legacyHomeHeader, expected, sizeof(legacyHomeHeader));
     legacyHomeHeader[27] = SURFACE_TOPOLOGY_LEGACY_MAP;
+    legacyHomeHeader[31] = 1;
     file = BytesFile(legacyHomeHeader, sizeof(legacyHomeHeader));
     assert(WorldSaveReadHeader(file, &loaded));
     fclose(file);

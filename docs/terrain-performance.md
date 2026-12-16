@@ -92,14 +92,14 @@ closure and invariants remain unchanged.
 
 ## Semantic invariants
 
-These are behaviour, not performance, and must hold after any hot-path change:
+On 2026-12-16 the V2 cube grid moved the fixed seed and coordinates to different terrain. Three separate benchmark processes agreed on these geometry counts. The changed mesh input precludes a speed comparison with V1.
 
 - `mesh_snapshot_bytes = 8192`;
-- `solid_vertices_per_chunk = 2187.8`, `solid_vertex_reduction_percent = 68.5`;
+- `solid_vertices_per_chunk = 3476.2`, `solid_vertex_reduction_percent = 56.2`;
 - `sync_rebuilds = 0`.
 
-`tests/benchmark_chunks.c` also prints `legacy_solid_vertices_per_chunk` (6952.5
-at the same baseline) so the reduction is derivable rather than asserted.
+`tests/benchmark_chunks.c` also prints `legacy_solid_vertices_per_chunk` (7933.5
+on V2) so the reduction is derivable rather than asserted.
 
 ## Samples
 

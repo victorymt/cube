@@ -7,10 +7,16 @@
 uint64_t VolcanoId(SurfaceAddress address)
 {
     if (!SurfaceAddressIsValid(address)) return 0u;
-    return ((uint64_t)address.bodyId << 32) |
-           ((uint64_t)VOLCANO_GENERATOR_VERSION << 27) |
-           ((uint64_t)address.face << 24) |
-           ((uint64_t)address.u << 12) | (uint64_t)address.v;
+    // Pack all 18 bits of each coordinate and the face. Mix the complete
+    // body ID, including catalog IDs wider than the remaining 25 bits.
+    uint64_t key = ((uint64_t)(address.face + 1) << 36) |
+                   ((uint64_t)address.u << 18) | (uint64_t)address.v;
+    uint64_t body = (uint64_t)address.bodyId * UINT64_C(0x9e3779b97f4a7c15);
+    key ^= body ^ ((uint64_t)VOLCANO_GENERATOR_VERSION << 56);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    key ^= key >> 31;
+    return key ? key : UINT64_MAX;
 }
 
 VolcanoDefinition VolcanoDefine(uint32_t bodyId, uint32_t seed,

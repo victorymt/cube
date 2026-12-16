@@ -241,9 +241,7 @@ static DebugControlCommand DebugControlParseBlock(DebugControl *control,
     }
 
     /* `cell inspect address FACE U V RADIAL`: FACE is a SurfaceFace ordinal and
-     * U/V are face-block coordinates. The bounds are spelled out here because
-     * core may not include world headers; they mirror SURFACE_FACE_COUNT (6)
-     * and SURFACE_FACE_BLOCKS (4096) in src/world/surface_types.h. RADIAL keeps
+     * U/V are face-block coordinates. The six faces share the configured extent. RADIAL keeps
      * the same range as the `cell inspect X Y Z` block coordinates below. An
      * out-of-range address must not parse: the previous unconditional write let
      * an invalid command reach the surface contract and fail there instead of
@@ -255,7 +253,7 @@ static DebugControlCommand DebugControlParseBlock(DebugControl *control,
     if (sscanf(line, "cell inspect address %d %d %d %d %c", &face, &u, &v,
                &radial, &trailing) == 4 &&
         face >= 0 && face < 6 &&
-        u >= 0 && u < 4096 && v >= 0 && v < 4096 &&
+        u >= 0 && u < SURFACE_FACE_BLOCKS && v >= 0 && v < SURFACE_FACE_BLOCKS &&
         radial >= -1000000 && radial <= 1000000) {
         control->cellInspectByAddress = true;
         control->cellInspectFace = face;
@@ -413,7 +411,7 @@ static DebugControlCommand DebugControlParseGeology(DebugControl *control, const
     unsigned face = 0, u = 0, v = 0; char trailingLocate = '\0';
     if (sscanf(line, "geology locate %u %u %u %c", &face, &u, &v, &trailingLocate) == 3 &&
         // Keep the parser in the core layer; the surface module validates again.
-        face < 6u && u < 4096u && v < 4096u) {
+        face < 6u && u < SURFACE_FACE_BLOCKS && v < SURFACE_FACE_BLOCKS) {
         control->geologyTerrainFace = face;
         control->geologyTerrainU = u;
         control->geologyTerrainV = v;

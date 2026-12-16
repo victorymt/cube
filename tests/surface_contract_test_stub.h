@@ -66,7 +66,7 @@ static bool InstallTestSurfaceContract(uint32_t bodyId)
             .active = true,
             .kind = home ? WORLD_SURFACE_HOME : WORLD_SURFACE_PLANET,
             .topology = home
-                ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V1
+                ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V2
                 : (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1,
             .bodyId = bodyId,
             .seed = bodyId ^ UINT32_C(0x51a7e)

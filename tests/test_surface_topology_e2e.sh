@@ -52,7 +52,7 @@ reject_load() {
 }
 run_command 'start'
 run_command 'pause on'
-run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 1'
+run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 2'
 run_command 'teleport 4 200 8 0 0'
 run_command 'wait until stream.surface_ready timeout 2400'
 run_command 'look 0 -1.0'
@@ -80,7 +80,7 @@ cp "$runtime_dir/voxelcraft_save.txt" "$runtime_dir/home.save"
 run_command 'teleport 20 200 20 0 0'
 load_world
 run_command 'assert player.position == home_pose && world.dimension == "home"'
-run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 1'
+run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 2'
 
 # The planet checkpoint must retain this edited Homeworld sample, even when
 # the corrupt Homeworld stream has already installed an empty sample.
@@ -113,13 +113,14 @@ assert struct.unpack_from('<I', data, offset + 28)[0] == 512
 bad = bytearray(data)
 bad[offset+36:offset+40] = bad[offset+32:offset+36]
 (p / 'duplicate.save').write_bytes(bad)
-assert struct.unpack_from('<4I', data, 27) == (2, 1, 1, 1)
+assert struct.unpack_from('<4I', data, 27) == (2, 2, 1, 1)
 for version in range(18, 31):
     (p / f'v{version}.save').write_bytes(f'VOXELCRAFT_SAVE_V{version}'.encode() + data[43:])
-for name, offset, value in [('unknown', 35, 99), ('version', 39, 2),
+for name, offset, value in [('unknown', 35, 99), ('version', 39, 2), ('v1-cube', 31, 1),
                             ('legacy-home', 27, 1)]:
     buf = bytearray(data)
     struct.pack_into('<I', buf, offset, value)
+    if name == 'legacy-home': struct.pack_into('<I', buf, 31, 1)
     (p / f'{name}.save').write_bytes(buf)
 (p / 'truncated.save').write_bytes(data[:35])
 (p / 'late.save').write_bytes((p / 'home.save').read_bytes()[:-1])
@@ -129,7 +130,7 @@ for version in {18..30}; do
     reject_load 'unsupported save format\.'
     cmp "$runtime_dir/v${version}.save" "$runtime_dir/voxelcraft_save.txt"
 done
-for case in unknown version truncated; do
+for case in unknown version v1-cube truncated; do
     cp "$runtime_dir/$case.save" "$runtime_dir/voxelcraft_save.txt"
     reject_load '(unknown surface topology|topology metadata)'
     cmp "$runtime_dir/$case.save" "$runtime_dir/voxelcraft_save.txt"
@@ -157,7 +158,7 @@ run_command 'stream wait 1200'
 send_command 'block set 40 200 55 Brick'
 wait_for_reply '^DEBUG_CONTROL block set ok .*previous_name="Brick"'
 run_command 'surface debug home'
-run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 1'
+run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 2'
 run_command 'wait until stream.cube.active timeout 1800'
 run_command 'teleport 4 200 8 0 0'
 run_command 'wait until stream.surface_ready timeout 1800'
@@ -173,7 +174,7 @@ save_world
 load_world
 run_command 'assert world.dimension == "space" && world.surface_topology == "none" && world.surface_topology_version == 0'
 run_command 'surface debug home'
-run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 1'
+run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 2'
 send_command 'exit 0'
 wait_for_reply '^DEBUG_SCRIPT exit code=0$'
 wait "$game_pid"

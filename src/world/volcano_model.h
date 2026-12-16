@@ -3,7 +3,7 @@
 
 #include "world/surface_types.h"
 
-#define VOLCANO_GENERATOR_VERSION 1u
+#define VOLCANO_GENERATOR_VERSION 2u
 #define VOLCANO_STEP_SECONDS 0.5
 #define VOLCANO_CANDIDATE_SPACING 128
 

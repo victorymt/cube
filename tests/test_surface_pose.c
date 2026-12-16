@@ -10,7 +10,7 @@
 
 static void TestProjection(void)
 {
-    const int coordinates[] = {0, 1, 2047, 2048, 4094, 4095};
+    const int coordinates[] = {0, 1, SURFACE_FACE_BLOCKS/2-1, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS-2, SURFACE_FACE_BLOCKS-1};
     for (int face = 0; face < 6; face++)
         for (unsigned i = 0; i < 6; i++) for (unsigned j = 0; j < 6; j++) {
             SurfaceAddress cell = {123, (SurfaceFace)face, coordinates[i], coordinates[j], -20};
@@ -41,8 +41,8 @@ static void TestTransport(void)
     for (int face = 0; face < 6; face++) for (int side = 0; side < 4; side++)
         for (int along = 0; along < SURFACE_FACE_BLOCKS; along++) {
             SurfaceAddress cell = {123, (SurfaceFace)face,
-                side == 0 ? 0 : side == 1 ? 4095 : along,
-                side == 2 ? 0 : side == 3 ? 4095 : along, 12};
+                side == 0 ? 0 : side == 1 ? SURFACE_FACE_BLOCKS-1 : along,
+                side == 2 ? 0 : side == 3 ? SURFACE_FACE_BLOCKS-1 : along, 12};
             SurfaceAddress next;
             SurfaceCubeEdge back;
             assert(SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &next, &back));
@@ -90,7 +90,7 @@ static void TestMotion(void)
 static void TestAddresses(void)
 {
     WorldBlockAddress a = {.dimension = WORLD_DIMENSION_PLANET,
-        .at.surface = {99, SURFACE_FACE_POS_Y, 4095, 0, -4}};
+        .at.surface = {99, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS-1, 0, -4}};
     WorldBlockAddress b, back;
     for (int side = 0; side < 6; side++) {
         WorldBlockSide returnSide;

@@ -5,7 +5,7 @@
 #include "world/world_surface_snapshot.h"
 #include "world/surface_cube.h"
 
-#define TERRAIN_GENERATION_CUBE 9u
+#define TERRAIN_GENERATION_CUBE 10u
 // Keep the entire generated shell outside the center of the existing globe.
 // Shallow water retains its scale; deep oceans are compressed in v9.
 #define TERRAIN_CUBE_MIN_RADIAL (-2048)

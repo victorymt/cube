@@ -1,6 +1,11 @@
 #ifndef VOXELCRAFT_CONFIG_H
 #define VOXELCRAFT_CONFIG_H
 
+// Six integer cube charts. One radial block is a metre and the reference
+// equator is 1,048,576 m. Horizontal distances use spherical arc length.
+#define SURFACE_FACE_BLOCKS 262144
+#define SURFACE_EQUATOR_BLOCKS (SURFACE_FACE_BLOCKS * 4)
+#define SURFACE_POLE_TO_POLE_BLOCKS (SURFACE_EQUATOR_BLOCKS / 2)
 #define CHUNK_SIZE 16
 #define SURFACE_SECTION_HEIGHT 16
 #define GREEDY_MESH_MAX_SPAN CHUNK_SIZE

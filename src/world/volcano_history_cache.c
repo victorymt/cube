@@ -9,7 +9,12 @@
 #include <string.h>
 #include <time.h>
 
-#define CANDIDATE_CAPACITY (SURFACE_FACE_COUNT * 8 * 8)
+// Each entry covers a local 256 m cap. A history extends at most 355 m
+// (145 m vent, 1.12 apron, 80 m margin, rounded up on a 4 m grid). Include
+// two extra reaches so every possible lower-priority blocker is present.
+#define PROFILE_WINDOW 256.0f
+#define MAX_REACH 360.0f
+#define SEARCH_RADIUS (PROFILE_WINDOW + 3*MAX_REACH)
 #define PROFILE_CAPACITY 4
 typedef struct Candidate {
     VolcanoTerrainDefinition definition;
@@ -22,8 +27,9 @@ typedef struct ProfileEntry {
     uint32_t seed;
     uint64_t fingerprint, access;
     PlanetProfile profile;
-    unsigned count;
-    Candidate candidates[CANDIDATE_CAPACITY];
+    Vector3 focus;
+    unsigned count, capacity;
+    Candidate *candidates;
 } ProfileEntry;
 typedef struct HistoryEntry {
     bool used;
@@ -71,39 +77,67 @@ static bool SameProfile(uint32_t aSeed, uint64_t aKey, const PlanetProfile *a,
 {
     return aSeed == seed && aKey == key && memcmp(a, p, sizeof(*p)) == 0;
 }
-static ProfileEntry *ProfileFor(uint32_t seed, PlanetProfile p, uint64_t key)
+static void CollectCandidates(ProfileEntry *slot, Vector3 focus)
+{
+    slot->focus = focus;
+    float delta = SEARCH_RADIUS / SURFACE_RADIUS_BLOCKS;
+    for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT; face++) {
+        VolcanoSearchBounds range;
+        if (!VolcanoTerrainBounds(face, focus, delta, &range)) continue;
+        for (int v = range.minV; v <= range.maxV; v += VOLCANO_TERRAIN_SPACING)
+            for (int u = range.minU; u <= range.maxU; u += VOLCANO_TERRAIN_SPACING) {
+                VolcanoTerrainDefinition d;
+                if (!VolcanoTerrainDefine(slot->seed, slot->profile.volcanicActivity,
+                    (SurfaceAddress){0,face,u,v,0}, &d)) continue;
+                Vector3 direction = SurfaceAddressDirection(d.center);
+                float distance = Vector3Distance(focus,direction)*SURFACE_RADIUS_BLOCKS;
+                if (distance > SEARCH_RADIUS) continue;
+                double extent = ceil((d.radius * 1.12 + 80) / 4) * 4 + 2;
+                float reach = (float)(sqrt(2) * extent + 4);
+                if (slot->count == slot->capacity) {
+                    unsigned capacity = slot->capacity ? 2*slot->capacity : 32;
+                    Candidate *next = realloc(slot->candidates, capacity*sizeof(*next));
+                    if (!next) { fputs("fatal: volcano neighborhood allocation failed\n",stderr); abort(); }
+                    slot->candidates = next;
+                    slot->capacity = capacity;
+                }
+                slot->candidates[slot->count++] = (Candidate){d, direction, reach,
+                    distance <= PROFILE_WINDOW + reach};
+            }
+    }
+    // Enumeration order (face, v, u) is the deterministic seed tie-break.
+    for (unsigned i = 0; i < slot->count; i++) {
+        Candidate *a = slot->candidates+i;
+        for (unsigned j = 0; a->selected && j < slot->count; j++) {
+            Candidate *b = slot->candidates+j;
+            if (b->definition.seed > a->definition.seed ||
+                (b->definition.seed == a->definition.seed && j >= i)) continue;
+            float reach = a->reach + b->reach;
+            if (Vector3DistanceSqr(a->direction,b->direction)*SURFACE_RADIUS_BLOCKS*SURFACE_RADIUS_BLOCKS < reach*reach)
+                a->selected = false;
+        }
+    }
+    unsigned count = 0;
+    for (unsigned i = 0; i < slot->count; i++)
+        if (slot->candidates[i].selected) slot->candidates[count++] = slot->candidates[i];
+    slot->count = count;
+}
+
+static ProfileEntry *ProfileFor(uint32_t seed, PlanetProfile p, uint64_t key, Vector3 focus)
 {
     ProfileEntry *slot = &profiles[0];
     for (unsigned i = 0; i < PROFILE_CAPACITY; i++) {
         ProfileEntry *entry = &profiles[i];
-        if (entry->used && SameProfile(entry->seed, entry->fingerprint, &entry->profile, seed, key, &p)) {
+        if (entry->used && SameProfile(entry->seed, entry->fingerprint, &entry->profile, seed, key, &p) &&
+            Vector3Distance(entry->focus,focus)*SURFACE_RADIUS_BLOCKS <= PROFILE_WINDOW) {
             entry->access = ++clockSequence; return entry;
         }
         if (!entry->used || (slot->used && entry->access < slot->access)) slot = entry;
     }
-    memset(slot, 0, sizeof(*slot));
+    slot->count = 0;
     slot->used = true; slot->seed = seed; slot->profile = p; slot->fingerprint = key;
     slot->access = ++clockSequence;
-    for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT; face++)
-        for (int v = VOLCANO_TERRAIN_OFFSET; v < SURFACE_FACE_BLOCKS; v += VOLCANO_TERRAIN_SPACING)
-            for (int u = VOLCANO_TERRAIN_OFFSET; u < SURFACE_FACE_BLOCKS; u += VOLCANO_TERRAIN_SPACING) {
-                VolcanoTerrainDefinition d;
-                if (!VolcanoTerrainDefine(seed, p.volcanicActivity, (SurfaceAddress){0,face,u,v,0}, &d)) continue;
-                double extent = ceil((d.radius * 1.12 + 80) / 4) * 4 + 2;
-                slot->candidates[slot->count++] = (Candidate){d, SurfaceAddressDirection(d.center),
-                    (float)(sqrt(2) * extent + 4), true};
-            }
-    /* Reject any candidate whose enclosing domain intersects a lower stable
-       priority. Pairwise symmetry guarantees disjoint selected domains even
-       at cube edges/corners. Discovery/query order cannot change selection. */
-    for (unsigned i = 0; i < slot->count; i++) for (unsigned j = 0; j < slot->count; j++) {
-        Candidate *a = &slot->candidates[i], *b = &slot->candidates[j];
-        if (b->definition.seed > a->definition.seed ||
-            (b->definition.seed == a->definition.seed && j >= i)) continue;
-        float reach = a->reach + b->reach;
-        if (Vector3DistanceSqr(a->direction, b->direction) * SURFACE_RADIUS_BLOCKS * SURFACE_RADIUS_BLOCKS < reach * reach)
-            a->selected = false;
-    }
+    CollectCandidates(slot, focus);
     return slot;
 }
 static double InitialGround(Vector3 direction, void *user)
@@ -162,6 +196,7 @@ static HistoryEntry *HistoryFor(const ProfileEntry *p, const Candidate *candidat
     slot->bytes = VolcanoHistoryBytes(slot->history);
     stats.residentBytes += slot->bytes; stats.residents++;
     size_t peak = stats.residentBytes - slot->bytes + model.peakBytes + sizeof(entries) + sizeof(profiles);
+    for (unsigned i = 0; i < PROFILE_CAPACITY; i++) peak += profiles[i].capacity*sizeof(Candidate);
     if (peak > stats.peakBytes) stats.peakBytes = peak;
     slot->used = true; slot->seed = p->seed; slot->profile = p->profile;
     slot->fingerprint = p->fingerprint; slot->access = ++clockSequence;
@@ -176,7 +211,7 @@ VolcanoHistoricalTerrain VolcanoHistoricalTerrainAt(uint32_t seed, const PlanetP
     PlanetProfile p = NormalizeProfile(input);
     uint64_t key = PlanetLandformProfileFingerprint(&p);
     pthread_mutex_lock(&mutex);
-    ProfileEntry *profile = ProfileFor(seed, p, key);
+    ProfileEntry *profile = ProfileFor(seed, p, key, direction);
     for (unsigned i = 0; i < profile->count; i++) {
         Candidate *candidate = &profile->candidates[i];
         if (!candidate->selected || Vector3DistanceSqr(direction, candidate->direction) *
@@ -194,11 +229,11 @@ VolcanoHistoricalTerrain VolcanoHistoricalTerrainAt(uint32_t seed, const PlanetP
 }
 bool VolcanoHistoricalTerrainEligible(uint32_t seed, const PlanetProfile *input, SurfaceAddress center)
 {
-    if (!Supported(input)) return false;
+    if (!Supported(input) || !SurfaceAddressIsValid(center)) return false;
     PlanetProfile p = NormalizeProfile(input);
     uint64_t key = PlanetLandformProfileFingerprint(&p);
     pthread_mutex_lock(&mutex);
-    ProfileEntry *profile = ProfileFor(seed, p, key);
+    ProfileEntry *profile = ProfileFor(seed, p, key, SurfaceAddressDirection(center));
     center.bodyId = 0; center.radial = 0;
     bool selected = false;
     for (unsigned i = 0; i < profile->count; i++) if (SurfaceAddressEqual(center, profile->candidates[i].definition.center)) {
@@ -215,6 +250,7 @@ void VolcanoHistoryCacheReset(void)
 {
     pthread_mutex_lock(&mutex);
     for (unsigned i = 0; i < VOLCANO_HISTORY_CACHE_CAPACITY; i++) VolcanoHistoryDestroy(entries[i].history);
+    for (unsigned i = 0; i < PROFILE_CAPACITY; i++) free(profiles[i].candidates);
     memset(entries, 0, sizeof(entries)); memset(profiles, 0, sizeof(profiles));
     stats = (VolcanoHistoryCacheStats){0}; clockSequence = 0;
     pthread_mutex_unlock(&mutex);

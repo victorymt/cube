@@ -129,7 +129,7 @@ Save frame 采用要测试 local → save → local、非法数值和被丢弃�
 - [ ] 边界是枚举出来的（面、极点、非法输入清单），不是"测了一些边界"。
 - [ ] 单个 `Test*` 函数没有长到无法定位：一眼扫不完、或一个断言失败无法判断是哪项契约，就拆。
 - [ ] 场景/脚本有驱动者：`.dsl` 必须被某个 `tests/*.sh` 或 make 目标执行（`test_scene_reachability.sh` 强制）。门禁按 shell 引号和注释读取多行数组及 for 列表；注释、heredoc 和同名文件创建都不算调用。`make test-scene-reachability` 还会验证孤儿失败和带引号的批量场景通过。太空和下界编辑容量用 `make test-one TEST=test_dimension_edits` 复测，夹具直接载入满表，避免逐条插入的平方开销。
-- [ ] 不变量是测量出来的，不是打印出来的（`test_benchmark_invariants.sh` 强制）。
+- [ ] 不变量是测量出来的，不是打印出来的（`test_benchmark_invariants.sh` 强制）。面长或地形生成规则变化后，用同一种子和坐标独立运行三次 `make -s benchmark-chunks`，核对顶点数、合并比例、快照字节和同步重建次数。在 `docs/terrain-performance.md` 记录几何输入变化。
 - [ ] 唯一权威不重复实现：DSL 命令只能由 `src/core/debug_control.c` 解析（`test_dsl_authority.sh` 强制，命令名直接从该文件的 sscanf 读出来，不会漂移）。第二次解析会凭猜测写字段顺序，它的测试再把这个猜测固化下来。门禁的命令表同时取自 `sscanf` 格式串和 `strcmp/strncmp(line, ...)`——`fly on`、`pause`、`status`、`quit` 这类只走比较的命令否则不会被保护。门禁自身由 `test_dsl_authority_selftest.sh` 用夹具验证检测/通过/拒绝三条路径——前两版门禁都在自己要抓的形态上误报通过，所以夹具里保留了「只用 strcmp 解码的命令」和「跨行格式串」两种真实回归形态。
 - [ ] 防护脚本自己也要有测试：拦不住就等于没有。`tests/test_probe_tool.sh` 用变异验证这条——把 `ProbeRequireChunk` 的不匹配判断改成恒假，`make test-probe-tool` 必须失败；防护类测试写完后至少手动变异一次，确认它真的会红。
 

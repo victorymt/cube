@@ -6,7 +6,7 @@ Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.
 
 **Planetary scale.** The [release plan](todo/16-planetary-scale.md) tracks coverage, motion, terrain and flight. Surface coverage indexes only resident columns. The [motion regression](tests/test_player_collision.c) checks small steps near the longitude seam. Spherical saves use the same double-precision position as movement, including the part below the resolution of the local float.
 
-**Snowpeak Lake.** The [same-camera comparison](docs/visual/snowpeak-lake-comparison.jpg) and [shore walk](todo/12-natural-landscapes.md#雪峰湖谷) show the default lake. Seeded ranges in varied Homeworld terrain form a main crest, lower summits and passes. At the default lake the water reaches block 156 and the highest snow block is 237. The [terrain test](tests/test_terrain_cube.c) checks for a route up the bare ground in one-block steps and compares a snowfield with a slate cliff at the same elevation. It also checks that the high inlet meets a solid bank. The [ten-view replay](tests/test_snowpeak_lake_e2e.py) checks the skyline at two view distances, the lake inside and above a rain cloud, landings on both shores and the summit, and an ascent in a ship.
+Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km. V31 saves from the previous grid require a fresh world. The [terrain test](tests/test_terrain_cube.c) checks the new lake at 143 m, a walkable ridge at 212 m and a separate 229 m summit. The [Snowpeak Lake images](docs/visual/snowpeak-lake-comparison.jpg) and [ten-view replay](tests/test_snowpeak_lake_e2e.py) document the earlier grid. Their locations need fresh captures for the new terrain.
 
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.
 
@@ -68,7 +68,7 @@ The [fixed frame delay](docs/debug-dsl.md#source-layout-and-statements) preserve
 
 ## Activation target
 
-Homeworld uses `cube-grid/1` for new worlds, debug travel and V31 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V31 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
+Homeworld uses `cube-grid/2` for new worlds, debug travel and V31 loads. Planets use `legacy-map/1`. The loader rejects legacy Homeworld headers and pre-V31 files. See the [version and capacity contract](docs/cube-contract.md) and [save transaction rules](docs/decisions/ADR-003-save-format-and-transactions.md).
 
 ## Verified
 

@@ -102,8 +102,11 @@ static void TestEarthScaleUnderground(void)
     int maxVerticalRun = 0;
     float maxChamber = 0.0f;
 
-    for (int z = -96; z <= 96; z += 2) {
-        for (int x = -96; x <= 96; x += 2) {
+    // Independent 192 m patches avoid tying the flood assertion to one dry aquifer.
+    for (int patch = 0; patch < 4; patch++)
+    for (int z = -96; z <= 96; z += 4) {
+        int center = patch * (SURFACE_EQUATOR_BLOCKS/4);
+        for (int x = center - 96; x <= center + 96; x += 4) {
             int verticalRun = 0;
             for (int y = params.minY; y < surfaceHeight - params.surfaceClearance;
                  y += 2) {

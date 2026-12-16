@@ -115,11 +115,11 @@ static void TestGreatCircle(void)
     assert(MapMarkerGreatCircle(0.0f, 0.0f, 0.5f * PI, 0.0f,
                                 &bearing, &distance));
     assert(fabsf(bearing - 0.5f * PI) < 0.0001f);
-    assert(fabsf(distance - 4096.0f) < 0.01f);
+    assert(fabsf(distance - SURFACE_FACE_BLOCKS) < 0.01f);
 
     assert(MapMarkerGreatCircle(PI - 0.01f, 0.0f, -PI + 0.01f, 0.0f,
                                 &bearing, &distance));
-    assert(distance < 60.0f);
+    assert(fabsf(distance - .02f*SURFACE_RADIUS_BLOCKS) < .1f);
     assert(bearing > 1.5f);
 
     assert(MapMarkerGreatCircle(0.0f, 1.4f, PI, 1.4f,

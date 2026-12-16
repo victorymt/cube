@@ -16,7 +16,7 @@ static WorldSurfaceSnapshot Snapshot(bool home, uint32_t seed)
 {
     return (WorldSurfaceSnapshot){
         .context = {.active = true, .kind = home ? WORLD_SURFACE_HOME : WORLD_SURFACE_PLANET,
-            .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1}, .bodyId = home ? 0 : 99, .seed = seed},
+            .topology = SURFACE_TOPOLOGY_CUBE_V2, .bodyId = home ? 0 : 99, .seed = seed},
         .planetProfile = {.seed = seed, .style = SOLAR_STYLE_DESERT,
             .hasSolidSurface = true, .physicalRadiusKm = 5000, .surfaceGravity = 7,
             .rotationRate = 180, .equilibriumTempK = 288, .radiativeTempK = 255,
@@ -28,7 +28,7 @@ static WorldSurfaceSnapshot Snapshot(bool home, uint32_t seed)
 static uint32_t Fingerprint(const TerrainCubeContext *context)
 {
     uint32_t hash = 2166136261u;
-    const int positions[] = {0, 2048, 4095};
+    const int positions[] = {0, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS-1};
     uint32_t body = TerrainCubeContextSnapshot(context)->context.bodyId;
     for (int face = 0; face < 6; face++) for (int u = 0; u < 3; u++) for (int v = 0; v < 3; v++) {
         TerrainCubeColumn column;
@@ -82,8 +82,8 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 1215084646u);
-    assert(dryHash == 1510604102u);
+    assert(expected == 2885394353u);
+    assert(dryHash == 2720094249u);
     TerrainCubeContextRelease(planet);
 }
 
@@ -92,8 +92,9 @@ static void TestHomeHeadlands(void)
     const uint32_t seeds[] = {1448040515u, 1234u};
     for (int i = 0; i < 2; ++i) {
         bool headland = false, beach = false, summit = false;
-        for (int u = 16; u < SURFACE_FACE_BLOCKS; u += 32)
-            for (int v = 16; v < SURFACE_FACE_BLOCKS; v += 32) {
+        const int stride = SURFACE_FACE_BLOCKS / 128;
+        for (int u = stride/2; u < SURFACE_FACE_BLOCKS; u += stride)
+            for (int v = stride/2; v < SURFACE_FACE_BLOCKS; v += stride) {
                 SurfaceAddress cell = {0, SURFACE_FACE_POS_X, u, v, 0};
                 SurfaceTerrainSample sample = {0};
                 float h = TerrainHomeBaselineAtDirection(seeds[i],
@@ -112,16 +113,16 @@ static void TestHomeHeadlands(void)
 static void TestRidgeAcrossCorner(void)
 {
     SurfaceAddress cells[] = {
-        {0, SURFACE_FACE_NEG_X, 0, 4095, 0},
-        {0, SURFACE_FACE_NEG_Y, 0, 4095, 0},
-        {0, SURFACE_FACE_NEG_Z, 4095, 4095, 0}
+        {0, SURFACE_FACE_NEG_X, 0, SURFACE_FACE_BLOCKS-1, 0},
+        {0, SURFACE_FACE_NEG_Y, 0, SURFACE_FACE_BLOCKS-1, 0},
+        {0, SURFACE_FACE_NEG_Z, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS-1, 0}
     };
     for (int i = 0; i < 3; ++i) {
         Vector3 direction = SurfaceAddressDirection(cells[i]);
-        float height = TerrainHomeBaselineAtDirection(1234, direction, NULL);
+        float height = TerrainHomeBaselineAtDirection(26, direction, NULL);
         assert(height > 150 && height < 160);
         if (i) {
-            float first = TerrainHomeBaselineAtDirection(1234, SurfaceAddressDirection(cells[0]), NULL);
+            float first = TerrainHomeBaselineAtDirection(26, SurfaceAddressDirection(cells[0]), NULL);
             assert(fabsf(first - height) < 2);
         }
     }
@@ -133,7 +134,7 @@ static void TestSeaStackAndChannel(void)
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 1);
     TerrainCubeColumn stack, channel;
     assert(ctx && TerrainCubeSampleColumn(ctx,
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1863, 1857, 0}, &stack));
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 131208, 130948, 0}, &stack));
     assert(stack.terrain.continentalness < .5f);
     assert(stack.terrain.bathymetry.waterDepth == 0);
     assert(stack.terrain.elevation > HOME_SEA_LEVEL + 20);
@@ -146,7 +147,7 @@ static void TestSeaStackAndChannel(void)
     }
     assert(TerrainCubeBlock(ctx, &stack, top + 1, &block) && block == BLOCK_AIR);
     assert(TerrainCubeSampleColumn(ctx,
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1871, 1827, 0}, &channel));
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 131176, 130916, 0}, &channel));
     assert(TerrainCubeBlock(ctx, &channel, HOME_SEA_LEVEL, &block) && block == BLOCK_WATER);
     TerrainCubeContextRelease(ctx);
 }
@@ -154,7 +155,7 @@ static void TestSeaStackAndChannel(void)
 static TerrainCubeColumn AlpineColumn(const TerrainCubeContext *ctx, int u, int v)
 {
     TerrainCubeColumn column;
-    assert(TerrainCubeSampleColumn(ctx, (SurfaceAddress){0, SURFACE_FACE_POS_Y, u, v, 0}, &column));
+    assert(TerrainCubeSampleColumn(ctx, (SurfaceAddress){0, SURFACE_FACE_POS_X, u, v, 0}, &column));
     return column;
 }
 
@@ -162,7 +163,7 @@ static TerrainCubeColumn AlpineColumn(const TerrainCubeContext *ctx, int u, int 
 // Ignore decorations here, but use the actual top block to reject caves.
 static void CheckSummitRoute(const TerrainCubeContext *ctx)
 {
-    enum { U = 3790, V = 3750, W = 80, H = 140, N = W*H };
+    enum { U = 148730, V = 93064, W = 64, H = 56, N = W*H };
     int ground[N] = {0}, queue[N];
     bool reached[N] = {false};
     for (int i = 0; i < N; i++) {
@@ -173,9 +174,9 @@ static void CheckSummitRoute(const TerrainCubeContext *ctx)
         assert(TerrainCubeBlock(ctx, &c, h, &block));
         if (block != BLOCK_AIR && block != BLOCK_WATER) ground[i] = h;
     }
-    int start = (3875 - V)*W + 3847 - U;
-    int summit = (3764 - V)*W + 3811 - U;
-    assert(ground[start] == 156 && ground[summit] == 237);
+    int start = (93110 - V)*W + 148755 - U;
+    int summit = (93070 - V)*W + 148781 - U;
+    assert(ground[start] == 143 && ground[summit] == 212);
     int count = 0;
     queue[count++] = start;
     reached[start] = true;
@@ -195,13 +196,13 @@ static void CheckSummitRoute(const TerrainCubeContext *ctx)
 
 // Follow the water to the first dry column. The inlet and the high lake
 // used to end in exposed vertical walls seven and fifteen blocks deep.
-static void CheckAlpineBank(const TerrainCubeContext *ctx, int v, LandformKind kind)
+static void CheckAlpineBank(const TerrainCubeContext *ctx, int u0, int v, LandformKind kind)
 {
-    TerrainCubeColumn water = AlpineColumn(ctx, 3919, v);
+    TerrainCubeColumn water = AlpineColumn(ctx, u0, v);
     assert(water.terrain.landform.kind == kind && water.terrain.landform.hasWater);
     int level = (int)floorf(water.terrain.landform.waterLevel);
-    assert(level == 158);
-    for (int u = 3918; u >= 3896; --u) {
+    assert(level == 143);
+    for (int u = u0 - 1; u >= u0 - 24; --u) {
         TerrainCubeColumn bank = AlpineColumn(ctx, u, v);
         BlockType block;
         assert(TerrainCubeBlock(ctx, &bank, level, &block));
@@ -220,22 +221,22 @@ static void TestAlpineLake(void)
     WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 1);
     assert(ctx);
-    TerrainCubeColumn lake = AlpineColumn(ctx, 3945, 3945);
+    TerrainCubeColumn lake = AlpineColumn(ctx, 148481, 93185);
     assert(lake.terrain.landform.kind == LANDFORM_LAKE && lake.terrain.landform.hasWater);
-    assert(floorf(lake.terrain.landform.waterLevel) == 156);
+    assert(floorf(lake.terrain.landform.waterLevel) == 143);
     BlockType top;
-    assert(TerrainCubeBlock(ctx, &lake, 156, &top) && top == BLOCK_WATER);
-    assert(TerrainCubeBlock(ctx, &lake, 157, &top) && top == BLOCK_AIR);
+    assert(TerrainCubeBlock(ctx, &lake, 143, &top) && top == BLOCK_WATER);
+    assert(TerrainCubeBlock(ctx, &lake, 144, &top) && top == BLOCK_AIR);
 
-    // The lower pass separates the two silhouettes and drains the lake.
-    TerrainCubeColumn pass = AlpineColumn(ctx, 3760, 3824);
-    TerrainCubeColumn secondary = AlpineColumn(ctx, 3704, 3831);
-    TerrainCubeColumn main = AlpineColumn(ctx, 3811, 3764);
+    // The lake feeds a lower channel, flanked by two distinct peaks.
+    TerrainCubeColumn pass = AlpineColumn(ctx, 148460, 92297);
+    TerrainCubeColumn secondary = AlpineColumn(ctx, 148752, 93201);
+    TerrainCubeColumn main = AlpineColumn(ctx, 148783, 93078);
     assert(pass.terrain.landform.hasWater && pass.terrain.elevation < lake.terrain.landform.waterLevel);
     assert(secondary.terrain.elevation > lake.terrain.landform.waterLevel + 40);
     assert(main.terrain.elevation > secondary.terrain.elevation + 20 && main.terrain.elevation <= 240);
-    CheckAlpineBank(ctx, 3847, LANDFORM_RIVER);
-    CheckAlpineBank(ctx, 3768, LANDFORM_LAKE);
+    CheckAlpineBank(ctx, 148464, 92297, LANDFORM_RIVER);
+    CheckAlpineBank(ctx, 148592, 93240, LANDFORM_LAKE);
     CheckSummitRoute(ctx);
     TerrainCubeContextRelease(ctx);
 }
@@ -247,7 +248,7 @@ static void TestMountainSurface(void)
     assert(context);
     TerrainCubeColumn column;
     assert(TerrainCubeSampleColumn(context,
-        (SurfaceAddress){0, SURFACE_FACE_POS_Y, 2048, 2048, 0}, &column));
+        (SurfaceAddress){0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 0}, &column));
     column.terrain.elevation = 83;
     column.terrain.biome = BIOME_MOUNTAIN;
     column.terrain.seaLevel = -1;
@@ -264,12 +265,12 @@ static void TestMountainSurface(void)
     // The same elevation can hold a sheltered snowfield or an exposed cliff.
     // These are generated columns, including any channel or cave cut into them.
     const struct { int u, v, height; BlockType cap; } sites[] = {
-        {3847, 3875, 156, BLOCK_GRASS},
-        {3888, 3812, 163, BLOCK_GNEISS},
-        {3857, 3734, 201, BLOCK_SNOW},
-        {3784, 3764, 201, BLOCK_SLATE},
-        {3704, 3831, 206, BLOCK_SNOW},
-        {3811, 3764, 237, BLOCK_SNOW}
+        {148950, 93405, 156, BLOCK_GRASS},
+        {148949, 93198, 163, BLOCK_GNEISS},
+        {148783, 93102, 201, BLOCK_SNOW},
+        {148797, 93078, 201, BLOCK_SLATE},
+        {148752, 93201, 205, BLOCK_SNOW},
+        {148783, 93078, 229, BLOCK_SNOW}
     };
     for (unsigned i = 0; i < sizeof(sites)/sizeof(sites[0]); ++i) {
         column = AlpineColumn(context, sites[i].u, sites[i].v);
@@ -290,14 +291,14 @@ static void TestSectionsAndInvalid(void)
     assert(context && TerrainCubeContextGeneration(context) == 100);
     unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE];
     for (int face = 0; face < 6; face++) {
-        assert(TerrainCubeGenerateSection(context, (SurfaceCubeChunkKey){0, (SurfaceFace)face, 0, 255}, 0, blocks));
+        assert(TerrainCubeGenerateSection(context, (SurfaceCubeChunkKey){0, (SurfaceFace)face, 0, SURFACE_FACE_CHUNKS-1}, 0, blocks));
         for (int u = 0; u < 16; u++) for (int y = 0; y < 16; y++) for (int v = 0; v < 16; v++)
             assert(blocks[u][y][v] == (y < 8 ? BLOCK_DIRT : y == 8 ? BLOCK_GRASS : BLOCK_AIR));
     }
     assert(!TerrainCubeGenerateSection(context, (SurfaceCubeChunkKey){1, SURFACE_FACE_POS_X, 0, 0}, 0, blocks));
     assert(!TerrainCubeGenerateSection(context, (SurfaceCubeChunkKey){0, SURFACE_FACE_POS_X, 0, 0}, INT_MAX, blocks));
     TerrainCubeColumn column;
-    assert(TerrainCubeSampleColumn(context, (SurfaceAddress){0, SURFACE_FACE_POS_Y, 2048, 2048, 0}, &column));
+    assert(TerrainCubeSampleColumn(context, (SurfaceAddress){0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 0}, &column));
     BlockType block = BLOCK_GLASS;
     assert(!TerrainCubeBlock(context, &column, INT_MIN, &block));
     assert(block == BLOCK_GLASS);

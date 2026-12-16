@@ -353,7 +353,7 @@ void EcologyTestSyncWorldSnapshot(void)
         snapshot.context = (WorldSurfaceContext){
             .active = true,
             .kind = WORLD_SURFACE_HOME,
-            .topology = SURFACE_TOPOLOGY_CUBE_V1,
+            .topology = SURFACE_TOPOLOGY_CUBE_V2,
             .seed = propertyWorldSeed
         };
     } else {

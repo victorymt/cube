@@ -22,9 +22,9 @@ static void Projection(const Mesh *mesh, int u, int v, int faces)
     unsigned mask = 0;
     for (int i = 0; i < mesh->vertexCount; i++) {
         Vector3 local = Vertex(mesh->vertices, i);
-        Vector3 p = SurfaceFrameLocalToPlanet(&patch, local);
+        SurfaceVector p = SurfaceFrameLocalToPlanet(&patch, local);
         SurfaceCoordinates coord;
-        assert(SurfaceCoordinatesFromPoint((SurfaceVector){ p.x, p.y, p.z }, &coord));
+        assert(SurfaceCoordinatesFromPoint(p, &coord));
         mask |= 1u << coord.face;
         assert(fabs((coord.radial - 125) * 8 - round((coord.radial - 125) * 8)) < .01);
     }
@@ -75,9 +75,9 @@ int main(void)
         assert(fabsf((hi - lo) * 8 - (tile[1].x - tile[0].x)) < 1e-6f);
     }
     assert(aperture == 2 * 8 * 16);
-    Projection(&mesh, 2048, 2048, 1);
-    Projection(&mesh, 4095, 2048, 2);
-    Projection(&mesh, 4095, 0, 3);
+    Projection(&mesh, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 1);
+    Projection(&mesh, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS/2, 2);
+    Projection(&mesh, SURFACE_FACE_BLOCKS-1, 0, 3);
     UnloadMesh(mesh);
     SubvoxelDestroy(v);
     puts("subvoxel mesh tests passed");

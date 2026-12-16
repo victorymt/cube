@@ -362,10 +362,10 @@ static void TestTerrainStructureBaselines(void)
         int cz;
         uint64_t expectedHash;
     } baselines[] = {
-        { -200, -200, UINT64_C(12624451213749195166) },
-        { -100, -88, UINT64_C(9410852878687540787) },
-        { -120, -105, UINT64_C(12190054402970948103) },
-        { -225, 90, UINT64_C(12658877415696347744) }
+        { -200, -200, UINT64_C(13135774434406500331) },
+        { -100, -88, UINT64_C(6633485079176806064) },
+        { -120, -105, UINT64_C(6548666814126834168) },
+        { -225, 90, UINT64_C(2567428348540172489) }
     };
 
     terrainSeed = DEFAULT_WORLD_SEED;
@@ -404,11 +404,11 @@ static void TestPlanetChunkDeterministicBaselines(void)
         uint64_t expectedHash;
     } baselines[] = {
         { 3, -4, UINT32_C(0x6a09e667), SOLAR_STYLE_TEMPERATE,
-          UINT64_C(5674902173674198981) },
+          UINT64_C(551947020805880622) },
         { -7, 5, UINT32_C(0xbb67ae85), SOLAR_STYLE_DESERT,
-          UINT64_C(224314255416465834) },
+          UINT64_C(14506021919762055798) },
         { 11, 2, UINT32_C(0x3c6ef372), SOLAR_STYLE_CRATER,
-          UINT64_C(17764101190830059376) }
+          UINT64_C(17173626897519318884) }
     };
 
     bool matched = true;
@@ -756,7 +756,7 @@ static void TestBathymetryContracts(void)
     assert(BathymetryMaterialBlock(BATHYMETRY_MATERIAL_ROCK) == BLOCK_GRAVEL);
 
     terrainSeed = 1448040515u;
-    BathymetrySample seeded = TerrainBathymetryAt(-2896, 16,
+    BathymetrySample seeded = TerrainBathymetryAt(2128, -4016,
                                                   TERRAIN_VARIED);
     assert(seeded.waterDepth == 150);
     assert(seeded.seabedY == -70);
@@ -815,20 +815,20 @@ static void TestTerrainBaseBlockQueries(void)
     assert(TerrainBaseBlockAt(7, 9, -3, TERRAIN_FLAT) == BLOCK_AIR);
 
     terrainSeed = 1448040515u;
-    BathymetrySample deep = TerrainBathymetryAt(-2896, 16, TERRAIN_VARIED);
+    BathymetrySample deep = TerrainBathymetryAt(2128, -4016, TERRAIN_VARIED);
     assert(deep.seabedY == -70);
-    assert(TerrainBaseBlockAt(-2896, 0, 16, TERRAIN_VARIED) == BLOCK_WATER);
+    assert(TerrainBaseBlockAt(2128, 0, -4016, TERRAIN_VARIED) == BLOCK_WATER);
     assert(TerrainBaseBlockAt(
-               -2896, SURFACE_MIN_Y, 16, TERRAIN_VARIED) == BLOCK_BEDROCK);
+               2128, SURFACE_MIN_Y, -4016, TERRAIN_VARIED) == BLOCK_BEDROCK);
     BlockType seabed = TerrainBaseBlockAt(
-        -2896, deep.seabedY, 16, TERRAIN_VARIED);
+        2128, deep.seabedY, -4016, TERRAIN_VARIED);
     assert(seabed != BLOCK_AIR && seabed != BLOCK_WATER);
-    assert(TerrainBaseBlockAt(-2896, deep.seabedY + 1, 16,
+    assert(TerrainBaseBlockAt(2128, deep.seabedY + 1, -4016,
                               TERRAIN_VARIED) == BLOCK_WATER);
     BlockType seaSurface = TerrainBaseBlockAt(
-        -2896, HOME_SEA_LEVEL, 16, TERRAIN_VARIED);
+        2128, HOME_SEA_LEVEL, -4016, TERRAIN_VARIED);
     assert(seaSurface == BLOCK_WATER || seaSurface == BLOCK_ICE);
-    assert(TerrainBaseBlockAt(-2896, HOME_SEA_LEVEL + 1, 16,
+    assert(TerrainBaseBlockAt(2128, HOME_SEA_LEVEL + 1, -4016,
                               TERRAIN_VARIED) == BLOCK_AIR);
     terrainSeed = DEFAULT_WORLD_SEED;
 }
@@ -1283,10 +1283,10 @@ static void TestIndependentSectionBaseGeneration(void)
 
     terrainSeed = 1448040515u;
     Chunk deep = { 0 };
-    int cx = FloorDivInt(-2896, CHUNK_SIZE);
-    int cz = FloorDivInt(16, CHUNK_SIZE);
+    int cx = FloorDivInt(2128, CHUNK_SIZE);
+    int cz = FloorDivInt(-4016, CHUNK_SIZE);
     int seabedY = TerrainBathymetryAt(
-        -2896, 16, TERRAIN_VARIED).seabedY;
+        2128, -4016, TERRAIN_VARIED).seabedY;
     int seabedSectionY = SurfaceSectionYFromBlockY(seabedY);
     assert(GenerateChunkTerrainSectionBase(
         &deep, cx, cz, seabedSectionY, TERRAIN_VARIED));
@@ -1295,7 +1295,7 @@ static void TestIndependentSectionBaseGeneration(void)
     for (int y = seabedSectionY * SURFACE_SECTION_HEIGHT;
          y < (seabedSectionY + 1) * SURFACE_SECTION_HEIGHT; y++) {
         WorldCell expected = WorldCellFromLegacyBlock(
-            TerrainBaseBlockAt(-2896, y, 16, TERRAIN_VARIED));
+            TerrainBaseBlockAt(2128, y, -4016, TERRAIN_VARIED));
         assert(WorldCellEqual(
             ChunkGetLocalCell(&deep, 0, y, 0), expected));
     }
@@ -1306,20 +1306,20 @@ static void TestIndependentSectionBaseGeneration(void)
 static void TestSparseChunkBootstrap(void)
 {
     terrainSeed = 1448040515u;
-    int cx = FloorDivInt(-2896, CHUNK_SIZE);
-    int cz = FloorDivInt(16, CHUNK_SIZE);
+    int cx = FloorDivInt(2128, CHUNK_SIZE);
+    int cz = FloorDivInt(-4016, CHUNK_SIZE);
     Chunk chunk = { 0 };
     TerrainTestBootstrapHomeChunk(&chunk, cx, cz, TERRAIN_VARIED);
 
     int seabedSectionY = SurfaceSectionYFromBlockY(
-        TerrainBathymetryAt(-2896, 16, TERRAIN_VARIED).seabedY);
+        TerrainBathymetryAt(2128, -4016, TERRAIN_VARIED).seabedY);
     assert(ChunkGetSectionConst(&chunk, 5));
     assert(ChunkGetSectionConst(&chunk, 4));
     assert(!ChunkGetSectionConst(&chunk, seabedSectionY));
     assert(chunk.sectionCount >= 2 && chunk.sectionCount <= 4);
     WorldCell expected = WorldCellFromLegacyBlock(
         TerrainBaseBlockAt(
-            -2896, HOME_SEA_LEVEL, 16, TERRAIN_VARIED));
+            2128, HOME_SEA_LEVEL, -4016, TERRAIN_VARIED));
     assert(WorldCellEqual(
         ChunkGetLocalCell(&chunk, 0, HOME_SEA_LEVEL, 0), expected));
     ChunkClearBlockStorage(&chunk);
@@ -1785,7 +1785,7 @@ static void TestLandformRebuildFingerprint(void)
                                   sizeof(*a->cells) * LANDFORM_CELL_COUNT);
         uint64_t samples = UINT64_C(14695981039346656037);
         for (int i = 0; i < 2049; i++) {
-            SurfaceTerrainSample s = SurfaceTerrainAt(i == 2048 ? 555 : i * 431 - 8192, i == 2048 ? 510 : i * 197 - 4096, TERRAIN_VARIED);
+            SurfaceTerrainSample s = SurfaceTerrainAt(i == 2048 ? -3882 : i * 431 - 8192, i == 2048 ? -2126 : i * 197 - 4096, TERRAIN_VARIED);
             #define HASH(field) samples = HashBytes(samples, &s.landform.field, sizeof(s.landform.field))
             HASH(elevation); HASH(waterLevel); HASH(area); HASH(slope); HASH(wetness);
             HASH(gravel); HASH(sand); HASH(fines); HASH(sedimentDepth); HASH(channelDistance);
@@ -2074,22 +2074,22 @@ static void TestVersion8Terraces(void)
     terrainSeed = DEFAULT_WORLD_SEED;
     assert(TerrainGenerationSetVersion(7));
     assert(LandformRuntimePrepare(terrainSeed, 7, true));
-    SurfaceTerrainSample old = SurfaceTerrainAt(555, 510, TERRAIN_VARIED);
+    SurfaceTerrainSample old = SurfaceTerrainAt(-3882, -2126, TERRAIN_VARIED);
     assert(old.landform.kind != LANDFORM_TERRACE);
     assert(TerrainGenerationSetVersion(8));
     assert(!LandformRuntimeAtlas()); // An atlas from another version is never reused.
     assert(LandformRuntimePrepare(terrainSeed, 8, true));
-    SurfaceTerrainSample s = SurfaceTerrainAt(555, 510, TERRAIN_VARIED);
+    SurfaceTerrainSample s = SurfaceTerrainAt(-3882, -2126, TERRAIN_VARIED);
     assert(s.landform.kind == LANDFORM_TERRACE && !s.landform.hasWater);
     assert(s.elevation < old.elevation && s.landform.sedimentDepth > 0);
     int y = (int)lroundf(s.elevation);
-    BlockType material = TerrainBaseBlockAt(555, y, 510, TERRAIN_VARIED);
+    BlockType material = TerrainBaseBlockAt(-3882, y, -2126, TERRAIN_VARIED);
     assert(material == BLOCK_GRAVEL || material == BLOCK_SAND || material == BLOCK_SILT);
-    SurfaceTerrainSample alias = SurfaceTerrainAt(555 + SURFACE_EQUATOR_BLOCKS, 510, TERRAIN_VARIED);
+    SurfaceTerrainSample alias = SurfaceTerrainAt(-3882 + SURFACE_EQUATOR_BLOCKS, -2126, TERRAIN_VARIED);
     assert(alias.landform.kind == s.landform.kind && alias.elevation == s.elevation);
     assert(TerrainGenerationSetVersion(7));
     assert(LandformRuntimePrepare(terrainSeed, 7, true));
-    SurfaceTerrainSample restored = SurfaceTerrainAt(555, 510, TERRAIN_VARIED);
+    SurfaceTerrainSample restored = SurfaceTerrainAt(-3882, -2126, TERRAIN_VARIED);
     AssertLandformEqual(restored.landform, old.landform);
     LandformRuntimeReset();
 }

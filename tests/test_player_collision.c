@@ -172,7 +172,7 @@ WorldSurfaceContext WorldCurrentSurfaceContext(void)
         .active = true,
         .kind = cubeSurface ? WORLD_SURFACE_HOME : WORLD_SURFACE_PLANET,
         .topology = cubeSurface
-            ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V1
+            ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V2
             : (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1,
         .bodyId = cubeSurface ? 0u : 1u,
         .seed = 1234u,
@@ -270,8 +270,8 @@ static SurfaceContract playerContract;
 static void InstallPlayerCubeContract(void)
 {
     WorldSurfaceTopologyPolicy policy = {
-        { SURFACE_TOPOLOGY_CUBE_GRID, 1u },
-        { SURFACE_TOPOLOGY_CUBE_GRID, 1u }
+        SURFACE_TOPOLOGY_CUBE_V2,
+        SURFACE_TOPOLOGY_CUBE_V2
     };
     assert(WorldInstallTopologyPolicy(policy));
     WorldSurfaceSnapshot snapshot = {
@@ -1061,8 +1061,9 @@ static double CubeTravel(Vector3 from, Vector3 to)
 {
     Vector3 a = SurfaceDirectionFromMapCoordinates(from.x, from.z);
     Vector3 b = SurfaceDirectionFromMapCoordinates(to.x, to.z);
-    double dot = fmax(-1.0, fmin(1.0, (double)Vector3DotProduct(a, b)));
-    return acos(dot) * (double)SURFACE_RADIUS_BLOCKS;
+    // At planetary radius the dot product alone rounds to 1 for short walks.
+    return atan2(Vector3Length(Vector3CrossProduct(a,b)), Vector3DotProduct(a,b)) *
+           (SURFACE_MAP_RADIUS + from.y);
 }
 
 /* The two conversions must agree with PlayerOverlapsCubeWorld's own convention:
@@ -1125,7 +1126,7 @@ static void TestCubeMoveIsPhysical(void)
     const int steps = 4;
     double travelled[3] = {0};
     /* Three latitudes, all at the same physical height. */
-    const float mapZ[3] = {0.5f, 1600.5f, 2600.5f};
+    const float mapZ[3] = {0.5f, SURFACE_FACE_BLOCKS*.4f, SURFACE_FACE_BLOCKS*.9f};
     for (int pass = 0; pass < 3; pass++) {
         Player player = {0};
         /* Legacy Y is height above the mean sphere, so 40 is 40 blocks up. */
@@ -1139,8 +1140,7 @@ static void TestCubeMoveIsPhysical(void)
      * the float32 projection, but reject latitude-dependent shrinking. */
     for (int pass = 0; pass < 3; pass++) {
         double expected = steps * step;
-        if (!(travelled[pass] > expected * 0.5 &&
-              travelled[pass] < expected * 1.5)) {
+        if (!(fabs(travelled[pass] - expected) < .03)) {
             fprintf(stderr, "pass=%d travelled=%.4f expected~%.1f\n",
                     pass, travelled[pass], expected);
             assert(0 && "cube movement is not physical");

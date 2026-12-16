@@ -71,10 +71,10 @@ bool VolcanoRuntimeForce(VolcanoDefinition definition, float intensity, unsigned
     return true;
 }
 
-bool VolcanoRuntimeStop(uint64_t id)
+bool VolcanoRuntimeStop(uint32_t bodyId, uint64_t id)
 {
     int index = Find(id);
-    if (index < 0) return false;
+    if (index < 0 || records[index].definition.address.bodyId != bodyId) return false;
     VolcanoModelStop(&records[index].state);
     return true;
 }

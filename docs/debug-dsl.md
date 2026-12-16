@@ -1196,7 +1196,7 @@ radial height and yaw/pitch on the active surface. It is intended for
 face-edge, pole and cube cross-process scenes where map-coordinate teleporting
 would depend on the current local origin.
 `surface address` is the cube-grid-native form: `FACE` is `0..5`, `U/V` are
-cube face cells `0..4095`, `ALTITUDE` is blocks above the sampled terrain
+cube face cells `0..262143`, `ALTITUDE` is blocks above the sampled terrain
 elevation, and `YAW/PITCH` use the same ranges as `look`. It is rejected on the
 legacy backend or when the address has no representable surface pose. This is
 the preferred matrix route because it avoids geographic round trips at seams.
@@ -1420,7 +1420,7 @@ structure fields.
 spaces, hyphens, underscores, and letter case are equivalent. It reports the
 resolved ID and name, face textures, render shape, collision, translucency,
 material response, and Stage 05 membership. `block set` resolves the target through the active `SurfaceContract`; physical cube cells record a volume-preserving cube edit in the shared undo history, while the legacy map backend keeps the ordinary persistent `SetBlock` path. It requires the target cell to be loaded, reads the result back through the contract, and reports the submitted coordinate plus its canonical spherical cell.
-The address form reads the exact surface cell on the active body. Use `wait until cell.known` when streaming is still in progress. It accepts only a valid address: `FACE` is `0`-`5`, `U` and `V` are `0`-`4095`, and `RADIAL` shares the block-coordinate range of `cell inspect X Y Z`. An out-of-range address does not parse, so the DSL reports an unknown command instead of reaching the surface contract; a valid address that the active body rejects replies `DEBUG_CONTROL cell inspect error reason=invalid_address` and fails the block.
+The address form reads the exact surface cell on the active body. Use `wait until cell.known` when streaming is still in progress. It accepts only a valid address: `FACE` is `0`-`5`, `U` and `V` are `0`-`262143`, and `RADIAL` shares the block-coordinate range of `cell inspect X Y Z`. An out-of-range address does not parse, so the DSL reports an unknown command instead of reaching the surface contract; a valid address that the active body rejects replies `DEBUG_CONTROL cell inspect error reason=invalid_address` and fails the block.
 `cell inspect` resolves the target through the active `SurfaceContract` and
 reports block plus authoritative water volume, submerged state and plant flood
 tolerance. `undo` and `redo` apply the ordinary volume-aware edit history. It is
@@ -2303,7 +2303,7 @@ exit 0
 * `unknown debug command`: either the name is misspelled, or a numeric argument
   is outside the range the parser accepts. The parser deliberately rejects
   out-of-range arguments instead of forwarding them, so a bad `cell inspect
-  address FACE U V RADIAL` (face `0`-`5`, U/V `0`-`4095`) and a bad `block set`
+  address FACE U V RADIAL` (face `0`-`5`, U/V `0`-`262143`) and a bad `block set`
   coordinate both surface here rather than as a runtime error.
 * `use the DSL exit statement instead of quit`: replace `quit` with `exit N`.
 * `code=syntax` at EOF or a brace: send the complete `repeat` block, including

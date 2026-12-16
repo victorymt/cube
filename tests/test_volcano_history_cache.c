@@ -20,9 +20,12 @@ static VolcanoTerrainDefinition Find(uint32_t seed, const PlanetProfile *p, int 
 {
     for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT; face++) {
         if (region == 1 && face != SURFACE_FACE_POS_Y) continue;
-        for (int v = 320; v < SURFACE_FACE_BLOCKS; v += 512) for (int u = 320; u < SURFACE_FACE_BLOCKS; u += 512) {
-            if (region == 1 && (abs(u - 2048) > 400 || abs(v - 2048) > 400)) continue;
-            if (region == 2 && u < 3584 && v < 3584) continue;
+        int start = region == 1 ? SURFACE_FACE_BLOCKS/2 - 512 + 320 : 320;
+        int end = region == 1 ? start + 1024 : start + 4096;
+        int firstU = region == 2 ? SURFACE_FACE_BLOCKS - 192 : start;
+        int endU = region == 2 ? SURFACE_FACE_BLOCKS : end;
+        for (int v = start; v < end && v < SURFACE_FACE_BLOCKS; v += 512)
+        for (int u = firstU; u < endU && u < SURFACE_FACE_BLOCKS; u += 512) {
             SurfaceAddress center = {0,face,u,v,0};
             VolcanoTerrainDefinition d;
             if (VolcanoTerrainDefine(seed, p->volcanicActivity, center, &d) &&
@@ -88,7 +91,7 @@ static void TestCubeColumnsAndBoundaries(void)
         }
         assert(d.radius > 0);
         WorldSurfaceSnapshot snapshot = {.context = {.active=true, .kind=WORLD_SURFACE_PLANET,
-            .bodyId=77, .seed=seed, .topology={SURFACE_TOPOLOGY_CUBE_GRID,1}}, .planetProfile=p};
+            .bodyId=77, .seed=seed, .topology=SURFACE_TOPOLOGY_CUBE_V2}, .planetProfile=p};
         assert(TerrainGenerationSetVersion(10));
         TerrainCubeContext *initial = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 1);
         assert(TerrainGenerationSetVersion(11));
@@ -187,14 +190,18 @@ static void TestDepositAcrossFace(void)
     for (uint32_t seed = 1234; seed < 1240 && !found; seed++) {
         PlanetProfile p = Profile(seed);
         for (SurfaceFace face = 0; face < SURFACE_FACE_COUNT && !found; face++)
-            for (int v = 320; v < 4096 && !found; v += 512) for (int u = 320; u < 4096 && !found; u += 512) {
-                if (u < 3584 && v < 3584) continue;
+            for (int k = 0; k < 32 && !found; k++) {
+                int end = SURFACE_FACE_BLOCKS - 192;
+                int along = ((k / 4) * 512 + 320) % SURFACE_FACE_BLOCKS;
+                if (k & 2) along = SURFACE_FACE_BLOCKS - 512 - along + 640;
+                int u = k & 1 ? end : along;
+                int v = k & 1 ? along : end;
                 SurfaceAddress center = {0,face,u,v,0};
                 VolcanoTerrainDefinition d;
                 if (!VolcanoTerrainDefine(seed, 1, center, &d) || !VolcanoHistoricalTerrainEligible(seed, &p, center)) continue;
                 for (int offset = -224; offset <= 224 && !found; offset += 8) {
-                    SurfaceAddress across = u >= 3584 ? SurfaceAddressOffset(center, 4096-u+2, offset, 0)
-                        : SurfaceAddressOffset(center, offset, 4096-v+2, 0);
+                    SurfaceAddress across = u == end ? SurfaceAddressOffset(center, SURFACE_FACE_BLOCKS-u+2, offset, 0)
+                        : SurfaceAddressOffset(center, offset, SURFACE_FACE_BLOCKS-v+2, 0);
                     assert(across.face != face);
                     Vector3 direction = SurfaceAddressDirection(across);
                     VolcanoHistoricalTerrain h = VolcanoHistoricalTerrainAt(seed, &p, direction);
@@ -205,7 +212,7 @@ static void TestDepositAcrossFace(void)
                     assert(same.depth == h.depth && same.rock == h.rock && same.definition.seed == h.definition.seed);
                     assert(!h.boundaryRejected && h.model.ledger.boundaryVolume <= 1e-6);
                     WorldSurfaceSnapshot snapshot = {.context = {.active=true, .kind=WORLD_SURFACE_PLANET,
-                        .bodyId=77, .seed=seed, .topology={SURFACE_TOPOLOGY_CUBE_GRID,1}}, .planetProfile=p};
+                        .bodyId=77, .seed=seed, .topology=SURFACE_TOPOLOGY_CUBE_V2}, .planetProfile=p};
                     TerrainCubeContext *context = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 9);
                     assert(context); across.bodyId = 77;
                     TerrainCubeColumn column; assert(TerrainCubeSampleColumn(context, across, &column));
@@ -225,8 +232,30 @@ static void TestDepositAcrossFace(void)
     assert(found);
     VolcanoHistoryCacheReset();
 }
+static void TestIndependentWindows(void)
+{
+    PlanetProfile p = Profile(1234);
+    enum { COUNT = 96 };
+    SurfaceAddress centers[COUNT];
+    bool expected[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        centers[i] = (SurfaceAddress){0, i % 6,
+            i % 2 ? SURFACE_FACE_BLOCKS - 192 : 320,
+            320 + ((i * 701) % (SURFACE_FACE_BLOCKS / 512)) * 512, 0};
+        VolcanoHistoryCacheReset();
+        expected[i] = VolcanoHistoricalTerrainEligible(1234, &p, centers[i]);
+    }
+    for (int i = COUNT - 1; i >= 0; i--) {
+        SurfaceAddress neighbor = SurfaceAddressOffset(centers[i], 145, -62, 0);
+        (void)VolcanoHistoricalTerrainEligible(1234, &p, neighbor);
+        assert(VolcanoHistoricalTerrainEligible(1234, &p, centers[i]) == expected[i]);
+    }
+    VolcanoHistoryCacheReset();
+}
+
 int main(void)
 {
+    TestIndependentWindows();
     TestConcurrentBuildAndIdentity(); TestCubeColumnsAndBoundaries(); TestCapacityAndSelection(); TestDepositAcrossFace();
     puts("volcano history cache: publication, identity, rebuild, material, sections, bounds passed");
 }

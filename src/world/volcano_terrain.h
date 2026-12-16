@@ -7,6 +7,14 @@
 #define VOLCANO_TERRAIN_SPACING 512
 #define VOLCANO_TERRAIN_OFFSET 320
 
+typedef struct VolcanoSearchBounds {
+    int minU, minV, maxU, maxV;
+} VolcanoSearchBounds;
+
+// Conservative lattice interval for a chord on the unit sphere.
+bool VolcanoTerrainBounds(SurfaceFace face, Vector3 focus, float chord,
+                          VolcanoSearchBounds *out);
+
 typedef struct VolcanoTerrainDefinition {
     SurfaceAddress center;
     uint32_t seed;

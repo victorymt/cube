@@ -186,10 +186,10 @@ static void TestHorizontalHit(void)
 static void TestCrossFaceRay(void)
 {
     WorldCubeClearEdits();
-    /* Face 0 at u=4095 is adjacent to face 5 at u=0 (verified by probing the
+    /* Face 0 at u=SURFACE_FACE_BLOCKS-1 is adjacent to face 5 at u=0 (verified by probing the
      * neighbour contract). Placing the target on the far face proves the march
      * does not stop at a face boundary. */
-    SurfaceAddress near = {0, SURFACE_FACE_POS_X, 4095, 2048, 20};
+    SurfaceAddress near = {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS/2, 20};
     SurfaceAddress far;
     SurfaceCubeEdge back;
     assert(SurfaceCubeCellNeighbor(near, SURFACE_CUBE_U_PLUS, &far, &back));
@@ -232,7 +232,7 @@ static void TestRaycastMasksLiquids(void)
 static void TestWaterloggedPlantRemainsSolidSelectable(void)
 {
     WorldCubeClearEdits();
-    SurfaceAddress target = {0, SURFACE_FACE_POS_X, 2048, 2048, 20};
+    SurfaceAddress target = {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 20};
     SurfaceAddress start = target;
     start.u -= 2;
     SurfaceVector from, to;
@@ -256,7 +256,7 @@ static void TestBlockLookupUsesMapOrigin(void)
     WorldSurfaceSnapshot snapshot = { .context = {
         .active = true,
         .kind = WORLD_SURFACE_HOME,
-        .topology = SURFACE_TOPOLOGY_CUBE_V1,
+        .topology = SURFACE_TOPOLOGY_CUBE_V2,
         .originX = 256,
         .originZ = 256
     } };
@@ -278,9 +278,9 @@ static void TestBlockLookupUsesMapOrigin(void)
 static void TestGrazingHitUsesExactCellGeometry(void)
 {
     WorldCubeClearEdits();
-    SurfaceAddress target = {0, SURFACE_FACE_POS_X, 2048, 2048, 20};
+    SurfaceAddress target = {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 20};
     assert(WorldCubeSetBlock(Cell(target), BLOCK_STONE));
-    SurfaceVector origin = {2628.887097592, -1.994497440, -1.046796462};
+    SurfaceVector origin = {SURFACE_RADIUS_BLOCKS + 21.29250958, -1.994497440, -1.046796462};
     SurfaceVector direction = {-0.901585281, 1.345121443, 1.729985893};
     SurfaceGeometryHit exact;
     assert(SurfaceRayCellBox(target, SURFACE_CELL_BOX_FULL, origin,

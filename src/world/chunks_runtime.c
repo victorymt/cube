@@ -316,9 +316,7 @@ static Vector3 CurveSurfacePoint(const SurfaceFrame *anchorFrame,
     SurfaceFrame vertexFrame = SurfaceFrameAtMapCoordinates(
         bodyId,
         mapX, mapZ, radialBase);
-    Vector3 planet = Vector3Add(
-        vertexFrame.origin, Vector3Scale(vertexFrame.up, localY));
-    return SurfaceFramePlanetToLocal(anchorFrame, planet);
+    return SurfaceFrameTransformPoint(&vertexFrame, anchorFrame, (Vector3){0, localY, 0});
 }
 
 void CurveChunkMeshData(Mesh *mesh, int chunkX, int chunkZ, int sectionY,

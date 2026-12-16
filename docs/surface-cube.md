@@ -10,6 +10,8 @@ The legacy grid enumerates a square of longitude and latitude chunks. Near eithe
 
 ## Coordinate contract
 
+A V2 face spans 262,144 cells. Radial coordinates are metres above the reference sphere. Use arc distance on that sphere for horizontal motion. Convert positions to floats only after subtracting the local frame origin in double precision.
+
 - `SurfaceCubeChunkKey` identifies a surface column by body, face and integer
   face-chunk U/V. It is a separate type from the legacy map-corner key. The
   stable hash includes a topology-version domain and explicit byte order.
@@ -32,15 +34,15 @@ The neighborhood describes adjacency. Physical coverage uses projected distance 
 
 `make test-surface-cube` measures the collapsed legacy edge and checks the following properties.
 
-- All 98,304 directed face-boundary cell transitions, including corner cells:
+- All 6,291,456 directed face-boundary cell transitions, including corner cells:
   exact return identity, body/radial preservation, shared vertex positions,
   and consistency between cell and chunk neighbors.
 - Face-grid projected 16-cell edges across all six faces: sampled widths are
-  9.628–20.371 blocks, with no polar singularity. This is a bounded-distortion
+  9.600–20.372 blocks, with no polar singularity. This is a bounded-distortion
   cube projection, not an equal-area or exactly one-meter voxel projection.
 - Radius-12 neighborhoods at face centers, edges and corners: stable order,
   no duplicates, complete cardinal expansion and bounded count.
-- Both pole neighborhoods: 25 columns at radius 3 span about 122.19 blocks in
+- Both pole neighborhoods: 25 columns at radius 3 span about 122.23 blocks in
   each tangent direction, in contrast to the collapsed legacy stencil.
 - Invalid coordinates, nonfinite projection inputs, capacity rejection and a
   pinned hash vector.
@@ -48,12 +50,12 @@ The neighborhood describes adjacency. Physical coverage uses projected distance 
 ## Topology and save contract (V31)
 
 `SurfaceTopologyVersion` carries independent `kind` and `version` fields:
-NONE=0/version 0, LEGACY_MAP=1/version 1, CUBE_GRID=2/version 1. These are
+NONE=0/version 0, LEGACY_MAP=1/version 1, CUBE_GRID=2/version 2. These are
 independent of the terrain generator version (currently 11) and the cube-key
 hash domain version. See the [activation contract](cube-contract.md) for the
 full version matrix.
 
-[The default policy](../src/world/surface_topology_version.h) selects `cube-grid/1` for Homeworld and `legacy-map/1` for planets. Each `WorldSurfaceContext` carries its topology. The planetary policy applies to all planets. [Policy validation](../src/world/surface_topology_version.c) rejects legacy Homeworld descriptors. Normal play and debug travel use the installed policy. [M6](cube-migration-execution-plan.md#m6-close-g5) removed the activation switch.
+[The default policy](../src/world/surface_topology_version.h) selects `cube-grid/2` for Homeworld and `legacy-map/1` for planets. Each `WorldSurfaceContext` carries its topology. The planetary policy applies to all planets. [Policy validation](../src/world/surface_topology_version.c) rejects legacy Homeworld descriptors. Normal play and debug travel use the installed policy. [M6](cube-migration-execution-plan.md#m6-close-g5) removed the activation switch.
 
 Snapshot installation rejects unknown, unsupported or inconsistent descriptors without changing the active state or generation. Valid snapshots remain value copies. Generation checks prevent stale jobs from publishing into a replacement world.
 
@@ -72,7 +74,7 @@ recipe minimum in Y/Z/X order with X fastest. Unknown recipes, out-of-bounds
 indices, duplicates and removals from original air fail the load. The loader
 rebuilds the volume before publishing it. Undo history and GPU models are transient.
 
-V30 and older require a new world. Loading leaves these files untouched. The loader checks the format and topology before changing live state. A later failure restores the full V31 checkpoint, including the policy.
+V31 saves with the previous Homeworld topology, V30 and older require a new world. Loading leaves these files untouched. The loader checks the format and topology before changing live state. A later failure restores the full V31 checkpoint, including the policy.
 
 On a fresh launch, loading installs the saved policy. F9 and DSL callers reset clocks and input only after a successful load. See [ADR-003](decisions/ADR-003-save-format-and-transactions.md) for transaction boundaries.
 
@@ -105,7 +107,7 @@ These notes describe the October implementation stages. The proposed rollout to 
 
 ### Original scope and foundations
 
-The original proposal combined a v9 cube base, `cube-grid/1` on both surfaces and V30 saves without migration. It dropped the requirement to preserve v7/v8 terrain fingerprints. See the [version matrix](cube-contract.md) for the adopted combination.
+The original proposal combined a v9 cube base, `cube-grid/2` on both surfaces and V30 saves without migration. It dropped the requirement to preserve v7/v8 terrain fingerprints. See the [version matrix](cube-contract.md) for the adopted combination.
 
 Implemented coordinate and generation primitives:
 

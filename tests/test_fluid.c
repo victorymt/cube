@@ -251,7 +251,7 @@ const SurfaceContract *WorldCurrentSurfaceContract(void)
 {
     testSurfaceContract.bodyId = WorldCurrentSurfaceId();
     testSurfaceContract.topology = cubeTopology
-        ? (SurfaceTopologyVersion){ SURFACE_TOPOLOGY_CUBE_GRID, 1u }
+        ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V2
         : (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1;
     return &testSurfaceContract;
 }
@@ -511,7 +511,7 @@ WorldSurfaceContext WorldCurrentSurfaceContext(void)
         .active = true,
         .kind = surfaceKind,
         .topology = cubeTopology
-            ? (SurfaceTopologyVersion){ SURFACE_TOPOLOGY_CUBE_GRID, 1u }
+            ? (SurfaceTopologyVersion)SURFACE_TOPOLOGY_CUBE_V2
             : (SurfaceTopologyVersion)SURFACE_TOPOLOGY_MAP_V1
     };
 }

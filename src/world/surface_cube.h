@@ -7,7 +7,7 @@
 
 // A separate namespace from legacy latitude/longitude SurfaceChunkKey. Never
 // reinterpret an old save's map cells as face cells.
-#define SURFACE_CUBE_TOPOLOGY_VERSION 1u
+#include "world/surface_topology_version.h"
 #define SURFACE_CUBE_NEIGHBORHOOD_RADIUS_MAX 12
 #define SURFACE_CUBE_NEIGHBORHOOD_CAPACITY \
     (1 + 2 * SURFACE_CUBE_NEIGHBORHOOD_RADIUS_MAX * \

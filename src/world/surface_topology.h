@@ -59,8 +59,7 @@ SurfaceFrame SurfaceFrameAtMapCoordinates(uint32_t bodyId, double mapX,
                                           double mapZ, int radial);
 SurfaceFrame SurfaceLocalFrameAtOffset(float offsetX, float offsetZ,
                                        int radial);
-Vector3 SurfaceFrameLocalToPlanet(const SurfaceFrame *frame, Vector3 local);
-Vector3 SurfaceFramePlanetToLocal(const SurfaceFrame *frame, Vector3 planet);
+SurfaceVector SurfaceFrameLocalToPlanet(const SurfaceFrame *frame, Vector3 local);
 Vector3 SurfaceFrameRelativePoint(const SurfaceFrame *frame, SurfaceVector planet);
 Vector3 SurfaceFrameTransformPoint(const SurfaceFrame *from,
                                    const SurfaceFrame *to, Vector3 point);

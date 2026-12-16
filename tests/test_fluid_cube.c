@@ -40,7 +40,7 @@ static WorldSurfaceSnapshot Snapshot(void)
         .context = {
             .active = true,
             .kind = WORLD_SURFACE_HOME,
-            .topology = { SURFACE_TOPOLOGY_CUBE_GRID, 1u },
+            .topology = SURFACE_TOPOLOGY_CUBE_V2,
             .bodyId = 0u,
             .seed = 0x24681357u
         },
@@ -95,7 +95,7 @@ static void TestCrossFaceWaterFlow(void)
 {
     ResetWorld();
     WorldSurfaceTopologyPolicy policy = {
-        { SURFACE_TOPOLOGY_CUBE_GRID, 1u }, SURFACE_TOPOLOGY_MAP_V1
+        SURFACE_TOPOLOGY_CUBE_V2, SURFACE_TOPOLOGY_MAP_V1
     };
     assert(WorldInstallTopologyPolicy(policy));
     WorldSurfaceSnapshot snapshot = Snapshot();
@@ -103,7 +103,7 @@ static void TestCrossFaceWaterFlow(void)
         &snapshot, TERRAIN_FLAT, WorldNextSurfaceGeneration());
     assert(contract && WorldInstallSurfaceSnapshotWithContract(&snapshot, contract));
 
-    SurfaceAddress source = {0, SURFACE_FACE_POS_Y, 4095, 1024, 1};
+    SurfaceAddress source = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS/4, 1};
     SurfaceAddress target;
     SurfaceDirection back = SURFACE_DIRECTION_RADIAL_MINUS;
     assert(SurfaceContractNeighbor(contract, source,

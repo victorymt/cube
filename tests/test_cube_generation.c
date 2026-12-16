@@ -52,7 +52,7 @@ static void Reset(void)
 static TerrainCubeContext *SeededContext(TerrainMode mode, uint32_t seed)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
-        .kind = WORLD_SURFACE_HOME, .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1},
+        .kind = WORLD_SURFACE_HOME, .topology = SURFACE_TOPOLOGY_CUBE_V2,
         .bodyId = 0, .seed = seed}};
     TerrainCubeContext *context = TerrainCubeContextCreate(
         &snapshot, mode, WorldCurrentGeneration());
@@ -137,33 +137,33 @@ static void TestDungeonTopologyMatrix(void)
      * twelve cover all edges, the next eight the vertices, then both poles
      * and an interior control. None depend on a production feature query. */
     const DungeonFixture fixtures[] = {
-        {2, 0, 0, 2048, 10},
-        {9, 0, 4095, 2048, 10},
-        {24, 0, 2048, 0, 10},
-        {43, 0, 2048, 4095, 10},
-        {13, 1, 0, 2048, 11},
-        {39, 1, 4095, 2048, 10},
-        {1, 1, 2048, 0, 12},
-        {4, 1, 2048, 4095, 13},
-        {17, 2, 2048, 0, 11},
-        {79, 2, 2048, 4095, 13},
-        {1, 3, 2048, 0, 11},
-        {37, 3, 2048, 4095, 12},
+        {15, 0, 0, 131072, 12},
+        {9, 0, 262143, 131072, 11},
+        {1, 0, 131072, 0, 13},
+        {20, 0, 131072, 262143, 12},
+        {5, 1, 0, 131072, 12},
+        {2, 1, 262143, 131072, 11},
+        {7, 1, 131072, 0, 12},
+        {24, 1, 131072, 262143, 11},
+        {14, 2, 131072, 0, 13},
+        {3, 2, 131072, 262143, 10},
+        {74, 3, 131072, 0, 13},
+        {6, 3, 131072, 262143, 11},
         {3, 0, 19, 0, 13},
-        {32, 0, 19, 4095, 13},
-        {11, 0, 4076, 0, 12},
-        {17, 0, 4076, 4095, 11},
-        {48, 1, 19, 0, 12},
-        {1, 1, 19, 4095, 12},
-        {36, 1, 4076, 0, 10},
-        {6, 1, 4076, 4095, 13},
-        {36, 2, 2048, 2048, 10},
-        {40, 3, 2048, 2048, 10},
-        {5, 4, 2048, 2048, 11},
+        {52, 0, 19, 262143, 10},
+        {21, 0, 262124, 0, 10},
+        {80, 0, 262124, 262143, 11},
+        {29, 1, 19, 0, 12},
+        {22, 1, 19, 262143, 12},
+        {23, 1, 262124, 0, 11},
+        {156, 1, 262124, 262143, 11},
+        {1, 2, 131072, 131072, 12},
+        {10, 3, 131072, 131072, 11},
+        {26, 4, 131072, 131072, 10},
     };
     for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++)
         CheckDungeonFixture(fixtures[i], false);
-    CheckDungeonFixture((DungeonFixture){20, SURFACE_FACE_POS_Z, 2048, 2048, 10}, true);
+    CheckDungeonFixture((DungeonFixture){30, 4, 131072, 131072, 12}, true);
 }
 
 /* The 7x7 dungeon has solid side walls three cells from its anchor.
@@ -173,7 +173,7 @@ static void TestGeneratedSeamDungeon(void)
     TerrainCubeContext *context = ContextWithMode(TERRAIN_VARIED);
     const SurfaceAddress walls[] = {
         {0, SURFACE_FACE_POS_X, 3, 1032, 10},
-        {0, SURFACE_FACE_POS_Z, 4093, 1032, 10}
+        {0, SURFACE_FACE_POS_Z, SURFACE_FACE_BLOCKS-3, 1032, 10}
     };
     for (unsigned i = 0; i < 2; i++) {
         SurfaceAddress wall = walls[i];
@@ -247,8 +247,8 @@ static void TestSectionMatchesColumnGeneration(void)
     const uint32_t seeds[] = {1234u, 3u, 36u};
     /* Chunks on each face, at the +U seam, at a corner and at the pole. */
     const struct { int face, u, v; } chunks[] = {
-        {0, 3, 64}, {0, 255, 255}, {1, 100, 200}, {2, 2048 / CHUNK_SIZE, 2048 / CHUNK_SIZE},
-        {2, 0, 0}, {3, 254, 3}, {4, 96, 160}, {5, 255, 0}
+        {0, 3, 64}, {0, SURFACE_FACE_CHUNKS-1, SURFACE_FACE_CHUNKS-1}, {1, 100, 200}, {2, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2},
+        {2, 0, 0}, {3, SURFACE_FACE_CHUNKS-2, 3}, {4, 96, 160}, {5, SURFACE_FACE_CHUNKS-1, 0}
     };
     for (unsigned seedIndex = 0;
          seedIndex < sizeof(seeds) / sizeof(seeds[0]); seedIndex++) {
@@ -289,14 +289,15 @@ static void TestGeneratedHomeCover(void)
         BlockType block;
         uint8_t water;
     } fixtures[] = {
-        {2092, 1700, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
-        {1872, 1760, 110, BLOCK_BRACKEN, 0},       /* Pine Bay understory */
-        {1872, 1766, 110, BLOCK_MOSS_CARPET, 0},   /* dry moss */
-        {1872, 1770, 110, BLOCK_HEATHER, 0},       /* flowering patch */
-        {2434, 5, 84, BLOCK_LEAF_LITTER, 0},       /* forest */
-        {1703, 2480, 112, BLOCK_BIG_BLUESTEM, 0},   /* dry ground in previous slab */
-        {2026, 1700, 76, BLOCK_AIR, 255},          /* deep water */
-        {1696, 2512, 137, BLOCK_AIR, 0}                  /* stone */
+        {131220, 130928, 80, BLOCK_MOSS_CARPET, 255},  /* shore across a slab boundary */
+        {130986, 130864, 116, BLOCK_BRACKEN, 0},
+        {130987, 130864, 116, BLOCK_MOSS_CARPET, 0},
+        {130946, 130865, 115, BLOCK_HEATHER, 0},
+        {130966, 130864, 116, BLOCK_LEAF_LITTER, 0},
+        {131051, 130865, 101, BLOCK_BIG_BLUESTEM, 0},
+        {131205, 130951, 76, BLOCK_AIR, 255},
+        {131404, 131144, 133, BLOCK_AIR, 0},
+        {131206, 130952, 79, BLOCK_EELGRASS, 255}
     };
     for (unsigned i = 0; i < sizeof(fixtures) / sizeof(fixtures[0]); i++) {
         SurfaceAddress cell = {0, SURFACE_FACE_POS_X, fixtures[i].u, fixtures[i].v, fixtures[i].radial};
@@ -320,10 +321,10 @@ static void TestGeneratedHomeCover(void)
             free(chunk);
         }
     }
-    // Check the live Pine Bay surface, including plants sharing a water cell.
+    // Check dry and submerged cover on the same generated coast.
     bool foundDry = false, foundWet = false;
-    for (int z = 110; z <= 115; z++) {
-        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, 117, z};
+    for (unsigned i = 0; i < sizeof(fixtures)/sizeof(fixtures[0]); i++) {
+        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, fixtures[i].u/CHUNK_SIZE, fixtures[i].v/CHUNK_SIZE};
         Chunk *column = calloc(1, sizeof(*column));
         assert(column && TerrainCubeGenerateChunk(context, key, column));
         for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
@@ -393,17 +394,16 @@ static void CheckCubeWind(Mesh mesh, const FloraVisualInstance *instances, int c
 static void TestCubeHomeTreeDecision(void)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
-        .kind = WORLD_SURFACE_HOME, .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1},
+        .kind = WORLD_SURFACE_HOME, .topology = SURFACE_TOPOLOGY_CUBE_V2,
         .bodyId = 0, .seed = 1448040515u}};
     TerrainCubeContext *context = TerrainCubeContextCreate(
         &snapshot, TERRAIN_VARIED, WorldCurrentGeneration());
     assert(context);
     TerrainCubeHomeTree spruce;
     assert(TerrainCubeHomeTreeAt(context,
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 1878, 1784, 0}, &spruce));
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, 130980, 130864, 0}, &spruce));
     assert(spruce.taxonId == FLORA_TAXON_SPRUCE);
-    SurfaceAddress origin = SurfaceAddressFromMapCoordinates(
-        0, 172.5f, 293.5f, 0);
+    SurfaceAddress origin = spruce.root;
     SurfaceCubeChunkKey originKey;
     assert(SurfaceCubeChunkAt(origin, &originKey));
     unsigned roots = 0;
@@ -743,7 +743,7 @@ static bool ChunkHasCubeTreeRoot(const Chunk *chunk, SurfaceAddress root)
 static void TestCrossFaceCubeTreeGeneration(void)
 {
     WorldSurfaceSnapshot snapshot = {.context = {.active = true,
-        .kind = WORLD_SURFACE_HOME, .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1},
+        .kind = WORLD_SURFACE_HOME, .topology = SURFACE_TOPOLOGY_CUBE_V2,
         .bodyId = 0, .seed = 1448040515u}};
     TerrainCubeContext *context = TerrainCubeContextCreate(
         &snapshot, TERRAIN_VARIED, WorldCurrentGeneration());
@@ -808,7 +808,7 @@ static ChunkGenJob Prepare(TerrainCubeContext *context, int slot,
 static void TestIdentityAndLifetime(void)
 {
     TerrainCubeContext *context = Context();
-    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, 255, 0};
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_CHUNKS-1, 0};
     ChunkGenJob job = Prepare(context, 0, key, CHUNK_GEN_SCOPE_COLUMN, 0);
     assert(ChunkGenJobTargetMatchesChunk(&job, &chunks[0]));
     chunks[0].cubeKey.face = SURFACE_FACE_NEG_Y;
@@ -844,7 +844,7 @@ static void TestWorkerQueue(void)
     assert(ChunksStartGenThread());
     TerrainCubeContext *context = Context();
     for (int face = 0; face < 6; face++) {
-        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, 255, 0};
+        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, SURFACE_FACE_CHUNKS-1, 0};
         ChunkGenJob job = Prepare(context, face, key, CHUNK_GEN_SCOPE_COLUMN, 0);
         assert(QueueCubeChunkGenJob(&job, &chunks[face]));
         assert(!job.cubeContext); // ownership moved into the queue
@@ -882,7 +882,7 @@ static void TestPoleWorkerGeneration(void)
     assert(ChunksConfigureWorkerCount(2));
     assert(ChunksStartGenThread());
     TerrainCubeContext *context = ContextWithMode(TERRAIN_VARIED);
-    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, 128, 128};
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2};
     assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_PENDING);
     DrainChunkGen();
     assert(ChunksCubeColumnIsLoaded(key));
@@ -1053,7 +1053,7 @@ static void TestQueuedCancellationAndCapacity(void)
 static void TestCrossFaceDirtyPropagation(void)
 {
     Reset();
-    SurfaceCubeChunkKey source = {0, SURFACE_FACE_POS_Y, 255, 0}, neighbor;
+    SurfaceCubeChunkKey source = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_CHUNKS-1, 0}, neighbor;
     assert(SurfaceCubeChunkNeighbor(source, SURFACE_CUBE_U_PLUS, &neighbor, NULL));
     assert(source.face != neighbor.face);
     for (int i = 0; i < 3; i++) {
@@ -1293,13 +1293,13 @@ static void TestCubeEditIndex(void)
     BlockType type = BLOCK_GOLD_ORE;
     for (int i = 0; i < 2048; i++) {
         WorldBlockAddress a = Address((unsigned)i % 3, (SurfaceFace)(i % 6),
-                                      i, 4095 - i, -i);
+                                      i, SURFACE_FACE_BLOCKS-1 - i, -i);
         assert(WorldCubeSetBlock(a, BLOCK_BRICK));
     }
     assert(WorldCubeEditCount() == 2048);
     for (int i = 0; i < 2048; i++) {
         WorldBlockAddress a = Address((unsigned)i % 3, (SurfaceFace)(i % 6),
-                                      i, 4095 - i, -i);
+                                      i, SURFACE_FACE_BLOCKS-1 - i, -i);
         assert(WorldCubeGetEdit(a, &type) && type == BLOCK_BRICK);
         assert(WorldCubeSetBlock(a, BLOCK_AIR));
         assert(WorldCubeGetEdit(a, &type) && type == BLOCK_AIR);
@@ -1326,9 +1326,9 @@ static void TestCubeRuntimeReload(void)
     Reset();
     assert(InstallTestSurfaceContract(0));
     TerrainCubeContext *context = Context();
-    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, 255, 0};
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_CHUNKS-1, 0};
     assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_READY);
-    WorldBlockAddress ground = Address(0, key.face, 4095, 0, 8);
+    WorldBlockAddress ground = Address(0, key.face, SURFACE_FACE_BLOCKS-1, 0, 8);
     WorldBlockAddress deep = ground; deep.at.surface.radial = -1000;
     WorldBlockAddress air = ground; air.at.surface.radial = 50;
     BlockType type = BLOCK_GOLD_ORE;
@@ -1388,8 +1388,8 @@ static void TestCubeRuntimeAsyncEdits(void)
     Reset();
     assert(ChunksConfigureWorkerCount(2) && ChunksStartGenThread());
     TerrainCubeContext *context = Context();
-    SurfaceCubeChunkKey key = {0, SURFACE_FACE_NEG_Y, 0, 255};
-    WorldBlockAddress cell = Address(0, key.face, 0, 4095, 8);
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_NEG_Y, 0, SURFACE_FACE_CHUNKS-1};
+    WorldBlockAddress cell = Address(0, key.face, 0, SURFACE_FACE_BLOCKS-1, 8);
     assert(ChunksRequestCubeColumn(context, key, true) == CUBE_CHUNK_PENDING);
     assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_PENDING);
     assert(WorldCubeSetBlock(cell, BLOCK_BRICK));
@@ -1427,7 +1427,7 @@ static void TestCubeCoverageFollowsDistantFocus(void)
     Reset();
     TerrainCubeContext *context = Context();
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(
-        0, 4000.0f, 0.0f, 8);
+        0, SURFACE_FACE_BLOCKS - 96.0f, 0.0f, 8);
     SurfaceVector focus;
     assert(SurfaceCellCenter(address, &focus));
     CubeCoverageStatus status = { 0 };
@@ -1618,12 +1618,12 @@ static void TestCubeLodUsesPhysicalCoverageDistance(void)
     const SurfaceAddress probes[] = {
         {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS / 2 - CHUNK_SIZE / 2,
          SURFACE_FACE_BLOCKS / 2 - CHUNK_SIZE / 2,
-         SURFACE_RADIUS_BLOCKS + 10.0f},
+         10},
         {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS - 1,
          SURFACE_FACE_BLOCKS / 2 - CHUNK_SIZE / 2,
-         SURFACE_RADIUS_BLOCKS + 10.0f},
+         10},
         {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS - 1,
-         SURFACE_FACE_BLOCKS - 1, SURFACE_RADIUS_BLOCKS + 10.0f}
+         SURFACE_FACE_BLOCKS - 1, 10}
     };
     for (size_t probe = 0; probe < sizeof(probes) / sizeof(probes[0]); probe++) {
         Reset();
@@ -1661,7 +1661,7 @@ static void TestCubeLodHistoryFollowsContinuousMotion(void)
     Reset();
     Chunk *chunk = &chunks[0];
     *chunk = (Chunk){.loaded = true, .cubeGrid = true,
-        .cubeKey = {0, SURFACE_FACE_POS_X, 128, 128}};
+        .cubeKey = {0, SURFACE_FACE_POS_X, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2}};
     // Find the first step beyond the exact ring on the equator.
     Vector3 focus = {0};
     double minimum;
@@ -1694,8 +1694,8 @@ static void TestCoarseCubeTreeJob(void)
     for (int lod = CHUNK_LOD_HALF; lod <= CHUNK_LOD_QUARTER; lod++) {
         ChunksTestResetScheduler();
         Chunk *chunk = &chunks[0];
-        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, 128, 128};
-        SurfaceAddress root = {0, key.face, 2048, 2056, 8};
+        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2};
+        SurfaceAddress root = {0, key.face, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2+8, 8};
         *chunk = (Chunk){.loaded = true, .cubeGrid = true, .spherical = true,
             .cx = key.u, .cz = key.v, .cubeKey = key, .targetLod = lod,
             .cubeWorldGeneration = WorldCurrentGeneration(), .floraStructureCount = 1};
@@ -1735,7 +1735,7 @@ static void TestCoarseCubeTreeJob(void)
         float top = 0;
         for (int v = 0; v < crown.vertexCount; v++) {
             float *point = crown.vertices + v * 3;
-            assert(point[0] >= 2048 && point[0] <= 2064);
+            assert(point[0] >= SURFACE_FACE_BLOCKS/2 && point[0] <= SURFACE_FACE_BLOCKS/2+16);
             assert(point[1] >= 0 && point[1] <= 3);
             top = fmaxf(top, point[1]);
         }
@@ -1751,8 +1751,8 @@ static void TestCubeMeshHalo(void)
     TerrainCubeContext *context = Context();
     for (int face = 0; face < 6; face++) for (int edge = 0; edge < 4; edge++) {
         SurfaceAddress cell = {0, (SurfaceFace)face,
-            edge == 0 ? 0 : edge == 1 ? SURFACE_FACE_BLOCKS-1 : 2048,
-            edge == 2 ? 0 : edge == 3 ? SURFACE_FACE_BLOCKS-1 : 2048, 8};
+            edge == 0 ? 0 : edge == 1 ? SURFACE_FACE_BLOCKS-1 : SURFACE_FACE_BLOCKS/2,
+            edge == 2 ? 0 : edge == 3 ? SURFACE_FACE_BLOCKS-1 : SURFACE_FACE_BLOCKS/2, 8};
         SurfaceAddress across;
         SurfaceCubeChunkKey key, neighbor;
         assert(SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)edge, &across, NULL));
@@ -1797,7 +1797,7 @@ static void TestCubeMeshIdentity(void)
 {
     Reset();
     TerrainCubeContext *context = Context();
-    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, 128, 128};
+    SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_Y, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2};
     assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_READY);
     Chunk *chunk = FindCubeChunk(key);
     ChunkSection *section = ChunkGetSection(chunk, 0, false);
@@ -1870,7 +1870,7 @@ static void TestVariedCubeSectionsStayInSlab(void)
         .context = {
             .active = true,
             .kind = WORLD_SURFACE_HOME,
-            .topology = {SURFACE_TOPOLOGY_CUBE_GRID, 1},
+            .topology = SURFACE_TOPOLOGY_CUBE_V2,
             .bodyId = 0,
             .seed = 1448040515u
         }
@@ -1934,7 +1934,7 @@ static void TestCubeRenderTransformMatchesMeshFrame(void)
     const int sectionY = 5;
     const int radialBase = sectionY * SURFACE_SECTION_HEIGHT;
     for (int face = 0; face < SURFACE_FACE_COUNT; face++) {
-        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, 128, 128};
+        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2};
         MeshJob *job = calloc(1, sizeof(*job));
         assert(job);
         job->cubeGrid = job->spherical = true;
@@ -1955,6 +1955,7 @@ static void TestCubeRenderTransformMatchesMeshFrame(void)
             key.bodyId, key.face, key.u * CHUNK_SIZE,
             key.v * CHUNK_SIZE, radialBase
         });
+        patchFrame.preciseOrigin = anchor;
         patchFrame.origin = (Vector3){
             (float)anchor.x, (float)anchor.y, (float)anchor.z
         };
@@ -1978,8 +1979,8 @@ static void TestCubeRenderTransformMatchesMeshFrame(void)
         for (int i = 0; i < job->mesh.vertexCount; i++) {
             float *v = job->mesh.vertices + i * 3;
             Vector3 local = {v[0], v[1], v[2]};
-            Vector3 body = SurfaceFrameLocalToPlanet(&patchFrame, local);
-            Vector3 inReference = SurfaceFramePlanetToLocal(&reference, body);
+            SurfaceVector body = SurfaceFrameLocalToPlanet(&patchFrame, local);
+            Vector3 inReference = SurfaceFrameRelativePoint(&reference, body);
             Vector3 expected = {
                 inReference.x + camera.x,
                 inReference.y,
@@ -2027,7 +2028,7 @@ static void TestSurfaceRenderItem(void)
             break;
         case 7: chunk.cubeGrid = false; chunk.spherical = false; break;
         case 8: chunk.cubeGrid = true; chunk.spherical = true; break;
-        case 9: chunk.cubeKey.u = 255; break;
+        case 9: chunk.cubeKey.u = SURFACE_FACE_CHUNKS-1; break;
         }
         Matrix transform = SurfaceChunkRenderTransform(&chunk, section.sectionY, camera, 0, 0);
         Vector3 center;
@@ -2053,9 +2054,9 @@ static void TestCubeRenderTransform(void)
 {
     for (int face = 0; face < 6; face++) {
         Chunk chunk = {.cubeGrid = true, .spherical = true,
-            .cubeKey = {0, (SurfaceFace)face, 128, 128}};
+            .cubeKey = {0, (SurfaceFace)face, SURFACE_FACE_CHUNKS/2, SURFACE_FACE_CHUNKS/2}};
         SurfaceVector anchor;
-        assert(SurfacePointFromCoordinates((SurfaceCoordinates){(SurfaceFace)face, 2048, 2048, 0}, &anchor));
+        assert(SurfacePointFromCoordinates((SurfaceCoordinates){(SurfaceFace)face, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 0}, &anchor));
         Vector3 anchorDirection = Vector3Normalize(
             (Vector3){(float)anchor.x, (float)anchor.y, (float)anchor.z});
         Vector2 mapCell;
@@ -2100,7 +2101,7 @@ static void CheckPackedAttributes(const Mesh *mesh)
 static void TestCubeMeshProjection(void)
 {
     for (int face = 0; face < 6; face++) {
-        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, 0, 255};
+        SurfaceCubeChunkKey key = {0, (SurfaceFace)face, 0, SURFACE_FACE_CHUNKS-1};
         MeshJob *job = calloc(1, sizeof(*job));
         assert(job);
         job->cubeGrid = job->spherical = true;
@@ -2153,12 +2154,12 @@ static void TestCubeMeshProjection(void)
         FreeMeshJobUploads(job);
         assert(!job->solidUpload.data);
         SurfaceVector anchor;
-        assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face, 0, 4080, 0}, &anchor));
+        assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face, 0, key.v*CHUNK_SIZE, 0}, &anchor));
         /* Vertices are stored in the anchor's tangent frame, so a vertex must be
          * lifted back through that frame to recover its point on the sphere.
          * Assuming a plain Cartesian offset is what hid the vertical stretch. */
         SurfaceFrame meshFrame = SurfaceFrameAt((SurfaceAddress){0, key.face,
-            0, 4080, 0});
+            0, key.v*CHUNK_SIZE, 0});
         for (int i = 0; i < job->mesh.vertexCount; i++) {
             float *v = job->mesh.vertices + i*3;
             SurfaceVector point = SurfaceVectorAdd(anchor, SurfaceVectorAdd(
@@ -2175,7 +2176,7 @@ static void TestCubeMeshProjection(void)
             for (int corner = 0; corner < 8; corner++) {
                 SurfaceVector expected;
                 assert(SurfacePointFromCoordinates((SurfaceCoordinates){key.face,
-                    corner & 1 ? 1 : 0, corner & 2 ? 4096 : 4095,
+                    corner & 1 ? 1 : 0, corner & 2 ? SURFACE_FACE_BLOCKS : SURFACE_FACE_BLOCKS-1,
                     corner & 4 ? 9 : 8}, &expected));
                 if (SurfaceVectorLength(SurfaceVectorSubtract(point, expected)) < .0001) matched = true;
             }
@@ -2199,7 +2200,7 @@ static void TestCubeMeshProjection(void)
             if (maxY < 8.5f) assert(ny < -0.5f);
         }
         SurfaceTriangle triangles[12];
-        assert(SurfaceCellTriangles((SurfaceAddress){0, key.face, 0, 4095, 8},
+        assert(SurfaceCellTriangles((SurfaceAddress){0, key.face, 0, SURFACE_FACE_BLOCKS-1, 8},
             SURFACE_CELL_BOX_FULL, triangles));
         for (int i = 0; i < job->mesh.vertexCount; i += 3) {
             const float *v = job->mesh.vertices + i*3;
@@ -2236,9 +2237,9 @@ static bool SurfaceCornerNear(SurfaceVector a, SurfaceVector b)
 static void TestCubeCellSelectionGeometry(void)
 {
     SurfaceAddress sides[] = {
-        {0, SURFACE_FACE_POS_X, 2048, 2048, 8},
-        {0, SURFACE_FACE_POS_X, 4095, 2048, 8},
-        {0, SURFACE_FACE_POS_Y, 2048, 0, 8}
+        {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 8},
+        {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS/2, 8},
+        {0, SURFACE_FACE_POS_Y, SURFACE_FACE_BLOCKS/2, 0, 8}
     };
     for (unsigned side = 0; side < sizeof(sides) / sizeof(sides[0]); side++) {
         SurfaceVector corners[8], repeated[8];
@@ -2264,7 +2265,7 @@ static void TestCubeCellSelectionGeometry(void)
         }
     }
 
-    SurfaceAddress source = {0, SURFACE_FACE_POS_X, 4095, 2048, 8};
+    SurfaceAddress source = {0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS-1, SURFACE_FACE_BLOCKS/2, 8};
     SurfaceAddress neighbor;
     SurfaceCubeEdge back;
     assert(SurfaceCubeCellNeighbor(source, SURFACE_CUBE_U_PLUS,
@@ -2293,7 +2294,7 @@ static void TestCubeCellSelectionGeometry(void)
         (SurfaceAddress){0, SURFACE_FACE_COUNT, 0, 0, 0},
         camera, 0, 0, corners));
     assert(!SurfaceCubeCellRenderCorners(
-        (SurfaceAddress){0, SURFACE_FACE_POS_X, 2048, 2048, 8},
+        (SurfaceAddress){0, SURFACE_FACE_POS_X, SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 8},
         camera, 0, 0, NULL));
 }
 

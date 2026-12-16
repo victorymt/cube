@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -268,7 +269,11 @@ static void TestPlanet(void)
     assert(WorldCurrentSurfaceId() == 0x91u);
     assert(WorldSurfaceMapOriginX() == 1200);
     assert(WorldSurfaceMapOriginZ() == -340);
-    assert(WorldSurfaceHeightAt(7, 2) == 105);
+    SurfaceAddress query = SurfaceAddressFromMapCoordinates(0x91u, 1207, -338, 0);
+    SurfaceMapCell cell;
+    assert(SurfaceAddressCanonicalMapCell(query, &cell));
+    assert(abs(cell.x - 1207) <= 1 && abs(cell.z + 338) <= 1);
+    assert(WorldSurfaceHeightAt(7, 2) == PlanetTerrainHeight(cell.x-1200, cell.z+340));
     SurfaceContractSample sample;
     assert(WorldSurfaceSampleAt(7, 2, &sample));
     assert(sample.hasPlanetBiome &&
@@ -322,26 +327,26 @@ static void TestSurfacePoseRebaseEvents(void)
     WorldSurfaceRebaseEvent event = WorldLastSurfaceRebaseEvent();
     assert(!event.valid && event.sequence == 0u);
 
-    Vector3 position = { 8193.25f, 75.0f, 12.0f };
+    Vector3 position = { SURFACE_EQUATOR_BLOCKS/2 + 1.25f, 75.0f, 12.0f };
     Vector3 velocity = { 2.0f, -3.0f, 4.0f };
     float yaw = 0.4f;
     assert(WorldCanonicalizeSurfacePose(&position, &velocity, &yaw));
-    assert(Near(position.x, -8190.75f));
+    assert(Near(position.x, -SURFACE_EQUATOR_BLOCKS/2 + 1.25f));
     assert(Near(position.z, 12.0f));
     assert(Near(velocity.z, 4.0f));
     assert(Near(yaw, 0.4f));
     event = WorldLastSurfaceRebaseEvent();
     assert(event.valid && event.sequence == 1u && event.bodyId == 0u);
-    assert(Near(event.previous.x, 8193.25f));
-    assert(Near(event.canonical.x, -8190.75f));
+    assert(Near(event.previous.x, SURFACE_EQUATOR_BLOCKS/2 + 1.25f));
+    assert(Near(event.canonical.x, -SURFACE_EQUATOR_BLOCKS/2 + 1.25f));
     assert(event.northDirection == 1.0f);
 
-    position = (Vector3){ 0.0f, 80.0f, 4097.25f };
+    position = (Vector3){ 0.0f, 80.0f, SURFACE_FACE_BLOCKS + 1.25f };
     velocity = (Vector3){ 1.0f, 2.0f, 3.0f };
     yaw = 0.4f;
     assert(WorldCanonicalizeSurfacePose(&position, &velocity, &yaw));
-    assert(Near(position.x, -8192.0f));
-    assert(Near(position.z, 4094.75f));
+    assert(Near(position.x, -SURFACE_EQUATOR_BLOCKS/2));
+    assert(Near(position.z, SURFACE_FACE_BLOCKS - 1.25f));
     assert(Near(velocity.z, -3.0f));
     assert(Near(yaw, atan2f(sinf(0.4f), -cosf(0.4f))));
     event = WorldLastSurfaceRebaseEvent();

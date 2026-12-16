@@ -43,18 +43,18 @@ static LandformSample SampleMap(const LandformAtlas *a, PlanetLandformStrategy *
 
 static void TestAliases(const LandformAtlas *a, PlanetLandformStrategy *s)
 {
-    for (int z = -4096; z < 4096; z += 127) {
-        LandformSample left = SampleMap(a, s, -8192, z);
-        AssertLandformEqual(left, SampleMap(a, s, 8192, z));
-        AssertLandformEqual(left, SampleMap(a, s, -24576, z));
+    for (int z = -SURFACE_FACE_BLOCKS; z < SURFACE_FACE_BLOCKS; z += SURFACE_FACE_BLOCKS/32 - 1) {
+        LandformSample left = SampleMap(a, s, -SURFACE_EQUATOR_BLOCKS/2, z);
+        AssertLandformEqual(left, SampleMap(a, s, SURFACE_EQUATOR_BLOCKS/2, z));
+        AssertLandformEqual(left, SampleMap(a, s, -3*SURFACE_EQUATOR_BLOCKS/2, z));
     }
-    for (int x = -8192; x < 8192; x += 257) {
+    for (int x = -SURFACE_EQUATOR_BLOCKS/2; x < SURFACE_EQUATOR_BLOCKS/2; x += SURFACE_EQUATOR_BLOCKS/64 + 1) {
         for (int offset = 0; offset < 8; offset++) {
             // Discrete pole reflection includes the one-column offset.
-            AssertLandformEqual(SampleMap(a, s, x, 4096 + offset),
-                SampleMap(a, s, x + 8192, 4095 - offset));
-            AssertLandformEqual(SampleMap(a, s, x, -4097 - offset),
-                SampleMap(a, s, x + 8192, -4096 + offset));
+            AssertLandformEqual(SampleMap(a, s, x, SURFACE_FACE_BLOCKS + offset),
+                SampleMap(a, s, x + SURFACE_EQUATOR_BLOCKS/2, SURFACE_FACE_BLOCKS-1 - offset));
+            AssertLandformEqual(SampleMap(a, s, x, -SURFACE_FACE_BLOCKS-1 - offset),
+                SampleMap(a, s, x + SURFACE_EQUATOR_BLOCKS/2, -SURFACE_FACE_BLOCKS + offset));
         }
     }
 }
