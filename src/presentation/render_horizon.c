@@ -401,17 +401,18 @@ static void DiscardTarget(void)
     selection.valid=false;
 }
 
-void PrepareSurfaceHorizon(const Camera3D *camera, LiveLodColumn *live, int count,
+void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int count,
                            ChunkRenderCoverageStats *stats)
 {
     if (generation != WorldCurrentGeneration()) {
         ResetSurfaceHorizon();
         generation = WorldCurrentGeneration();
     }
+    const Camera3D *camera = &view->camera;
     Vector3 pos = camera->position;
     WorldSurfaceContext world = WorldCurrentSurfaceContext();
     reference = SurfaceFrameAtMapCoordinates(world.bodyId,
-        (double)world.originX+pos.x, (double)world.originZ+pos.z, 0);
+        (double)view->originX + pos.x, (double)view->originZ + pos.z, 0);
     // Quantise only the selection. The camera frame and all culling are
     // updated on every draw. This avoids changing the cut with head motion.
     float height = floorf(fmaxf(pos.y,0)/64)*64;

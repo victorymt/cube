@@ -114,11 +114,12 @@ void CoastalRockPreview(Vector3 corner, float size, Vector3 camera, bool *far,
     if (!shadow) rocks.view.previews++;
 }
 
-static void Pose(RockSlot *slot, Vector3 camera)
+static void Pose(RockSlot *slot, const SurfaceDrawView *view)
 {
     const float size = 3;
-    SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, WorldSurfaceMapOriginX()+camera.x,
-                                                          WorldSurfaceMapOriginZ()+camera.z, 0);
+    Vector3 camera = view->camera.position;
+    SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, view->originX + (double)camera.x,
+                                                          view->originZ + (double)camera.z, 0);
     SurfaceFrame patch = SurfaceFrameAt(slot->site.base);
     Vector3 p = SurfaceFrameRelativePoint(&reference, patch.preciseOrigin);
     p.x += camera.x;
@@ -137,10 +138,11 @@ static void Pose(RockSlot *slot, Vector3 camera)
     slot->far = MicroRockFar(slot->far, Vector3DistanceSqr(slot->center,camera), size);
 }
 
-void CoastalRockDraw(int index, const Camera3D *camera, bool shadow, Color tint,
+void CoastalRockDraw(int index, const SurfaceDrawView *view, bool shadow, Color tint,
                      ChunkRenderCoverageStats *coverage)
 {
     if (!rocks.active) return;
+    const Camera3D *camera = &view->camera;
     const Chunk *chunk = &ChunksView()[index];
     uint32_t hash;
     if (!CoastalRockCandidate(chunk, rocks.seed, &hash)) return;
@@ -165,7 +167,7 @@ void CoastalRockDraw(int index, const Camera3D *camera, bool shadow, Color tint,
                 slot->far = false;
         }
         slot->present = slot->site.base.radial && ChunksSectionSolidModel(chunk,s);
-        if (slot->present) Pose(slot, camera->position);
+        if (slot->present) Pose(slot, view);
     }
     if (!slot->present) return;
     if (shadow ? !WorldRendererShadowSphereVisible(slot->center, 3) :
@@ -178,7 +180,7 @@ void CoastalRockDraw(int index, const Camera3D *camera, bool shadow, Color tint,
     if (distance < rocks.distance) {
         rocks.distance = distance;
         rocks.view.nearest = slot->site.base;
-        rocks.view.center = slot->center;
+        rocks.view.center = Vector3Add(slot->center, view->offset);
     }
 }
 

@@ -97,9 +97,17 @@ static void TestFirstPersonCameraUsesActorPose(void)
     assert(CameraUpdateRig(&rig, &context, &ops, 1.0f));
     Vector3 expectedEye = { 4.0f, 6.0f + EYE_HEIGHT, 8.0f };
     assert(Vector3Distance(rig.camera.position, expectedEye) < 1e-5f);
-    assert(Vector3Distance(rig.camera.target,
-                           Vector3Add(expectedEye, (Vector3){ 0, 0, 1 })) <
-           1e-5f);
+    Vector3 forward = Vector3Normalize(Vector3Subtract(rig.camera.target,expectedEye));
+    assert(Vector3Distance(forward,(Vector3){0,0,1}) < 1e-5f);
+    rig.targetView.position = (Vector3){-446850.46875f,310720.0f,243288.859375f};
+    rig.targetView.yaw = .5f;
+    rig.targetView.pitch = -.5f;
+    assert(CameraUpdateRig(&rig, &context, &ops, 1.0f));
+    forward = Vector3Normalize(Vector3Subtract(rig.camera.target,rig.camera.position));
+    assert(Vector3Distance(forward,(Vector3){sinf(.5f)*cosf(.5f),-sinf(.5f),
+                                               cosf(.5f)*cosf(.5f)}) < .00005f);
+    rig.targetView = view;
+    assert(CameraUpdateRig(&rig, &context, &ops, 1.0f));
     assert(rig.camera.up.y == 1.0f);
     assert(fabsf(rig.camera.fovy - CameraFovForHeight(expectedEye.y)) < 1e-5f);
     assert(world.rayQueries == 0);

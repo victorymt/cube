@@ -758,7 +758,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     WorldRenderFramePrepare(&game->camera, frame->effectiveRenderDistance,
                             drawSurfaceChunks);
     PerfMarkDrawStageComplete(PERF_STAGE_WORLD_PREPARE);
-    DrawWorldShadowMap(&game->camera, frame->inNether,
+    DrawWorldShadowMap(frame->inNether,
                        &frame->worldLighting);
     PerfMarkDrawStageComplete(PERF_STAGE_SHADOW);
     if (game->debugTraceEnabled) {
@@ -768,7 +768,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     }
     BeginMode3D(game->camera);
     if (frame->environmentSample.distantTerrain) WorldRendererBeginPlanetDepth();
-    DrawWorld(&game->camera, frame->worldTint, frame->inNether,
+    DrawWorld(frame->worldTint, frame->inNether,
               &frame->worldLighting);
     PerfMarkDrawStageComplete(PERF_STAGE_WORLD_MAIN);
     if (game->debugTraceEnabled) {

@@ -180,9 +180,9 @@ void WorldRenderSetWaterDebug(bool enabled);
 void WorldRenderSetWaterDebugThrough(bool enabled);
 bool WorldRenderWaterDebugEnabled(void);
 WaterRenderDebugInfo WorldRenderWaterDebugSnapshot(void);
-void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
+void DrawWorld(Color tint, bool drawNetherChunks,
                const WorldLightingState *lighting);
-void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
+void DrawWorldShadowMap(bool drawNetherChunks,
                         const WorldLightingState *lighting);
 
 void DrawCrosshair(int screenWidth, int screenHeight);

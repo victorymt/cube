@@ -9,6 +9,7 @@
 #include "world/world_extension.h"
 #include "world/cube_address_save.h"
 #include "presentation/surface_render_transform.h"
+#include "presentation/surface_draw_view.h"
 #include "world/surface_geometry.h"
 #include "surface_contract_test_stub.h"
 
@@ -2198,6 +2199,50 @@ static void TestCubeRenderTransformMatchesMeshFrame(void)
     }
 }
 
+// A radial edge shared by four columns must remain closed after the
+// model/view product, including at polar longitudes far from the chart origin.
+static void TestSurfaceDrawEdge(void)
+{
+    const int u = 117760, v = 124416, y = 150;
+    const int section = y / SURFACE_SECTION_HEIGHT;
+    for (int face = 0; face < SURFACE_FACE_COUNT; ++face) {
+        SurfaceVector point;
+        assert(SurfacePointFromCoordinates((SurfaceCoordinates){face,u,v,y}, &point));
+        Vector2 map;
+        assert(SurfaceMapCoordinatesFromDirection(Vector3Normalize(
+            (Vector3){point.x,point.y,point.z}), &map));
+        for (int step = 0; step < 2; ++step) {
+            int ox = step ? 3193 : 0, oz = step ? -4217 : 0;
+            Vector3 p = {map.x-ox, y+1.62f, map.y-oz};
+            Camera3D camera = {.position=p, .target={p.x+1,p.y-1,p.z+1}, .up={0,1,0}};
+            SurfaceDrawView flat = SurfaceDrawFromCamera(camera,ox,oz,false);
+            assert(flat.originX == ox && flat.originZ == oz);
+            assert(Vector3Distance(flat.camera.position,p) == 0);
+            SurfaceDrawView view = SurfaceDrawFromCamera(camera,ox,oz,true);
+            Camera3D c = view.camera;
+            assert(fabsf(c.position.x) <= 32 && fabsf(c.position.z) <= 32);
+            assert(view.originX + (double)c.position.x == ox + (double)p.x);
+            assert(view.originZ + (double)c.position.z == oz + (double)p.z);
+            Matrix eyes = MatrixLookAt(c.position,c.target,c.up);
+            Vector3 shared = {0};
+            for (int corner = 0; corner < 4; ++corner) {
+                Chunk chunk = {.cubeGrid=true, .spherical=true, .cubeKey={
+                    0,face,u/CHUNK_SIZE-(corner&1),v/CHUNK_SIZE-(corner>>1)}};
+                float vertex[3] = {u, y-section*SURFACE_SECTION_HEIGHT, v};
+                Mesh mesh = {.vertexCount=1, .vertices=vertex};
+                CurveCubeMeshData(&mesh,chunk.cubeKey,section);
+                Matrix model = SurfaceChunkRenderTransform(&chunk,section,
+                    c.position,view.originX,view.originZ);
+                Vector3 projected = Vector3Transform((Vector3){vertex[0],vertex[1],vertex[2]},
+                                                      MatrixMultiply(model,eyes));
+                if (!corner) shared = projected;
+                assert(Vector3Distance(shared,projected) <= 0.00015f);
+                assert(fabsf(Vector3Length(projected)-1.62f) < 0.05f);
+            }
+        }
+    }
+}
+
 static void TestSurfaceRenderItem(void)
 {
     Chunk chunk = {.spherical = true, .cubeGrid = true, .generation = 1,
@@ -2715,6 +2760,7 @@ int main(void)
     TestVariedCubeSectionsStayInSlab();
     TestCubeRenderTransformMatchesMeshFrame();
     TestCubeRenderTransform();
+    TestSurfaceDrawEdge();
     TestSurfaceRenderItem();
     TestCubeCellSelectionGeometry();
     TestPhysicalCoverage();

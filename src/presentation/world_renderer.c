@@ -216,7 +216,7 @@ static const char *worldFragmentShader =
     "uniform vec3 sunColor;\n"
     "uniform vec3 ambientColor;\n"
     "uniform vec3 fogColor;\n"
-    "uniform vec3 cameraPosition;\n"
+    "uniform vec3 cameraPosition; uniform vec3 mapOffset;\n"
     "uniform float directStrength;\n"
     "uniform float ambientStrength;\n"
     "uniform float shadowStrength;\n"
@@ -339,8 +339,9 @@ static const char *worldFragmentShader =
     "        finalColor = vec4(clamp(debugColor, 0.0, 1.0), texel.a);\n"
     "        return;\n"
     "    }\n"
-    "    float causticA = sin(fragPosition.x*1.17 + sceneTime*1.55 + sin(fragPosition.z*0.71));\n"
-    "    float causticB = sin(fragPosition.z*1.31 - sceneTime*1.23 + sin(fragPosition.x*0.63));\n"
+    "    vec2 sea = fragPosition.xz + mapOffset.xz;\n"
+    "    float causticA = sin(sea.x*1.17 + sceneTime*1.55 + sin(sea.y*0.71));\n"
+    "    float causticB = sin(sea.y*1.31 - sceneTime*1.23 + sin(sea.x*0.63));\n"
     "    float caustic = pow(max(causticA*causticB, 0.0), 3.0);\n"
     "    caustic *= max(geometricNormal.y, 0.0)*causticStrength*underwaterAmount;\n"
     "    color += base*vec3(0.20, 0.58, 0.64)*caustic*sunlightHere.x;\n"
@@ -363,7 +364,7 @@ static const char *waterFragmentShader =
     "in vec3 fragPosition; in vec3 fragNormal; in vec4 fragLightPosition;\n"
     "uniform sampler2D texture0; uniform sampler2D texture1;\n"
     "uniform vec4 colDiffuse; uniform vec3 sunDirection; uniform vec3 sunColor;\n"
-    "uniform vec3 ambientColor; uniform vec3 fogColor; uniform vec3 cameraPosition;\n"
+    "uniform vec3 ambientColor; uniform vec3 fogColor; uniform vec3 cameraPosition; uniform vec3 mapOffset;\n"
     "uniform float directStrength; uniform float ambientStrength; uniform float fogDensity;\n"
     "uniform float fogStart; uniform float wetness; uniform float sceneTime;\n"
     "uniform float exposure; uniform float saturation; uniform float warmth;\n"
@@ -464,7 +465,7 @@ static const char *waterFragmentShader =
     "    if (water > 0.5) {\n"
     "        float air = 1.0 - underwaterAmount;\n"
     "        float rain = smoothstep(0.0,0.7,wetness);\n"
-    "        vec2 slope = waterSlope(fragPosition.xz, footprint, rain);\n"
+    "        vec2 slope = waterSlope(fragPosition.xz + mapOffset.xz, footprint, rain);\n"
     "        float top = smoothstep(0.55,0.95,normal.y)*air;\n"
     "        vec3 n = normalize(normal + vec3(slope.x,0.0,slope.y)*top);\n"
     "        float facing = clamp(dot(n,viewDir),0.0,1.0);\n"
@@ -510,7 +511,7 @@ static const char *waterFragmentShader =
     "        float fall = (1.0-smoothstep(0.10,0.52,abs(normal.y)))*air;\n"
     "        fall *= 1.0-smoothstep(900.0,2300.0,distanceToCamera);\n"
     "        if (fall > 0.0) {\n"
-    "            float crossFlow = dot(fragPosition.xz,vec2(0.83,0.61));\n"
+    "            float crossFlow = dot(fragPosition.xz + mapOffset.xz,vec2(0.83,0.61));\n"
     "            vec2 sheet = vec2(crossFlow,fragPosition.y + 15.0*sceneTime);\n"
     "            vec2 foam = waves(sheet*vec2(0.64,0.085));\n"
     "            float streak = waves(sheet*vec2(2.1,0.23)+foam*0.55).x;\n"
@@ -1060,11 +1061,13 @@ bool WorldRendererDrawSky(const Camera3D *camera, const WorldLightingState *stat
     return true;
 }
 
-static void SetCommonUniforms(Shader shader)
+static void SetCommonUniforms(Shader shader, Vector3 mapOffset)
 {
     WorldLightingState *state = &resources.state;
     BindAir(shader, state);
     BindCloudField(shader, state);
+    SetShaderValue(shader, GetShaderLocation(shader, "mapOffset"),
+                   &mapOffset, SHADER_UNIFORM_VEC3);
     Vector3 sunColor = ColorVector(state->sunColor);
     Vector3 ambient = ColorVector(state->ambientColor);
     Vector3 fog = ColorVector(state->fogColor);
@@ -1131,15 +1134,16 @@ static void SetCommonUniforms(Shader shader)
     }
 }
 
-void WorldRendererPrepare(const WorldLightingState *state)
+void WorldRendererPrepare(const WorldLightingState *state, Vector3 mapOffset)
 {
     resources.opaqueCaptured = false;
     if (!state) return;
     resources.state = WorldLightingStateSanitize(*state);
-    if (resources.surfaceReady) SetCommonUniforms(resources.surfaceShader);
+    resources.state.cameraPosition = Vector3Subtract(resources.state.cameraPosition, mapOffset);
+    if (resources.surfaceReady) SetCommonUniforms(resources.surfaceShader, mapOffset);
     if (resources.surfaceReady && resources.monumentShader.id)
-        SetCommonUniforms(resources.monumentShader);
-    if (resources.waterReady) SetCommonUniforms(resources.waterShader);
+        SetCommonUniforms(resources.monumentShader, mapOffset);
+    if (resources.waterReady) SetCommonUniforms(resources.waterShader, mapOffset);
 }
 
 static Material PrepareWorldMaterial(Material material, Shader shader,

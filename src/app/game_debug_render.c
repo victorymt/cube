@@ -17,6 +17,7 @@
 #include "presentation/world_renderer.h"
 #include "presentation/micro_rock.h"
 
+#include "raymath.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,21 +27,6 @@ static void RenderCommandError(GameRuntime *game, const char *reason)
     game->debugCommandFailed = true;
     snprintf(game->debugCommandFailure, sizeof(game->debugCommandFailure),
              "%s", reason);
-}
-
-static float RenderPickCenterDistance(Vector3 origin, Vector3 direction,
-                                      const HitResult *hit)
-{
-    Vector3 center = {
-        (float)hit->x + 0.5f,
-        (float)hit->y + 0.5f,
-        (float)hit->z + 0.5f
-    };
-    float dx = center.x - origin.x;
-    float dy = center.y - origin.y;
-    float dz = center.z - origin.z;
-    float distance = dx * direction.x + dy * direction.y + dz * direction.z;
-    return isfinite(distance) && distance > 0.0f ? distance : 0.0f;
 }
 
 static const char *RenderFloraKindName(FloraStructureKind kind)
@@ -109,8 +95,13 @@ static void RenderPick(GameRuntime *game)
         return;
     }
 
-    Ray ray = GetScreenToWorldRay((Vector2){ (float)screenX, (float)screenY },
-                                  game->camera);
+    // Unproject in a camera-centred frame. Inverting the view matrix
+    // with the full world translation can lose the subpixel ray offset.
+    Camera3D camera = game->camera;
+    camera.target = Vector3Subtract(camera.target, camera.position);
+    camera.position = (Vector3){0};
+    Ray ray = GetScreenToWorldRay((Vector2){ (float)screenX, (float)screenY }, camera);
+    ray.position = Vector3Add(ray.position, game->camera.position);
     float maxDistance = (float)(MAX_RENDER_DISTANCE_CHUNKS * CHUNK_SIZE +
                                 CHUNK_SIZE * 2);
     HitResult hit = RaycastBlocksFiltered(
@@ -127,12 +118,10 @@ static void RenderPick(GameRuntime *game)
         game->renderPickNormal = (Vector3){
             (float)hit.nx, (float)hit.ny, (float)hit.nz
         };
-        game->renderPickDistance = RenderPickCenterDistance(
-            ray.position, ray.direction, &hit);
+        game->renderPickDistance = hit.distance;
         WorldCell pickedCell;
         if (hit.fine.revision) {
             game->renderPickBlock = hit.fine.value.material;
-            game->renderPickDistance = hit.distance;
         } else if (hit.hasAddress &&
             SurfaceContractCellRead(WorldCurrentSurfaceContract(),
                                     hit.address.at.surface, &pickedCell)) {

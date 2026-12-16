@@ -1,6 +1,7 @@
 #ifndef VOXELCRAFT_WINDMILL_H
 #define VOXELCRAFT_WINDMILL_H
 
+#include "presentation/surface_draw_view.h"
 #include "world/chunks.h"
 
 typedef struct WindmillView {
@@ -13,7 +14,7 @@ typedef struct WindmillView {
 void WindmillInit(void);
 void WindmillShutdown(void);
 void WindmillPrepare(bool home, double seconds);
-void WindmillDraw(int slot, const Camera3D *camera, bool shadow, Color tint,
+void WindmillDraw(int slot, const SurfaceDrawView *view, bool shadow, Color tint,
                   ChunkRenderCoverageStats *coverage);
 WindmillView WindmillSnapshot(void);
 

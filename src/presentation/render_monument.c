@@ -227,7 +227,7 @@ static void RenderConvoy(const Camera3D *camera, const SurfaceFrame *ref,
     }
 }
 
-void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
+void RenderMonuments(const SurfaceDrawView *view, bool shadow, Color tint,
                       ChunkRenderCoverageStats *stats)
 {
     if (cache.generation!=WorldCurrentGeneration()) {
@@ -236,9 +236,10 @@ void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
     }
     const MonumentAtlas *atlas=SurfaceContractMonuments(WorldCurrentSurfaceContract());
     if (!atlas) return;
+    const Camera3D *camera = &view->camera;
     Vector3 pos=camera->position;
-    SurfaceFrame ref=SurfaceFrameAtMapCoordinates(0,WorldSurfaceMapOriginX()+(double)pos.x,
-                                                    WorldSurfaceMapOriginZ()+(double)pos.z,0);
+    SurfaceFrame ref=SurfaceFrameAtMapCoordinates(0,view->originX+(double)pos.x,
+                                                    view->originZ+(double)pos.z,0);
     for (int i=0; i<atlas->count; ++i) {
         const MonumentSite *site=&atlas->sites[i];
         RenderSite(camera,shadow,tint,stats,&ref,site,&cache.site[i]);

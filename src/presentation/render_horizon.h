@@ -2,8 +2,9 @@
 #define VOXELCRAFT_RENDER_HORIZON_H
 
 #include "presentation/render_lod_live.h"
+#include "presentation/surface_draw_view.h"
 
-void PrepareSurfaceHorizon(const Camera3D *camera, LiveLodColumn *live, int count,
+void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int count,
                            ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizonShadows(ChunkRenderCoverageStats *stats);

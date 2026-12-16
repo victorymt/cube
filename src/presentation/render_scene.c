@@ -36,6 +36,7 @@ static SurfaceRenderItem surfaceItems[MAX_ACTIVE_CHUNKS][CACHED_SECTIONS_PER_COL
 static uint64_t surfaceFrame;
 static LiveLodColumn *live;
 static int liveCount;
+static SurfaceDrawView surfaceView;
 
 static const SurfaceRenderItem *FrameItem(
     int slot, int index, const Chunk *chunk, Vector3 camera, int originX,
@@ -126,8 +127,10 @@ void WorldRenderFramePrepare(const Camera3D *camera,
     }
     SurfaceCoverageObservation coverage = { 0 };
     const SurfaceContract *contract = WorldCurrentSurfaceContract();
-    if (contract && SurfaceContractSupportsPhysicalCoverage(contract))
-        (void)SurfaceContractCoverageObservation(contract, &coverage);
+    bool physical = contract && SurfaceContractSupportsPhysicalCoverage(contract);
+    surfaceView = SurfaceDrawFromCamera(*camera, WorldSurfaceMapOriginX(),
+                                        WorldSurfaceMapOriginZ(), physical && drawSurfaceChunks);
+    if (physical) (void)SurfaceContractCoverageObservation(contract, &coverage);
     ChunksRenderCoverageBeginFrame(&worldFrameRenderCoverage,
                                    coverage.sequence, coverage.requested,
                                    coverage.admitted, coverage.saturated);
@@ -137,7 +140,7 @@ void WorldRenderFramePrepare(const Camera3D *camera,
         : NULL;
     if (live) {
         worldFrameShadowChunkRadius = WorldRendererShadowChunkRadius();
-        PrepareSurfaceHorizon(camera, live, liveCount, &worldFrameRenderCoverage);
+        PrepareSurfaceHorizon(&surfaceView, live, liveCount, &worldFrameRenderCoverage);
     }
 }
 
@@ -232,7 +235,7 @@ static const Chunk *FrameColumn(int index, Vector3 camera, bool shadow, int *slo
         else stats->mainAdmissionCulledColumns++;
         return NULL;
     }
-    if (!ChunkWithinDrawDistance(chunk, camera, distance)) {
+    if (!ChunkWithinDrawDistance(chunk, Vector3Add(camera, surfaceView.offset), distance)) {
         if (shadow) stats->shadowDistanceCulledColumns++;
         else stats->mainDistanceCulledColumns++;
         return NULL;
@@ -244,15 +247,15 @@ static void CollectSurfaceRenderItems(const Camera3D *camera, Color tint)
 {
     if (!worldFrameDrawSurfaceChunks) return;
 
-    int mapOriginX = WorldSurfaceMapOriginX();
-    int mapOriginZ = WorldSurfaceMapOriginZ();
+    int mapOriginX = surfaceView.originX;
+    int mapOriginZ = surfaceView.originZ;
     int stableOrder = 0;
     for (int index = 0; index < (live ? liveCount : MAX_ACTIVE_CHUNKS); index++) {
         int i;
         const Chunk *chunk = FrameColumn(index, camera->position, false, &i);
         if (!chunk) continue;
-        if (i >= 0) WindmillDraw(i, camera, false, tint, &worldFrameRenderCoverage);
-        if (i >= 0) CoastalRockDraw(i, camera, false, tint, &worldFrameRenderCoverage);
+        if (i >= 0) WindmillDraw(i, &surfaceView, false, tint, &worldFrameRenderCoverage);
+        if (i >= 0) CoastalRockDraw(i, &surfaceView, false, tint, &worldFrameRenderCoverage);
         for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
              sectionIndex++) {
             worldFrameRenderCoverage.mainCandidateSections++;
@@ -379,7 +382,7 @@ static void CollectSpaceRenderItems(
     TransparentRenderItem *transparent, int *transparentCount)
 {
     const SpaceChunk *spaceChunks = SpaceChunksView();
-    Vector3 translation = { 0.0f, (float)SPACE_LAYER_Y, 0.0f };
+    Vector3 translation = { -surfaceView.offset.x, (float)SPACE_LAYER_Y, -surfaceView.offset.z };
     for (int i = 0; i < MAX_SPACE_CHUNKS; i++) {
         const SpaceChunk *chunk = &spaceChunks[i];
         if (!chunk->loaded) continue;
@@ -388,6 +391,7 @@ static void CollectSpaceRenderItems(
         Vector3 center = ChunkRenderCenter(
             chunk->cx, chunk->cz,
             (float)SPACE_LAYER_Y + (float)SPACE_LAYER_HEIGHT * 0.5f);
+        center = Vector3Subtract(center, surfaceView.offset);
         bool frustumVisible = distanceVisible && SphereInFrustum(camera, center, 66.0f);
         PerfRecordWorldCandidate(distanceVisible, frustumVisible);
         if (!distanceVisible || !frustumVisible) continue;
@@ -433,31 +437,37 @@ static void CollectNetherRenderItems(
     }
 }
 
-void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
+void DrawWorld(Color tint, bool drawNetherChunks,
                const WorldLightingState *lighting)
 {
-    if (lighting) WorldRendererPrepare(lighting);
+    // Draw surface geometry and its depth/reflectance passes in the same
+    // small chart. Gameplay, entities and other dimensions retain their camera.
+    bool shifted = surfaceView.offset.x != 0 || surfaceView.offset.z != 0;
+    Matrix originalView = rlGetMatrixModelview();
+    if (shifted) {
+        rlDrawRenderBatchActive();
+        rlSetMatrixModelview(GetCameraMatrix(surfaceView.camera));
+    }
+    if (lighting) WorldRendererPrepare(lighting, surfaceView.offset);
     TransparentRenderItem transparent[MAX_OTHER_TRANSPARENT_ITEMS];
     int transparentCount = 0;
     bool far = live && !drawNetherChunks;
     WorldRendererBeginSurfaceBatch();
     if (far) DrawSurfaceHorizon(false, tint, &worldFrameRenderCoverage);
-    CollectSurfaceRenderItems(camera, tint);
+    CollectSurfaceRenderItems(&surfaceView.camera, tint);
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
-        RenderMonuments(camera,false,tint,&worldFrameRenderCoverage);
+        RenderMonuments(&surfaceView,false,tint,&worldFrameRenderCoverage);
     WorldRendererEndSurfaceBatch();
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks) {
-        MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
-        SubvoxelGalleryDraw(camera, false, tint, &worldFrameRenderCoverage);
+        MicroRockDraw(&surfaceView, false, tint, &worldFrameRenderCoverage);
+        SubvoxelGalleryDraw(&surfaceView, false, tint, &worldFrameRenderCoverage);
     }
 
-    CollectSpaceRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz, tint,
-                            transparent, &transparentCount);
-    if (drawNetherChunks) {
-        CollectNetherRenderItems(camera, worldFrameCameraCx, worldFrameCameraCz,
-                                 tint,
-                                 transparent, &transparentCount);
-    }
+    CollectSpaceRenderItems(&surfaceView.camera, worldFrameCameraCx, worldFrameCameraCz,
+                            tint, transparent, &transparentCount);
+    if (drawNetherChunks)
+        CollectNetherRenderItems(&surfaceView.camera, worldFrameCameraCx, worldFrameCameraCz,
+                                 tint, transparent, &transparentCount);
 
     TransparentRenderItem *water = surfaceTransparentItems;
     int waterCount = surfaceTransparentCount;
@@ -519,34 +529,39 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
                                tint, true);
     }
     EndBlendMode();
+    if (shifted) {
+        rlDrawRenderBatchActive();
+        rlSetMatrixModelview(originalView);
+    }
     ChunksRenderCoverageCommit(&worldFrameRenderCoverage);
 }
 
-void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
+void DrawWorldShadowMap(bool drawNetherChunks,
                         const WorldLightingState *lighting)
 {
     ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
+    const Camera3D *camera = &surfaceView.camera;
     if (WorldRendererBeginLandscapeShadow(camera, lighting,
             live && !drawNetherChunks ? WorldCurrentGeneration() : 0,
             SurfaceHorizonFrame(), stats->farPending != 0,
             stats->farBuilt != 0)) {
         WorldRendererBeginSurfaceBatch();
         DrawSurfaceHorizonShadows(stats);
-        RenderMonuments(camera, true, WHITE, stats);
+        RenderMonuments(&surfaceView, true, WHITE, stats);
         WorldRendererEndSurfaceBatch();
         WorldRendererEndShadow();
     }
     if (!WorldRendererBeginShadow(camera, lighting)) return;
     if (worldFrameDrawSurfaceChunks) {
         WorldRendererBeginSurfaceBatch();
-        int mapOriginX = WorldSurfaceMapOriginX();
-        int mapOriginZ = WorldSurfaceMapOriginZ();
+        int mapOriginX = surfaceView.originX;
+        int mapOriginZ = surfaceView.originZ;
         for (int index = 0; index < (live ? liveCount : MAX_ACTIVE_CHUNKS); index++) {
             int i;
             const Chunk *chunk = FrameColumn(index, camera->position, true, &i);
             if (!chunk) continue;
-            if (i >= 0) WindmillDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
-            if (i >= 0) CoastalRockDraw(i, camera, true, WHITE, &worldFrameRenderCoverage);
+            if (i >= 0) WindmillDraw(i, &surfaceView, true, WHITE, &worldFrameRenderCoverage);
+            if (i >= 0) CoastalRockDraw(i, &surfaceView, true, WHITE, &worldFrameRenderCoverage);
             for (int sectionIndex = 0; sectionIndex < chunk->sectionCount;
                  sectionIndex++) {
                 worldFrameRenderCoverage.shadowCandidateSections++;
@@ -565,11 +580,11 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                     worldFrameRenderCoverage.shadowDrawnSections++;
             }
         }
-        if (!drawNetherChunks) RenderMonuments(camera,true,WHITE,&worldFrameRenderCoverage);
+        if (!drawNetherChunks) RenderMonuments(&surfaceView,true,WHITE,&worldFrameRenderCoverage);
         WorldRendererEndSurfaceBatch();
         if (!drawNetherChunks) {
-            MicroRockDraw(camera->position, true, WHITE, &worldFrameRenderCoverage);
-            SubvoxelGalleryDraw(camera, true, WHITE, &worldFrameRenderCoverage);
+            MicroRockDraw(&surfaceView, true, WHITE, &worldFrameRenderCoverage);
+            SubvoxelGalleryDraw(&surfaceView, true, WHITE, &worldFrameRenderCoverage);
         }
     }
     const NetherChunk *netherChunks = NetherChunksView();

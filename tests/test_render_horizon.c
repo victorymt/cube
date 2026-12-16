@@ -16,6 +16,12 @@ static Chunk local = {.surfaceAddress = {0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_
 static LiveLodColumn owner = {.source = &local};
 static Camera3D camera;
 
+static void PrepareView(ChunkRenderCoverageStats *stats)
+{
+    SurfaceDrawView view = SurfaceDrawFromCamera(camera, 0, 0, true);
+    PrepareSurfaceHorizon(&view, &owner, 1, stats);
+}
+
 WorldSurfaceContext WorldCurrentSurfaceContext(void)
 {
     return (WorldSurfaceContext){.active=true, .kind=WORLD_SURFACE_HOME};
@@ -127,7 +133,9 @@ void FarStopWorkers(void) {}
 bool SphereInFrustum(const Camera3D *view, Vector3 center, float radius)
 {
     (void)center;
-    return !blind && view == &camera && !(hideWater && radius == 2);
+    SurfaceDrawView expected = SurfaceDrawFromCamera(camera, 0, 0, true);
+    assert(Vector3Distance(view->position, expected.camera.position) == 0);
+    return !blind && !(hideWater && radius == 2);
 }
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform, Color tint, bool water)
 {
@@ -157,7 +165,7 @@ static ChunkRenderCoverageStats Prepare(void)
     unsigned total = 0;
     for (int i = 0; i < 500; i++) {
         stats = (ChunkRenderCoverageStats){0};
-        PrepareSurfaceHorizon(&camera, &owner, 1, &stats);
+        PrepareView(&stats);
         assert(stats.farBuilt <= 96 && !stats.farMissing);
         total += stats.farBuilt;
         if (!stats.farPending) break;
@@ -206,7 +214,7 @@ static void TestMovingCut(void)
         camera.position=(Vector3){coords.x,0,coords.y};
         ChunkRenderCoverageStats stats={0};
         owner.deferred=true;
-        PrepareSurfaceHorizon(&camera,&owner,1,&stats);
+        PrepareView(&stats);
         assert(stats.liveBackup+stats.livePending==1);
         coveredCount=0;
         track=true;
@@ -239,7 +247,7 @@ int main(void)
     camera.target=(Vector3){0,0,1};
     for (int i = 0; i < 3; i++) {
         ChunkRenderCoverageStats waiting = {0};
-        PrepareSurfaceHorizon(&camera, &owner, 1, &waiting);
+        PrepareView(&waiting);
         assert(waiting.farPending == waiting.farPatches+1 && waiting.farPending > 256);
         assert(!waiting.farBuilt && !waiting.farMissing);
     }
@@ -274,7 +282,7 @@ int main(void)
     held = true;
     ConfigureSurfaceHorizon(160,3);
     ChunkRenderCoverageStats changing = {0};
-    PrepareSurfaceHorizon(&camera, &owner, 1, &changing);
+    PrepareView(&changing);
     track = true;
     DrawSurfaceHorizon(false, WHITE, &changing);
     track = false;

@@ -198,7 +198,10 @@ bool CameraUpdateRig(CameraRig *rig, const CameraRuntimeContext *context,
         context->shipDriving) {
         pivot.y = rig->targetView.position.y + 0.62f;
     }
-    rig->camera.target = Vector3Add(pivot, look);
+    // Keep the angular resolution of the view well below one pixel even
+    // at orbital distances. A one-metre aim vector loses several degrees
+    // when rounded on top of a half-million-metre map position.
+    rig->camera.target = Vector3Add(pivot, Vector3Scale(look, 1024.0f));
 
     if (rig->config.thirdPerson) {
         float distance = rig->config.thirdPersonDistance;

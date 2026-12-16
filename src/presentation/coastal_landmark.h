@@ -1,5 +1,6 @@
 #ifndef VOXELCRAFT_COASTAL_ROCK_RENDER_H
 #define VOXELCRAFT_COASTAL_ROCK_RENDER_H
+#include "presentation/surface_draw_view.h"
 #include "world/chunks.h"
 
 typedef struct CoastalRockView {
@@ -11,9 +12,9 @@ typedef struct CoastalRockView {
 bool CoastalRockInit(void);
 void CoastalRockShutdown(void);
 void CoastalRockPrepare(bool home);
-void CoastalRockDraw(int index, const Camera3D *camera, bool shadow, Color tint,
+void CoastalRockDraw(int index, const SurfaceDrawView *view, bool shadow, Color tint,
                      ChunkRenderCoverageStats *coverage);
-void MicroRockDraw(Vector3 camera, bool shadow, Color tint, ChunkRenderCoverageStats *coverage);
+void MicroRockDraw(const SurfaceDrawView *view, bool shadow, Color tint, ChunkRenderCoverageStats *coverage);
 void CoastalRockPreview(Vector3 corner, float size, Vector3 camera, bool *far,
                         bool shadow, Color tint, ChunkRenderCoverageStats *coverage);
 CoastalRockView CoastalRockSnapshot(void);

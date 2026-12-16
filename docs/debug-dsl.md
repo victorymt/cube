@@ -793,7 +793,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.pick.position` | vec3 | Integer block position hit by the latest pick |
 | `render.pick.normal` | vec3 | Hit-cell normal reported by the raycast |
 | `render.pick.address.face`, `render.pick.address.u`, `render.pick.address.v`, `render.pick.address.radial` | number | Authoritative cube cell address for the latest pick; values are `-1` without an address |
-| `render.pick.distance` | number | Ray distance to the hit block center, or -1 on a miss |
+| `render.pick.distance` | number | Physical ray distance to the first hit surface in metres, or -1 on a miss |
 | `render.pick.block` | string | Block name at the pick position, or `Air` |
 | `render.pick.liquid` | bool | Whether the picked block is liquid |
 | `render.pick.flora` | bool | Whether the picked block belongs to a generated flora structure |
@@ -1014,7 +1014,7 @@ after moving the camera or changing detail. Check `render.coverage.far_missing`
 separately for failed requests. A partially loaded frame can have zero uploads
 while workers sample terrain. `stream wait` settles only the nearby surface.
 `render pick SCREEN_X SCREEN_Y` casts the current camera ray through one screen
-pixel and reports the hit cell, block identity, normal, center-ray distance and
+pixel and reports the hit cell, block identity, normal, physical hit distance and
 the exact ray used. When the picked block is owned by a generated tree or alien
 flora structure, the reply also names its structure kind, taxon and root. It is
 a read-only probe for connecting a visible artifact to world data; a miss is

@@ -116,11 +116,11 @@ void WindmillPrepare(bool home, double seconds)
     mills.angle = fmod(mills.angle + dt*mills.view.speed, 2*PI);
 }
 
-static void Pose(MillSlot *slot, const Camera3D *camera, uint32_t hash)
+static void Pose(MillSlot *slot, const SurfaceDrawView *view, uint32_t hash)
 {
-    Vector3 p = camera->position;
-    SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, WorldSurfaceMapOriginX()+p.x,
-                                                            WorldSurfaceMapOriginZ()+p.z, 0);
+    Vector3 p = view->camera.position;
+    SurfaceFrame reference = SurfaceFrameAtMapCoordinates(0, view->originX + (double)p.x,
+                                                            view->originZ + (double)p.z, 0);
     SurfaceFrame patch = SurfaceFrameAt(slot->site);
     Vector3 origin = SurfaceFrameRelativePoint(&reference, patch.preciseOrigin);
     Vector3 up = SurfaceFrameTransformVector(&patch, &reference, (Vector3){0,1,0});
@@ -135,10 +135,11 @@ static void Pose(MillSlot *slot, const Camera3D *camera, uint32_t hash)
     slot->hub = Vector3Transform(mills.pivot, slot->tower);
 }
 
-void WindmillDraw(int index, const Camera3D *camera, bool shadow, Color tint,
+void WindmillDraw(int index, const SurfaceDrawView *view, bool shadow, Color tint,
                   ChunkRenderCoverageStats *coverage)
 {
     if (!mills.active) return;
+    const Camera3D *camera = &view->camera;
     const Chunk *chunk = &ChunksView()[index];
     uint32_t hash;
     if (!HomeWindmillCandidate(chunk, mills.seed, &hash)) return;
@@ -154,7 +155,7 @@ void WindmillDraw(int index, const Camera3D *camera, bool shadow, Color tint,
             slot->revision = revision;
             slot->facing = HomeWindmillSite(chunk, &slot->site);
         }
-        if (slot->facing) Pose(slot, camera, hash);
+        if (slot->facing) Pose(slot, view, hash);
     }
     if (!slot->facing) return;
     const ChunkSection *base = ChunkGetSectionConst(chunk, (slot->site.radial-1)/SURFACE_SECTION_HEIGHT);
@@ -169,7 +170,7 @@ void WindmillDraw(int index, const Camera3D *camera, bool shadow, Color tint,
             mills.distance = distance;
             mills.view.nearest = slot->site;
             mills.view.angle = slot->angle;
-            mills.view.hub = slot->hub;
+            mills.view.hub = Vector3Add(slot->hub, view->offset);
         }
     }
     for (int i = 0; i < 2; i++) {

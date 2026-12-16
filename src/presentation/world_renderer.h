@@ -37,7 +37,7 @@ bool WorldRendererIsReady(void);
 bool WorldRendererShadowsReady(void);
 uint64_t WorldRendererTextureBytes(void);
 
-void WorldRendererPrepare(const WorldLightingState *state);
+void WorldRendererPrepare(const WorldLightingState *state, Vector3 mapOffset);
 bool WorldRendererDrawSky(const Camera3D *camera, const WorldLightingState *state,
                           Color zenith);
 /* Only contiguous surface draws may occur between these calls. */

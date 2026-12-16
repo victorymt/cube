@@ -36,11 +36,11 @@ static bool Refresh(const SubvoxelScene *scene)
     return true;
 }
 
-static bool GalleryTransform(const SubvoxelScene *scene, Vector3 eye, Matrix *out)
+static bool GalleryTransform(const SubvoxelScene *scene, Vector3 eye, Vector3 offset, Matrix *out)
 {
     SurfacePose pose;
     SurfaceBasis b;
-    if (!WorldActorPoseFromLocal(eye, &pose) || !SurfacePoseBasis(&pose, &b)) return false;
+    if (!WorldActorPoseFromLocal(Vector3Add(eye, offset), &pose) || !SurfacePoseBasis(&pose, &b)) return false;
     const SurfaceBasis *s = &scene->basis;
     Vector3 p = Vector3Add(eye, SurfacePointToLocal(&b, s->origin));
     *out = (Matrix){.m0 = SurfaceVectorDot(b.right, s->right),
@@ -68,7 +68,7 @@ void SubvoxelGalleryGuide(Vector3 eye, SubvoxelHit hit, const SurfaceAddress *tr
         scene = &tree;
     }
     Matrix pose;
-    if (!scene || hit.revision != scene->revision || !GalleryTransform(scene, eye, &pose)) return;
+    if (!scene || hit.revision != scene->revision || !GalleryTransform(scene, eye, Vector3Zero(), &pose)) return;
     Vector3 v[8];
     for (int i = 0; i < 8; ++i) {
         SubvoxelPos p = {hit.cell.x + (i & 1), hit.cell.y + ((i >> 1) & 1), hit.cell.z + (i >> 2)};
@@ -79,12 +79,13 @@ void SubvoxelGalleryGuide(Vector3 eye, SubvoxelHit hit, const SurfaceAddress *tr
     }
 }
 
-void SubvoxelGalleryDraw(const Camera3D *camera, bool shadow, Color tint,
+void SubvoxelGalleryDraw(const SurfaceDrawView *view, bool shadow, Color tint,
                          ChunkRenderCoverageStats *coverage)
 {
     const SubvoxelScene *scene = SubvoxelSceneCurrent();
     Matrix pose;
-    if (!Refresh(scene) || !GalleryTransform(scene, camera->position, &pose)) return;
+    const Camera3D *camera = &view->camera;
+    if (!Refresh(scene) || !GalleryTransform(scene, camera->position, view->offset, &pose)) return;
     Vector3 center = Vector3Transform((Vector3){0, 2, 0}, pose);
     if (shadow) {
         if (!WorldRendererShadowSphereVisible(center, 9)) return;

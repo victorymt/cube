@@ -168,10 +168,11 @@ static void DrawSurface(Vector3 corner, float size, Vector3 camera, int view, in
     DrawMesh(sample.far[index] ? sample.distant : sample.mesh, sample.material, model);
 }
 
-void MicroRockDraw(Vector3 camera, bool shadow, Color tint, ChunkRenderCoverageStats *coverage)
+void MicroRockDraw(const SurfaceDrawView *view, bool shadow, Color tint, ChunkRenderCoverageStats *coverage)
 {
     RockExperiment c = sample.config;
     if (!c.count) return;
+    Vector3 camera = view->camera.position;
     bool lit = c.lod && c.view == MICRO_FINAL && !c.timed;
     if (shadow && !lit) return;
     rlDrawRenderBatchActive();
@@ -179,7 +180,7 @@ void MicroRockDraw(Vector3 camera, bool shadow, Color tint, ChunkRenderCoverageS
     bool timed = c.timed && i >= 0 && i < SAMPLES;
     if (timed) glQueryCounter(sample.queries[2*i], GL_TIMESTAMP);
     for (int k = 0; k < c.count; k++) {
-        Vector3 p = {c.x, c.y, c.z};
+        Vector3 p = {c.x - view->offset.x, c.y, c.z - view->offset.z};
         if (c.count > 1) {
             p.x += (k%3 - 1)*1.05f*c.size;
             p.y += ((k/3)%3 - 1)*1.05f*c.size;
