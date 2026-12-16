@@ -313,6 +313,9 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         RENDER_COVERAGE_NUMBER("far_missing", coverage.farMissing);
         RENDER_COVERAGE_NUMBER("far_draws", coverage.farDraws);
         RENDER_COVERAGE_NUMBER("far_water", coverage.farWater);
+        RENDER_COVERAGE_NUMBER("landscape_shadows", coverage.landscapeShadows);
+        RENDER_COVERAGE_NUMBER("landscape_triangles", coverage.landscapeTriangles);
+        RENDER_COVERAGE_NUMBER("landscape_monuments", coverage.landscapeMonuments);
         RENDER_COVERAGE_NUMBER("far_edited", coverage.farEdited);
         RENDER_COVERAGE_NUMBER("far_cached", coverage.farCached);
         RENDER_COVERAGE_NUMBER("live_pending", coverage.livePending);

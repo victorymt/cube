@@ -407,7 +407,10 @@ static void TestDebugReport(void)
 
     char contents[65536];
     assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
-    assert(strstr(contents, "format.version=17\n"));
+    assert(strstr(contents, "format.version=18\n"));
+    assert(strstr(contents, "render.coverage.landscape_shadows=0\n"));
+    assert(strstr(contents, "render.coverage.landscape_triangles=0\n"));
+    assert(strstr(contents, "render.coverage.landscape_monuments=0\n"));
     assert(strstr(contents, "render.coverage.live_pending=0\n"));
     assert(strstr(contents, "render.coverage.far_pending=0\n"));
     assert(strstr(contents, "render.coastal_rock.visible=0\n"));

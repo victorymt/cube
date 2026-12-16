@@ -131,10 +131,14 @@ void WorldRenderFramePrepare(const Camera3D *camera,
     ChunksRenderCoverageBeginFrame(&worldFrameRenderCoverage,
                                    coverage.sequence, coverage.requested,
                                    coverage.admitted, coverage.saturated);
-    live = home && WorldRendererDebugMode() == RENDER_DEBUG_MODE_FINAL
+    RenderDebugMode debug = WorldRendererDebugMode();
+    live = home && (debug == RENDER_DEBUG_MODE_FINAL || debug == RENDER_DEBUG_MODE_SHADOW)
         ? PrepareLiveLod(camera->position, effectiveRenderDistance, &worldFrameRenderCoverage, &liveCount)
         : NULL;
-    if (live) worldFrameShadowChunkRadius = WorldRendererShadowChunkRadius();
+    if (live) {
+        worldFrameShadowChunkRadius = WorldRendererShadowChunkRadius();
+        PrepareSurfaceHorizon(camera, live, liveCount, &worldFrameRenderCoverage);
+    }
 }
 
 void WorldRenderSetWaterDebug(bool enabled)
@@ -435,7 +439,6 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     TransparentRenderItem transparent[MAX_OTHER_TRANSPARENT_ITEMS];
     int transparentCount = 0;
     bool far = live && !drawNetherChunks;
-    if (far) PrepareSurfaceHorizon(camera, live, liveCount, &worldFrameRenderCoverage);
     WorldRendererBeginSurfaceBatch();
     if (far) DrawSurfaceHorizon(false, tint, &worldFrameRenderCoverage);
     CollectSurfaceRenderItems(camera, tint);
@@ -521,6 +524,17 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
 void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                         const WorldLightingState *lighting)
 {
+    ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
+    if (WorldRendererBeginLandscapeShadow(camera, lighting,
+            live && !drawNetherChunks ? WorldCurrentGeneration() : 0,
+            SurfaceHorizonFrame(), stats->farPending != 0,
+            stats->farBuilt != 0)) {
+        WorldRendererBeginSurfaceBatch();
+        DrawSurfaceHorizonShadows(stats);
+        RenderMonuments(camera, true, WHITE, stats);
+        WorldRendererEndSurfaceBatch();
+        WorldRendererEndShadow();
+    }
     if (!WorldRendererBeginShadow(camera, lighting)) return;
     if (worldFrameDrawSurfaceChunks) {
         WorldRendererBeginSurfaceBatch();

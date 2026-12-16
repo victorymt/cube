@@ -296,7 +296,8 @@ static void GameBuildFrameEnvironmentSample(GameRuntime *game,
         .distantTerrain = environmentScene == ENVIRONMENT_SCENE_HOME &&
             HomeWorldSurfaceIsActive() && WorldTerrainMode() == TERRAIN_VARIED &&
             frame->spaceFade <= 0.05f && !frame->underwater &&
-            game->debugControl.renderDebugMode == RENDER_DEBUG_MODE_FINAL,
+            (game->debugControl.renderDebugMode == RENDER_DEBUG_MODE_FINAL ||
+             game->debugControl.renderDebugMode == RENDER_DEBUG_MODE_SHADOW),
         .underwaterDepth = underwaterDepth,
         .underwater = frame->underwater,
         .sheltered = sheltered,

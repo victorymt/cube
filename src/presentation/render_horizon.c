@@ -13,7 +13,7 @@ typedef struct Leaf {
     Matrix transform;
     uint64_t used;
     unsigned border, queuedBorder;
-    bool visible, waterVisible, built, dirty, blocked, standby;
+    bool visible, waterVisible, caster, built, dirty, blocked, standby;
     FarJob *ticket;
     struct Leaf *next, *queuedNext;
 } Leaf;
@@ -260,6 +260,7 @@ static void Cull(Leaf *leaf, const Camera3D *camera, bool eligible)
 {
     const FarPatch *p = &leaf->patch;
     leaf->visible = leaf->waterVisible = false;
+    leaf->caster = eligible && p->solid;
     if (!eligible) return;
     Vector3 t = SurfaceFrameRelativePoint(&reference,p->anchor);
     Vector3 east = reference.east, up = reference.up, north = reference.north;
@@ -450,4 +451,37 @@ void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats)
 {
     DrawList(previous, water, tint, stats);
     DrawList(leaves, water, tint, stats);
+}
+
+// Use the same ownership decision as colour, including parents which are
+// still covering unfinished children. A mountain behind the eye can cast
+// across the entire visible valley, so camera culling is deliberately absent.
+static void ShadowList(Leaf *list, ChunkRenderCoverageStats *stats)
+{
+    for (Leaf *leaf = list; leaf; leaf = leaf->next) {
+        if (!leaf->caster) continue;
+        const FarPatch *p = &leaf->patch;
+        Vector3 centre = Vector3Transform(p->center, leaf->transform);
+        if (!WorldRendererShadowSphereVisible(centre, p->radius)) continue;
+        WorldRendererDrawShadowModelTransformed(&p->terrain, leaf->transform);
+        ++stats->landscapeShadows;
+        for (int i=0; i<p->terrain.meshCount; ++i)
+            stats->landscapeTriangles += p->terrain.meshes[i].triangleCount;
+    }
+}
+
+void DrawSurfaceHorizonShadows(ChunkRenderCoverageStats *stats)
+{
+    ShadowList(previous, stats);
+    ShadowList(leaves, stats);
+}
+
+Matrix SurfaceHorizonFrame(void)
+{
+    // The renderer subtracts the current camera's horizontal position
+    // before applying this frame. Altitude is already relative to the datum.
+    Vector3 x=reference.east, y=reference.up, z=reference.north;
+    return (Matrix){.m0=x.x,.m1=x.y,.m2=x.z, .m4=y.x,.m5=y.y,.m6=y.z,
+        .m8=z.x,.m9=z.y,.m10=z.z, .m12=reference.origin.x,
+        .m13=reference.origin.y,.m14=reference.origin.z,.m15=1};
 }

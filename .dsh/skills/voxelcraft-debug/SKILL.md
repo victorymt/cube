@@ -172,6 +172,9 @@ V31 persistence routes:
 - `scripts/run-scene.sh volcano_water_contact` checks two Homeworld basins,
   evaporation, saved heat and final collision height. The screenshots show the
   vents. Use the DSL assertions for the water and energy balances.
+- Replay `docs/visual/planet-shadows.dsl` for a moving ring shadow and
+  backlit ridges. Compare the normal view and the grayscale visibility
+  from the same pose. The wide map is cached between refreshes.
 - Replay `docs/visual/pine-bay-lod-far.dsl` for fixed remote terrain.
   Wait for `render.coverage.far_pending == 0` before comparing screenshots.
   Check `render.coverage.far_draws > 0` as well as zero missing tiles.

@@ -817,6 +817,9 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.monument_missing` | number | Failures to build or upload a requested monument layer this frame |
 | `render.coverage.live_missing`, `render.coverage.live_duplicates` | number | Failed snapshots or uploads and repeated source keys. Either discards the whole candidate list |
 | `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
+| `render.coverage.landscape_shadows` | number | Terrain models submitted for the wide shadow map, including offscreen casters. Zero on cached frames |
+| `render.coverage.landscape_monuments` | number | Monument models submitted for the wide shadow map, separate from near `monument_shadows` |
+| `render.coverage.landscape_triangles` | number | Total terrain and monument triangles submitted during a wide shadow refresh |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
 | `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
 | `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements along the live boundary. Wait for zero with `far_patches > 0` before comparing settled views. |
@@ -1047,8 +1050,11 @@ mapping, fog and underwater absorption while preserving textured alpha cutouts.
 The mode is process-local and persists across quality changes and world
 transitions until changed; it is not saved in settings. Only the surface shader
 is affected: water, clouds, sky, planets and entities remain in their normal
-rendering modes. `shadow` visualizes shadow sampling; it does not disable the
-shadow pass.
+rendering modes. `shadow` keeps the same distant tiles and depth range as
+`final` above water on varied Homeworld. It displays the stronger of the local
+and landscape shadows. Wait for `render.coverage.landscape_shadows > 0` and
+`render.coverage.landscape_monuments > 0` in the same expression after
+changing the sun angle to observe both submissions during one refresh.
 
 The `lod-` modes replace the entire frame with a frozen Homeworld sample.
 The first such frame synchronously generates a 512×512 area near the camera,
@@ -1190,7 +1196,7 @@ creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
 the command reports `reason=save_failed` and stops the current DSL block.
-Capture report format version 17 adds `render.coverage.live_pending`. Version 16 added `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
+Capture report format version 18 adds `render.coverage.landscape_shadows`, `landscape_triangles` and `landscape_monuments`. Version 17 added `render.coverage.live_pending`. Version 16 added `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
 

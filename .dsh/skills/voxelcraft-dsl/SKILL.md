@@ -75,6 +75,8 @@ metadata:
 - 多相机状态下，交互目标使用 interaction rig 的朝向；不要把 render rig 当作唯一的相机来源。
 - Fixed-step 模式下，scripted movement 按渲染帧 staging、在 simulation tick 消费；look/jump/floating 边沿不能在 catch-up tick 中重复执行。
 
+投影只在刷新帧提交。要检查地形和遗迹同时参与远景投影，把 `render.coverage.landscape_shadows > 0` 与 `render.coverage.landscape_monuments > 0` 写进同一个 `wait until`。下一条语句可能已经进入缓存帧。
+
 ## 截图报告字段
 
 `src/app/screenshot.c` 的 `REPORT_LINE(...)`。加字段就升 `format.version`——读取方（`voxelcraft_run`、各个 e2e）可能按版本判断。报告是 `key=value` 文本，布尔写 `true`/`false`，向量写 `x,y,z`。

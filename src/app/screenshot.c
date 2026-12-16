@@ -228,7 +228,7 @@ static bool ScreenshotWriteDebugFields(
 {
 #define REPORT_LINE(...) do { if (fprintf(file, __VA_ARGS__) < 0) return false; } while (0)
     REPORT_LINE("format=voxelcraft-screenshot-debug\n");
-    REPORT_LINE("format.version=17\n");
+    REPORT_LINE("format.version=18\n");
     REPORT_LINE("image.path=%s\n", imagePath);
     REPORT_LINE("capture.unix_time=%lld\n", (long long)timestamp);
     REPORT_LINE("capture.local_time=%04d-%02d-%02dT%02d:%02d:%02d\n",
@@ -776,6 +776,9 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.far_faces=%" PRIu64 "\n", info->coverage.render.farFaces);
     REPORT_LINE("render.coverage.far_missing=%" PRIu64 "\n", info->coverage.render.farMissing);
     REPORT_LINE("render.coverage.far_draws=%" PRIu64 "\n", info->coverage.render.farDraws);
+    REPORT_LINE("render.coverage.landscape_shadows=%" PRIu64 "\n", info->coverage.render.landscapeShadows);
+    REPORT_LINE("render.coverage.landscape_triangles=%" PRIu64 "\n", info->coverage.render.landscapeTriangles);
+    REPORT_LINE("render.coverage.landscape_monuments=%" PRIu64 "\n", info->coverage.render.landscapeMonuments);
     REPORT_LINE("render.coverage.far_water=%" PRIu64 "\n", info->coverage.render.farWater);
     REPORT_LINE("render.coverage.far_edited=%" PRIu64 "\n", info->coverage.render.farEdited);
     REPORT_LINE("render.coverage.far_cached=%" PRIu64 "\n", info->coverage.render.farCached);

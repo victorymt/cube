@@ -145,6 +145,8 @@ static void TestNoContextFallback(void)
     Camera3D camera = { .projection = CAMERA_PERSPECTIVE };
     WorldLightingState orbit = { .seaRadius = 167000 };
     assert(!WorldRendererDrawSky(&camera, &orbit, WHITE));
+    assert(!WorldRendererBeginLandscapeShadow(&camera,&orbit,1,MatrixIdentity(),false,true));
+    assert(!WorldRendererLandscapePass());
     assert(!WorldRendererIsReady());
     WorldRendererShutdown();
     WorldRendererShutdown();
@@ -231,6 +233,31 @@ static void TestLightSpaceShadowTarget(void)
         cameraPosition) == 0.0f);
 }
 
+static void TestLandscapeShadow(void)
+{
+    // A new tangent basis, a rebased camera and the original light must
+    // still project one physical point to the same shadow texel.
+    Matrix cached = MatrixRotateZ(.9f);
+    cached.m12 = 100000;
+    cached.m13 = 125000;
+    Matrix next = MatrixRotateZ(.902f);
+    next.m12 = 99750;
+    next.m13 = 125200;
+    Vector3 point = {3140,7550,1786};
+    Vector3 ground = Vector3Transform(point,next);
+    Matrix toOld = WorldRendererTestLandscapeFrame(next,cached);
+    Vector3 back = Vector3Transform(Vector3Transform(point,toOld),cached);
+    assert(Vector3Distance(ground,back) < .03f);
+
+    Vector3 sun = {0,1,0};
+    assert(!WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,900,true,false));
+    assert(!WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,0,true,true));
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,20,false,false));
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,20,true,true));
+    assert(WorldRendererTestLandscapeRefresh(MatrixTranslate(5000,0,0),sun,0,true,false));
+    assert(WorldRendererTestLandscapeRefresh(MatrixRotateZ(1),sun,0,true,false));
+}
+
 static void TestRenderDebugModes(void)
 {
     assert(strcmp(RenderDebugModeName(RENDER_DEBUG_MODE_FINAL), "final") == 0);
@@ -288,6 +315,7 @@ int main(void)
     TestLightingSanitization();
     TestShadowBounds();
     TestLightSpaceShadowTarget();
+    TestLandscapeShadow();
     TestRenderDebugModes();
     TestNoContextFallback();
     puts("world renderer tests passed");

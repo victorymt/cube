@@ -134,6 +134,11 @@ static void Draw(Layer *layer, int level, Matrix transform, Color tint, bool sha
     int triangles=layer->parts*12;
     if (shadow) {
         WorldRendererDrawShadowModelTransformed(&layer->model,transform);
+        if (WorldRendererLandscapePass()) {
+            ++stats->landscapeMonuments;
+            stats->landscapeTriangles += triangles;
+            return;
+        }
         ++stats->shadowSolidDraws;
         stats->shadowSolidTriangles+=triangles;
         ++stats->monumentShadows;
@@ -178,7 +183,8 @@ static void RenderSite(const Camera3D *camera, bool shadow, Color tint,
         !SurfaceHorizonVisible(camera,centre,slot->radius)) return;
     for (int k=0; k<RELIC_LEVELS; ++k) {
         Layer *layer=&slot->layers[k];
-        if (distance>limit[k]) continue;
+        if (distance>limit[k] || (shadow && WorldRendererLandscapePass() &&
+                                 k==RELIC_WALK)) continue;
         if (!layer->prepared) {
             if (!built) built=MonumentBuild(site,&cache.scratch);
             if (!built || !Upload(layer,&cache.scratch,k)) {

@@ -10,6 +10,8 @@ Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km
 
 The [atmosphere replay](docs/visual/planet-air.dsl) covers dawn to midnight over the ring and a changing terminator at 180 km. The [image test](tests/test_planet_air_e2e.py) checks the ring opening, limb colour, emptiness of space and which side of the planet receives daylight.
 
+The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views with shadow visibility. The [image test](tests/test_planet_shadows_e2e.py) follows a ring shadow across a lakeshore, a viaduct spanning the valley and the unlit side of a ridge. Medium and high quality cache one 40.96 km projection in addition to local shadows.
+
 The [cloud replay](docs/visual/planet-clouds.dsl) follows a cumulus deck from below to above, then looks down at altocumulus from 26 and 180 km. [The flight test](tests/test_cloud_flight_e2e.py) compares seven views of the forest approach. The coast replay uses a tidal shelf on the new grid.
 
 The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable layer at 16,384 m in both directions and moves at 50 km. The [cascade replay](docs/visual/planet-cascades.dsl) follows a river over two ledges. The [generated chunk test](tests/test_cube_generation.c) checks the falling water column and clearance above the upstream channel.

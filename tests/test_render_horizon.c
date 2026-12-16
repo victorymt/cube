@@ -34,7 +34,18 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     edges += a.face != cell.face;
     return a;
 }
-static unsigned cancelled;
+static unsigned cancelled, shadows;
+static bool blind;
+bool WorldRendererShadowSphereVisible(Vector3 center, float radius)
+{
+    assert(isfinite(center.z) && radius == 1);
+    return true;
+}
+void WorldRendererDrawShadowModelTransformed(const Model *model, Matrix transform)
+{
+    assert(model && isfinite(transform.m12) && transform.m15 == 1);
+    shadows++;
+}
 static bool held, track, hideWater;
 static unsigned horizonAhead, closeJobs;
 // Each aligned square owns a contiguous interval in Morton order. Check the
@@ -116,7 +127,7 @@ void FarStopWorkers(void) {}
 bool SphereInFrustum(const Camera3D *view, Vector3 center, float radius)
 {
     (void)center;
-    return view == &camera && !(hideWater && radius == 2);
+    return !blind && view == &camera && !(hideWater && radius == 2);
 }
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform, Color tint, bool water)
 {
@@ -200,6 +211,13 @@ int main(void)
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
+    blind = true;
+    ChunkRenderCoverageStats outside = Prepare();
+    DrawSurfaceHorizon(false, WHITE, &outside);
+    DrawSurfaceHorizonShadows(&outside);
+    assert(!outside.farDraws && shadows == a.farPatches && outside.landscapeShadows == shadows);
+    assert(fabsf(MatrixDeterminant(SurfaceHorizonFrame())-1) < .001f);
+    blind = false;
     hideWater = true;
     ChunkRenderCoverageStats landOnly = Prepare();
     DrawSurfaceHorizon(false, WHITE, &landOnly);
@@ -219,6 +237,8 @@ int main(void)
     track = false;
     DrawSurfaceHorizon(true, WHITE, &changing);
     assert(changing.farPending && changing.farDraws && changing.farWater == changing.farDraws);
+    DrawSurfaceHorizonShadows(&changing);
+    assert(changing.landscapeShadows == changing.farDraws);
     qsort(covered, coveredCount, sizeof(*covered), CompareIntervals);
     for (size_t i = 1; i < coveredCount; i++) assert(covered[i-1].end <= covered[i].start);
     // Refinement can cull extra tiles beyond the range. Verify every chunk

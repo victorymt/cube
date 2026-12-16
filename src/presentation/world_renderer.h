@@ -59,6 +59,13 @@ void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,
 void WorldRendererDrawModelTransformedTwoSided(
     const Model *model, Matrix transform, Color fallbackTint);
 
+// frame maps camera-ground-relative coordinates to the planet frame.
+// Generation zero invalidates the cached landscape on leaving Homeworld.
+bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
+                                      const WorldLightingState *state,
+                                      uint64_t generation, Matrix frame,
+                                      bool pending, bool built);
+bool WorldRendererLandscapePass(void);
 bool WorldRendererBeginShadow(const Camera3D *camera,
                               const WorldLightingState *state);
 bool WorldRendererShadowSphereVisible(Vector3 center, float radius);
@@ -70,6 +77,9 @@ void WorldRendererDrawShadowModelTransformedTwoSided(const Model *model,
 void WorldRendererEndShadow(void);
 
 #ifdef WORLD_RENDERER_TESTING
+Matrix WorldRendererTestLandscapeFrame(Matrix current, Matrix cached);
+bool WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
+                                      bool pending, bool built);
 bool WorldRendererTestBatchEligible(const Model *model);
 bool WorldRendererTestShadowSphereVisible(Vector3 target,
                                           Vector3 lightDirection,

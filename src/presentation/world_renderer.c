@@ -13,6 +13,8 @@
 
 #define WORLD_SHADOW_SPAN 128.0f
 #define WORLD_SHADOW_DISTANCE 300.0f
+#define LANDSCAPE_SPAN 40960.0f
+#define LANDSCAPE_DISTANCE 73728.0f
 #define WORLD_RENDER_STRINGIFY_INNER(value) #value
 #define WORLD_RENDER_STRINGIFY(value) WORLD_RENDER_STRINGIFY_INNER(value)
 #define GREEDY_ATLAS_COORDINATES_GLSL \
@@ -43,7 +45,20 @@
     "    gradientY = dFdy(localUv)*tileScale;\n" \
     "}\n"
 
+typedef struct LandscapeShadow {
+    RenderTexture2D target;
+    Matrix frame, projection, receiver;
+    Vector3 sun;
+    uint64_t generation;
+    unsigned age;
+    bool dirty, pending;
+} LandscapeShadow;
+
 typedef struct WorldRendererResources {
+    LandscapeShadow landscape;
+    float shadowHalfSpan, shadowDistance, shadowDepth;
+    Vector3 shadowForward;
+    bool landscapePass;
     Shader airShader;
     Shader surfaceShader;
     Shader monumentShader;
@@ -149,6 +164,36 @@ static const char *worldVertexShader =
     "    if ((n < lodCoverage.x) != (lodCoverage.y > 0.0)) discard;\n" \
     "}\n"
 
+#define LANDSCAPE_SHADOW_GLSL \
+    "uniform sampler2D texture4;\n" \
+    "uniform mat4 landscapeMatrix;\n" \
+    "uniform vec3 landscapeScale;\n" \
+    "float landscapeShadow(vec3 normal) {\n" \
+    "    if (landscapeScale.z <= 0.0) return 1.0;\n" \
+    "    vec3 p = fragPosition-vec3(cameraPosition.x,0,cameraPosition.z);\n" \
+    "    float range = length(p.xz);\n" \
+    "    if (range >= 31500.0) return 1.0;\n" \
+    "    float facing = max(0.0, dot(normal, sunDirection));\n" \
+    "    // Offset receivers in metres, then compare four nearest packed depths.\n" \
+    "    // Filtering packed colour first would blend empty space into the caster.\n" \
+    "    p += normal*(1.0-facing)*landscapeScale.y;\n" \
+    "    vec3 uvz = (landscapeMatrix*vec4(p,1.0)).xyz*0.5+0.5;\n" \
+    "    float edge = max(abs(uvz.x-0.5),abs(uvz.y-0.5));\n" \
+    "    if (edge >= 0.499 || uvz.z <= 0.0 || uvz.z >= 1.0) return 1.0;\n" \
+    "    vec2 pixel = uvz.xy/landscapeScale.x-0.5;\n" \
+    "    vec2 f = fract(pixel);\n" \
+    "    float visibility = 0.0;\n" \
+    "    float z = uvz.z - (0.8+2.1*(1.0-facing))*landscapeScale.y/147456.0;\n" \
+    "    for (int j=0; j<2; j++) for (int i=0; i<2; i++) {\n" \
+    "        vec3 raw = texelFetch(texture4, ivec2(floor(pixel))+ivec2(i,j), 0).rgb;\n" \
+    "        float depth = dot(raw, vec3(1.0,1.0/255.0,1.0/65025.0));\n" \
+    "        vec2 weight = mix(1.0-f,f,vec2(i,j));\n" \
+    "        visibility += weight.x*weight.y*step(z,depth);\n" \
+    "    }\n" \
+    "    float fade = (1.0-smoothstep(0.40,0.49,edge))*(1.0-smoothstep(20500.0,31500.0,range));\n" \
+    "    return 1.0-landscapeScale.z*(1.0-visibility)*fade;\n" \
+    "}\n"
+
 static const char *worldFragmentShader =
     "#version 330\n"
     LOD_COVERAGE_GLSL
@@ -192,6 +237,7 @@ static const char *worldFragmentShader =
     AIR_COLUMN_GLSL
     CLOUD_FIELD_GLSL
     CLOUD_SHADOW_GLSL
+    LANDSCAPE_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "float unpackDepth(vec3 encodedDepth) {\n"
@@ -260,7 +306,8 @@ static const char *worldFragmentShader =
     "    vec2 sunlightHere = sunlight(fragPosition-cameraPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
     "    float nDotL = max(dot(normal, lightDir), 0.0);\n"
-    "    float shadow = sampleShadow(geometricNormal);\n"
+    "    float broad = landscapeShadow(geometricNormal);\n"
+    "    float shadow = min(sampleShadow(geometricNormal),broad);\n"
     "    vec3 halfDir = normalize(lightDir + viewDir);\n"
     "    float specPower = mix(8.0, 128.0, 1.0 - roughness);\n"
     "    float specular = pow(max(dot(normal, halfDir), 0.0), specPower)*specularStrength;\n"
@@ -277,7 +324,7 @@ static const char *worldFragmentShader =
     "    float through = foliage*sunlightHere.x*backlight*mix(0.16, 0.45, shadow);\n"
     "    diffuse += base*sunColor*vec3(1.24, 1.08, 0.65)*through*ao;\n"
     "    vec3 skyFill = mix(vec3(0.73, 0.85, 1.0), vec3(1.0), shadow);\n"
-    "    vec3 ambient = base*ambientColor*skyFill*sunlightHere.y*contact;\n"
+    "    vec3 ambient = base*ambientColor*skyFill*sunlightHere.y*contact*mix(.74,1.0,broad);\n"
     "    vec3 torch = base*vec3(1.0, 0.58, 0.24)*localLight*1.55;\n"
     "    vec3 emission = base*material.b*2.4;\n"
     "    vec3 color = (ambient + diffuse)*(1.0 - film*0.13) + highlights + torch + emission;\n"
@@ -327,6 +374,7 @@ static const char *waterFragmentShader =
     AIR_COLUMN_GLSL
     CLOUD_FIELD_GLSL
     CLOUD_SHADOW_GLSL
+    LANDSCAPE_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "vec2 hash22(vec2 p) {\n"
@@ -410,6 +458,7 @@ static const char *waterFragmentShader =
     "    vec2 sunlightHere = sunlight(fragPosition-cameraPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
     "    float distanceToCamera = length(cameraPosition - fragPosition);\n"
+    "    sunlightHere.x *= landscapeShadow(normal);\n"
     "    vec3 base = texel.rgb*(ambientColor*sunlightHere.y + 0.34);\n"
     "    float alpha = texel.a;\n"
     "    if (water > 0.5) {\n"
@@ -770,6 +819,8 @@ static void ConfigureShaderLocations(Shader *shader)
     // pass and for resolved scene colour in the transparent pass.
     shader->locs[SHADER_LOC_MAP_ROUGHNESS] =
         GetShaderLocation(*shader, "texture3");
+    shader->locs[SHADER_LOC_MAP_OCCLUSION] =
+        GetShaderLocation(*shader, "texture4");
 }
 
 static bool RequiredLocationsPresent(Shader shader)
@@ -792,6 +843,7 @@ static void UnloadWorldShader(Shader shader)
 void WorldRendererShutdown(void)
 {
     if (resources.opaqueScene.id) UnloadRenderTexture(resources.opaqueScene);
+    if (resources.landscape.target.id) UnloadRenderTexture(resources.landscape.target);
     if (resources.shadowTarget.id != 0) UnloadRenderTexture(resources.shadowTarget);
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
@@ -893,11 +945,10 @@ int WorldRendererShadowChunkRadius(void)
 
 static bool ShadowSphereVisibleForBasis(Vector3 target, Vector3 right,
                                         Vector3 up, Vector3 center,
-                                        float radius)
+                                        float radius, float halfSpan)
 {
     if (!isfinite(radius) || radius < 0.0f) return false;
     Vector3 offset = Vector3Subtract(center, target);
-    float halfSpan = WORLD_SHADOW_SPAN * 0.5f;
     return fabsf(Vector3DotProduct(offset, right)) <= halfSpan + radius &&
            fabsf(Vector3DotProduct(offset, up)) <= halfSpan + radius;
 }
@@ -905,9 +956,12 @@ static bool ShadowSphereVisibleForBasis(Vector3 target, Vector3 right,
 bool WorldRendererShadowSphereVisible(Vector3 center, float radius)
 {
     if (!resources.shadowPassActive) return false;
+    float depth = resources.shadowDistance + Vector3DotProduct(resources.shadowForward,
+        Vector3Subtract(center, resources.shadowTargetPosition));
+    if (depth < -radius || depth > resources.shadowDepth+radius) return false;
     return ShadowSphereVisibleForBasis(
         resources.shadowTargetPosition, resources.shadowRight,
-        resources.shadowUp, center, radius);
+        resources.shadowUp, center, radius, resources.shadowHalfSpan);
 }
 
 bool WorldRendererIsReady(void) { return resources.surfaceReady; }
@@ -928,6 +982,7 @@ uint64_t WorldRendererTextureBytes(void)
         uint64_t pixels = (uint64_t)resources.shadowMapSize *
                           (uint64_t)resources.shadowMapSize;
         total += pixels*8u;
+        if (resources.landscape.target.id) total += pixels*8u;
     }
     return total;
 }
@@ -1013,6 +1068,9 @@ static void SetCommonUniforms(Shader shader)
     Vector3 sunColor = ColorVector(state->sunColor);
     Vector3 ambient = ColorVector(state->ambientColor);
     Vector3 fog = ColorVector(state->fogColor);
+    float farStrength = resources.landscape.generation && state->shadowsEnabled ?
+        fminf(.94f,1.42f*state->shadowStrength)*
+        Clamp((55000.0f-state->cameraPosition.y)/22000.0f,0,1) : 0;
     int shadowEnabled = resources.shadowReady && state->shadowsEnabled ? 1 : 0;
     int shadowMapSize = resources.shadowMapSize > 0 ? resources.shadowMapSize : 1;
     Vector2 shadowTexel = { 1.0f/(float)shadowMapSize,
@@ -1056,6 +1114,10 @@ static void SetCommonUniforms(Shader shader)
                    &state->waveStrength, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader, GetShaderLocation(shader, "sceneTime"),
                    &state->time, SHADER_UNIFORM_FLOAT);
+    Vector3 scale = {shadowTexel.x, LANDSCAPE_SPAN*shadowTexel.x, farStrength};
+    SetShaderValue(shader, GetShaderLocation(shader, "landscapeScale"), &scale, SHADER_UNIFORM_VEC3);
+    SetShaderValueMatrix(shader, GetShaderLocation(shader, "landscapeMatrix"),
+                         resources.landscape.receiver);
     SetShaderValue(shader, GetShaderLocation(shader, "shadowEnabled"),
                    &shadowEnabled, SHADER_UNIFORM_INT);
     SetShaderValue(shader, GetShaderLocation(shader, "shadowTexelSize"),
@@ -1085,6 +1147,7 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
 {
     material.shader = shader;
     material.maps[MATERIAL_MAP_METALNESS].texture = resources.materialAtlas;
+    material.maps[MATERIAL_MAP_OCCLUSION].texture = resources.landscape.target.texture;
     if (transparent && resources.opaqueScene.depth.id) {
         material.maps[MATERIAL_MAP_NORMAL].texture = resources.opaqueScene.depth;
         material.maps[MATERIAL_MAP_ROUGHNESS].texture = resources.opaqueScene.texture;
@@ -1104,7 +1167,7 @@ static Material PrepareWorldMaterial(Material material, Shader shader,
 static struct {
     bool active;
     unsigned shader, atlas;
-    unsigned maps[4];
+    unsigned maps[MATERIAL_MAP_OCCLUSION+1];
     Matrix view, projection, parent;
 } surfaceBatch;
 
@@ -1112,7 +1175,7 @@ static void ReleaseSurfaceBindings(void)
 {
     if (!surfaceBatch.shader) return;
     rlDisableVertexArray();
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i <= MATERIAL_MAP_OCCLUSION; i++) {
         if (!surfaceBatch.maps[i]) continue;
         rlActiveTextureSlot(i);
         rlDisableTexture();
@@ -1176,11 +1239,12 @@ static bool DrawSurfaceSection(const Model *model, Matrix transform, Shader shad
         surfaceBatch.maps[0] = atlas;
         if (!shadow) {
             surfaceBatch.maps[1] = resources.materialAtlas.id;
+            surfaceBatch.maps[MATERIAL_MAP_OCCLUSION] = resources.landscape.target.texture.id;
             surfaceBatch.maps[2] = transparent ? resources.opaqueScene.depth.id : resources.normalAtlas.id;
             if (transparent) surfaceBatch.maps[3] = resources.opaqueScene.texture.id;
             else if (resources.shadowReady) surfaceBatch.maps[3] = resources.shadowTarget.texture.id;
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i <= MATERIAL_MAP_OCCLUSION; i++) {
             if (!surfaceBatch.maps[i]) continue;
             rlActiveTextureSlot(i);
             rlEnableTexture(surfaceBatch.maps[i]);
@@ -1371,6 +1435,110 @@ void WorldRendererEndWaterPass(void)
     rlEnableDepthMask();
 }
 
+static Matrix BeginShadowPass(Vector3 focus, const WorldLightingState *state, bool wide)
+{
+    resources.state = WorldLightingStateSanitize(*state);
+    Vector3 light = resources.state.sunDirection;
+    ShadowCameraBasis basis = ShadowCameraBasisForDirection(light);
+    float span = wide ? LANDSCAPE_SPAN : WORLD_SHADOW_SPAN;
+    float distance = wide ? LANDSCAPE_DISTANCE : WORLD_SHADOW_DISTANCE;
+    float depth = wide ? LANDSCAPE_DISTANCE*2 : 4000;
+    Vector3 target = LightSpaceShadowTarget(focus, basis, span/resources.shadowMapSize);
+    Camera3D lightCamera = {
+        .position = Vector3Add(target,Vector3Scale(light,distance)),
+        .target = target, .up = basis.up, .fovy = span, .projection = CAMERA_ORTHOGRAPHIC
+    };
+    resources.shadowTargetPosition = target;
+    resources.shadowRight = basis.right;
+    resources.shadowUp = basis.up;
+    resources.shadowForward = basis.forward;
+    resources.shadowHalfSpan = .5f*span;
+    resources.shadowDistance = distance;
+    resources.shadowDepth = depth;
+    Matrix projection = MatrixOrtho(-span*.5,span*.5,-span*.5,span*.5,.05,depth);
+    BindNatureMotion(resources.shadowShader, &resources.state);
+    BeginTextureMode(wide ? resources.landscape.target : resources.shadowTarget);
+    ClearBackground(WHITE);
+    BeginMode3D(lightCamera);
+    // BeginMode3D borrows the eye's clip planes. The light must use the
+    // same depth interval for rasterisation and receiver comparisons.
+    rlSetMatrixProjection(projection);
+    resources.shadowPassActive = true;
+    resources.landscapePass = wide;
+    return MatrixMultiply(GetCameraMatrix(lightCamera),projection);
+}
+
+// Keep the shadow fixed to the planet even when the local map origin
+// changes. Subtract the planet origins before rotating into the old frame.
+static Matrix LandscapeToCachedFrame(Matrix current, Matrix cached)
+{
+    current.m12 -= cached.m12;
+    current.m13 -= cached.m13;
+    current.m14 -= cached.m14;
+    cached.m12 = cached.m13 = cached.m14 = 0;
+    return MatrixMultiply(current,MatrixTranspose(cached));
+}
+
+static bool LandscapeRefresh(LandscapeShadow *map, uint64_t generation, Matrix frame,
+                             Vector3 light, bool pending, bool built, unsigned interval)
+{
+    Matrix local = LandscapeToCachedFrame(frame,map->frame);
+    map->receiver = MatrixMultiply(local,map->projection);
+    Vector3 movement = {local.m12,local.m13,local.m14};
+    local.m12 = local.m13 = local.m14 = 0;
+    float sunShift = Vector3DistanceSqr(Vector3Transform(light,local),map->sun);
+    map->age++;
+    map->dirty |= built || (map->pending && !pending);
+    if (generation != map->generation || Vector3LengthSqr(movement) > 2048*2048 ||
+        sunShift > .02f*.02f) return true;
+    // Refresh in groups during streaming. Reuse a settled map indefinitely
+    // when both the clock and the observer are stationary.
+    return map->age >= interval && (map->dirty || sunShift > .0015f*.0015f ||
+                                    Vector3LengthSqr(movement) > 512*512);
+}
+
+bool WorldRendererLandscapePass(void)
+{
+    return resources.landscapePass;
+}
+
+bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
+                                      const WorldLightingState *state,
+                                      uint64_t generation, Matrix frame,
+                                      bool pending, bool built)
+{
+    LandscapeShadow *map = &resources.landscape;
+    if (!generation || !camera || !state || !resources.shadowReady ||
+        !state->shadowsEnabled || state->shadowStrength <= .001f ||
+        state->seaRadius <= 0 || camera->position.y >= 55000) {
+        map->generation = 0;
+        return false;
+    }
+    unsigned interval = resources.quality == GRAPHICS_QUALITY_HIGH ? 12 : 20;
+    if (!LandscapeRefresh(map,generation,frame,state->sunDirection,pending,built,interval))
+        return false;
+    if (!map->target.id) {
+        int size = resources.shadowMapSize;
+        map->target = LoadRenderTexture(size,size);
+        if (!map->target.id || !map->target.texture.id) {
+            if (map->target.id) UnloadRenderTexture(map->target);
+            *map = (LandscapeShadow){0};
+            return false;
+        }
+    }
+    Vector3 eye = camera->position;
+    Matrix shadow = BeginShadowPass((Vector3){eye.x, HOME_SEA_LEVEL, eye.z}, state, true);
+    map->projection = MatrixMultiply(MatrixTranslate(eye.x,0,eye.z),shadow);
+    map->receiver = map->projection;
+    map->frame = frame;
+    map->sun = resources.state.sunDirection;
+    map->generation = generation;
+    map->age = 0;
+    map->pending = pending;
+    map->dirty = false;
+    return true;
+}
+
 bool WorldRendererBeginShadow(const Camera3D *camera,
                               const WorldLightingState *state)
 {
@@ -1379,42 +1547,26 @@ bool WorldRendererBeginShadow(const Camera3D *camera,
         !state->shadowsEnabled || state->shadowStrength <= 0.001f ||
         resources.qualityProfile.shadowUpdateInterval <= 0 ||
         (resources.frame > 1 &&
-         (resources.frame - 1) % resources.qualityProfile.shadowUpdateInterval != 0)) {
+         (resources.frame - 1) % resources.qualityProfile.shadowUpdateInterval != 0))
         return false;
-    }
-    resources.state = WorldLightingStateSanitize(*state);
-    Vector3 lightDirection = resources.state.sunDirection;
-    ShadowCameraBasis basis = ShadowCameraBasisForDirection(lightDirection);
-    float texelLight = WORLD_SHADOW_SPAN/(float)resources.shadowMapSize;
-    Vector3 target = LightSpaceShadowTarget(camera->position, basis, texelLight);
-    Camera3D lightCamera = {
-        .position = Vector3Add(target,
-                               Vector3Scale(lightDirection,
-                                            WORLD_SHADOW_DISTANCE)),
-        .target = target,
-        .up = basis.up,
-        .fovy = WORLD_SHADOW_SPAN,
-        .projection = CAMERA_ORTHOGRAPHIC
-    };
-    resources.shadowTargetPosition = target;
-    resources.shadowRight = basis.right;
-    resources.shadowUp = basis.up;
-    Matrix view = GetCameraMatrix(lightCamera);
-    Matrix projection = MatrixOrtho(-WORLD_SHADOW_SPAN*0.5,
-                                     WORLD_SHADOW_SPAN*0.5,
-                                    -WORLD_SHADOW_SPAN*0.5,
-                                     WORLD_SHADOW_SPAN*0.5,
-                                     0.05, 4000.0);
-    resources.lightMatrix = MatrixMultiply(view, projection);
-    BindNatureMotion(resources.shadowShader, &resources.state);
-    BeginTextureMode(resources.shadowTarget);
-    ClearBackground(WHITE);
-    BeginMode3D(lightCamera);
-    resources.shadowPassActive = true;
+    resources.lightMatrix = BeginShadowPass(camera->position,state,false);
     return true;
 }
 
 #ifdef WORLD_RENDERER_TESTING
+Matrix WorldRendererTestLandscapeFrame(Matrix current, Matrix cached)
+{
+    return LandscapeToCachedFrame(current,cached);
+}
+
+bool WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
+                                      bool pending, bool built)
+{
+    LandscapeShadow map = {.frame=MatrixIdentity(),.generation=1,.sun={0,1,0},
+                           .age=age, .pending=true};
+    return LandscapeRefresh(&map,1,current,light,pending,built,20);
+}
+
 bool WorldRendererTestShadowSphereVisible(Vector3 target,
                                           Vector3 lightDirection,
                                           Vector3 center, float radius)
@@ -1427,7 +1579,7 @@ bool WorldRendererTestShadowSphereVisible(Vector3 target,
     Vector3 right = Vector3Normalize(
         Vector3CrossProduct(forward, cameraUp));
     Vector3 up = Vector3Normalize(Vector3CrossProduct(right, forward));
-    return ShadowSphereVisibleForBasis(target, right, up, center, radius);
+    return ShadowSphereVisibleForBasis(target, right, up, center, radius, WORLD_SHADOW_SPAN*.5f);
 }
 
 Vector3 WorldRendererTestLightSpaceShadowTarget(Vector3 cameraPosition,
@@ -1480,4 +1632,5 @@ void WorldRendererEndShadow(void)
     EndMode3D();
     EndTextureMode();
     resources.shadowPassActive = false;
+    resources.landscapePass = false;
 }
