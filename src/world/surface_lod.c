@@ -98,7 +98,7 @@ static bool Extract(SurfaceLodPatch *patch, Chunk *chunk, int x, int z)
     return ok;
 }
 
-static bool ResolveEdits(const TerrainCubeContext *context, Chunk *chunk)
+bool SurfaceLodResolveEdits(const TerrainCubeContext *context, Chunk *chunk)
 {
     for (unsigned i = 0; i < WorldCubeEditCount(); i++) {
         WorldBlockAddress edit;
@@ -118,7 +118,7 @@ bool SurfaceLodSnapshot(SurfaceCubeChunkKey key, Chunk *out)
 {
     const TerrainCubeContext *context = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
     return context && TerrainCubeContextGeneration(context) == WorldCurrentGeneration() &&
-           TerrainCubeGenerateChunk(context, key, out) && ResolveEdits(context, out);
+           TerrainCubeGenerateChunk(context, key, out) && SurfaceLodResolveEdits(context, out);
 }
 
 static bool Uploaded(const Model *model)

@@ -41,8 +41,17 @@ struct Chunk;
 // Main-thread snapshot of the generated shell plus all edited sections.
 bool SurfaceLodSnapshot(SurfaceCubeChunkKey key, struct Chunk *out);
 bool SurfaceLodCanPublish(const struct Chunk *local, const struct Chunk *snapshot);
-bool SurfaceLodUpload(struct Chunk *snapshot,
-                      const struct Chunk *(*lookup)(SurfaceCubeChunkKey));
+struct TerrainCubeContext;
+bool SurfaceLodResolveEdits(const struct TerrainCubeContext *context, struct Chunk *chunk);
+typedef struct SurfaceLodJob SurfaceLodJob;
+SurfaceLodJob *SurfaceLodGenerate(SurfaceCubeChunkKey key);
+SurfaceLodJob *SurfaceLodMesh(struct Chunk *snapshot,
+                             const struct Chunk *(*lookup)(SurfaceCubeChunkKey));
+// Poll consumes the ticket on completion. A false result with a remaining
+// ticket means work is still in flight. Cancel all tickets before stopping.
+bool SurfaceLodPoll(SurfaceLodJob **ticket, struct Chunk *snapshot);
+void SurfaceLodCancel(SurfaceLodJob *job);
+void SurfaceLodStop(void);
 
 // Origin and width must be chunk aligned and wholly inside one face.
 SurfaceLodPatch *SurfaceLodCapture(SurfaceAddress origin, int width);

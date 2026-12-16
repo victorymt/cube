@@ -177,5 +177,5 @@ V31 persistence routes:
   where all surface counters can be zero. Compare the red deck after reload.
 - For a normal Homeworld handoff, replay `docs/visual/pine-bay-lod-live.dsl`.
   Check `render.coverage.live_held` in the screenshot reports. On a published
-  frame the local and backup counts sum to `render.coverage.live_requested`.
+  frame with `render.coverage.live_pending == 0` the local and backup counts sum to `render.coverage.live_requested`.
   Inspect the images separately for cracks and shoreline shifts.

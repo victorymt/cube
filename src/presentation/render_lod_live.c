@@ -27,6 +27,7 @@ const LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
     if (!window) return NULL;
     for (unsigned i = 0; i < stats->liveRequested; i++) {
         const SurfaceLodSources *tile = &window[i];
+        if (!tile->backup) continue; // The horizon still owns this footprint.
         Chunk *local = tile->local;
         bool admitted = local && local->loaded && ChunkWithinCoverageAdmission(local) &&
                         ChunkWithinDrawDistance(local, camera, distance);

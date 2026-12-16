@@ -16,9 +16,17 @@
 #include "surface_contract_fixture.h"
 
 #include <assert.h>
+#include <sched.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+// Mesh construction links the generic block accessors. Snapshot jobs must
+// resolve every cell from their inputs, even in these other dimensions.
+BlockType SpaceBlockAt(int x, int y, int z)
+{ (void)x; (void)y; (void)z; assert(false); return BLOCK_AIR; }
+BlockType NetherBlockAt(int x, int y, int z)
+{ (void)x; (void)y; (void)z; assert(false); return BLOCK_AIR; }
 
 uint8_t FluidGetVolumeAt(int x, int y, int z)
 {
@@ -570,7 +578,21 @@ static void TestLodSnapshot(const SurfaceContract *contract)
     source.targetLod = CHUNK_LOD_HALF;
     assert(!SurfaceLodCanPublish(&source, &source));
     uint64_t version = WorldCubeColumnRevision(key);
+    SurfaceLodJob *ticket = SurfaceLodGenerate(key);
+    assert(ticket);
     assert(version && WorldCubeSetBlock(tower, BLOCK_STONE));
+    // The worker owns only the base terrain. A later edit must win even
+    // when the old terrain was already generated before this poll.
+    Chunk async = {0};
+    while (!SurfaceLodPoll(&ticket, &async)) {
+        assert(ticket);
+        sched_yield();
+    }
+    assert(!ticket && ChunkGetLocalBlock(&async, 0, 1000, 0) == BLOCK_STONE);
+    assert(!async.loaded && async.cubeWorldGeneration == WorldCurrentGeneration());
+    ChunkClearBlockStorage(&async);
+    for (int i = 0; i < 12; i++) SurfaceLodCancel(SurfaceLodGenerate(key));
+    SurfaceLodStop();
     assert(WorldCubeColumnRevision(key) > version);
     ChunkClearBlockStorage(&backup);
     ChunkClearBlockStorage(&source);

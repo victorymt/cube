@@ -799,6 +799,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.target_exact`, `render.coverage.target_half`, `render.coverage.target_quarter` | number | Target-LOD histogram copied at render-frame start |
 | `render.coverage.active_exact`, `render.coverage.active_half`, `render.coverage.active_quarter` | number | Active-LOD histogram copied at render-frame start |
 | `render.coverage.target_missing_sections` | number | Loaded materialized sections missing target-LOD readiness at render-frame start |
+| `render.coverage.live_pending` | number | Requested exact columns waiting for terrain, neighbors, meshing or upload. Their footprints remain eligible for remote terrain. |
 | `render.coverage.live_requested` | number | Exact columns including remote edit neighbors before frustum culling, zero outside this pass |
 | `render.coverage.live_local`, `render.coverage.live_backup` | number | Columns assigned to resident exact models and to same-source replacement models |
 | `render.coverage.live_changes` | number | Columns present in consecutive frames whose source changed |
@@ -1016,8 +1017,8 @@ uploads proceed. Zero cancels the hold. Use `wait until render.coverage.live_hel
 to capture the delayed frame and wait for zero to check release. The
 [flight replay](visual/pine-bay-lod-live.dsl) exercises both transitions.
 The window covers a radius of 12 chunks on varied Homeworld terrain. Local
-view distance controls which resident columns may take over. Only published
-windows have `live_local + live_backup == live_requested > 0`. These are
+view distance controls which resident columns may take over. Wait for both `live_pending` and `far_pending` to reach zero before comparing views.
+Fully published windows have `live_local + live_backup == live_requested > 0`. These are
 ownership counts before visibility tests. They do not measure pixel coverage.
 
 `render debug MODE` selects a world-surface diagnostic view for subsequent
@@ -1173,7 +1174,7 @@ creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require
 the playing screen. `save` and `load` require the playing screen. If writing the save fails,
 the command reports `reason=save_failed` and stops the current DSL block.
-Capture report format version 16 adds `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
+Capture report format version 17 adds `render.coverage.live_pending`. Version 16 added `render.coverage.far_pending`. Version 15 added `render.coastal_rock.*` and embeds `coverage.cube.*` and the committed
 `render.coverage.*` snapshot, so a matrix screenshot carries its own
 requested/admitted/LOD/visible/drawn evidence.
 

@@ -25,7 +25,7 @@ def verify(root, flight):
         counts = {k.removeprefix('render.coverage.live_'): int(v) for k, v in info.items()
                   if k.startswith('render.coverage.live_')}
         assert counts['requested'] == counts['local'] + counts['backup'] > 0, path
-        assert counts['backup'] and not counts['missing'] and not counts['duplicates'], path
+        assert counts['backup'] and not counts['pending'] and not counts['missing'] and not counts['duplicates'], path
         assert int(info['render.coverage.main_water_draws']) > 0, path
         assert info['render.coverage.main_target_lod_missing_sections'] == '0', path
         assert info['environment.underwater'] == 'false', path

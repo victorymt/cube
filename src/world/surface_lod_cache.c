@@ -8,12 +8,13 @@
 #include <math.h>
 #include <stdlib.h>
 
-// A complete replacement is always available before a local column leaves.
+// Prepare an extra ring before the camera crosses the live boundary.
 // Remember exactly the halo keys read by the mesh builder, including folded
 // diagonals at face boundaries. Edits invalidate both sides of a seam.
 typedef struct LiveTile {
     Chunk snapshot;
-    uint64_t revision, touched, selected;
+    SurfaceLodJob *job;
+    uint64_t revision, touched, selected, prepared;
     struct LiveTile *next;
     SurfaceCubeChunkKey halo[9];
     uint64_t haloRevision[9];
@@ -22,21 +23,36 @@ typedef struct LiveTile {
 } LiveTile;
 
 static LiveTile *tiles[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
-static LiveTile *cache, *building;
+static LiveTile *cache;
 static uint64_t generation, frame;
-static bool incomplete;
+static unsigned generating, meshing;
+static struct { unsigned uploads, captures, errors; double start; } budget;
+
+static void Cancel(LiveTile *tile)
+{
+    if (!tile->job) return;
+    if (tile->snapshot.cubeGrid) meshing--;
+    else generating--;
+    SurfaceLodCancel(tile->job);
+    tile->job = NULL;
+}
+
 static void Sweep(bool all)
 {
     LiveTile **link = &cache;
     while (*link) {
         LiveTile *tile = *link;
         if (!all && tile->touched == frame) {
+            // Halo-only columns no longer need a mesh ticket. Leaving an
+            // unpolled one here could eventually occupy every mesh slot.
+            if (tile->prepared != frame && tile->snapshot.cubeGrid) Cancel(tile);
             link = &tile->next;
             continue;
         }
         SurfaceCubeChunkKey key = tile->snapshot.cubeKey;
         tiles[key.face][key.u][key.v] = NULL;
         *link = tile->next;
+        Cancel(tile);
         ChunkClearBlockStorage(&tile->snapshot);
         free(tile);
     }
@@ -45,6 +61,7 @@ static void Sweep(bool all)
 void SurfaceLodClearWindow(void)
 {
     Sweep(true);
+    SurfaceLodStop();
     ChunksDebugDelayUpload(NULL, 0);
 }
 
@@ -55,55 +72,97 @@ static LiveTile *Acquire(SurfaceCubeChunkKey key)
     if (!tile) {
         tile = calloc(1, sizeof(*tile));
         if (!tile) return NULL;
+        tile->snapshot.cubeKey = key;
         tile->next = cache;
         *slot = cache = tile;
     }
     if (tile->touched == frame) return tile;
-    uint64_t revision = WorldCubeColumnRevision(key);
-    if (!tile->snapshot.cubeGrid || tile->revision != revision) {
-        ChunkClearBlockStorage(&tile->snapshot);
-        tile->snapshot = (Chunk){0};
-        if (!SurfaceLodSnapshot(key, &tile->snapshot)) {
-            tile->snapshot.cubeGrid = false;
-            tile->snapshot.cubeKey = key;
-            return NULL;
-        }
-        tile->revision = revision;
-    }
     tile->touched = frame;
+    uint64_t revision = WorldCubeColumnRevision(key);
+    if (tile->snapshot.cubeGrid && tile->revision != revision) {
+        Cancel(tile);
+        ChunkClearBlockStorage(&tile->snapshot);
+        tile->snapshot = (Chunk){.cubeKey = key};
+        tile->neighbors = 0;
+    }
+    if (!tile->snapshot.cubeGrid) {
+        if (tile->job) {
+            bool ok = SurfaceLodPoll(&tile->job, &tile->snapshot);
+            if (!tile->job) {
+                generating--;
+                if (!ok) budget.errors++;
+                tile->revision = revision;
+            }
+        } else if (generating < 48) {
+            tile->job = SurfaceLodGenerate(key);
+            if (tile->job) generating++;
+            else budget.errors++;
+        }
+    }
     return tile;
 }
 
 static const Chunk *Lookup(SurfaceCubeChunkKey key)
 {
-    LiveTile *tile = Acquire(key);
-    if (!tile) { incomplete = true; return NULL; }
-    if (tile != building) {
-        for (int i = 0; i < building->neighbors; i++)
-            if (SurfaceCubeChunkKeyEqual(building->halo[i], key)) return &tile->snapshot;
-        if (building->neighbors == 9) { incomplete = true; return NULL; }
-        building->haloRevision[building->neighbors] = tile->revision;
-        building->halo[building->neighbors++] = key;
+    LiveTile *tile = tiles[key.face][key.u][key.v];
+    return tile && tile->snapshot.cubeGrid ? &tile->snapshot : NULL;
+}
+
+// Match CaptureCubeBoundaryFrom, including the U-then-transported-V
+// diagonal at a folded corner. Resolve the halo before copying any cells.
+static bool Halo(LiveTile *tile)
+{
+    if (!tile->neighbors) {
+        for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) {
+            if (!u && !v) continue;
+            SurfaceAddress cell = tile->snapshot.surfaceAddress;
+            if (u > 0) cell.u += CHUNK_SIZE - 1;
+            if (v > 0) cell.v += CHUNK_SIZE - 1;
+            if (!SurfaceCellOffset(cell, u, v, 0, &cell) ||
+                !SurfaceCubeChunkAt(cell, &tile->halo[tile->neighbors])) {
+                tile->neighbors = 0;
+                budget.errors++;
+                return false;
+            }
+            tile->neighbors++;
+        }
     }
-    return &tile->snapshot;
+    bool complete = true;
+    for (int i = 0; i < tile->neighbors; i++) {
+        LiveTile *other = Acquire(tile->halo[i]);
+        if (!other || !other->snapshot.cubeGrid) complete = false;
+        if (!other || !other->snapshot.cubeGrid || tile->haloRevision[i] != other->revision) {
+            Cancel(tile);
+            tile->snapshot.loaded = false;
+        }
+        if (other) tile->haloRevision[i] = other->revision;
+    }
+    return complete;
 }
 
 static bool PrepareTile(LiveTile *tile)
 {
-    if (tile->snapshot.loaded) {
-        for (int i = 0; i < tile->neighbors; i++) {
-            LiveTile *other = Acquire(tile->halo[i]);
-            if (!other) return false;
-            if (tile->haloRevision[i] != other->revision) tile->snapshot.loaded = false;
+    tile->prepared = frame;
+    if (!tile->snapshot.cubeGrid || !Halo(tile)) return false;
+    if (tile->snapshot.loaded) return true;
+    if (tile->job) {
+        if (budget.uploads >= 24 || (budget.uploads && GetTime()-budget.start >= .002)) return false;
+        bool ok = SurfaceLodPoll(&tile->job, &tile->snapshot);
+        if (!tile->job) {
+            meshing--;
+            budget.uploads++;
+            if (!ok) budget.errors++;
         }
+        return ok;
     }
-    if (!tile->snapshot.loaded) {
-        building = tile;
-        tile->neighbors = 0;
-        incomplete = false;
-        if (!SurfaceLodUpload(&tile->snapshot, Lookup) || incomplete) return false;
+    if (meshing < 32 && budget.captures < 24 &&
+        (!budget.captures || GetTime()-budget.start < .002)) {
+        tile->job = SurfaceLodMesh(&tile->snapshot, Lookup);
+        if (tile->job) meshing++;
+        else budget.errors++;
+        budget.captures++;
     }
-    return true;
+    return false;
 }
 
 static bool ResidentHalo(const LiveTile *tile)
@@ -131,8 +190,17 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
     Vector3 direction = SurfaceDirectionFromMapCoordinates(world.originX + camera.x, world.originZ + camera.z);
     SurfaceCubeCoverageResult result;
     if (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
-        radius * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &result) ||
+        (radius + 1) * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &result) ||
         result.saturated) return NULL;
+    unsigned total = result.admitted;
+    // Keep the outer ring in separate storage so edits can still use all slots.
+    static SurfaceCubeCoverageCandidate ahead[SURFACE_COVERAGE_MAX_CANDIDATES];
+    unsigned prefetch = 0;
+    result.admitted = 0;
+    for (unsigned i = 0; i < total; i++) {
+        if (wanted[i].minimumDistance > radius * CHUNK_SIZE + 1e-7) ahead[prefetch++] = wanted[i];
+        else wanted[result.admitted++] = wanted[i];
+    }
     // Edited columns keep their full vertical spans even outside the live
     // radius. Include their four neighbors so a cut on an edge exposes the
     // matching face and a floating edit never fills the gap beneath it.
@@ -163,11 +231,15 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
         }
     }
     frame++;
+    budget.uploads = budget.captures = budget.errors = 0;
+    budget.start = GetTime();
     stats->liveRequested = result.admitted;
     for (unsigned i = 0; i < result.admitted; i++) {
         SurfaceCubeChunkKey key = wanted[i].key;
         LiveTile *tile = Acquire(key);
-        if (!tile || !PrepareTile(tile)) { stats->liveMissing++; continue; }
+        sources[i] = (SurfaceLodSources){0};
+        if (!tile) { stats->liveMissing++; continue; }
+        if (!PrepareTile(tile)) { stats->livePending++; continue; }
         if (tile->selected == frame) { stats->liveDuplicates++; continue; }
         Chunk *local = FindCubeChunk(key);
         sources[i] = (SurfaceLodSources){
@@ -179,10 +251,11 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
         };
         tile->selected = frame;
     }
-    if (stats->liveMissing || stats->liveDuplicates) {
-        Sweep(true);
-        return NULL;
+    for (unsigned i = 0; i < prefetch; i++) {
+        LiveTile *tile = Acquire(ahead[i].key);
+        if (tile && tile->selected != frame) PrepareTile(tile);
     }
+    stats->liveMissing += budget.errors;
     Sweep(false);
     return sources;
 }

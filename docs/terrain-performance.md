@@ -9,7 +9,7 @@ host and one session.
 
 The `lod-` diagnostic views synchronously generate a separate frozen sample. Exclude these frames from gameplay timings. The normal terrain counters do not describe this pass.
 
-The chunk benchmark excludes the distant terrain drawn by the presentation layer. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
+The chunk benchmark excludes the rolling backup window and distant terrain drawn by the presentation layer. Check `render.coverage.live_pending` and `render.coverage.far_pending` before measuring a settled view. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
 
 Natural wood counts toward the solid mesh in exact and coarse sections. Flora submissions cover animated leaves or simplified crowns. Use the [Pine Bay flight](visual/pine-bay-tree.dsl) to check the appearance of both passes after a cut.
 

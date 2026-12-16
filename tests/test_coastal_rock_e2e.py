@@ -13,7 +13,7 @@ def verify(root):
     for i, path in enumerate(reports):
         info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
         fields.append(info)
-        assert info["format.version"] == "16", path
+        assert info["format.version"] == "17", path
         assert info['camera.inside_solid'] == 'false', path
         assert info['coverage.cube.local_terrain_ready'] == 'true', path
         assert info['render.debug_mode'] == ('shadow' if 3 <= i <= 5 else 'final'), path

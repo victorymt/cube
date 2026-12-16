@@ -62,7 +62,7 @@ for report in sorted((root / "screenshots").glob("*.txt")):
         if "=" in line:
             key, value = line.split("=", 1)
             fields[key] = value
-    if fields.get("format.version") != "16":
+    if fields.get("format.version") != "17":
         raise SystemExit(f"{report}: unexpected format version {fields.get('format.version')!r}")
     mode = fields.get("render.debug_mode")
     found.append(mode)
