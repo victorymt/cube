@@ -6,6 +6,7 @@ Use this index to find plans, acceptance criteria and dated stage records. For a
 
 | Topic | Plan or evidence |
 | --- | --- |
+| Planetary scale | [行星尺度重构、分阶段依赖与旅行验收](16-planetary-scale.md) |
 | Distant terrain | [Shared voxel data, stable shorelines and flight acceptance](14-distant-voxel-lod.md) |
 | Runtime foundations | [U0–U8 rendering, residency and simulation boundaries](11-runtime-visual-upgrade.md) |
 | Landscape and asset sequence | [V0–V8 natural landscapes](12-natural-landscapes.md) and [priorities after V8](12-natural-landscapes.md#v8-之后的优先级) |

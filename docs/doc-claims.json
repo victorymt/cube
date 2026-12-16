@@ -340,6 +340,18 @@
         "make check-docs"
       ]
     },
+    "todo/16-planetary-scale.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "src/world/surface_types.h",
+        "src/world/surface_coverage.c",
+        "src/presentation/render_horizon.c",
+        "src/world/terrain_cube_chunk.c",
+        "src/gameplay/ship.c"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "todo/15-subvoxel-system.md": {
       "tier": "plan",
       "trackCode": false,
