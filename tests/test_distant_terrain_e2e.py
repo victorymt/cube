@@ -67,7 +67,8 @@ def verify(root):
     pixels = [bank.getpixel((x, y)) for y in range(bank.height) for x in range(bank.width)]
     assert sum(g > r+25 and g > b+10 for r, g, b in pixels) > 200, 'missing grassy bank'
     assert sum(b > r+60 for r, g, b in pixels) > 600, 'missing bay'
-    beach = frames[1].crop((985, 490, 1140, 595))
+    # Straddle the dry spit and its channel below the grey rock at the tip.
+    beach = frames[1].crop((985, 510, 1140, 615))
     pixels = [beach.getpixel((x, y)) for y in range(beach.height) for x in range(beach.width)]
     assert sum(r > 180 and r > b+6 and g > b+12 for r, g, b in pixels) > 2500, 'missing sand'
     assert sum(b > r+60 for r, g, b in pixels) > 3000, 'missing water beside sand'
