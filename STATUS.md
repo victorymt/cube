@@ -1,10 +1,10 @@
 # Status
 
-Gameplay evidence through **2026-12-15**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
+Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
 
 ## Current work
 
-**Natural wood.** All six Homeworld tree species now have flared roots, tapered trunks and branches on an eighth-block grid. The [Pine Bay comparison](docs/visual/pine-bay-tree.jpg) shows the old trunk, new trunk, cut and reload. The [flight replay](tests/test_home_tree_wood_e2e.py) checks selection, movement, inventory, undo, redo and the saved cut. Medium and distant crowns share a layered outline. Leaves still use whole blocks nearby, and cutting a log leaves the upper trunk suspended.
+**Natural wood.** All six Homeworld tree species now have flared roots, tapered trunks and branches on an eighth-block grid. The [earlier Pine Bay comparison](docs/visual/pine-bay-tree.jpg) predates whole-crown removal. The [flight replay](tests/test_home_tree_wood_e2e.py) checks selection, movement, inventory, undo, redo and the saved cut. Medium and distant crowns share a layered outline. A trunk cut now clears the upper trunk, limbs and foliage owned by that tree in one undo step. Branch cuts remove a single log.
 
 **Subvoxel gallery.** The [game captures](docs/visual/subvoxel-gallery.jpg) show a slender birch, a forked oak, a stone tunnel and a window on one platform. The [12-frame replay](tests/test_subvoxel_e2e.py) checks the trunk widths, open gaps and sunlight through the window at a cube corner, then revisits the gallery at a face edge. The [interaction replay](tests/test_subvoxel_interaction_e2e.py) targets glass through the window, removes the sill, walks through, carves a brick and cuts an oak. V31 saves the Homeworld gallery and removals.
 

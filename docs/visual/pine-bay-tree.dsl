@@ -38,11 +38,15 @@ wait frames 4
 mouse left
 wait frames 20
 assert inventory.count.145 == stock + 1 && !target.subvoxel
+cell inspect address 0 1884 1762 114
+assert cell.known && cell.block == "Air"
 render pick 640 360
 screenshot
 undo
 wait frames 16
 assert inventory.count.145 == stock && target.subvoxel && target.owner == pine
+cell inspect address 0 1884 1762 114
+assert cell.known && cell.block == "Scots Pine Log"
 assert target.distance > distance - 0.01 && target.distance < distance + 0.01
 redo
 wait frames 16
@@ -72,12 +76,16 @@ screenshot
 teleport ${tree.x} 111.2 ${tree.z - 4} 0 0
 wait until stream.cube.local_terrain_ready timeout 2400
 wait frames 35
+cell inspect address 0 1884 1762 114
+assert cell.known && cell.block == "Air"
 cell inspect address 0 1884 1762 112
 assert cell.known && cell.block == "Air" && !target.subvoxel
 screenshot
 load
 wait until stream.cube.local_terrain_ready timeout 2400
 wait frames 35
+cell inspect address 0 1884 1762 114
+assert cell.known && cell.block == "Air"
 cell inspect address 0 1884 1762 112
 assert cell.known && cell.block == "Air" && !target.subvoxel
 assert inventory.count.145 == stock + 1

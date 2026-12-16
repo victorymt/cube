@@ -1471,7 +1471,10 @@ Run `python3 tests/test_home_tree_wood_e2e.py` for the [Pine Bay harvest and
 return flight](visual/pine-bay-tree.dsl). A natural wood hit has both
 `target.subvoxel` and a valid `target.address.face`. The address identifies
 the log to harvest, including when a branch extends outside that cell.
-Left click collects one log. Undo consumes it and redo returns it. Right
+Left click collects one log. A trunk cut also clears the upper trunk and all
+branches and leaves belonging to the same root. A branch cut affects just
+the selected log. Undo consumes one log and restores the entire cut. Redo
+returns the log and repeats the cut. Right
 click uses regular block placement. The gallery keeps its own carve controls.
 The replay checks the narrow trunk, the solid stump, coverage on the flight
 and the visible gap after returning and loading the save.

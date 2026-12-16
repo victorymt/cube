@@ -1,4 +1,5 @@
 #include "world/world_state.h"
+#include "world/home_tree_shape.h"
 #include "world/subvoxel_scene.h"
 #include "world/block_types.h"
 #include "world/block_lighting.h"
@@ -666,6 +667,14 @@ static void PushUndoEntry(BlockUndo entry)
     entry.groupStart = !undoGroupActive || pendingGroupStart;
     pendingGroupStart = false;
 
+    // The first log pays for its entire crown. Evict those dependent
+    // writes together so a later undo cannot restore a floating crown.
+    if (undoCount == UNDO_STACK_CAPACITY && undoStack[undoHead].logExchange) {
+        do {
+            undoHead = (undoHead + 1) % UNDO_STACK_CAPACITY;
+            undoCount--;
+        } while (undoCount && !undoStack[undoHead].groupStart);
+    }
     if (undoCount >= UNDO_STACK_CAPACITY) {
         // Ring full: evict the oldest entry. If it opened a group, promote
         // the successor so the group boundary is preserved as far as the
@@ -789,15 +798,88 @@ static bool ExchangeLog(const BlockUndo *entry, bool forward)
     return false;
 }
 
+typedef struct TreeCut {
+    SurfaceAddress root, hit;
+    BlockUndo *entries;
+    int count, capacity;
+} TreeCut;
+
+/* A crown can extend below its attachment and across a rotated face. Walk
+ * the original recipe, but only fell cells still owned by this root. */
+static bool GatherTreeCut(void *context, int x, int y, int z, BlockType block, bool replace)
+{
+    (void)replace;
+    TreeCut *cut = context;
+    SurfaceAddress cell;
+    if (!SurfaceCellOffset(cut->root, x - cut->root.u, z - cut->root.v, y, &cell)) return false;
+    if (cell.face == cut->root.face && cell.u == cut->root.u && cell.v == cut->root.v &&
+        y <= cut->hit.radial) return true;
+    WorldBlockAddress address = {.dimension = WORLD_DIMENSION_HOME, .at.surface = cell};
+    WorldCell current;
+    if (!WorldCubeCellAt(address, &current)) return false;
+    if (current.block != block || current.waterVolume) return true;
+    int index;
+    const Chunk *chunk = ChunkFloraStructureOwnerChunkAtCubeCell(cell, block, &index);
+    if (!chunk || !SurfaceAddressEqual(chunk->floraStructures[index].rootAddress, cut->root))
+        return true;
+    for (int i = 1; i < cut->count; i++)
+        if (SurfaceAddressEqual(cut->entries[i].cubeAddress.at.surface, cell)) return true;
+    if (cut->count == UNDO_STACK_CAPACITY) return false;
+    if (cut->count == cut->capacity) {
+        int capacity = cut->capacity * 2;
+        if (capacity > UNDO_STACK_CAPACITY) capacity = UNDO_STACK_CAPACITY;
+        BlockUndo *entries = realloc(cut->entries, capacity * sizeof(*entries));
+        if (!entries) return false;
+        cut->entries = entries;
+        cut->capacity = capacity;
+    }
+    cut->entries[cut->count++] = (BlockUndo){.cube = true, .cubeAddress = address,
+                                             .prev = block, .next = BLOCK_AIR};
+    return true;
+}
+
+static bool UndoApplyEntry(const BlockUndo *entry, bool forward);
+
 bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange exchange)
 {
     if (!exchange || cell.bodyId || log < BLOCK_OAK_LOG || log > BLOCK_WILLOW_LOG ||
         (log - BLOCK_OAK_LOG) % 2) return false;
+    int index;
+    const Chunk *chunk = ChunkFloraStructureOwnerChunkAtCubeCell(cell, log, &index);
+    if (!chunk) return false;
+    const FloraStructureInstance *tree = &chunk->floraStructures[index];
+    SurfaceAddress root = tree->rootAddress;
     BlockUndo entry = {.cube = true, .cubeAddress = {.dimension = WORLD_DIMENSION_HOME, .at.surface = cell},
                        .prev = log, .next = BLOCK_AIR, .logExchange = exchange};
-    if (!ExchangeLog(&entry, true)) return false;
-    PushUndoEntry(entry);
-    return true;
+    if (cell.face != root.face || cell.u != root.u || cell.v != root.v) {
+        if (!ExchangeLog(&entry, true)) return false;
+        PushUndoEntry(entry);
+        return true;
+    }
+    HomeTreeShapeSpec spec = {.rootX = root.u, .rootZ = root.v, .baseY = root.radial,
+                              .taxonId = tree->taxonId, .shapeHash = tree->shapeHash,
+                              .primaryBlock = log, .accentBlock = tree->accentBlock};
+    TreeCut cut = {.root = root, .hit = cell, .count = 1, .capacity = 64};
+    cut.entries = malloc(cut.capacity * sizeof(*cut.entries));
+    if (!cut.entries) return false;
+    cut.entries[0] = entry;
+    bool ok = HomeTreeShapeEmit(&spec, GatherTreeCut, &cut);
+    /* Publish history only after every write succeeded. A full inventory,
+     * missing section or failed edit allocation must preserve the redo ring. */
+    for (int i = 0; ok && i < cut.count; i++) {
+        ok = UndoApplyEntry(&cut.entries[i], true);
+        if (!ok) {
+            while (i > 0) UndoApplyEntry(&cut.entries[--i], false);
+        }
+    }
+    if (ok) {
+        bool grouped = undoGroupActive;
+        if (!grouped) WorldBeginUndoGroup();
+        for (int i = 0; i < cut.count; i++) PushUndoEntry(cut.entries[i]);
+        if (!grouped) WorldEndUndoGroup();
+    }
+    free(cut.entries);
+    return ok;
 }
 
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward)

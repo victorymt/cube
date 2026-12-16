@@ -7,8 +7,8 @@ from PIL import Image, ImageStat
 
 
 def bark(path, y):
-    # A band below the crosshair sees grass through the cut. Both adjacent
-    # bands should still show reddish bark, even after the return flight.
+    # A band below the crosshair sees grass through the cut. The upper trunk
+    # must disappear and only the lower stump should retain reddish bark.
     with Image.open(path) as image:
         assert image.size == (1280, 720)
         red, green = ImageStat.Stat(image.crop((628, y, 652, y + 18))).mean[:2]
@@ -18,10 +18,10 @@ def bark(path, y):
 def check(root):
     frames = sorted((root / 'screenshots').glob('*.png'))
     assert len(frames) == 8, frames
-    assert bark(frames[0], 394) > 15
+    assert min(bark(frames[0], 394), bark(frames[0], 260)) > 15
     for path in (frames[1], frames[6], frames[7]):
         assert bark(path, 394) < -10, path
-        assert min(bark(path, 260), bark(path, 450)) > 15, path
+        assert bark(path, 260) < 10 and bark(path, 450) > 15, path
     for path in frames[2:6]:
         report = dict(line.split('=', 1) for line in path.with_suffix('.txt').read_text().splitlines()
                       if '=' in line)
