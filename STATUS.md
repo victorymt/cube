@@ -18,6 +18,8 @@ The [monument replay](docs/visual/planet-monuments.dsl) approaches a 9.984 km ri
 
 **Planetary horizon.** The [deep-ocean replay](docs/visual/planet-deep-ocean.dsl) exercises sparse water sections and reload. The remote terrain renderer expands its 32 km range with altitude. Homeworld air now follows the physical column in [the atmosphere model](docs/atmosphere-model.md).
 
+The [arrival replay](docs/visual/planet-horizon-entry.dsl) checks that distant terrain appears in front of the player while the queue fills, then turns around and climbs through a change in local detail. The [tower replay](docs/visual/planet-orbit.dsl) walks across an orbital deck joint. The [relic tour](docs/visual/planet-relics.dsl) visits the buried machines, wreck and floating citadel.
+
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.
 
 **Natural wood.** All six Homeworld tree species now have flared roots, tapered trunks and branches on an eighth-block grid. The [earlier Pine Bay comparison](docs/visual/pine-bay-tree.jpg) predates whole-crown removal. The [flight replay](tests/test_home_tree_wood_e2e.py) checks selection, movement, inventory, undo, redo and the saved cut. Nearby natural leaves have stepped silhouettes on the same grid and retain block-level edits. Medium and distant crowns share a layered outline. A trunk cut now clears the upper trunk, limbs and foliage owned by that tree in one undo step. Branch cuts remove a single log.

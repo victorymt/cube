@@ -9,12 +9,13 @@
 // patches, live columns and edits are resident, even on a full globe view.
 typedef struct Leaf {
     FarPatch patch;
+    Vector3 centre;
     Matrix transform;
     uint64_t used;
     unsigned border, queuedBorder;
     bool visible, waterVisible, built, dirty, blocked, standby;
     FarJob *ticket;
-    struct Leaf *next;
+    struct Leaf *next, *queuedNext;
 } Leaf;
 
 typedef struct Slot {
@@ -175,6 +176,7 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     if (!leaf || leaf->patch.size != size || leaf->patch.step != step) {
         leaf = calloc(1, sizeof(*leaf));
         if (!leaf) { stats->farMissing++; return; }
+        leaf->centre = center;
         leaf->patch.origin = origin;
         leaf->patch.size = size;
         leaf->patch.step = step;
@@ -289,6 +291,65 @@ static void Handoff(const Camera3D *camera)
     }
 }
 
+// A cold cut can contain thousands of tiles behind the observer. Order
+// workers by estimated sight lines without making visibility a residency
+// condition. Estimation uses the reference sphere only. Real bounds and
+// the occlusion test remain authoritative once a mesh has been published.
+static int Priority(const Leaf *leaf, const Camera3D *camera, Vector3 forward)
+{
+    int size=leaf->patch.size;
+    Vector3 delta=Vector3Subtract(leaf->centre,reference.origin);
+    float x=Vector3DotProduct(delta,reference.east);
+    float z=Vector3DotProduct(delta,reference.north);
+    float y=Vector3DotProduct(delta,reference.up)-camera->position.y;
+    float range2=x*x+z*z;
+    float along=x*forward.x+z*forward.z;
+    float dot=along+y*forward.y;
+    float cos2=dot*dot/fmaxf(1,range2+y*y);
+    // Use horizontal bearing for nearby mountains and steep upward views,
+    // where a sea-level aim point may be well below the visible terrain.
+    bool ahead=along>0 && along*along>range2*(1-forward.y*forward.y)*.32f;
+    bool front=dot>0 && cos2>.32f;
+    if (camera->position.y<12000) front |= ahead;
+    if (leaf->standby || leaf->built) return 1;
+    if (front) return size>=128 ? 0 : 1;
+    if (size<=32) return 2;
+    return 3;
+}
+
+static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageStats *stats)
+{
+    if (available<=0) return;
+    enum { BANDS=4 };
+    Leaf *heads[BANDS]={0};
+    Vector3 forward=Vector3Normalize(Vector3Subtract(camera->target,camera->position));
+    for (Leaf *leaf=leaves; leaf; leaf=leaf->next) {
+        if (!leaf->dirty || leaf->ticket) continue;
+        int band=Priority(leaf,camera,forward);
+        leaf->queuedNext=heads[band];
+        heads[band]=leaf;
+    }
+    // Reserve part of every batch for close replacements. Otherwise cold
+    // horizon work would starve the live boundary during continuous flight.
+    while (available>0) {
+        bool any=false;
+        for (int i=0; i<BANDS && available>0; ++i) {
+            int quota=i==0 ? 8 : i==1 ? 6 : 1;
+            while (heads[i] && quota-- && available>0) {
+                any=true;
+                Leaf *leaf=heads[i];
+                heads[i]=leaf->queuedNext;
+                FarStatus status=FarQueuePatch(&leaf->patch,Lookup,&leaf->ticket);
+                if (status==FAR_FAILED) { stats->farMissing++; continue; }
+                leaf->queuedBorder=leaf->border;
+                available--;
+                if (status==FAR_READY) return;
+            }
+        }
+        if (!any) break;
+    }
+}
+
 void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, int count,
                            ChunkRenderCoverageStats *stats)
 {
@@ -362,17 +423,7 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
         }
         if (leaf->ticket) active++;
     }
-    // Prioritize the band adjacent to the live window, then the skyline.
-    for (int ring = 0; ring < 2 && active < MAX_IN_FLIGHT; ring++) {
-        for (Leaf *leaf = leaves; leaf && active < MAX_IN_FLIGHT; leaf = leaf->next) {
-            if (!leaf->dirty || leaf->ticket || (leaf->patch.size > 32) != ring) continue;
-            FarStatus status = FarQueuePatch(&leaf->patch, Lookup, &leaf->ticket);
-            if (status == FAR_FAILED) { stats->farMissing++; continue; }
-            leaf->queuedBorder = leaf->border;
-            active++;
-            if (status == FAR_READY) break; // no worker available, bound the fallback
-        }
-    }
+    if (active<MAX_IN_FLIGHT) Schedule(camera,MAX_IN_FLIGHT-active,stats);
     Handoff(camera);
     for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
         FarPatch *p = &leaf->patch;

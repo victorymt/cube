@@ -36,6 +36,7 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
 }
 static unsigned cancelled;
 static bool held, track, hideWater;
+static unsigned horizonAhead, closeJobs;
 // Each aligned square owns a contiguous interval in Morton order. Check the
 // entire cut for overlaps without materializing every chunk on the globe.
 typedef struct Interval { uint64_t start, end; } Interval;
@@ -85,6 +86,11 @@ FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
     assert(SurfaceAddressIsValid(p->origin));
     assert(p->origin.u % p->size == 0 && p->origin.v % p->size == 0);
     assert(p->size >= CHUNK_SIZE && (p->step == 1 || p->step == p->size/8));
+    if (held) {
+        Vector3 point = FarPoint(p->origin.face,p->origin.u+p->size/2,p->origin.v+p->size/2,0);
+        horizonAhead += p->size >= 128 && point.y > fabsf(point.z);
+        closeJobs += p->size<=32;
+    }
     *ticket = &job;
     return FAR_PENDING;
 }
@@ -176,12 +182,16 @@ int main(void)
     for (int h=0; h<1500; ++h)
         assert(SurfaceLiveRadius(h) >= SurfaceLiveRadius(h+1));
     held = true;
+    camera.target=(Vector3){0,0,1};
     for (int i = 0; i < 3; i++) {
         ChunkRenderCoverageStats waiting = {0};
         PrepareSurfaceHorizon(&camera, &owner, 1, &waiting);
         assert(waiting.farPending == waiting.farPatches && waiting.farPending > 256);
         assert(!waiting.farBuilt && !waiting.farMissing);
     }
+    // The initial queue must contain both a northern skyline and close
+    // replacements even before workers have completed their first job.
+    assert(horizonAhead>=32 && closeJobs>=8);
     generation++;
     held = false;
     ChunkRenderCoverageStats a = Prepare();
