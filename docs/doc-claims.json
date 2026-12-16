@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "37f18a658409c0985bb53acded333835520ce878",
+        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
         "date": "2026-12-16"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "37f18a658409c0985bb53acded333835520ce878",
+        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
         "date": "2026-12-16"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "37f18a658409c0985bb53acded333835520ce878",
+        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
         "date": "2026-12-16"
       }
     },
@@ -552,7 +552,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "5ff99f3893be54b995343330e4012fd9c80214b1",
+        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
         "date": "2026-12-16"
       }
     },
@@ -630,7 +630,7 @@
         "make build/normal/tests/test_atmosphere_model && ./build/normal/tests/test_atmosphere_model"
       ],
       "verifiedAt": {
-        "commit": "37f18a658409c0985bb53acded333835520ce878",
+        "commit": "76b5bdffd6013ca6fc56d1b719001d750548dc32",
         "date": "2026-12-16"
       }
     },

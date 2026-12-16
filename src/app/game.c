@@ -748,6 +748,8 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     bool drawSurfaceChunks = PlanetWorldIsActive() ||
         (HomeWorldSurfaceIsActive() && !frame->inNether &&
          frame->spaceFade <= 0.05f);
+    PreparePlanetClouds(&game->camera, &frame->weatherVisual,
+                        frame->weatherSimulationTime, frame->dt, &frame->worldLighting);
     WorldRenderSetWaterDebug(game->debugControl.waterDebugEnabled);
     WorldRenderSetWaterDebugThrough(game->debugControl.waterDebugThrough);
     WorldRenderFramePrepare(&game->camera, frame->effectiveRenderDistance,
@@ -787,8 +789,8 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
         }
         DrawSolarBodies(&game->camera, frame->spaceFade);
     }
-    if (frame->skyFade < 0.5f && !frame->inNether &&
-        !frame->underwater && frame->weatherVisual.active) {
+    if ((frame->skyFade < 0.5f || frame->worldLighting.clouds.count > 0) &&
+        !frame->inNether && !frame->underwater && frame->weatherVisual.active) {
         DrawClouds(&game->camera,
                    Fade(frame->worldTint, 1.0f - frame->skyFade * 2.0f),
                    frame->weatherSimulationTime, frame->dt, &frame->weatherVisual,

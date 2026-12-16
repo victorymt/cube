@@ -1,4 +1,4 @@
-"""Check the clear skyline and fly through a single cumulus layer at Pine Bay."""
+"""Check the clear skyline and fly through a single cumulus layer above the wooded approach to the ring."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -27,19 +27,24 @@ def verify(root):
             assert image.size == (1280, 720), path
             frames.append(image.convert('RGB'))
 
-    # At the start of the clear spell a fading layer used to leave a white
-    # stripe above the ridge in both directions. Sample sky above the terrain.
+    # Two opposing views of the clear sky, well above the new ridge line.
+    # A leftover layer or a solid ribbon across the sky reduces blue contrast.
     for i in (0, 1):
-        band = ImageStat.Stat(frames[i].crop((80, 220, 1200, 260)))
-        assert band.stddev[0] < 2.0 and band.mean[2] - band.mean[0] > 57, reports[i]
+        band = ImageStat.Stat(frames[i].crop((510, 130, 780, 170)))
+        assert band.stddev[0] < 2.0 and band.mean[2] - band.mean[0] > 100, reports[i]
 
-    # Preserve distinct sunlit cloud tops, gaps and a darker rain deck.
+    # Preserve bright billows, blue gaps, and the loss of mountain contrast in rain.
     def overhead(i):
         return ImageStat.Stat(frames[i].crop((50, 95, 1200, 332)))
 
-    assert overhead(3).stddev[0] > 18, 'flat cumulus'
+    assert overhead(3).stddev[0] > overhead(2).stddev[0] + 6, 'flat cumulus'
     assert overhead(3).mean[0] > overhead(2).mean[0] + 20, 'missing clouds'
-    assert overhead(6).mean[2] < overhead(3).mean[2] - 35, 'missing rain deck'
+    ridge = (350, 295, 880, 424)
+    def contrast(i):
+        return ImageStat.Stat(frames[i].crop(ridge).convert('L')).stddev[0]
+
+    assert contrast(6) < contrast(3)*.55, 'missing rain veil'
+    assert overhead(6).mean[2] - overhead(6).mean[0] < 55, 'missing rain deck'
     tops = ImageStat.Stat(frames[5].crop((140, 335, 540, 523)))
     assert tops.stddev[0] > 25 and tops.mean[0] > 140, 'missing cloud tops'
 
@@ -49,11 +54,11 @@ def verify(root):
             for y in range(inside.height)]
     assert min(rows) > 150 and max(rows) - min(rows) > 2, 'missing cloud interior'
     assert max(abs(a-b) for a, b in zip(rows, rows[1:])) < 1.2, 'horizontal bands'
-    print('Pine Bay cloud flight passed', root)
+    print('Forest cloud flight passed', root)
 
 
 if __name__ == '__main__':
-    directory = Path(tempfile.mkdtemp(prefix='pine-bay-cloud-flight-'))
+    directory = Path(tempfile.mkdtemp(prefix='forest-cloud-flight-'))
     print(directory, flush=True)
     subprocess.run(['scripts/run-scene.sh', '--no-trace', '--scene-file',
                     'docs/visual/pine-bay-cloud-flight.dsl', '--run-dir', directory,

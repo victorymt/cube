@@ -1597,9 +1597,12 @@ also runtime-only. `weather inspect` reports the dominant and present genera,
 the selected renderer layers, each layer's coverage, base, and thickness, and
 `cloud_reference_y`. Layer bases are offsets above this fixed datum. The datum
 does not follow terrain under the camera, so climbing a mountain can enter or
-rise above clouds. Natural cloud bases can still change with weather.
+rise above clouds. Natural cloud bases can still change with weather. Varied Homeworld terrain
+uses metres for base and thickness. Flat worlds and visited planets use
+compressed render heights. Forced weather calculates the lifting condensation
+level from temperature and dew point before applying the genus limits.
 `make test-cloud-altitude-e2e` verifies the fixed datum on Wayland and checks
-[Pine Bay](visual/pine-bay-clouds.dsl) for clearance above the headland in
+[the tidal shelf](visual/pine-bay-clouds.dsl) for clearance above the shore in
 cumulus and heavy rain. The debug HUD shows the same world Y as
 `weather.cloud_bottom_y`. In screenshot reports, `weather.cloud_base_height`
 is the lowest layer's offset above `weather.cloud_reference_y`.

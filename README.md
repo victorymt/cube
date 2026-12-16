@@ -1,6 +1,6 @@
 # Voxelcraft
 
-Voxelcraft is a voxel sandbox built with C and raylib. Build on a spherical Homeworld, explore caves and coastlines, or fly to another planet. The new Homeworld has a 1,048,576 metre equator. Terrain streams around you as you move, with a 32 km distant view that grows as you climb. At sunrise the distant ridges turn amber. Climb above the atmosphere to see the night side and the blue edge of the planet. World saves preserve your edits across trips.
+Voxelcraft is a voxel sandbox built with C and raylib. Build on a spherical Homeworld, explore caves and coastlines, or fly to another planet. The new Homeworld has a 1,048,576 metre equator. Terrain streams around you as you move, with a 32 km distant view that grows as you climb. At sunrise the distant ridges turn amber. Snow peaks and ancient structures rise through moving layers of cloud. Climb above the atmosphere to see the night side and the blue edge of the planet. World saves preserve your edits across trips.
 
 [Play](#run) · [Controls](#controls) · [Saves](#saves) · [Developer guide](docs/development.md) · [中文文档导航](docs/README.md) · [Project status](STATUS.md)
 

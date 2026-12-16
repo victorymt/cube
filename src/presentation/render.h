@@ -153,6 +153,8 @@ void RenderPlanetsTestSetCloudCacheEntry(int index, bool valid,
 bool RenderPlanetsTestGetCloudCacheEntry(int index, Texture2D *texture);
 #endif
 void DrawBodyInfoPanel(const SpaceBodyInfo *body);
+void PreparePlanetClouds(const Camera3D *camera, const WeatherVisualState *weather,
+                         double simulationTime, float visualDt, WorldLightingState *lighting);
 void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
                 float visualDt,
                 const WeatherVisualState *weatherVisual,

@@ -65,7 +65,8 @@
     "    float sky = smoothstep(-.16,.45,mu);\n" \
     "    float highLight = illuminated*mix(.84,2.20,smoothstep(-.02,.57,mu));\n" \
     "    float fill = mix(.025,.57,sky);\n" \
-    "    return mix(vec2(directStrength,ambientStrength),vec2(highLight,fill),high);\n" \
+    "    float shade = cloudTransmission(p);\n" \
+    "    return mix(vec2(directStrength,ambientStrength),vec2(highLight,fill),high)*vec2(shade,.8+.2*shade);\n" \
     "}\n" \
     "vec3 aerialPerspective(vec3 color, vec3 ray, float dist, float cap) {\n" \
     "    float path = max(dist - fogStart, 0.0);\n" \
@@ -81,6 +82,7 @@
     "    return mix(color, scattered, 1.0-exp(-optical));\n" \
     "}\n"
 
+#ifndef AIR_COLUMN_ONLY
 static const char *airFragmentShader =
     "#version 330\n"
     "uniform vec3 sunDirection;\n"
@@ -119,5 +121,7 @@ static const char *airFragmentShader =
     "    float dither = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));\n"
     "    finalColor = vec4(sky+(dither-.5)/255.0, 1.0);\n"
     "}\n";
+
+#endif
 
 #endif

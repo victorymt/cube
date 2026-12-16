@@ -92,6 +92,21 @@ illuminated hemisphere. The angular depression of the horizon also controls
 visibility of the sun and moon. Run `python3 tests/test_planet_air_e2e.py`
 to compare the [16 views](visual/planet-air.dsl) at 1280×720.
 
+## Cloud layers and shadows
+
+On the varied Homeworld, the cloud base and depth follow the weather model
+in metres. The camera samples one regional profile with up to three layers.
+The renderer blends changes of genus and uses a planet-fixed density field
+within each layer. Looking towards the limb can intersect both sides of a
+hollow layer. Opaque scene depth and the sea sphere bound the intervals.
+Terrain, water and monuments sample the same broad cloud masses towards
+the sun. Small wisps and vertical erosion only affect the visible clouds.
+
+The [cloud replay](visual/planet-clouds.dsl) compares views below, within
+and above the same deck. From orbit the global pattern varies spatially,
+but all regions use the observer’s layer selection and wind. Distinct remote
+weather fronts would require a spatial weather atlas.
+
 ## Validation
 
 `test_atmosphere_model` compares lower-column temperatures and pressures with

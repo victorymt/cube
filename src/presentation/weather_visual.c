@@ -317,13 +317,13 @@ static float WeatherCloudRenderThickness(float meters)
 
 static WeatherCloudVisualLayer WeatherCloudLayerProfile(
     WeatherCloudGenus genus, float coverage, float physicalBase,
-    float physicalThickness, float aggregateOpacity)
+    float physicalThickness, float aggregateOpacity, bool metric)
 {
     WeatherCloudVisualLayer layer = {
         .genus = genus,
         .coverage = WeatherVisualClamp(coverage),
-        .baseHeight = WeatherCloudRenderHeight(physicalBase),
-        .thickness = WeatherCloudRenderThickness(physicalThickness),
+        .baseHeight = metric ? fmaxf(physicalBase, 0) : WeatherCloudRenderHeight(physicalBase),
+        .thickness = metric ? fmaxf(physicalThickness, 4) : WeatherCloudRenderThickness(physicalThickness),
         .opacity = aggregateOpacity,
         .noiseScale = 1.0f,
         .stretch = 0.0f,
@@ -377,7 +377,7 @@ static WeatherCloudVisualLayer WeatherCloudLayerProfile(
     case WEATHER_CLOUD_GENUS_CUMULUS:
         // Preserve vertical relief in fair-weather cumulus after compressing
         // the atmosphere. Keep the base fixed while the crown grows.
-        layer.thickness = fminf(layer.thickness * 1.75f, 48.0f);
+        if (!metric) layer.thickness = fminf(layer.thickness * 1.75f, 48.0f);
         layer.noiseScale = 0.78f; layer.cellularity = 0.40f;
         layer.verticalDevelopment = 0.74f; layer.driftScale = 0.82f;
         opacityScale = 0.86f;
@@ -425,7 +425,7 @@ static void WeatherCloudAddLayer(WeatherVisualState *state,
     if (coverage < 0.07f) return;
     WeatherCloudVisualLayer layer = WeatherCloudLayerProfile(
         genus, coverage, sample->cloudGenusBaseHeight[genus],
-        sample->cloudGenusThickness[genus], state->cloudOpacity);
+        sample->cloudGenusThickness[genus], state->cloudOpacity, state->metricClouds);
     unsigned insert = state->cloudLayerCount;
     while (insert > 0u &&
            state->cloudLayers[insert - 1u].baseHeight > layer.baseHeight) {
@@ -453,7 +453,7 @@ static void WeatherCloudBuildLayers(WeatherVisualState *state,
         float coverage = sample->cloudGenusCoverage[low];
         WeatherCloudVisualLayer cumulonimbus = WeatherCloudLayerProfile(
             low, coverage, sample->cloudGenusBaseHeight[low],
-            sample->cloudGenusThickness[low], state->cloudOpacity);
+            sample->cloudGenusThickness[low], state->cloudOpacity, state->metricClouds);
         if (cumulonimbus.opacity >= 0.72f) {
             WeatherCloudAddLayer(state, sample, low);
             return;
@@ -463,7 +463,7 @@ static void WeatherCloudBuildLayers(WeatherVisualState *state,
     WeatherCloudAddLayer(state, sample, middle);
     WeatherCloudAddLayer(state, sample, low);
 
-    if (state->cloudLayerCount == 0u && state->cloudCover >= 0.03f) {
+    if (state->cloudLayerCount == 0u && state->cloudCover >= (state->metricClouds ? 0.07f : 0.03f)) {
         WeatherCloudGenus fallback = sample->storm >= 0.30f ?
             WEATHER_CLOUD_GENUS_CUMULONIMBUS :
             (sample->precipitation >= 0.30f ?
@@ -471,13 +471,14 @@ static void WeatherCloudBuildLayers(WeatherVisualState *state,
                  WEATHER_CLOUD_GENUS_STRATOCUMULUS);
         float physicalBase = sample->cloudBaseHeight > 0.0f ?
             sample->cloudBaseHeight : 1200.0f;
+        if (state->metricClouds) physicalBase = fmaxf(350.0f, physicalBase);
         float physicalThickness = fallback == WEATHER_CLOUD_GENUS_CUMULONIMBUS ?
             9000.0f : (fallback == WEATHER_CLOUD_GENUS_NIMBOSTRATUS ?
                            4300.0f : 1250.0f);
         state->dominantCloudGenus = fallback;
         state->cloudLayers[0] = WeatherCloudLayerProfile(
             fallback, state->cloudCover, physicalBase, physicalThickness,
-            state->cloudOpacity);
+            state->cloudOpacity, state->metricClouds);
         state->cloudLayerCount = 1u;
     }
 }
@@ -506,6 +507,7 @@ WeatherVisualState WeatherVisualStateEvaluate(const WeatherVisualInput *input)
     float hail = WeatherVisualClamp(input->weather.hail);
 
     state.active = true;
+    state.metricClouds = input->metricClouds;
     state.atmosphereDensity = density;
     state.daylight = daylight;
     state.cloudCover = WeatherVisualClamp(
@@ -514,10 +516,10 @@ WeatherVisualState WeatherVisualStateEvaluate(const WeatherVisualInput *input)
         state.cloudCover * (0.42f + density * 0.42f) + precipitation * 0.18f);
     WeatherCloudBuildLayers(&state, &input->weather);
     if (state.cloudLayerCount) {
-        // Only the lowest deck descends with the rain. Report the same
-        // base and thickness that the renderer receives, including fallback clouds.
+        // A metric cloud already has its condensation level from the atmosphere.
+        // Only the stylized profiles apply an additional offset for rain.
         WeatherCloudVisualLayer *lowest = &state.cloudLayers[0];
-        if (lowest->genus >= WEATHER_CLOUD_GENUS_NIMBOSTRATUS) {
+        if (!state.metricClouds && lowest->genus >= WEATHER_CLOUD_GENUS_NIMBOSTRATUS) {
             lowest->baseHeight -= precipitation * 16.0f + storm * 4.0f;
         }
         state.cloudBaseHeight = lowest->baseHeight;

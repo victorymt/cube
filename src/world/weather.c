@@ -465,7 +465,6 @@ static WeatherFieldSample WeatherPhenomenonSample(
         .dewPointK = 277.0f + strength * 4.0f,
         .wetBulbK = 282.0f + strength * 2.0f,
         .cloudCover = 0.06f,
-        .cloudBaseHeight = 18.0f,
         .wind = 0.12f + strength * 0.06f,
         .gust = 0.16f + strength * 0.08f,
         .windAngle = 0.7853982f,
@@ -664,6 +663,9 @@ static WeatherFieldSample WeatherPhenomenonSample(
     sample.wind = WeatherClamp(sample.wind);
     sample.gust = WeatherClamp(fmaxf(sample.gust, sample.wind));
     sample.visibility = WeatherClamp(sample.visibility);
+    // Use the same lifting condensation level as the regional field.
+    sample.cloudBaseHeight = fminf(fmaxf(
+        125.0f*(sample.temperatureK - sample.dewPointK), 20.0f), 2500.0f);
     WeatherCloudGenus genus = WEATHER_CLOUD_GENUS_NONE;
     switch (phenomenon) {
     case WEATHER_PHENOMENON_CLOUDY:

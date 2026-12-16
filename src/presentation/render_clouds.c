@@ -4,9 +4,24 @@
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
 #include "presentation/weather_optics.h"
+#include "presentation/cloud_field.h"
+#define AIR_COLUMN_ONLY
+#include "presentation/aerial_perspective.h"
+#include "world/surface_topology.h"
+#include "world/world_surface_snapshot.h"
+
+_Static_assert(WORLD_CLOUD_LAYER_LIMIT == WEATHER_VISUAL_CLOUD_RENDER_LAYER_CAPACITY,
+               "Atmospheric transition capacity mismatch");
+typedef struct PlanetCloudMotion {
+    uint64_t generation;
+    WeatherCloudMotionState wind;
+    WeatherCloudTransitionState layers;
+} PlanetCloudMotion;
+static PlanetCloudMotion planetClouds;
 
 typedef struct CloudRenderResources {
     Shader shader;
+    Shader sphere;
     Texture2D noiseTexture;
     int cameraPositionLoc;
     int depthProjectionLoc;
@@ -91,6 +106,140 @@ static const char *cloudVertexShader =
     "    fragColor = vertexColor;\n"
     "    gl_Position = mvp*vec4(vertexPosition, 1.0);\n"
     WORLD_DEPTH_VERTEX_GLSL
+    "}\n";
+
+static const char *planetCloudShader =
+    "#version 330\n"
+    "uniform int raySteps;\n"
+    "uniform float storm;\n"
+    "uniform vec2 depthProjection;\n"
+    "uniform sampler2D texture1;\n"
+    "in vec3 fragPosition;\n"
+    "uniform vec3 cameraPosition;\n"
+    "uniform vec3 sunDirection;\n"
+    "out vec4 finalColor;\n"
+    WORLD_DEPTH_DECODE_GLSL
+    AIR_COLUMN_GLSL
+    CLOUD_FIELD_GLSL
+    "// One closed sphere gives a chord. Remove the hollow interior, leaving\n"
+    "// at most two intervals per layer, even for grazing orbital rays.\n"
+    "vec2 chord(float height, float b, float r) {\n"
+    "    float c = (airShell.y-height)*(r+airShell.x+height);\n"
+    "    float delta = b*b-c;\n"
+    "    if (delta <= 0.0) return vec2(0);\n"
+    "    float root = sqrt(delta);\n"
+    "    return vec2(-b-root,-b+root);\n"
+    "}\n"
+    "float densityAt(int i, vec3 p, float h, float detail) {\n"
+    "    vec4 shape = deckShape[i];\n"
+    "    vec3 q = cloudDomain(i,p);\n"
+    "    float rise = shape.y;\n"
+    "    float anvil = smoothstep(.68,.91,h)*shape.z;\n"
+    "    q += normalize(q)*anvil*210.0;\n"
+    "    float mass = cloudMass(i,q);\n"
+    "    float billows = cellNoise(q*.0023);\n"
+    "    float curl = (billows-.5)*.15;\n"
+    "    if (detail > .01) curl += (cellNoise(q*.007)-.5)*.072*detail;\n"
+    "    float bottom = smoothstep(0.0,.10,h+curl*.36);\n"
+    "    float crown = (h-.39)*(h-.39);\n"
+    "    float field = mass+curl-crown*(.16+.46*rise)+.066*anvil;\n"
+    "    return bottom*(1.0-smoothstep(.83,1.0,h))*smoothstep(.375,.63,field);\n"
+    "}\n"
+    "vec3 shade(int i, vec3 p, float h, float density, float visibility, vec3 ray) {\n"
+    "    float mu = dot(normalize(p),sunDirection);\n"
+    "    float day = smoothstep(-.14,.43,mu);\n"
+    "    float dusk = 1.0-smoothstep(.02,.36,abs(mu));\n"
+    "    float slope = max(.06,mu);\n"
+    "    float attenuation = (1.0-h)*(.38+.62*density)/(slope+.22);\n"
+    "    float sun = exp(-attenuation*2.35);\n"
+    "    vec3 toSun = p + sunDirection*(.18*deckGeometry[i].y);\n"
+    "    float hh = (length(toSun)-airShell.x-deckGeometry[i].x)/deckGeometry[i].y;\n"
+    "    if (hh < 1.0 && hh > 0.0 && visibility > .07) {\n"
+    "        sun *= exp(-1.85*densityAt(i,toSun,hh,0.0));\n"
+    "    }\n"
+    "    vec3 shadow = mix(vec3(.052,.077,.137),vec3(.435,.55,.71),day);\n"
+    "    vec3 top = mix(vec3(.13,.16,.25),vec3(1.05,1.03,.995),day);\n"
+    "    top += vec3(1,.48,.175)*.82*dusk;\n"
+    "    float contrast = .18+.47*h+.46*sun-.16*density;\n"
+    "    vec3 color = mix(shadow,top,clamp(contrast,0.0,1.0));\n"
+    "    color *= 1.0-storm*(.62-.45*h);\n"
+    "    float forward = pow(max(dot(ray,sunDirection),0.0),14.0);\n"
+    "    return color+forward*(day+dusk)*(.06+.28*sun)*vec3(1,.87,.68);\n"
+    "}\n"
+    "void main() {\n"
+    "    vec3 offset = fragPosition-cameraPosition;\n"
+    "    vec3 ray = normalize(offset);\n"
+    "    float z = texelFetch(texture1,ivec2(gl_FragCoord.xy),0).r;\n"
+    "    float limit = viewDepth(z,depthProjection)*gl_FragCoord.w*length(offset);\n"
+    "    float r = airShell.x+airShell.y;\n"
+    "    float b = ray.y*r;\n"
+    "    vec2 ground = chord(0.0,b,r);\n"
+    "    if (ground.x > 0.0) limit = min(limit,ground.x);\n"
+    "    vec3 eye = vec3(0,r,0);\n"
+    "    vec3 intervals[12];\n"
+    "    int n = 0;\n"
+    "    for (int i=0; i<deckCount; ++i) {\n"
+    "        vec4 deck = deckGeometry[i];\n"
+    "        vec2 outer = chord(deck.x+deck.y,b,r);\n"
+    "        vec2 inner = chord(deck.x,b,r);\n"
+    "        outer = clamp(outer,0.0,limit);\n"
+    "        inner = clamp(inner,outer.x,outer.y);\n"
+    "        if (inner.x > outer.x) intervals[n++] = vec3(outer.x,inner.x,float(i));\n"
+    "        if (outer.y > inner.y) intervals[n++] = vec3(inner.y,outer.y,float(i));\n"
+    "    }\n"
+    "    if (n == 0) discard;\n"
+    "    for (int i=1; i<n; ++i) {\n"
+    "        vec3 a = intervals[i];\n"
+    "        int j=i;\n"
+    "        while (j>0 && intervals[j-1].x>a.x) {\n"
+    "            intervals[j]=intervals[j-1];\n"
+    "            --j;\n"
+    "        }\n"
+    "        intervals[j]=a;\n"
+    "    }\n"
+    "    float jitter = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));\n"
+    "    float transmittance = 1.0;\n"
+    "    vec3 radiance = vec3(0);\n"
+    "    for (int k=0; k<n && transmittance>.012; ++k) {\n"
+    "        vec3 range = intervals[k];\n"
+    "        int i = int(range.z);\n"
+    "        vec4 deck = deckGeometry[i];\n"
+    "        float span = range.y-range.x;\n"
+    "        int steps = clamp(int(float(raySteps)*mix(.62,1.52,smoothstep(1800.0,9400.0,span))),6,36);\n"
+    "        if (airShell.y > 24000.0) steps = min(steps,10);\n"
+    "        float bias = smoothstep(1500.0,7400.0,span)*.82;\n"
+    "        float start = range.x;\n"
+    "        vec3 layer = vec3(0);\n"
+    "        float before = transmittance;\n"
+    "        float weightedDepth = 0.0;\n"
+    "        for (int j=0; j<steps && transmittance>.012; ++j) {\n"
+    "            float fraction = float(j+1)/float(steps);\n"
+    "            float end = range.x + span*mix(fraction,fraction*fraction,bias);\n"
+    "            float dt = end-start;\n"
+    "            float t = start+dt*(.13+.74*jitter);\n"
+    "            start = end;\n"
+    "            vec3 p = eye+t*ray;\n"
+    "            float h = (length(p)-airShell.x-deck.x)/deck.y;\n"
+    "            float density = densityAt(i,p,h,1.0-smoothstep(9200.0,38000.0,t));\n"
+    "            if (density < .002) continue;\n"
+    "            float alpha = 1.0-exp(-density*deck.w*dt*.0080);\n"
+    "            float contribution = alpha*transmittance;\n"
+    "            layer += contribution*shade(i,p,h,density,transmittance,ray);\n"
+    "            weightedDepth += contribution*t;\n"
+    "            transmittance *= 1.0-alpha;\n"
+    "        }\n"
+    "        float weight = before-transmittance;\n"
+    "        if (weight > .0001) {\n"
+    "            float dist = weightedDepth/weight;\n"
+    "            vec2 column = airColumns(ray,dist);\n"
+    "            float air = 1.0-exp(-dot(column,vec2(.000016,.000024))-airShell.z*dist);\n"
+    "            vec3 rim = scatterColor(ray,column,solarHeight(ray,dist));\n"
+    "            radiance += mix(layer,rim*weight,air);\n"
+    "        }\n"
+    "    }\n"
+    "    float alpha = 1.0-transmittance;\n"
+    "    if (alpha<.002) discard;\n"
+    "    finalColor = vec4(radiance/alpha,alpha);\n"
     "}\n";
 
 static const char *cloudFragmentShader =
@@ -489,6 +638,8 @@ void UnloadCloudRenderResources(void)
         UnloadTexture(cloudResources.noiseTexture);
     }
     if (cloudResources.shader.id != 0) UnloadShader(cloudResources.shader);
+    if (cloudResources.sphere.id) UnloadShader(cloudResources.sphere);
+    planetClouds = (PlanetCloudMotion){0};
     cloudModel = (Model){ 0 };
     cloudResources = (CloudRenderResources){ 0 };
     cloudMotion = (WeatherCloudMotionState){ 0 };
@@ -559,6 +710,7 @@ Model LoadCloudModel(void)
     model.materials[0].shader = cloudResources.shader;
     SetMaterialTexture(&model.materials[0], MATERIAL_MAP_DIFFUSE,
                        cloudResources.noiseTexture);
+    cloudResources.sphere = LoadShaderFromMemory(cloudVertexShader, planetCloudShader);
     cloudResources.ready = true;
     return model;
 }
@@ -590,6 +742,89 @@ static Color WeatherCloudLayerColor(const WeatherVisualState *visual,
     return color;
 }
 
+// Stage one snapshot before any receivers are shaded. The world and cloud
+// passes must use the same coverage, transition weights and wind displacement.
+void PreparePlanetClouds(const Camera3D *camera, const WeatherVisualState *weather,
+                         double simulationTime, float visualDt, WorldLightingState *lighting)
+{
+    if (!lighting) return;
+    lighting->clouds = (WorldCloudField){0};
+    if (!camera || !weather || !weather->metricClouds || !weather->active ||
+        lighting->seaRadius <= 0 || !cloudResources.sphere.id ||
+        cloudResources.sphere.id == rlGetShaderIdDefault()) return;
+    uint64_t generation = WorldCurrentGeneration();
+    if (planetClouds.generation != generation) {
+        planetClouds = (PlanetCloudMotion){ .generation = generation };
+    }
+    WeatherCloudMotionAdvance(&planetClouds.wind, simulationTime, weather->windAngle,
+                              4.0f + 26.0f*weather->windDrift);
+    WeatherCloudRenderLayers layers;
+    WeatherCloudTransitionAdvance(&planetClouds.layers, weather, simulationTime,
+                                  visualDt, &layers);
+    if (!layers.count) return;
+    SurfaceFrame frame = SurfaceFrameAtMapCoordinates(
+        0, WorldSurfaceMapOriginX() + (double)camera->position.x,
+        WorldSurfaceMapOriginZ() + (double)camera->position.z, 0);
+    WorldCloudField *clouds = &lighting->clouds;
+    clouds->east = frame.east;
+    clouds->up = frame.up;
+    clouds->north = frame.north;
+    for (unsigned j = 0; j < layers.count; ++j) {
+        const WeatherCloudVisualLayer *layer = &layers.layers[j];
+        if (layer->opacity < .005f || layer->thickness < 4) continue;
+        int i = clouds->count++;
+        clouds->geometry[i] = (Vector4){layer->baseHeight,layer->thickness,
+                                        layer->coverage,layer->opacity};
+        clouds->shape[i] = (Vector4){layer->noiseScale,layer->verticalDevelopment,
+                                     layer->anvil,layer->stretch};
+        float phase = layer->genus * 2578.0f;
+        clouds->drift[i] = (Vector3){
+            phase - (float)(planetClouds.wind.offsetX*layer->driftScale),
+            phase*1.37f,
+            phase*.73f - (float)(planetClouds.wind.offsetZ*layer->driftScale)
+        };
+    }
+}
+
+static void DrawPlanetClouds(const Camera3D *camera, const WorldLightingState *lighting,
+                             int steps, float storm)
+{
+    Texture2D depth = WorldRendererOpaqueDepth();
+    if (!depth.id || !lighting || lighting->clouds.count < 1) return;
+    Shader shader = cloudResources.sphere;
+    Matrix projection = rlGetMatrixProjection();
+    Vector2 depthProjection = { projection.m10, projection.m14 };
+    const float air[] = {lighting->seaRadius, camera->position.y - HOME_SEA_LEVEL,
+                         lighting->weatherExtinction};
+    SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
+                   &depthProjection, SHADER_UNIFORM_VEC2);
+    SetShaderValue(shader, GetShaderLocation(shader, "airShell"), air, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "cameraPosition"),
+                   &camera->position, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "sunDirection"),
+                   &lighting->sunDirection, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "raySteps"), &steps, SHADER_UNIFORM_INT);
+    SetShaderValue(shader, GetShaderLocation(shader, "storm"), &storm, SHADER_UNIFORM_FLOAT);
+    BindCloudField(shader, lighting);
+
+    // Use the interior faces only to interpolate eye rays. All intersections
+    // happen in the shader, clipped against the resolved opaque depth.
+    Material *material = &cloudModel.materials[0];
+    material->shader = shader;
+    SetMaterialTexture(material, MATERIAL_MAP_METALNESS, depth);
+    rlDrawRenderBatchActive();
+    rlDisableDepthMask();
+    rlDisableDepthTest();
+    rlDisableBackfaceCulling();
+    PerfRecordDrawCall(PERF_DRAW_CLOUD);
+    DrawModel(cloudModel, camera->position, 128, WHITE);
+    rlEnableBackfaceCulling();
+    rlEnableDepthTest();
+    rlEnableDepthMask();
+    SetMaterialTexture(material, MATERIAL_MAP_METALNESS, (Texture2D){0});
+    material->shader = cloudResources.shader;
+}
+
 void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
                 float visualDt,
                 const WeatherVisualState *weatherVisual,
@@ -602,6 +837,11 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
         return;
     }
 
+    if (weatherVisual->metricClouds) {
+        DrawPlanetClouds(camera, lighting, presentation ? presentation->cloudRaySteps : 12,
+                         weatherVisual->stormDarkening);
+        return;
+    }
     float driftSpeed = WeatherCloudVisualDriftSpeed(weatherVisual->windDrift);
     WeatherCloudMotionAdvance(&cloudMotion, simulationTime,
                               weatherVisual->windAngle, driftSpeed);

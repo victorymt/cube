@@ -1,5 +1,6 @@
 #include "presentation/world_depth.h"
 #include "presentation/aerial_perspective.h"
+#include "presentation/cloud_field.h"
 #include "presentation/world_renderer.h"
 
 #include "raymath.h"
@@ -189,6 +190,8 @@ static const char *worldFragmentShader =
     "uniform vec2 shadowTexelSize;\n"
     "out vec4 finalColor;\n"
     AIR_COLUMN_GLSL
+    CLOUD_FIELD_GLSL
+    CLOUD_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "float unpackDepth(vec3 encodedDepth) {\n"
@@ -322,6 +325,8 @@ static const char *waterFragmentShader =
     "uniform float waveStrength; uniform float underwaterAmount;\n"
     "out vec4 finalColor;\n"
     AIR_COLUMN_GLSL
+    CLOUD_FIELD_GLSL
+    CLOUD_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "vec2 hash22(vec2 p) {\n"
@@ -1004,6 +1009,7 @@ static void SetCommonUniforms(Shader shader)
 {
     WorldLightingState *state = &resources.state;
     BindAir(shader, state);
+    BindCloudField(shader, state);
     Vector3 sunColor = ColorVector(state->sunColor);
     Vector3 ambient = ColorVector(state->ambientColor);
     Vector3 fog = ColorVector(state->fogColor);

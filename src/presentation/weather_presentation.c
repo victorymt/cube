@@ -2,6 +2,7 @@
 
 #include "space/space_state.h"
 #include "world/weather.h"
+#include "world/world_state.h"
 #include "space/planet_atmosphere.h"
 #include "world/world_environment.h"
 
@@ -41,7 +42,8 @@ WeatherVisualState WeatherVisualStateAtWorld(
         .atmosphereDensity = atmosphereDensity,
         .daylight = daylight,
         .windAngle = weather.windAngle,
-        .atmosphereActive = true
+        .atmosphereActive = true,
+        .metricClouds = !planet && WorldTerrainMode() == TERRAIN_VARIED
     };
     WeatherVisualState state = WeatherVisualStateEvaluate(&input);
     SurfaceContractSample surface;

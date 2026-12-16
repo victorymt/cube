@@ -440,8 +440,39 @@ static void TestOpaqueCumulonimbusSuppressesOtherLayers(void)
     assert(state.cloudLayers[0].opacity >= 0.72f);
 }
 
+static void TestMetricDeckUsesCondensationLevel(void)
+{
+    WeatherVisualInput input = TemperateInput();
+    input.metricClouds = true;
+    input.weather.cloudBaseHeight = 18;
+    input.weather.cloudCover = 0.06f;
+    input.weather.precipitation = 0;
+    assert(WeatherVisualStateEvaluate(&input).cloudLayerCount == 0);
+    input.weather.cloudCover = 0.85f;
+    WeatherVisualState deck = WeatherVisualStateEvaluate(&input);
+    assert(deck.cloudBaseHeight >= 350 && deck.cloudThickness > 1000);
+    WeatherCloudGenus low = WEATHER_CLOUD_GENUS_CUMULUS;
+    WeatherCloudGenus high = WEATHER_CLOUD_GENUS_CIRRUS;
+    input.weather.cloudGenusCoverage[low] = 0.75f;
+    input.weather.cloudGenusBaseHeight[low] = 920;
+    input.weather.cloudGenusThickness[low] = 3780;
+    input.weather.cloudGenusCoverage[high] = 0.5f;
+    input.weather.cloudGenusBaseHeight[high] = 7600;
+    input.weather.cloudGenusThickness[high] = 1350;
+    input.weather.precipitation = 1;
+    deck = WeatherVisualStateEvaluate(&input);
+    assert(deck.metricClouds && deck.cloudLayerCount == 2);
+    assert(deck.cloudBaseHeight == 920 && deck.cloudThickness == 3780);
+    assert(deck.cloudLayers[1].baseHeight == 7600);
+    assert(deck.cloudLayers[1].thickness == 1350);
+    input.metricClouds = false;
+    deck = WeatherVisualStateEvaluate(&input);
+    assert(deck.cloudBaseHeight < 100 && deck.cloudThickness < 50);
+}
+
 int main(void)
 {
+    TestMetricDeckUsesCondensationLevel();
     TestDeterministicAndBounded();
     TestStormReducesVisibility();
     TestSnowAndAtmosphereFallbacks();

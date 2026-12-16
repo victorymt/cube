@@ -5,6 +5,16 @@
 
 #include <stdbool.h>
 
+// Up to three meteorological layers can each cross-fade into a new genus.
+#define WORLD_CLOUD_LAYER_LIMIT 6
+typedef struct WorldCloudField {
+    Vector3 east, up, north;
+    Vector4 geometry[WORLD_CLOUD_LAYER_LIMIT];
+    Vector4 shape[WORLD_CLOUD_LAYER_LIMIT];
+    Vector3 drift[WORLD_CLOUD_LAYER_LIMIT];
+    int count;
+} WorldCloudField;
+
 /* Physical lighting values cross from simulation into presentation by value. */
 typedef struct WorldLightingState {
     Vector3 sunDirection;
@@ -21,6 +31,7 @@ typedef struct WorldLightingState {
     // molecular attenuation are kept separate on orbital sight lines.
     float seaRadius;
     float weatherExtinction;
+    WorldCloudField clouds;
     float underwaterAmount;
     float underwaterDepth;
     float causticStrength;

@@ -813,6 +813,9 @@ static void TestCloudDatumIgnoresCameraAndTerrainHeight(void)
         (Vector3){ 0.5f, 90.0f, 0.5f }, simulationTime, 0.5f);
     assert(valley.cloudLayerCount > 0u);
     assert(valley.cloudAltitudeReference == HOME_SEA_LEVEL);
+    assert(valley.metricClouds && valley.cloudThickness == 1300);
+    WeatherFieldSample clear = WeatherCurrentSample();
+    assert(fabsf(valley.cloudBaseHeight - (clear.temperatureK-clear.dewPointK)*125) < 0.1f);
     testTerrainHeight = 200;
     WeatherVisualState mountain = WeatherVisualStateAtWorld(
         (Vector3){ 512.5f, 220.0f, -128.5f }, simulationTime, 0.5f);
@@ -827,6 +830,8 @@ static void TestCloudDatumIgnoresCameraAndTerrainHeight(void)
     WeatherVisualState planet = WeatherVisualStateAtWorld(
         (Vector3){ 0.5f, 90.0f, 0.5f }, simulationTime, 0.5f);
     assert(planet.cloudAltitudeReference == testPlanetSeaLevel);
+    assert(!planet.metricClouds && planet.cloudBaseHeight < 110);
+    assert(!flat.metricClouds && flat.cloudThickness < 50);
     testPlanetSeaLevel = -1;
     WeatherVisualState dry = WeatherVisualStateAtWorld(
         (Vector3){ 0.5f, 90.0f, 0.5f }, simulationTime, 0.5f);

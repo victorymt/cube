@@ -16,6 +16,7 @@ typedef struct WeatherVisualInput {
     float daylight;
     float windAngle;
     bool atmosphereActive;
+    bool metricClouds;
 } WeatherVisualInput;
 
 typedef struct WeatherCloudVisualLayer {
@@ -34,6 +35,7 @@ typedef struct WeatherCloudVisualLayer {
 
 typedef struct WeatherVisualState {
     bool active;
+    bool metricClouds;
     float atmosphereDensity;
     float daylight;
     float cloudCover;
