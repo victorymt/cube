@@ -135,6 +135,13 @@ void MonumentRuins(Mason *m, float x, float y, float z, uint32_t key)
     }
 }
 
+float MonumentReach(const MonumentSite *site)
+{
+    if (site->kind==MONUMENT_ARC) return 5700;
+    if (site->kind==MONUMENT_SPIRE) return MONUMENT_ORBIT+1000;
+    return 19000;
+}
+
 bool MonumentBuild(const MonumentSite *site, MonumentShape *out)
 {
     if (!site || !out) return false;
@@ -146,6 +153,11 @@ bool MonumentBuild(const MonumentSite *site, MonumentShape *out)
     case MONUMENT_RING: MonumentRing(&m); break;
     case MONUMENT_VIADUCT:
     case MONUMENT_FOUNDRY: MonumentCrossing(&m); break;
+    case MONUMENT_MACHINE: MonumentMachine(&m); break;
+    case MONUMENT_WRECK: MonumentWreck(&m); break;
+    case MONUMENT_CITADEL: MonumentCitadel(&m); break;
+    case MONUMENT_SPIRE: MonumentSpire(&m); break;
+    case MONUMENT_ARC: MonumentArc(&m); break;
     default: return false;
     }
     return out->count>0 && !out->overflow;

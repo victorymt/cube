@@ -75,7 +75,7 @@ static bool Clip(Sweep *s, SurfaceVector n)
 static void Visit(const MonumentSite *site, Query *q)
 {
     SurfaceVector d = SurfaceVectorSubtract(q->start,site->frame.origin);
-    double radius = (site->kind==MONUMENT_SPIRE ? 51000 : 19000)+q->length+q->pad;
+    double radius = MonumentReach(site)+q->length+q->pad;
     if (SurfaceVectorDot(d,d)>radius*radius) return;
     const MonumentShape *shape = LocalShape(site);
     if (!shape) return;
@@ -117,13 +117,36 @@ static void Visit(const MonumentSite *site, Query *q)
     }
 }
 
+static void VisitOrbit(const MonumentSite *spire, Query *q)
+{
+    double reach = q->pad+q->length*q->best;
+    double radius = (double)SURFACE_RADIUS_BLOCKS + MONUMENT_ORBIT;
+    if (fabs(SurfaceVectorLength(q->start)-radius)>reach+1900 ||
+        fabs(SurfaceVectorDot(q->start,spire->frame.forward))>reach+1900) return;
+    double theta = atan2(SurfaceVectorDot(q->start,spire->frame.right),
+                         SurfaceVectorDot(q->start,spire->frame.up));
+    double step = SURFACE_CIRCUMFERENCE_RADIANS/MONUMENT_SECTORS;
+    // Use the closest angle and both neighbours for short steps. A long
+    // ray can reach the opposite hemisphere, so consider every sector.
+    int first = (int)lround(theta/step)-1+MONUMENT_SECTORS;
+    int count = reach<7000 ? 3 : MONUMENT_SECTORS;
+    for (int i=0; i<count && q->best>0; ++i) {
+        MonumentSite arc;
+        if (MonumentOrbitSector(spire,(first+i)%MONUMENT_SECTORS,&arc)) Visit(&arc,q);
+    }
+}
+
 static bool Run(const MonumentAtlas *atlas, Query *q)
 {
     if (!atlas || !SurfaceVectorIsFinite(q->start) || !SurfaceVectorIsFinite(q->delta) ||
         !isfinite(q->pad)) return false;
     q->length = SurfaceVectorLength(q->delta);
     q->best = 1;
-    for (int i=0; i<atlas->count && q->best>0; ++i) Visit(&atlas->sites[i],q);
+    for (int i=0; i<atlas->count && q->best>0; ++i) {
+        const MonumentSite *site = &atlas->sites[i];
+        Visit(site,q);
+        if (site->kind==MONUMENT_SPIRE) VisitOrbit(site,q);
+    }
     return q->hit;
 }
 

@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "5ff99f3893be54b995343330e4012fd9c80214b1",
+        "commit": "c18fb442774dce958a79327c2fe6befd931a3ed8",
         "date": "2026-12-16"
       }
     },
@@ -855,7 +855,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "5ff99f3893be54b995343330e4012fd9c80214b1",
+        "commit": "c18fb442774dce958a79327c2fe6befd931a3ed8",
         "date": "2026-12-16"
       }
     },
@@ -1425,7 +1425,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "5ff99f3893be54b995343330e4012fd9c80214b1",
+        "commit": "c18fb442774dce958a79327c2fe6befd931a3ed8",
         "date": "2026-12-16"
       }
     },

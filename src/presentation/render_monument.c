@@ -25,7 +25,7 @@ typedef struct ModelSite {
 
 static struct {
     uint64_t generation;
-    ModelSite site[MONUMENT_CAPACITY];
+    ModelSite site[MONUMENT_CAPACITY + MONUMENT_SECTORS];
     MonumentShape scratch;
 } cache;
 
@@ -104,7 +104,7 @@ static void Drop(Layer *layer)
 
 void RenderMonumentsShutdown(void)
 {
-    for (int i=0; i<MONUMENT_CAPACITY; ++i) {
+    for (int i=0; i<MONUMENT_CAPACITY + MONUMENT_SECTORS; ++i) {
         for (int k=0; k<RELIC_LEVELS; ++k) Drop(&cache.site[i].layers[k]);
         cache.site[i].valid=false;
     }
@@ -148,6 +148,48 @@ static void Draw(Layer *layer, int level, Matrix transform, Color tint, bool sha
     }
 }
 
+static void RenderSite(const Camera3D *camera, bool shadow, Color tint,
+                       ChunkRenderCoverageStats *stats, const SurfaceFrame *ref,
+                       const MonumentSite *site, ModelSite *slot)
+{
+    Vector3 pos=camera->position;
+    Matrix transform=SiteTransform(&site->frame,ref,pos);
+    Vector3 anchor={transform.m12,transform.m13,transform.m14};
+    bool built=false;
+    if (!slot->valid) {
+        if (shadow ? !WorldRendererShadowSphereVisible(anchor,MonumentReach(site)) :
+            !SurfaceHorizonVisible(camera,anchor,MonumentReach(site))) return;
+        built=MonumentBuild(site,&cache.scratch);
+        if (!built) { ++stats->monumentMissing; return; }
+        MonumentGroup g=cache.scratch.bounds;
+        slot->centre=Vector3Scale(Vector3Add(g.low,g.high),.5f);
+        slot->radius=Vector3Distance(g.low,g.high)*.5f+1;
+        slot->valid=true;
+    }
+    Vector3 centre=Vector3Transform(slot->centre,transform);
+    float distance=Vector3Distance(pos,centre)-slot->radius;
+    // Layers add detail without swapping the silhouette or sealing holes.
+    // Only keep fine meshes resident while within reach of the site.
+    const float limit[RELIC_LEVELS]={INFINITY,23000,3100};
+    if (!shadow)
+        for (int k=1; k<RELIC_LEVELS; ++k)
+            if (slot->layers[k].prepared && distance>limit[k]*1.25f) Drop(&slot->layers[k]);
+    if (shadow ? !WorldRendererShadowSphereVisible(centre,slot->radius) :
+        !SurfaceHorizonVisible(camera,centre,slot->radius)) return;
+    for (int k=0; k<RELIC_LEVELS; ++k) {
+        Layer *layer=&slot->layers[k];
+        if (distance>limit[k]) continue;
+        if (!layer->prepared) {
+            if (!built) built=MonumentBuild(site,&cache.scratch);
+            if (!built || !Upload(layer,&cache.scratch,k)) {
+                ++stats->monumentMissing;
+                break;
+            }
+        }
+        Draw(layer,k,transform,tint,shadow,stats);
+    }
+}
+
 void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
                       ChunkRenderCoverageStats *stats)
 {
@@ -162,42 +204,12 @@ void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
                                                     WorldSurfaceMapOriginZ()+(double)pos.z,0);
     for (int i=0; i<atlas->count; ++i) {
         const MonumentSite *site=&atlas->sites[i];
-        if (site->kind>MONUMENT_FOUNDRY) continue;
-        ModelSite *slot=&cache.site[i];
-        Matrix transform=SiteTransform(&site->frame,&ref,pos);
-        Vector3 anchor={transform.m12,transform.m13,transform.m14};
-        bool built=false;
-        if (!slot->valid) {
-            if (shadow ? !WorldRendererShadowSphereVisible(anchor,19000) :
-                !SurfaceHorizonVisible(camera,anchor,19000)) continue;
-            built=MonumentBuild(site,&cache.scratch);
-            if (!built) { ++stats->monumentMissing; continue; }
-            MonumentGroup g=cache.scratch.bounds;
-            slot->centre=Vector3Scale(Vector3Add(g.low,g.high),.5f);
-            slot->radius=Vector3Distance(g.low,g.high)*.5f+1;
-            slot->valid=true;
-        }
-        Vector3 centre=Vector3Transform(slot->centre,transform);
-        float distance=Vector3Distance(pos,centre)-slot->radius;
-        // Layers add detail without swapping the silhouette or sealing holes.
-        // Only keep fine meshes resident while within reach of the site.
-        const float limit[RELIC_LEVELS]={INFINITY,23000,3100};
-        if (!shadow)
-            for (int k=1; k<RELIC_LEVELS; ++k)
-                if (slot->layers[k].prepared && distance>limit[k]*1.25f) Drop(&slot->layers[k]);
-        if (shadow ? !WorldRendererShadowSphereVisible(centre,slot->radius) :
-            !SurfaceHorizonVisible(camera,centre,slot->radius)) continue;
-        for (int k=0; k<RELIC_LEVELS; ++k) {
-            Layer *layer=&slot->layers[k];
-            if (distance>limit[k]) continue;
-            if (!layer->prepared) {
-                if (!built) built=MonumentBuild(site,&cache.scratch);
-                if (!built || !Upload(layer,&cache.scratch,k)) {
-                    ++stats->monumentMissing;
-                    break;
-                }
-            }
-            Draw(layer,k,transform,tint,shadow,stats);
+        RenderSite(camera,shadow,tint,stats,&ref,site,&cache.site[i]);
+        if (site->kind!=MONUMENT_SPIRE) continue;
+        for (int j=0; j<MONUMENT_SECTORS; ++j) {
+            MonumentSite arc;
+            if (MonumentOrbitSector(site,j,&arc))
+                RenderSite(camera,shadow,tint,stats,&ref,&arc,&cache.site[MONUMENT_CAPACITY+j]);
         }
     }
 }

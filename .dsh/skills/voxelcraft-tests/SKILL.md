@@ -30,6 +30,8 @@ metadata:
 
 同一测试用穿过环心与撞击外壳的射线检查中空结构。用 `make test-one TEST=test_player_collision` 检查在甲板上横过标线、遇柱停止和下坡返回。
 
+轨道环按天柱定位。构件测试会比较每一对相邻扇段的端点，并在接缝左右两米内向下发射射线检查支撑。港口另查离地 1 至 25 米的横向通行。
+
 `make test-one TEST=test_coastal_rock` 检查海岸支撑、积水、遮挡、选址互斥与细节切换。用 `python3 tests/test_coastal_rock_e2e.py` 核对地形编辑、投影、重载和水线。
 
 `make test-one TEST=test_home_tree_wood` 检查母星六种天然树在面中心、边和角的树干宽度、跨面枝条、命中及切口。运行 `python3 tests/test_home_tree_wood_e2e.py` 核对松湾砍伐、库存、残桩、远景覆盖和读档后的切口。

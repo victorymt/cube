@@ -14,7 +14,6 @@
 // the geometry emitted for all three levels of the renderer.
 static void CheckShape(const MonumentAtlas *atlas, const MonumentSite *s)
 {
-    if (s->kind>MONUMENT_FOUNDRY) return;
     MonumentShape *shape = malloc(sizeof(*shape));
     assert(shape && MonumentBuild(s,shape));
     int detail[RELIC_LEVELS] = {0};
@@ -27,6 +26,8 @@ static void CheckShape(const MonumentAtlas *atlas, const MonumentSite *s)
             assert(p->finish<RELIC_FINISH_COUNT && p->detail<RELIC_LEVELS);
             detail[p->detail]++;
             SurfaceVector centre = SurfacePointFromLocal(&s->frame,p->centre);
+            assert(SurfaceVectorLength(SurfaceVectorSubtract(centre,s->frame.origin)) <
+                   MonumentReach(s));
             assert(MonumentContains(atlas,centre));
         }
     }
@@ -59,12 +60,50 @@ static void CheckShape(const MonumentAtlas *atlas, const MonumentSite *s)
         assert(fraction*1800>17.95 && fraction*1800<18.05);
         assert(!MonumentSweep(atlas,&feet,(Vector3){.3f,.875f,.3f},
                               (Vector3){0,-17,0},&fraction));
-    } else {
+    } else if (s->kind==MONUMENT_VIADUCT || s->kind==MONUMENT_FOUNDRY) {
         for (int i=-30; i<=30; ++i) {
             float x = s->span*i/64;
             SurfaceVector a = SurfacePointFromLocal(&s->frame,(Vector3){x,4,0});
             assert(MonumentRay(atlas,a,SurfaceVectorScale(s->frame.up,-1),6,&distance));
             assert(fabs(distance-4)<.001);
+        }
+    } else if (s->kind==MONUMENT_SPIRE) {
+        MonumentSite arc, next;
+        for (int i=0; i<MONUMENT_SECTORS; ++i) {
+            assert(MonumentOrbitSector(s,i,&arc));
+            assert(MonumentOrbitSector(s,(i+1)%MONUMENT_SECTORS,&next));
+            SurfaceVector join = SurfacePointFromLocal(&arc.frame,(Vector3){arc.span*.5f,0,0});
+            SurfaceVector other = SurfacePointFromLocal(&next.frame,(Vector3){-next.span*.5f,0,0});
+            assert(SurfaceVectorLength(SurfaceVectorSubtract(join,other))<.001);
+            for (int j=-2; j<=2; ++j) {
+                SurfaceVector p = SurfacePointFromLocal(&arc.frame,(Vector3){arc.span*.5f+j,2,0});
+                assert(MonumentRay(atlas,p,SurfaceVectorScale(arc.frame.up,-1),8,&distance));
+                assert(distance>1.85 && distance<2.15);
+            }
+            assert(!MonumentContains(atlas,SurfacePointFromLocal(&arc.frame,(Vector3){0,2,0})));
+            assert(MonumentContains(atlas,SurfacePointFromLocal(&arc.frame,(Vector3){0,-2,0})));
+        }
+        assert(!MonumentOrbitSector(s,MONUMENT_SECTORS,&arc));
+        assert(MonumentOrbitSector(s,0,&arc));
+        SurfaceVector a = SurfacePointFromLocal(&arc.frame,(Vector3){0,5,-1250});
+        assert(MonumentRay(atlas,a,SurfaceVectorScale(s->frame.up,-1),13,&distance));
+        assert(fabs(distance-5)<.001);
+        for (int h=1; h<=25; h+=4) {
+            a = SurfacePointFromLocal(&arc.frame,(Vector3){0,h,-1250});
+            assert(!MonumentRay(atlas,a,s->frame.forward,3200,&distance));
+        }
+    } else {
+        float z = s->kind==MONUMENT_WRECK ? -856 : s->kind==MONUMENT_MACHINE ? -983 : -779;
+        SurfaceVector a = SurfacePointFromLocal(&s->frame,(Vector3){0,6,z-290});
+        assert(!MonumentRay(atlas,a,s->frame.forward,580,&distance));
+        assert(MonumentRay(atlas,a,SurfaceVectorScale(s->frame.up,-1),8,&distance));
+        assert(fabs(distance-6)<.001);
+        a = SurfacePointFromLocal(&s->frame,(Vector3){0,5,z});
+        assert(MonumentRay(atlas,a,s->frame.up,41,&distance));
+        assert(distance>26 && distance<35);
+        if (s->kind==MONUMENT_CITADEL) {
+            a = SurfacePointFromLocal(&s->frame,(Vector3){-s->span*.42f,5,0});
+            assert(!MonumentRay(atlas,a,s->frame.right,s->span*.84f,&distance));
         }
     }
 }

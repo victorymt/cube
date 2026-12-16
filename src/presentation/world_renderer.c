@@ -126,7 +126,11 @@ static const char *worldVertexShader =
     "    fragColor = vertexColor;\n"
     "    fragLightPosition = lightMatrix*world;\n"
     "    gl_Position = mvp*vec4(pos, 1.0);\n"
+    // The clipper must see a linear homogeneous plane when a triangle
+    // extends behind the camera. Relic faces encode depth per fragment.
+    "#ifndef MONUMENT\n"
     WORLD_DEPTH_VERTEX_GLSL
+    "#endif\n"
     "}\n";
 
 // One fixed screen-space threshold for both representations. The two
@@ -153,6 +157,7 @@ static const char *worldFragmentShader =
     "in vec4 fragLightPosition;\n"
     "#ifdef MONUMENT\n"
     "in vec3 objectPoint;\n"
+    "uniform int planetDepth;\n"
     "#endif\n"
     "uniform sampler2D texture0;\n"
     "uniform sampler2D texture1;\n"
@@ -218,7 +223,7 @@ static const char *worldFragmentShader =
     // Large faces can cross the 512 m join within one triangle. Interpolating
     // logarithmic depth at the corners falsely brings the far end forward.
     "    float z = 1.0/gl_FragCoord.w;\n"
-    "    gl_FragDepth = z<512.0 ? .75-.09375/z :\n"
+    "    gl_FragDepth = planetDepth == 0 || z<512.0 ? gl_FragCoord.z :\n"
     "        mix(.74981689453125,1.0,log2(z/512.0)/12.0);\n"
     "    vec3 cell = floor(objectPoint*.03125);\n"
     "    float weathering = fract(dot(cell,vec3(.10317,.5721,.7193)));\n"
@@ -795,16 +800,21 @@ bool WorldRendererInit(GraphicsQuality quality)
     resources.qualityProfile = GraphicsQualityProfileFor(quality);
     resources.surfaceShader = LoadShaderFromMemory(worldVertexShader,
                                                     worldFragmentShader);
+    const char *vertexBody = strchr(worldVertexShader,'\n');
     const char *body = strchr(worldFragmentShader,'\n');
     const char prefix[] = "#version 330\n#define MONUMENT 1\n";
-    if (body) {
+    if (body && vertexBody) {
         char *fragment = MemAlloc(sizeof(prefix)+strlen(body));
-        if (fragment) {
+        char *vertex = MemAlloc(sizeof(prefix)+strlen(vertexBody));
+        if (fragment && vertex) {
             memcpy(fragment,prefix,sizeof(prefix)-1);
             strcpy(fragment+sizeof(prefix)-1,body);
-            resources.monumentShader = LoadShaderFromMemory(worldVertexShader,fragment);
-            MemFree(fragment);
+            memcpy(vertex,prefix,sizeof(prefix)-1);
+            strcpy(vertex+sizeof(prefix)-1,vertexBody);
+            resources.monumentShader = LoadShaderFromMemory(vertex,fragment);
         }
+        MemFree(vertex);
+        MemFree(fragment);
     }
     resources.waterShader = LoadShaderFromMemory(worldVertexShader,
                                                   waterFragmentShader);
@@ -1207,9 +1217,12 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
 
 void WorldRendererDrawMonument(const Model *model, Matrix transform, Color tint)
 {
-    if (resources.surfaceReady && resources.monumentShader.id)
+    if (resources.surfaceReady && resources.monumentShader.id) {
+        int planet = rlGetMatrixProjection().m10 == -.5f;
+        SetShaderValue(resources.monumentShader,GetShaderLocation(resources.monumentShader,
+                       "planetDepth"),&planet,SHADER_UNIFORM_INT);
         DrawShadedMeshes(model,transform,resources.monumentShader,false,false);
-    else DrawModelTransformed(model,transform,tint,false,false);
+    } else DrawModelTransformed(model,transform,tint,false,false);
 }
 
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,

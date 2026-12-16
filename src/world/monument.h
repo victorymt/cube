@@ -15,7 +15,8 @@ typedef enum MonumentKind {
     MONUMENT_WRECK,
     MONUMENT_CITADEL,
     MONUMENT_SPIRE,
-    MONUMENT_KIND_COUNT
+    MONUMENT_KIND_COUNT,
+    MONUMENT_ARC // derived from the tower, never a separate survey entry
 } MonumentKind;
 
 typedef struct MonumentSite {

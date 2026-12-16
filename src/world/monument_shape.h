@@ -6,7 +6,7 @@
 // A shape is temporary. Build it for an upload or for a nearby collision
 // query, then reuse the same storage for another site. No surface columns
 // are allocated for the air between girders.
-enum { MONUMENT_PART_LIMIT = 6144, MONUMENT_GROUP_LIMIT = 256 };
+enum { MONUMENT_PART_LIMIT = 6144, MONUMENT_GROUP_LIMIT = 256, MONUMENT_SECTORS = 128 };
 
 typedef enum MonumentFinish {
     RELIC_BASALT, RELIC_IRON, RELIC_ARMOUR, RELIC_PORCELAIN,
@@ -38,6 +38,8 @@ typedef struct MonumentShape {
 } MonumentShape;
 
 bool MonumentBuild(const MonumentSite *site, MonumentShape *shape);
+bool MonumentOrbitSector(const MonumentSite *spire, int sector, MonumentSite *out);
+float MonumentReach(const MonumentSite *site);
 bool MonumentSweep(const MonumentAtlas *atlas, const SurfacePose *feet,
                    Vector3 half, Vector3 delta, double *fraction);
 bool MonumentRay(const MonumentAtlas *atlas, SurfaceVector origin, SurfaceVector direction,

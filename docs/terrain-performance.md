@@ -146,6 +146,10 @@ not enter the per-section mesh benchmark. Use the live renderer's
 submitted boxes and meshes. Shadow draws have a separate counter. A single
 mesh can include parts hidden behind the terrain.
 
+The orbital deck is divided into 128 sectors. Each uses the same culling and
+detail thresholds as a surface structure. Only the coarse layers remain
+resident at long range. The terrain mesh benchmark excludes these draws.
+
 M3 adds V30 save/cell reload tests to `mk/tests.mk` but does not alter the chunk
 mesh benchmark closure. Re-run `make -s benchmark-chunks` only when changing mesh
 generation or its source closure, not for save-format codec tests.

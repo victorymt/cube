@@ -19,5 +19,10 @@ void MonumentHall(Mason *m, float x, float y, float z);
 void MonumentRuins(Mason *m, float x, float y, float z, uint32_t key);
 void MonumentRing(Mason *m);
 void MonumentCrossing(Mason *m);
+void MonumentMachine(Mason *m);
+void MonumentWreck(Mason *m);
+void MonumentCitadel(Mason *m);
+void MonumentSpire(Mason *m);
+void MonumentArc(Mason *m);
 
 #endif
