@@ -115,11 +115,34 @@ Color BlockExpansionAtlasPixel(BlockTexture texture, int x, int y,
         return ExpansionLayered((Color){ 126, 108, 80, 255 },
                                 (Color){ 90, 83, 68, 255 }, y, hash, 4);
     case TEX_LEAF_LITTER: {
-        int stem = (x + y * 3 + (int)(hash % 7u)) % 11;
-        if (stem > 3) return (Color){ 0, 0, 0, 0 };
-        Color base = stem == 0 ? (Color){ 162, 103, 44, 255 }
-                               : (Color){ 91, 63, 35, 255 };
-        return AtlasColorWithNoise(base, 16, hash);
+        // Keep the edges sparse so isolated litter blocks blend into the grass.
+        static const char leaves[16][17] = {
+            "                ",
+            "    g      a    ",
+            "   gg     aao   ",
+            "  gg     aoo    ",
+            "         oo     ",
+            "   o      s   g ",
+            "   oaa       gg ",
+            "    oaa         ",
+            "     ss    ggg  ",
+            "         sgg    ",
+            "  aao           ",
+            "  ao       oo   ",
+            "  s       oaa   ",
+            "      gg    a   ",
+            "     gg         ",
+            "                "
+        };
+        Color base;
+        switch (leaves[y][x]) {
+        case 'a': base = (Color){ 193, 139, 59, 255 }; break;
+        case 'o': base = (Color){ 147, 91, 42, 255 }; break;
+        case 'g': base = (Color){ 125, 129, 55, 255 }; break;
+        case 's': base = (Color){ 96, 71, 40, 255 }; break;
+        default: return (Color){ 0, 0, 0, 0 };
+        }
+        return AtlasColorWithNoise(base, 7, hash);
     }
     case TEX_HUMUS:
         if (hash % 9u == 0u) return (Color){ 91, 65, 39, 255 };

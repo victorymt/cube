@@ -103,20 +103,22 @@ static Color NaturalAtlasPixel(BlockTexture texture, int x, int y,
     switch (texture) {
     case TEX_GRASS_TOP:
     case TEX_GRASS_SIDE: {
-        // Stagger short tufts. Carry their colour over the lip of the sod.
+        // Offset short tufts and pick out a sunlit tip on each one.
         int row = y / 2;
         int clump = ((x + (row & 1) * 2) & 15) / 4;
         unsigned int tuft = AtlasHash3D(TEX_GRASS_TOP, clump, row);
-        if (texture == TEX_GRASS_SIDE &&
-            y >= 4 + (int)(AtlasHash3D(0, x / 2, 0) % 3u)) {
-            return AtlasColorWithNoise((Color){ 116, 76, 46, 255 }, 12, hash);
+        if (texture == TEX_GRASS_SIDE) {
+            int lip = 3 + (int)(AtlasHash3D(0, x / 2, 0) % 3u) + (int)(hash % 2u);
+            if (y == lip) return AtlasColorWithNoise((Color){ 91, 86, 48, 255 }, 8, hash);
+            if (y > lip) return AtlasColorWithNoise((Color){ 116, 76, 46, 255 }, 12, hash);
         }
         static const Color grass[] = {
-            { 69, 119, 53, 255 }, { 83, 132, 54, 255 },
-            { 92, 141, 59, 255 }, { 102, 148, 61, 255 }
+            { 55, 108, 65, 255 }, { 65, 121, 62, 255 },
+            { 82, 135, 65, 255 }, { 101, 144, 65, 255 }
         };
         Color base = grass[tuft % 4u];
-        if ((hash % 17u) == 0) base = (Color){ 128, 162, 68, 255 };
+        if ((y & 1) == 0 && (x & 3) == (int)((tuft >> 4) & 3u))
+            base = (Color){ 126, 158, 76, 255 };
         return AtlasColorWithNoise(base, 5, hash);
     }
     case TEX_DIRT: {
@@ -148,10 +150,14 @@ static Color NaturalAtlasPixel(BlockTexture texture, int x, int y,
             10, hash);
     }
     case TEX_SAND: {
-        Color color = AtlasColorWithNoise((Color){ 214, 197, 132, 255 }, 16,
-                                          hash);
-        if ((hash % 19u) == 0u) color = (Color){ 183, 165, 101, 255 };
-        return color;
+        // Broken crests repeat across the tile without a straight seam.
+        static const int drift[] = { 0, 1, 1, 2, 1, 0, -1, -1 };
+        int band = (y + drift[x / 2] + ATLAS_TILE_SIZE) % 8;
+        Color base = { 212, 191, 139, 255 };
+        if (band == 0 && hash % 4u) base = (Color){ 225, 207, 160, 255 };
+        if (band == 1 && hash % 3u) base = (Color){ 195, 170, 117, 255 };
+        if (hash % 29u == 0) base = (Color){ 172, 148, 103, 255 };
+        return AtlasColorWithNoise(base, 8, hash);
     }
     case TEX_LEAVES:
         return GenericLeavesPixel(x, y, hash);

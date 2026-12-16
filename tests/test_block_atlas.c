@@ -9,10 +9,10 @@
 #include "core/config.h"
 
 static const uint64_t EXPECTED_TILE_HASHES[] = {
-    UINT64_C(0x95ed5ccef3d08ddd), UINT64_C(0x979641ea3bcbe356),
+    UINT64_C(0xf7b2ee53e7060734), UINT64_C(0xb779de692a51cee1),
     UINT64_C(0x0f6179a413939355), UINT64_C(0x12ee0b6c08104e80),
     UINT64_C(0x45aa05a5e8339248), UINT64_C(0xebdac5c7e392d198),
-    UINT64_C(0xd347a00e1d636ee9), UINT64_C(0x5144e7cf57d41a4b),
+    UINT64_C(0xffe3039a6a430289), UINT64_C(0x5144e7cf57d41a4b),
     UINT64_C(0xd8532d4ae43487c2), UINT64_C(0x1216302429b9245e),
     UINT64_C(0x869517218157f419), UINT64_C(0x090d7e34963ad228),
     UINT64_C(0x50ada295f1b5dec0), UINT64_C(0xc61eb468db7e6dab),
@@ -196,7 +196,7 @@ static const uint64_t EXPECTED_TILE_HASHES[] = {
     UINT64_C(0xadddb4dc690ae8b6), UINT64_C(0x026e2bc0a0bedc67),
     UINT64_C(0x41f6147376d10bec), UINT64_C(0xeec7c04f1a850699),
     UINT64_C(0x7fd079f4b0fae6d8), UINT64_C(0xcac0c116d011df20),
-    UINT64_C(0xcc5921ca1bff8f48), UINT64_C(0x831f86a0d1332ccc),
+    UINT64_C(0xcc5921ca1bff8f48), UINT64_C(0xdf6431da1281139d),
     UINT64_C(0xd717f738fd2f53b1), UINT64_C(0x2970104139ad9594),
     UINT64_C(0x9576c81179c6ebd3), UINT64_C(0x1b878d0bd6a58940),
     UINT64_C(0x75cc6460c15bef1f), UINT64_C(0x9b2d08199cef434a),
@@ -319,7 +319,7 @@ static void AssertPixelContract(Image image)
         }
     }
     uint64_t atlas = HashRegion(image, 0, 0, image.width, image.height);
-    if (atlas != UINT64_C(0x3134f791b80f7b7c)) {
+    if (atlas != UINT64_C(0xba25850810df6cbb)) {
         fprintf(stderr, "atlas digest: got 0x%016llx\n",
                 (unsigned long long)atlas);
         matched = false;
