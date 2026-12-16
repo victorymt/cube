@@ -12,6 +12,7 @@
 #include "world/terrain_cube_flora.h"
 #include "world/world_cube.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <limits.h>
 
@@ -389,6 +390,16 @@ static bool CubeSampleAt(const SurfaceContract *contract,
         snapshot->context.kind == WORLD_SURFACE_PLANET;
     if (!SurfaceContractSampleFromTerrain(&column.terrain, planet,
         planet ? column.planet.biome : PLANET_BIOME_PLAINS, outSample)) return false;
+    if (snapshot && snapshot->context.kind == WORLD_SURFACE_HOME) {
+        // Tree roots stop at 2050 m. The global floor also covers the
+        // spread of their crowns onto lower terrain. Houses and courts
+        // test their whole footprint (28 m roof + 10 m relief at most).
+        // Keep the unresolved margin well outside the generated envelope.
+        const SurfaceTerrainSample *t = &column.terrain;
+        float top = fmaxf(t->elevation, t->seaLevel);
+        if (t->landform.hasWater) top = fmaxf(top, t->landform.waterLevel);
+        outSample->openSkyRadial = (int)fmaxf(2304, ceilf(top) + 64);
+    }
     outSample->woodedStand = snapshot && snapshot->context.kind == WORLD_SURFACE_HOME &&
         TerrainCubeContextMode(cube->context) == TERRAIN_VARIED && !outSample->waterDepth &&
         TerrainCubeWoodedStand(&column, snapshot->context.seed);

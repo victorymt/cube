@@ -189,13 +189,13 @@ WorldSurfaceContext WorldCurrentSurfaceContext(void)
 bool WorldCubeBlockAt(WorldBlockAddress address, BlockType *outType)
 {
     if (!outType) return false;
-    if (!cubeTerrainKnown ||
-        address.at.surface.radial >= SURFACE_MAX_Y_EXCLUSIVE) return false;
+    if (address.at.surface.radial >= SURFACE_MAX_Y_EXCLUSIVE) return false;
     if (cubeOverrideEnabled &&
         SurfaceAddressEqual(address.at.surface, cubeOverrideAddress)) {
         *outType = cubeOverrideBlock;
         return true;
     }
+    if (!cubeTerrainKnown) return false;
     *outType = address.at.surface.radial <= cubeGroundRadial
         ? BLOCK_STONE : BLOCK_AIR;
     return true;
@@ -263,7 +263,18 @@ static void TestPlayerContractRelease(SurfaceContract *contract)
     (void)contract;
 }
 
+static int flightSky, skyQueries;
+static bool TestSkySample(const SurfaceContract *contract, SurfaceAddress address,
+                          SurfaceContractSample *sample)
+{
+    assert(contract && address.bodyId == 0);
+    ++skyQueries;
+    *sample = (SurfaceContractSample){.openSkyRadial = flightSky};
+    return flightSky != 0;
+}
+
 static const SurfaceContractOps playerContractOps = {
+    .sample_at = TestSkySample,
     .cell_read = TestPlayerContractCellRead,
     .neighbor = TestPlayerContractNeighbor,
     .supports_physical_pose = true,
@@ -1275,6 +1286,24 @@ static void TestPlanetaryFlight(void)
     pilot=(ActorBody){.position={0,SURFACE_MAX_Y_EXCLUSIVE+70,0}};
     assert(WorldFlightMove(&pilot,&hull,(Vector3){0,-120,0})==FLIGHT_PENDING);
     assert(fabs(pilot.position.y-SURFACE_MAX_Y_EXCLUSIVE)<.01);
+    ActorBody aerial = {.position={0,6400,0}};
+    flightSky = 6000;
+    skyQueries = 0;
+    assert(WorldFlightMove(&aerial,&hull,(Vector3){120,-50,0}) == FLIGHT_CLEAR);
+    assert(skyQueries > 0 && fabsf(aerial.position.y-6350)<.01f);
+    // A known edit in an otherwise unpublished column must still stop the wing.
+    assert(WorldActorPoseFromLocal(aerial.position,&pose));
+    assert(SurfacePoseDisplace(&pose,24,1.9,.8,&pose));
+    assert(SurfaceCellFromPoint(0,pose.position,&cubeOverrideAddress));
+    cubeOverrideBlock = BLOCK_BRICK;
+    cubeOverrideEnabled = true;
+    assert(WorldFlightMove(&aerial,&hull,(Vector3){80,0,0}) == FLIGHT_SOLID);
+    cubeOverrideEnabled = false;
+    assert(WorldFlightMove(&aerial,&hull,(Vector3){0,-440,0}) == FLIGHT_PENDING);
+    assert(fabsf(aerial.position.y-6000)<.01f);
+    flightSky = 0;
+    assert(WorldFlightMove(&aerial,&hull,(Vector3){10,0,0}) == FLIGHT_PENDING);
+
     cubeTerrainKnown=true;
     cubeGroundRadial=SURFACE_MAX_Y_EXCLUSIVE-1;
     assert(WorldFlightMove(&pilot,&hull,(Vector3){0,-120,0})==FLIGHT_SOLID);

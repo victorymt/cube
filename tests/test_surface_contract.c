@@ -800,6 +800,11 @@ static void TestCubeContract(void)
     buried.radial = -1001;
     WorldCell value;
     assert(!SurfaceContractCellRead(contract, air, &value));
+    SurfaceContractSample sky;
+    assert(SurfaceContractSampleAt(contract,air,&sky));
+    assert(sky.openSkyRadial >= 2304 && sky.openSkyRadial < air.radial);
+    assert(sky.openSkyRadial >= sky.elevation+64 && sky.openSkyRadial > sky.waterSurface);
+    assert(!SurfaceContractCellIsKnown(contract,air));
     Chunk *published = FindCubeChunk(primaryKey);
     assert(published && !published->cubeShellCount);
     published->cubeShellYs = malloc(2 * sizeof(*published->cubeShellYs));

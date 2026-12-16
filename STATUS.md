@@ -12,7 +12,7 @@ The [atmosphere replay](docs/visual/planet-air.dsl) covers dawn to midnight over
 
 The [forest departure](docs/visual/planet-deploy.dsl) starts on foot with a ship in the inventory. The [hangar replay](docs/visual/planet-docking.dsl) covers disembarkation, saving, reboarding and loading in the air. V32 stores the vehicle on Homeworld even when the player travels to another body.
 
-The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. Unresolved terrain stops flight until the corresponding sections are available.
+The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. The [coastal descent](docs/visual/planet-coast-perf.dsl) checks a 174 m/s flight ahead of terrain workers. In an unpublished column the ship can cross a cell if the generated terrain and decoration limits guarantee clear air. Otherwise an unknown cell stops flight.
 
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 

@@ -50,6 +50,9 @@ typedef struct SurfaceContractSample {
     Biome biome;
     PlanetBiome planetBiome;
     bool hasPlanetBiome;
+    // Conservative first radial above procedural terrain and decorations.
+    // Zero means unknown. Edits and separate colliders always take precedence.
+    int openSkyRadial;
     bool woodedStand;  // Broad Homeworld tree cover, independent of individual roots.
     bool riverCorridor;  // Channel, floodplain or river terrace, including dry beds.
 } SurfaceContractSample;
