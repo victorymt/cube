@@ -1,5 +1,6 @@
 #include "world/block_atlas.h"
 #include "world/block_types.h"
+#include "world/world_cell.h"
 
 #include <assert.h>
 #include <math.h>
@@ -216,7 +217,17 @@ static const uint64_t EXPECTED_TILE_HASHES[] = {
     UINT64_C(0x203262ac1b00b8b1),
     UINT64_C(0xc386ff0df3361aef), UINT64_C(0x99ae0159528d275b),
     UINT64_C(0x79b3b2a1682cfd59), UINT64_C(0xca347b0a605ca9cb),
-    UINT64_C(0x1cf9579047b59836), UINT64_C(0x2cb2ad8e31c5e9c2)
+    UINT64_C(0x1cf9579047b59836), UINT64_C(0x2cb2ad8e31c5e9c2),
+    UINT64_C(0xfaf9b8e6fd5d1343), UINT64_C(0x2380b80e6d377ed5),
+    UINT64_C(0x6c4694e9388d064f), UINT64_C(0x3254ed58a1633b0f),
+    UINT64_C(0x54a4f917314bd509), UINT64_C(0xade9365bb43b16f3),
+    UINT64_C(0xe68251abcc58a00b), UINT64_C(0x8d9a2ba60fcb482a),
+    UINT64_C(0x86a89768343a8015), UINT64_C(0x9c6a9b653073d60b),
+    UINT64_C(0x2a57b40f352c90d7), UINT64_C(0x032740f1920e43c9),
+    UINT64_C(0x3c5d8c45301ea30a), UINT64_C(0xa402c9f7e21ff955),
+    UINT64_C(0x365ade6cf774f9e6), UINT64_C(0xf4e683d08fb02a67),
+    UINT64_C(0xace2f4c2e18170a8), UINT64_C(0x50b360aaa4140b02),
+    UINT64_C(0xa6dfa6e24985301d), UINT64_C(0x653b0fc0a4c6d849)
 };
 
 _Static_assert(sizeof(EXPECTED_TILE_HASHES) /
@@ -319,7 +330,7 @@ static void AssertPixelContract(Image image)
         }
     }
     uint64_t atlas = HashRegion(image, 0, 0, image.width, image.height);
-    if (atlas != UINT64_C(0xba25850810df6cbb)) {
+    if (atlas != UINT64_C(0x299f2ed3ec83409a)) {
         fprintf(stderr, "atlas digest: got 0x%016llx\n",
                 (unsigned long long)atlas);
         matched = false;
@@ -839,6 +850,29 @@ static void AssertBuildingBlocks(Image image)
     }
 }
 
+static void AssertLandscapeMaterials(Image image)
+{
+    for (int i = BLOCK_LANDSCAPE_START; i <= BLOCK_LANDSCAPE_END; i++) {
+        BlockType type = (BlockType)i;
+        bool plant = i >= BLOCK_LANDSCAPE_PLANT_START;
+        assert(IsPlantBlock(type) == plant && IsEcologyBlock(type) == plant);
+        assert(BlockCollisionHeight(type) == (plant ? 0.0f : 1.0f));
+        WorldCell wet = WorldCellWithBlock((WorldCell){BLOCK_AIR, 93}, type);
+        assert(WorldCellIsValid(wet) && wet.waterVolume == (plant ? 93 : 0));
+        BlockTexture texture = TextureForBlockFace(type, 0);
+        Rectangle rect = AtlasSourceRect(texture);
+        int visible = 0, roots = 0;
+        for (int y = 0; y < ATLAS_TILE_SIZE; y++) for (int x = 0; x < ATLAS_TILE_SIZE; x++) {
+            Color c = GetImageColor(image, (int)rect.x + x, (int)rect.y + y);
+            visible += c.a > 0;
+            roots += c.a && y == ATLAS_TILE_SIZE - 1;
+        }
+        if (plant) assert(visible >= 18 && visible <= 170);
+        else assert(visible == ATLAS_TILE_SIZE * ATLAS_TILE_SIZE);
+        if (BlockRenderShapeFor(type) == BLOCK_RENDER_CROSS) assert(roots > 0);
+    }
+}
+
 int main(void)
 {
     AssertAtlasCoordinates();
@@ -849,6 +883,7 @@ int main(void)
     Image first = GenerateAtlas();
     Image second = GenerateAtlas();
     AssertBuildingBlocks(first);
+    AssertLandscapeMaterials(first);
     AssertPixelContract(first);
     AssertPixelContract(second);
     AssertMipSafePadding(first);

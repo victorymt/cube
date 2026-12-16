@@ -173,7 +173,8 @@ static bool Trunk(BlockType block)
 static bool Stone(BlockType block)
 {
     return block == BLOCK_STONE || block == BLOCK_SHALE || block == BLOCK_GRANITE ||
-           block == BLOCK_BASALT || block == BLOCK_LIMESTONE || block == BLOCK_GRAVEL;
+           block == BLOCK_BASALT || block == BLOCK_LIMESTONE || block == BLOCK_GRAVEL ||
+           block == BLOCK_RIVER_PEBBLES;
 }
 
 static bool Soil(BlockType block)
@@ -207,7 +208,7 @@ static NatureKind Woodland(unsigned family, bool center, bool slope, bool damp, 
 
 static bool Beach(BlockType b)
 {
-    return b == BLOCK_SAND || b == BLOCK_SILT || b == BLOCK_CLAY ||
+    return b == BLOCK_SAND || b == BLOCK_WET_SAND || b == BLOCK_SILT || b == BLOCK_CLAY ||
            b == BLOCK_CORAL_LIMESTONE || b == BLOCK_SHELL_BED || b == BLOCK_SANDSTONE;
 }
 

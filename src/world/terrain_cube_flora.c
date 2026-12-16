@@ -270,16 +270,44 @@ static void RegisterCubeTree(Chunk *chunk, SurfaceAddress root,
         };
 }
 
+/* Clumps use the same spherical field across face and chunk boundaries.
+ * Keep the old stand cores and put flowers in the gaps around them. */
+static BlockType MeadowCover(float patch, uint32_t hash)
+{
+    if ((hash >> 8) % 100u >= 24) return BLOCK_AIR;
+    if (patch < .32f) return BLOCK_POPPY;
+    if (patch < .39f) return BLOCK_CORNFLOWER;
+    if (patch < .46f) return BLOCK_DAISY;
+    if (patch < .51f) return BLOCK_CLOVER;
+    if (patch < .57f) return BLOCK_BUTTERCUP;
+    if (patch < .65f) return BLOCK_LUPINE;
+    return BLOCK_DRY_GRASS;
+}
+
 static BlockType StandCover(const TerrainCubeColumn *column, BlockType substrate,
                             uint32_t seed, uint32_t hash)
 {
     const SurfaceTerrainSample *s = &column->terrain;
-    if (substrate != BLOCK_GRASS || !TerrainCubeWoodedStand(column, seed))
-        return TerrainHomeGroundCover(s, substrate, hash);
+    if (substrate == BLOCK_SAND && s->biome == BIOME_DESERT && hash % 23u == 0)
+        return hash & 1u ? BLOCK_DESERT_SCRUB : BLOCK_DRY_GRASS;
+    if (substrate == BLOCK_MUD && s->biome == BIOME_SWAMP && hash % 9u == 0)
+        return hash & 1u ? BLOCK_MARSH_IRIS : BLOCK_CATTAIL;
+    if (substrate != BLOCK_GRASS || !TerrainCubeWoodedStand(column, seed)) {
+        BlockType cover = TerrainHomeGroundCover(s, substrate, hash);
+        if (cover != BLOCK_AIR || substrate != BLOCK_GRASS || s->biome == BIOME_SNOW)
+            return cover;
+        return MeadowCover(TerrainDirectionalNoise(seed, column->direction, .064f, 983u), hash);
+    }
 
     float patch = TerrainDirectionalNoise(seed, column->direction, .064f, 983u);
     unsigned roll = hash % 100u;
-    if (patch < .36f) return roll < 7 ? BLOCK_LEAF_LITTER : BLOCK_AIR;
+    if (patch < .36f) return roll < 7 ? BLOCK_LEAF_LITTER : MeadowCover(patch, hash);
+    if (roll >= 65 && roll < 76) {
+        if (patch > .64f) return (hash & 256u) ? BLOCK_CHANTERELLE : BLOCK_WOOD_SORREL;
+        if (patch > .56f) return (hash & 256u) ? BLOCK_BERRY_BUSH : BLOCK_WILD_STRAWBERRY;
+        if (patch > .48f) return BLOCK_PINE_LITTER;
+        return MeadowCover(patch, hash);
+    }
     if (patch > .61f) {
         if (roll < 36) return BLOCK_BRACKEN;
         if (roll < 62) return BLOCK_MOSS_CARPET;
@@ -314,8 +342,15 @@ bool TerrainCubeGenerateHomeCover(const TerrainCubeContext *context,
             float level = surface->seaLevel;
             if (surface->landform.hasWater) level = fmaxf(level, surface->landform.waterLevel);
             /* Confine shoreline plants to one or two submerged cells. */
-            if ((int)floorf(level) <= height + 2)
-                cover = TerrainHomeShoreCover(surface->biome, CubeFloraHash(root, 0x51a7u, seed));
+            if ((int)floorf(level) <= height + 2) {
+                uint32_t shore = CubeFloraHash(root, 0x51a7u, seed);
+                cover = TerrainHomeShoreCover(surface->biome, shore);
+                if (cover == BLOCK_AIR && shore % 11u == 0) {
+                    if (surface->biome == BIOME_SWAMP || surface->landform.hasWater)
+                        cover = (int)floorf(level) == y ? BLOCK_CATTAIL : BLOCK_AIR;
+                    else if (surface->biome != BIOME_SNOW) cover = BLOCK_EELGRASS;
+                }
+            }
         } else if (height >= 4 && !surface->landform.hasWater) {
             BlockType substrate;
             if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;

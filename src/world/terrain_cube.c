@@ -363,6 +363,20 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
             height - (int)s->historicalDepth);
         if (cave.cave) type = cave.flooded ? (!home && style == SOLAR_STYLE_LAVA ? BLOCK_LAVA : BLOCK_WATER) : BLOCK_AIR;
     }
+    if (home && context->mode != TERRAIN_FLAT && !s->historicalDepth) {
+        if (radial == height) {
+            float waterline = s->landform.hasWater ? fmaxf(s->seaLevel, s->landform.waterLevel)
+                                                    : s->seaLevel;
+            if (type == BLOCK_SAND && waterline >= 0 && height >= waterline - 2 && height <= waterline)
+                type = BLOCK_WET_SAND;
+            else if (type == BLOCK_GRAVEL && s->landform.sedimentDepth > 0 && (hash & 3u))
+                type = BLOCK_RIVER_PEBBLES;
+            else if (type == BLOCK_SILT && !s->landform.hasWater && height > waterline &&
+                     (s->biome == BIOME_DESERT || s->landform.wetness < .28f))
+                type = BLOCK_CRACKED_MUD;
+        } else if (radial == height - 1 && type == BLOCK_DIRT && s->biome == BIOME_FOREST &&
+                   (hash & 3u) == 0) type = BLOCK_ROOTED_DIRT;
+    }
     *out = type;
     return true;
 }

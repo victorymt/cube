@@ -173,6 +173,8 @@ static BlockType GameHitBlockType(const HitResult *hit)
         WorldCell cell;
         if (SurfaceContractCellRead(WorldCurrentSurfaceContract(),
                                     hit->address.at.surface, &cell)) {
+            if (cell.block >= BLOCK_LANDSCAPE_PLANT_START && cell.block <= BLOCK_LANDSCAPE_END)
+                return cell.block;
             if (cell.waterVolume > 0u) return BLOCK_WATER;
             if (cell.block != BLOCK_AIR) return cell.block;
         }
@@ -189,9 +191,9 @@ static BlockType GameAddressBlockType(WorldBlockAddress address)
     return cell.block;
 }
 
-static bool GameExchangeLog(BlockType log, bool collect)
+static bool GameExchangeBlock(BlockType type, bool collect)
 {
-    return collect ? InventoryAdd(log, 1) == 1 : InventoryConsume(log, 1);
+    return collect ? InventoryAdd(type, 1) == 1 : InventoryConsume(type, 1);
 }
 
 static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
@@ -202,7 +204,7 @@ static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
         return GameCollectBlockAt(hit->x, hit->y, hit->z, type, overlay);
     }
     if (hit->fine.revision)
-        return WorldCollectHomeLog(hit->address.at.surface, type, GameExchangeLog);
+        return WorldCollectHomeLog(hit->address.at.surface, type, GameExchangeBlock);
     SurfaceMapCell canonical;
     if (SurfaceAddressCanonicalMapCell(hit->address.at.surface, &canonical)) {
         GameGeologyCollection result = GameGeologyCollectAt(
@@ -217,6 +219,8 @@ static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
     if (type == BLOCK_AIR || InventoryCount(type) >= INVENTORY_MAX_PER_BLOCK) {
         return false;
     }
+    if (type >= BLOCK_LANDSCAPE_START && type <= BLOCK_LANDSCAPE_END)
+        return WorldCollectLandscapeBlock(hit->address, type, GameExchangeBlock);
     if (!SurfaceContractCellWrite(WorldCurrentSurfaceContract(),
                                   hit->address.at.surface,
                                   (WorldCell){ BLOCK_AIR, 0u })) return false;

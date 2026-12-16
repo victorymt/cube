@@ -174,7 +174,7 @@ wait_for_reply '^DEBUG_CONTROL render pick ok screen=640,360 viewport=.* hit=[01
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'assert render.pick.active && render.pick.screen == vec3(640,360,0) && render.pick.distance >= -1'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
-send_command 'assert block.catalog_count == 418 && block.natural_count == 92 && block.stage05_count == 26 && !block.gallery_active && block.gallery_placed == 0 && block.gallery_rows == 3 && flora.catalog_count == 13 && !flora.gallery_active && flora.gallery_placed == 0'
+send_command 'assert block.catalog_count == 438 && block.natural_count == 112 && block.stage05_count == 26 && !block.gallery_active && block.gallery_placed == 0 && block.gallery_rows == 3 && flora.catalog_count == 13 && !flora.gallery_active && flora.gallery_placed == 0'
 wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
 send_command 'block inspect Andesite'
 wait_for_reply '^DEBUG_CONTROL block inspect ok id=111 name="Andesite" .*stage05=true$'
@@ -265,8 +265,8 @@ gallery_report_path=$(runtime_artifact_path "$gallery_report_path")
 [[ -s "$gallery_png_path" ]]
 [[ -s "$gallery_report_path" ]]
 grep -Fxq 'format.version=17' "$gallery_report_path"
-grep -Fxq 'block.catalog_count=418' "$gallery_report_path"
-grep -Fxq 'block.natural_count=92' "$gallery_report_path"
+grep -Fxq 'block.catalog_count=438' "$gallery_report_path"
+grep -Fxq 'block.natural_count=112' "$gallery_report_path"
 grep -Fxq 'block.stage05_count=26' "$gallery_report_path"
 grep -Fxq 'block.gallery_active=true' "$gallery_report_path"
 grep -Fxq 'block.gallery_origin=-4.000000,96.000000,-16.000000' "$gallery_report_path"

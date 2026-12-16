@@ -207,7 +207,8 @@ bool IsPlantBlock(BlockType type)
 bool IsEcologyBlock(BlockType type)
 {
     return (type >= BLOCK_TALL_GRASS && type <= BLOCK_CHEMO_MAT) ||
-           IsBiogenicBlock(type) || IsStage06Block(type);
+           IsBiogenicBlock(type) || IsStage06Block(type) ||
+           (type >= BLOCK_LANDSCAPE_PLANT_START && type <= BLOCK_LANDSCAPE_END);
 }
 
 bool IsStage05Block(BlockType type)
@@ -626,7 +627,7 @@ typedef struct BlockUndo {
     uint8_t nextVolume;
     FluidBlockDisplacement fluidDisplacement;
     unsigned fineBegin, fineEnd;
-    WorldLogExchange logExchange;
+    WorldBlockExchange exchange;
     bool cube;
     bool groupStart;
 } BlockUndo;
@@ -669,7 +670,7 @@ static void PushUndoEntry(BlockUndo entry)
 
     // The first log pays for its entire crown. Evict those dependent
     // writes together so a later undo cannot restore a floating crown.
-    if (undoCount == UNDO_STACK_CAPACITY && undoStack[undoHead].logExchange) {
+    if (undoCount == UNDO_STACK_CAPACITY && undoStack[undoHead].exchange) {
         do {
             undoHead = (undoHead + 1) % UNDO_STACK_CAPACITY;
             undoCount--;
@@ -786,16 +787,27 @@ void WorldReset(uint32_t seed)
     WorldSetSeed(seed);
 }
 
-static bool ExchangeLog(const BlockUndo *entry, bool forward)
+static bool ExchangeBlock(const BlockUndo *entry, bool forward)
 {
     WorldCell current;
     BlockType expected = forward ? entry->prev : BLOCK_AIR;
     if (!WorldCubeCellAt(entry->cubeAddress, &current) || current.block != expected ||
-        current.waterVolume || !entry->logExchange(entry->prev, forward)) return false;
-    WorldCell next = {forward ? BLOCK_AIR : entry->prev, 0};
+        (current.waterVolume && !WorldCellCanContainWater(entry->prev)) ||
+        !entry->exchange(entry->prev, forward)) return false;
+    WorldCell next = WorldCellWithBlock(current, forward ? BLOCK_AIR : entry->prev);
     if (WorldCubeSetCell(entry->cubeAddress, next)) return true;
-    entry->logExchange(entry->prev, !forward);
+    entry->exchange(entry->prev, !forward);
     return false;
+}
+
+bool WorldCollectLandscapeBlock(WorldBlockAddress address, BlockType type, WorldBlockExchange exchange)
+{
+    if (!exchange || type < BLOCK_LANDSCAPE_START || type > BLOCK_LANDSCAPE_END) return false;
+    BlockUndo entry = {.cube = true, .cubeAddress = address, .prev = type,
+                       .next = BLOCK_AIR, .exchange = exchange};
+    if (!ExchangeBlock(&entry, true)) return false;
+    PushUndoEntry(entry);
+    return true;
 }
 
 typedef struct TreeCut {
@@ -840,7 +852,7 @@ static bool GatherTreeCut(void *context, int x, int y, int z, BlockType block, b
 
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward);
 
-bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange exchange)
+bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldBlockExchange exchange)
 {
     if (!exchange || cell.bodyId || log < BLOCK_OAK_LOG || log > BLOCK_WILLOW_LOG ||
         (log - BLOCK_OAK_LOG) % 2) return false;
@@ -850,9 +862,9 @@ bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange ex
     const FloraStructureInstance *tree = &chunk->floraStructures[index];
     SurfaceAddress root = tree->rootAddress;
     BlockUndo entry = {.cube = true, .cubeAddress = {.dimension = WORLD_DIMENSION_HOME, .at.surface = cell},
-                       .prev = log, .next = BLOCK_AIR, .logExchange = exchange};
+                       .prev = log, .next = BLOCK_AIR, .exchange = exchange};
     if (cell.face != root.face || cell.u != root.u || cell.v != root.v) {
-        if (!ExchangeLog(&entry, true)) return false;
+        if (!ExchangeBlock(&entry, true)) return false;
         PushUndoEntry(entry);
         return true;
     }
@@ -885,7 +897,7 @@ bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldLogExchange ex
 static bool UndoApplyEntry(const BlockUndo *entry, bool forward)
 {
     if (!entry) return false;
-    if (entry->logExchange) return ExchangeLog(entry, forward);
+    if (entry->exchange) return ExchangeBlock(entry, forward);
     if (entry->fineEnd) return SubvoxelSceneReplay(entry->fineBegin, entry->fineEnd, forward);
     if (entry->cube) {
         WorldCell cell = {

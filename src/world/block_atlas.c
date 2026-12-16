@@ -446,6 +446,8 @@ static Color AtlasPixelColor(BlockTexture texture, int x, int y)
     if (texture >= TEX_STAGE06_START && texture <= TEX_STAGE06_END) {
         return EcologyAtlasPixel(texture, x, y, hash);
     }
+    if (texture >= TEX_WET_SAND && texture <= TEX_CLOVER)
+        return BlockExpansionAtlasPixel(texture, x, y, hash);
     return ItemAtlasPixel(texture, x, y, hash);
 }
 

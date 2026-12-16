@@ -732,7 +732,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.window_isolated` | bool | Hidden native window with no focus, normal cursor mode and no active audio device |
 | `render.vsync` | bool | Whether the window backend accepted the VSync window flag |
 | `block.catalog_count` | number | All ordinary/natural and color block identities |
-| `block.natural_count` | number | Block identities in the natural range, including Stage 06 flora |
+| `block.natural_count` | number | Natural block identities across both ranges, including Stage 06 flora and the [landscape additions](visual/homeworld-wildflowers.dsl) |
 | `block.stage05_count` | number | Geological, soil, biogenic, and fire-residue identities added in Stage 05 |
 | `block.gallery_active` | bool | Whether a Stage 05 gallery was successfully placed in this process |
 | `block.gallery_origin` | vec3 | Origin of the latest successful block gallery |

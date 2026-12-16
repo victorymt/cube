@@ -301,7 +301,7 @@ void GameCaptureScreenshot(GameRuntime *game,
             .block = {
                 .catalogCount = BLOCK_BUILTIN_END + 1 + COLOR_BLOCK_COUNT,
                 .naturalCount =
-                    BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1,
+                    NATURAL_BLOCK_COUNT,
                 .stage05Count =
                     BLOCK_STAGE05_END - BLOCK_STAGE05_START + 1,
                 .galleryActive = game->blockGalleryActive,

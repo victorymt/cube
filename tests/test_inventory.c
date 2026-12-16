@@ -17,6 +17,13 @@ bool IsValidBlockType(BlockType type)
            IsColorBlock(type);
 }
 
+static BlockType NaturalAt(int index)
+{
+    int original = BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1;
+    return (BlockType)(index < original ? BLOCK_NATURAL_START + index
+                                       : BLOCK_LANDSCAPE_START + index - original);
+}
+
 static void TestNaturalBlocks(void)
 {
     assert(BLOCK_SPACESHIP_OCCUPIED == 63);
@@ -63,14 +70,16 @@ static void TestNaturalBlocks(void)
     assert(BLOCK_STAGE06_START == 137);
     assert(BLOCK_STAGE06_END == 155);
     assert(BLOCK_NATURAL_END == 155);
+    assert(BLOCK_BLUE_BRICK == 156 && BLOCK_WOOD_LATTICE == 161);
+    assert(NATURAL_BLOCK_COUNT == 112);
     assert(BLOCK_COLOR_START == 256);
     assert(BLOCK_COLOR_END == 511);
     assert(INVENTORY_BLOCK_TYPE_COUNT == 512);
 
     InventoryReset();
-    int naturalCount = BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1;
+    int naturalCount = NATURAL_BLOCK_COUNT;
     for (int index = 0; index < naturalCount; index++) {
-        BlockType type = (BlockType)(BLOCK_NATURAL_START + index);
+        BlockType type = NaturalAt(index);
         assert(InventoryAdd(type, index + 2) == index + 2);
         assert(InventoryCount(type) == index + 2);
         assert(InventoryConsume(type, 1));
@@ -120,9 +129,9 @@ static void TestSaveLoadRoundTrip(void)
     InventoryReset();
     assert(InventoryCount(BLOCK_GRAVEL) == 0);
     assert(InventoryLoad(file));
-    int naturalCount = BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1;
+    int naturalCount = NATURAL_BLOCK_COUNT;
     for (int index = 0; index < naturalCount; index++) {
-        BlockType type = (BlockType)(BLOCK_NATURAL_START + index);
+        BlockType type = NaturalAt(index);
         assert(InventoryCount(type) == index + 1);
     }
     for (int type = BLOCK_BUILDING_START; type <= BLOCK_BUILDING_END; type++) {
@@ -156,10 +165,10 @@ static void TestStarterKitDoesNotGrantNaturalBlocks(void)
     for (int type = BLOCK_BUILDING_START; type <= BLOCK_BUILDING_END; type++) {
         assert(InventoryCount((BlockType)type) == 64);
     }
-    int naturalCount = BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1;
+    int naturalCount = NATURAL_BLOCK_COUNT;
     for (int index = 0; index < naturalCount; index++) {
         assert(InventoryCount(
-                   (BlockType)(BLOCK_NATURAL_START + index)) == 0);
+                   NaturalAt(index)) == 0);
     }
 }
 

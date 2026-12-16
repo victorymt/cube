@@ -10,9 +10,163 @@ static Color ExpansionLayered(Color base, Color band, int y,
     return color;
 }
 
+static Color LandscapeSoil(BlockTexture texture, int x, int y, unsigned hash)
+{
+    if (texture == TEX_WET_SAND) {
+        static const int drift[] = {0, 1, 2, 1, 0, -1, -1, 0};
+        int ripple = (y + drift[x / 2] + 8) % 8;
+        Color sand = ripple == 0 ? (Color){192, 168, 124, 255}
+                   : ripple == 1 ? (Color){152, 126, 89, 255}
+                                 : (Color){175, 150, 105, 255};
+        return AtlasColorWithNoise(sand, 8, hash);
+    }
+    if (texture == TEX_RIVER_PEBBLES) {
+        static const Color stones[] = {{155, 150, 130, 255}, {130, 141, 143, 255},
+                                       {172, 151, 131, 255}, {103, 117, 121, 255}};
+        int row = y / 4, u = (x + row * 3) % 16;
+        int dx = (u % 8) * 2 - 7, dy = (y % 4) * 2 - 3;
+        Color stone = stones[(row * 3 + u / 8) % 4];
+        if (dx*dx + 4*dy*dy > 56) stone = (Color){82, 85, 81, 255};
+        else if (dy == -3) stone = (Color){191, 187, 164, 255};
+        return AtlasColorWithNoise(stone, 7, hash);
+    }
+    if (texture == TEX_CRACKED_MUD) {
+        static const int fracture[] = {0, 0, 1, 2, 2, 1, 1, 0};
+        int seam = (x + fracture[y % 8]) % 8;
+        bool gap = seam == 0 || (y + 3 * (x / 8) + fracture[x % 8]) % 8 == 3;
+        Color clay = gap ? (Color){94, 67, 48, 255} : (Color){161, 119, 82, 255};
+        return AtlasColorWithNoise(clay, 10, hash);
+    }
+    static const int root[] = {4, 4, 5, 6, 6, 6, 7, 8, 8, 7, 7, 7, 6, 6, 5, 4};
+    int dx = x - root[y];
+    bool fork = (y >= 4 && x + y == 10) || (y > 7 && x == y);
+    Color dirt = fork || dx == 0 ? (Color){172, 121, 64, 255}
+               : dx == 1 ? (Color){87, 52, 32, 255} : (Color){117, 75, 46, 255};
+    return AtlasColorWithNoise(dirt, 14, hash);
+}
+
+/* Pixel art is anchored at the bottom of each crossed plane. The last two
+ * motifs lie flat, so their transparent margins separate adjacent patches. */
+static Color LandscapePlant(BlockTexture texture, int x, int y, unsigned hash)
+{
+    static const char art[][16][17] = {
+        [TEX_DAISY - TEX_DAISY] = {
+            "................", "................", ".......ww.......", ".....wwwww......",
+            "......wyyww.....", ".....wwyyw......", "......www.......", ".......s...ww...",
+            ".......s..wyww..", "...ll..s...ww...", "....gg.s..s.....", ".....ggs.sgll...",
+            ".......sgg......", ".......sg.......", "......ggs.......", ".......ss.......",
+        },
+        [TEX_BUTTERCUP - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "....yy..........", "..yyYYy.........", "...YYYy...yy....", "....yg..yyYYy...",
+            ".....s...yYY....", "......s..sg.....", "..l...s..s......", "..gl..s.s..ll...",
+            "...gg.s.s.gg....", "....ggssgg......", "......ss........", "......ss........",
+        },
+        [TEX_CORNFLOWER - TEX_DAISY] = {
+            "................", "................", "......b.b.......", ".....bbBbb......",
+            "....bBBbBBb.....", ".....bBBBb......", "......bgB.......", ".......s...bb...",
+            ".......s..bBBb..", "..g....s...gs...", "..lg...s..sg....", "...lg..s.sg.....",
+            "....gg.sgg......", "......gss.......", ".......ss.......", ".......ss.......",
+        },
+        [TEX_POPPY - TEX_DAISY] = {
+            "................", "................", "................", ".....rr..rr.....",
+            "....rRRrrRRr....", "....rRRRRRRr....", ".....rRkkRr.....", "......rkkg......",
+            ".......g........", ".......s...g....", "....g..s..gl....", "...glg.s.gg.....",
+            ".....ggsgg......", ".......s........", "......gs........", ".......s........",
+        },
+        [TEX_LUPINE - TEX_DAISY] = {
+            ".......p........", "......Ppp.......", ".......Pp.......", "......pPpp......",
+            ".....PppPp......", "......pPppp.....", ".....pPpPp......", "......pgpp......",
+            ".......s....p...", ".......s...Ppp..", "...l...s...gp...", "....gl.s..gs....",
+            ".....ggs.gg.....", "..lll.ggsgll....", "....gggsgg......", ".......ss.......",
+        },
+        [TEX_WILD_STRAWBERRY - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "................", "......ll........", ".....lggl..ww...", "...ll.ggl.wyw...",
+            "..lgglsgg..ws...", "..gggg.s.llg....", "....sg.sglgg....", "...rrsgsggg.....",
+            "..rRrrsg.rr.....", "...rr.sgRrrr....", "....ggsg.rr.....", "......s.........",
+        },
+        [TEX_BERRY_BUSH - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "......ggll......", ".....lgllg......", "..gllgggRgg.....", "..ggRggggrgll...",
+            ".lgrrgllggggl...", "..ggglgggRggg...", ".lggggRgggrgg...", ".ggglgrgggllgg..",
+            "..ggrgggggggg...", "....ggdgggg.....", "......ddg.......", ".......d........",
+        },
+        [TEX_WOOD_SORREL - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "................", "................", "................", "....ww..........",
+            "....wyp...ll....", "..ll.ws..llll...", ".lggl.s.lgggl...", "..ggl.s..ggg....",
+            "...gs.s.sg.ll...", "....gs.ss.ggl...", "......ssgggg....", ".......s........",
+        },
+        [TEX_CHANTERELLE - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "................", "................", "................", "....y..yy.......",
+            "...yYyyYYy......", "..yYYYYYYYy.....", "...ooYYooo......", ".....oo...yy....",
+            ".....wo..yYYy...", ".....wo...oo....", "....wwwo..wo....", "....wwwo..wo....",
+        },
+        [TEX_DRY_GRASS - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "................", "....t.....t.....", "....Tt...tT.....", "....T....T..t...",
+            "..t..T...t.tT...", "..T..t..T..t....", "...T.t..t.t.....", "..t.T.t.t.t.....",
+            "...t.Ttt.t......", "....ttttt.......", ".....tttt.......", "......tt........",
+        },
+        [TEX_DESERT_SCRUB - TEX_DAISY] = {
+            "................", "................", "................", "................",
+            "................", "................", "......t.........", "...t..d...tT....",
+            "..T.d.d..td.....", "..dt.dd.tt...t..", "...dd.ddd..tt...", "....d.dd..td....",
+            "..tt.dddd.d.....", "...dd.dddd......", ".....ddd........", "......dd........",
+        },
+        [TEX_CATTAIL - TEX_DAISY] = {
+            "................", "....d...........", "....o....d......", "....o....o......",
+            "....o....o......", "....o....o..l...", "....s....o..g...", "..l.s....s.g....",
+            "..g.s..l.s.g....", "...gs..g.sg.....", "...gs..g.sg.....", "....gs.gsg......",
+            "....gs.gsg......", ".....gsgsg......", "......gsg.......", "......gsg.......",
+        },
+        [TEX_MARSH_IRIS - TEX_DAISY] = {
+            "................", "................", "......pp........", ".....pPPp.......",
+            "....pPPPpp......", "....PpyypP......", "....p.ys.p......", ".......s...l....",
+            "..l....s..g.....", "..g....s..g.....", "..lg...s.gg.....", "...gl..s.g......",
+            "....g..sg.......", "....gg.sg.......", ".....ggsg.......", "......gsg.......",
+        },
+        [TEX_EELGRASS - TEX_DAISY] = {
+            "................", "................", "................", ".........e......",
+            "........e.......", "....e...e.......", "....E...E..e....", ".....E...E.e....",
+            ".....E...E..e...", "..e...E..E..E...", "..E...E..E.E....", "..EE.E..E.E.....",
+            "...E.E..E.E.....", "...EE.E.EE......", "....EEEEE.......", ".....EEE........",
+        },
+        [TEX_PINE_LITTER - TEX_DAISY] = {
+            "................", "..t.......o.....", "....t....o......", ".....t..o...tt..",
+            "..oo.......t....", "....oo...t......", "......o.t.......", "..t....t....o...",
+            "...t.......o....", "....t.oooo......", "...t......o.....", "..t....t...o....",
+            "......t.....o...", ".....t...tt.....", "...........t....", "................",
+        },
+        [TEX_CLOVER - TEX_DAISY] = {
+            "................", "........ll......", "..ll...lgll.....", ".lgll...gg......",
+            "..ggll.gggl.....", "..glgg..gg......", ".....g...s..ll..", ".......lg..lgg..",
+            "..ll..lggl..gg..", ".lggl..gg..gl...", "..gg..ggll......", "..ggl..gg..ww...",
+            "...g......wyw...", "......ll...w....", ".....lgg........", "................",
+        },
+    };
+    static const Color palette[128] = {
+        ['g'] = {54, 114, 54, 255}, ['l'] = {129, 175, 70, 255}, ['s'] = {69, 118, 49, 255},
+        ['e'] = {70, 171, 123, 255}, ['E'] = {32, 111, 86, 255}, ['w'] = {250, 243, 214, 255},
+        ['y'] = {255, 221, 66, 255}, ['Y'] = {238, 160, 25, 255}, ['o'] = {179, 96, 33, 255},
+        ['b'] = {113, 168, 255, 255}, ['B'] = {50, 87, 195, 255}, ['k'] = {62, 39, 52, 255},
+        ['r'] = {248, 74, 46, 255}, ['R'] = {174, 32, 49, 255}, ['p'] = {195, 152, 243, 255},
+        ['P'] = {120, 76, 178, 255}, ['d'] = {96, 66, 41, 255}, ['t'] = {180, 135, 64, 255},
+        ['T'] = {223, 193, 111, 255}
+    };
+    Color pixel = palette[(unsigned char)art[texture - TEX_DAISY][y][x]];
+    return pixel.a ? AtlasColorWithNoise(pixel, 8, hash) : BLANK;
+}
+
 Color BlockExpansionAtlasPixel(BlockTexture texture, int x, int y,
                                 unsigned int hash)
 {
+    if (texture >= TEX_WET_SAND && texture <= TEX_ROOTED_DIRT)
+        return LandscapeSoil(texture, x, y, hash);
+    if (texture >= TEX_DAISY && texture <= TEX_CLOVER)
+        return LandscapePlant(texture, x, y, hash);
     switch (texture) {
     case TEX_ANDESITE: {
         Color color = AtlasColorWithNoise((Color){ 105, 108, 109, 255 }, 15,

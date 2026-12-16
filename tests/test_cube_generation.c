@@ -320,6 +320,27 @@ static void TestGeneratedHomeCover(void)
             free(chunk);
         }
     }
+    // Check the live Pine Bay surface, including plants sharing a water cell.
+    bool foundDry = false, foundWet = false;
+    for (int z = 110; z <= 115; z++) {
+        SurfaceCubeChunkKey key = {0, SURFACE_FACE_POS_X, 117, z};
+        Chunk *column = calloc(1, sizeof(*column));
+        assert(column && TerrainCubeGenerateChunk(context, key, column));
+        for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
+            for (int y = 76; y <= 120; y++) {
+                WorldCell c = ChunkGetLocalCell(column, u, y, v);
+                if (c.block < BLOCK_LANDSCAPE_PLANT_START || c.block > BLOCK_LANDSCAPE_END) continue;
+                assert(WorldCellIsValid(c));
+                if (c.block == BLOCK_EELGRASS) {
+                    assert(c.waterVolume > 0);
+                    foundWet = true;
+                } else if (!c.waterVolume) foundDry = true;
+            }
+        }
+        ChunkClearBlockStorage(column);
+        free(column);
+    }
+    assert(foundDry && foundWet);
     TerrainCubeContextRelease(context);
     context = SeededContext(TERRAIN_FLAT, 1448040515u);
     Chunk *chunk = calloc(1, sizeof(*chunk));

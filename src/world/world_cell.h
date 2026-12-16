@@ -26,6 +26,7 @@ static inline bool WorldCellBlockIsValid(BlockType block)
 
 static inline bool WorldCellBlockIsPlant(BlockType block)
 {
+    if (block >= BLOCK_LANDSCAPE_PLANT_START && block <= BLOCK_LANDSCAPE_END) return true;
     switch (block) {
     case BLOCK_FLOWER:
     case BLOCK_MUSHROOM:

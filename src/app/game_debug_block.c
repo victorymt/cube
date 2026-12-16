@@ -386,7 +386,7 @@ bool GameDebugBlockDslResolve(const GameRuntime *game, const char *name,
     }
     if (strcmp(name, "block.natural_count") == 0) {
         return BlockDslNumber(
-            outValue, BLOCK_NATURAL_END - BLOCK_NATURAL_START + 1);
+            outValue, NATURAL_BLOCK_COUNT);
     }
     if (strcmp(name, "block.stage05_count") == 0) {
         return BlockDslNumber(
