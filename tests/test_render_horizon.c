@@ -7,6 +7,7 @@
 #include "raymath.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stddef.h>
 
 static uint64_t generation = 1;
 static unsigned samples, released, draws, edges, lookups;
@@ -33,7 +34,8 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     return a;
 }
 static unsigned cancelled;
-static bool held;
+static bool held, track;
+static unsigned char covered[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
 struct FarJob { int unused; };
 static FarJob job;
 double GetTime(void) { return 0; }
@@ -68,6 +70,16 @@ void WorldRendererDrawModelTransformed(const Model *model, Matrix transform, Col
 {
     (void)tint; (void)water;
     assert(model && isfinite(transform.m0) && transform.m15 == 1);
+    if (track) {
+        const FarPatch *patch = (const FarPatch *)((const char *)model - offsetof(FarPatch,terrain));
+        SurfaceAddress origin = patch->origin;
+        for (int v = 0; v < patch->size; v += CHUNK_SIZE)
+            for (int u = 0; u < patch->size; u += CHUNK_SIZE) {
+                unsigned char *slot = &covered[origin.face][(origin.u+u)/CHUNK_SIZE][(origin.v+v)/CHUNK_SIZE];
+                assert(!*slot);
+                *slot = 1;
+            }
+    }
     draws++;
 }
 void WorldRendererDrawOcean(const Model *model, Matrix transform, Color tint)
@@ -109,6 +121,33 @@ int main(void)
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
     unsigned stable = lookups;
     assert(!Prepare().farBuilt && !released && lookups == stable);
+    // Hold every new child. Refining the same terrain must keep the
+    // previous cut drawable for both passes until the group is ready.
+    held = true;
+    ConfigureSurfaceHorizon(160,3);
+    ChunkRenderCoverageStats changing = {0};
+    PrepareSurfaceHorizon(&camera, &owner, 1, &changing);
+    track = true;
+    DrawSurfaceHorizon(false, WHITE, &changing);
+    track = false;
+    DrawSurfaceHorizon(true, WHITE, &changing);
+    assert(changing.farPending && changing.farDraws && changing.farWater == changing.farDraws);
+    // Refinement can cull extra tiles beyond the range. Verify every chunk
+    // center inside the requested range, including folds, exactly once.
+    Vector3 origin = SurfaceFrameAtMapCoordinates(0,0,0,0).origin;
+    for (int f = 0; f < SURFACE_FACE_COUNT; f++)
+        for (int v = 0; v < SURFACE_FACE_CHUNKS; v++)
+            for (int u = 0; u < SURFACE_FACE_CHUNKS; u++) {
+                Vector3 point = FarPoint(f, (u+.5f)*CHUNK_SIZE, (v+.5f)*CHUNK_SIZE, 0);
+                if (Vector3Distance(origin, point) > 160 * CHUNK_SIZE) continue;
+                bool exact = f == (int)local.surfaceAddress.face && u == local.surfaceAddress.u/CHUNK_SIZE &&
+                             v == local.surfaceAddress.v/CHUNK_SIZE;
+                assert(covered[f][u][v] == !exact);
+            }
+    held = false;
+    assert(Prepare().farBuilt);
+    ConfigureSurfaceHorizon(160,2);
+    assert(Prepare().farBuilt);
     local.surfaceAddress.u += CHUNK_SIZE;
     assert(Prepare().farBuilt && lookups > stable);
     stable = lookups;

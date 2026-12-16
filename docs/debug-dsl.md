@@ -807,7 +807,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
 | `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
-| `render.coverage.far_pending` | number | Selected remote tiles still waiting for sampling, meshing or upload. Wait for zero with `far_patches > 0` before comparing settled views. |
+| `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements along the live boundary. Wait for zero with `far_patches > 0` before comparing settled views. |
 | `render.coverage.far_faces` | number | Bit mask of selected cube faces in +X, −X, +Y, −Y, +Z, −Z order, starting at bit 0 |
 | `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
 | `render.coverage.far_draws`, `render.coverage.far_water` | number | Submitted remote terrain and water models |

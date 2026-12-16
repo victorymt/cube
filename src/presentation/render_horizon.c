@@ -11,18 +11,18 @@ typedef struct Leaf {
     FarPatch patch;
     uint64_t used;
     unsigned border, queuedBorder;
-    bool visible, built, dirty;
+    bool visible, built, dirty, blocked, standby;
     FarJob *ticket;
     struct Leaf *next;
 } Leaf;
 
 typedef struct Slot {
     Leaf *leaf;
-    uint64_t exact;
+    uint64_t exact, standby;
 } Slot;
 
 static Slot slots[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
-static Leaf *leaves;
+static Leaf *leaves, *previous;
 static uint64_t generation, frame;
 static Vector3 focus;
 static Matrix transform;
@@ -61,14 +61,25 @@ static void Sweep(bool all)
             }
         *link = leaf->next;
         FarCancelPatch(&leaf->ticket);
-        FarReleasePatch(p);
-        free(leaf);
+        if (!all && leaf->built && !leaf->blocked && !leaf->standby) {
+            leaf->next = previous;
+            previous = leaf;
+        } else {
+            FarReleasePatch(p);
+            free(leaf);
+        }
     }
 }
 
 void ResetSurfaceHorizon(void)
 {
     selection.valid = false;
+    while (previous) {
+        Leaf *old = previous;
+        previous = old->next;
+        FarReleasePatch(&old->patch);
+        free(old);
+    }
     Sweep(true);
     FarStopWorkers();
 }
@@ -107,7 +118,7 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
         return;
     }
     Slot *first = At(origin);
-    if (first->exact == frame) return;
+    if (first->exact == frame && first->standby != frame) return;
     int step = size / 8;
     if (size == CHUNK_SIZE && nearest < 224) step = 1;
     Leaf *leaf = first->leaf;
@@ -125,6 +136,8 @@ static void Select(SurfaceAddress origin, int size, ChunkRenderCoverageStats *st
                 At((SurfaceAddress){origin.bodyId,origin.face,origin.u+u,origin.v+v,0})->leaf = leaf;
     }
     leaf->used = frame;
+    leaf->standby = first->exact == frame;
+    if (leaf->standby) return;
     stats->farPatches++;
     stats->farFaces |= 1u << origin.face;
 }
@@ -146,6 +159,48 @@ static unsigned Border(const FarPatch *p)
         }
     }
     return hash;
+}
+
+// Quadtree footprints are disjoint or nested. Keep the old parent until
+// every replacement is built, or the old children until their parent is
+// built. An exact edit takes precedence even during a change of resolution.
+static bool KeepPrevious(const FarPatch *p)
+{
+    bool waiting = false;
+    for (int v = 0; v < p->size; v += CHUNK_SIZE) {
+        for (int u = 0; u < p->size; u += CHUNK_SIZE) {
+            Slot *slot = At((SurfaceAddress){p->origin.bodyId, p->origin.face,
+                                            p->origin.u+u, p->origin.v+v, 0});
+            if (slot->exact == frame) return false;
+            if (slot->leaf && !slot->leaf->built) waiting = true;
+        }
+    }
+    if (!waiting) return false;
+    for (int v = 0; v < p->size; v += CHUNK_SIZE)
+        for (int u = 0; u < p->size; u += CHUNK_SIZE) {
+            Leaf *next = At((SurfaceAddress){p->origin.bodyId, p->origin.face,
+                                             p->origin.u+u, p->origin.v+v, 0})->leaf;
+            if (next) next->blocked = true;
+        }
+    return true;
+}
+
+static void Handoff(const Camera3D *camera)
+{
+    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) leaf->blocked = false;
+    Leaf **link = &previous;
+    while (*link) {
+        Leaf *old = *link;
+        FarPatch *p = &old->patch;
+        if (KeepPrevious(p)) {
+            old->visible = SphereInFrustum(camera, Vector3Transform(p->center, transform), p->radius);
+            link = &old->next;
+        } else {
+            *link = old->next;
+            FarReleasePatch(p);
+            free(old);
+        }
+    }
 }
 
 void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, int count,
@@ -175,7 +230,13 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
         stats->farFaces = selection.faces;
     } else {
         frame++;
-        for (int i = 0; i < count; i++) At(live[i].source->surfaceAddress)->exact = frame;
+        for (int i = 0; i < count; i++) {
+            Slot *slot = At(live[i].source->surfaceAddress);
+            slot->exact = frame;
+            // Build a hidden replacement just inside the live boundary.
+            if (live[i].distance >= (LIVE_LOD_RADIUS-2)*CHUNK_SIZE &&
+                live[i].distance <= LIVE_LOD_RADIUS*CHUNK_SIZE) slot->standby = frame;
+        }
         for (int face = 0; face < SURFACE_FACE_COUNT; face++)
             Select((SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
         Sweep(false);
@@ -219,18 +280,19 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
             if (status == FAR_READY) break; // no worker available, bound the fallback
         }
     }
+    Handoff(camera);
     for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
         FarPatch *p = &leaf->patch;
         stats->farPending += leaf->dirty;
-        stats->farCached += p->cached;
-        leaf->visible = leaf->built && SphereInFrustum(camera,
+        stats->farCached += p->cached && !leaf->standby;
+        leaf->visible = leaf->built && !leaf->blocked && !leaf->standby && SphereInFrustum(camera,
             Vector3Transform(p->center, transform), p->radius);
     }
 }
 
-void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats)
+static void DrawList(Leaf *list, bool water, Color tint, ChunkRenderCoverageStats *stats)
 {
-    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
+    for (Leaf *leaf = list; leaf; leaf = leaf->next) {
         FarPatch *p = &leaf->patch;
         if (!leaf->visible || !(water ? p->wet : p->solid)) continue;
         const Model *model = water ? &p->water : &p->terrain;
@@ -239,4 +301,10 @@ void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats)
         if (water) stats->farWater++;
         else stats->farDraws++;
     }
+}
+
+void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats)
+{
+    DrawList(previous, water, tint, stats);
+    DrawList(leaves, water, tint, stats);
 }
