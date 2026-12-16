@@ -709,6 +709,13 @@
         "docs/performance/crag-2026-12-15/README.md"
       ]
     },
+    "docs/performance/corner-2026-12-16/README.md": {
+      "tier": "record",
+      "trackCode": false,
+      "anchors": [
+        "docs/performance/corner-2026-12-16/comparison.txt"
+      ]
+    },
     "docs/performance/corner-2026-12-15/README.md": {
       "tier": "record",
       "trackCode": false,

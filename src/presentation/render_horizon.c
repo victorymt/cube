@@ -26,6 +26,11 @@ static uint64_t generation, frame;
 static Vector3 focus;
 static Matrix transform;
 static int range = 160, quality = 2;
+static struct {
+    bool valid;
+    int count;
+    uint64_t patches, faces, cached;
+} selection;
 
 static Slot *At(SurfaceAddress a)
 {
@@ -59,12 +64,17 @@ static void Sweep(bool all)
     }
 }
 
-void ResetSurfaceHorizon(void) { Sweep(true); }
+void ResetSurfaceHorizon(void)
+{
+    selection.valid = false;
+    Sweep(true);
+}
 
 int SurfaceHorizonRange(void) { return range; }
 
 void ConfigureSurfaceHorizon(int distance, int detail)
 {
+    if (distance != range || quality != detail) selection.valid = false;
     range = distance;
     quality = detail;
 }
@@ -143,29 +153,47 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
         ResetSurfaceHorizon();
         generation = WorldCurrentGeneration();
     }
-    frame++;
-    for (int i = 0; i < count; i++) At(live[i].source->surfaceAddress)->exact = frame;
     Vector3 pos = camera->position;
     WorldSurfaceContext world = WorldCurrentSurfaceContext();
     SurfaceFrame view = SurfaceFrameAtMapCoordinates(world.bodyId, world.originX+pos.x, world.originZ+pos.z, 0);
+    // Each live column has a unique key. Equal cardinality and membership
+    // preserve the whole cut, including edited columns outside the window.
+    bool reuse = selection.valid && selection.count == count && focus.x == view.origin.x &&
+                 focus.y == view.origin.y && focus.z == view.origin.z;
+    for (int i = 0; reuse && i < count; i++)
+        reuse = At(live[i].source->surfaceAddress)->exact == frame;
     focus = view.origin;
     transform = (Matrix){.m0=view.east.x, .m4=view.east.y, .m8=view.east.z, .m12=pos.x,
         .m1=view.up.x, .m5=view.up.y, .m9=view.up.z, .m13=-SURFACE_RADIUS_BLOCKS,
         .m2=view.north.x, .m6=view.north.y, .m10=view.north.z, .m14=pos.z, .m15=1};
     stats->farRange = range;
     stats->farQuality = quality;
-    for (int face = 0; face < SURFACE_FACE_COUNT; face++)
-        Select((SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
-    Sweep(false);
-    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
-        FarPatch *p = &leaf->patch;
-        unsigned border = Border(p);
-        if (!leaf->built || leaf->border != border) {
-            leaf->built = FarBuildPatch(p, Lookup);
+    if (reuse) {
+        stats->farPatches = selection.patches;
+        stats->farFaces = selection.faces;
+        stats->farCached = selection.cached;
+    } else {
+        frame++;
+        for (int i = 0; i < count; i++) At(live[i].source->surfaceAddress)->exact = frame;
+        for (int face = 0; face < SURFACE_FACE_COUNT; face++)
+            Select((SurfaceAddress){world.bodyId,face,0,0,0}, SURFACE_FACE_BLOCKS, stats);
+        Sweep(false);
+        for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
+            unsigned border = Border(&leaf->patch);
+            if (leaf->built && leaf->border == border) continue;
+            leaf->built = FarBuildPatch(&leaf->patch, Lookup);
             leaf->border = border;
             if (leaf->built) stats->farBuilt++;
             else stats->farMissing++;
         }
+        selection.valid = !stats->farMissing;
+        selection.count = count;
+        selection.patches = stats->farPatches;
+        selection.faces = stats->farFaces;
+        selection.cached = stats->farCached;
+    }
+    for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
+        FarPatch *p = &leaf->patch;
         leaf->visible = leaf->built && SphereInFrustum(camera,
             Vector3Transform(p->center, transform), p->radius);
     }

@@ -680,7 +680,7 @@ bool DeferCubeLodUpload(const MeshJob *job, const struct CubeCoverageStatus *cov
                        double spentMs)
 {
     return coverage && job->cubeGrid && !job->priority && job->lod != CHUNK_LOD_EXACT &&
-           spentMs >= (coverage->saturated ? 0.200 : 0.065);
+           spentMs >= (coverage->saturated ? 0.140 : 0.065);
 }
 
 static struct {

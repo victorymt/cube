@@ -6,6 +6,7 @@
 
 | 复测目标 | 记录 | 使用范围 |
 | --- | --- | --- |
+| 三面角上传调度 | [12 月 16 日对照](corner-2026-12-16/README.md) | 饱和时的上传、绘制和首次收敛 |
 | 后台自动化 | [隐藏窗口硬件基线](hidden-2026-12-13/README.md) | 按机位选取子目录，复测步骤见[采集命令](hidden-2026-12-13/README.md#复测) |
 | 前台渲染 | [P4 母星验收](p4-2026-12-13/README.md) | 可见窗口的固定机位与重复路线 |
 | 母星覆盖与性能 | [G4 预算](../cube-migration-execution-plan.md#m54-close-coverage-and-performance-evidence)、[V8 验收](motion-2026-12-13/README.md#最终结果) | 核对各机位预算、收敛帧数和资源占用 |

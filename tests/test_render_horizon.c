@@ -9,7 +9,7 @@
 #include <stdio.h>
 
 static uint64_t generation = 1;
-static unsigned samples, released, draws, edges;
+static unsigned samples, released, draws, edges, lookups;
 static Chunk local = {.surfaceAddress = {0,0,2048,2048,0}};
 static LiveLodColumn owner = {.source = &local};
 static Camera3D camera;
@@ -27,6 +27,7 @@ Vector3 FarPoint(SurfaceFace face, float u, float v, float height)
 }
 SurfaceAddress FarAcross(SurfaceAddress cell, int side)
 {
+    lookups++;
     SurfaceAddress a = SurfaceAddressOffset(cell, (side==1)-(side==0), (side==3)-(side==2), 0);
     edges += a.face != cell.face;
     return a;
@@ -78,7 +79,12 @@ int main(void)
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
-    assert(!Prepare().farBuilt && !released);
+    unsigned stable = lookups;
+    assert(!Prepare().farBuilt && !released && lookups == stable);
+    local.surfaceAddress.u += CHUNK_SIZE;
+    assert(Prepare().farBuilt && lookups > stable);
+    stable = lookups;
+    assert(!Prepare().farBuilt && lookups == stable);
     ConfigureSurfaceHorizon(16,1);
     ChunkRenderCoverageStats small = Prepare();
     assert(small.farPatches < a.farPatches && small.farFaces == 1 && released);

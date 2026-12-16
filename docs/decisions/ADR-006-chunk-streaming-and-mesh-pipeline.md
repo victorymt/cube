@@ -32,7 +32,7 @@ worker 池的实现是 `src/world/chunks_streaming.c` 的 `ChunkGenWorker`，线
 
 主线程先恢复方块编辑，整列进入索引或分段标记为已解析后，再发出加载通知。母星和行星都依靠这一步回放流体增量。若跳过通知，熔岩旁的水池会在读档时恢复为空气，后续蒸发量也会改变。`test_cube_generation` 验证通知时序，`volcano_water_contact` 对照读档前后的水量、温度和凝固结果。
 
-`RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。普通远景任务按覆盖状态分帧。覆盖未饱和时，本帧累计上传达到 0.065 ms 后延到下一帧。饱和时该阈值为 0.200 ms。首个任务始终可以执行，近景与优先任务沿用总预算。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
+`RebuildDirtyChunkMeshes` 每帧最多向后台提交 20 个任务，受剩余槽位和 4 ms 提交时间限制。没有 worker 时每帧最多同步重建 4 个区段。`ProcessFinishedMeshJobs(double uploadBudgetMs)` 由 `GameUpdateWorldJobs` 每帧以 2.0 ms 调用，循环里最多处理 `MAX_MESH_REBUILDS_PER_FRAME`（20）个任务。超过预算就记 `uploadBudgetDeferrals`、写诊断原因 `upload_budget_exhausted`，并把任务放回完成队列。普通远景任务按覆盖状态分帧。覆盖未饱和时，本帧累计上传达到 0.065 ms 后延到下一帧。饱和时该阈值为 0.140 ms。首个任务始终可以执行，近景与优先任务沿用总预算。`ReplaceChunkModel` 是表面区块调用 `UploadMesh` 与 `LoadModelFromMesh` 的唯一位置，它有两个调用方：异步路径的 `UploadMeshJob`，和 worker 不可用时的同步回退 `RebuildChunkSectionMeshSync`。
 
 贪心网格按块类型分层处理。`GREEDY_MESH_MAX_SPAN` 等于 `CHUNK_SIZE`（16），球面 grid 用 `GREEDY_MESH_SPHERICAL_MAX_SPAN`（4），cube-grid 传 1，也就是不合并、逐面输出。`BlockUsesGreedyCubeMesh` 把半透明方块、植物、非 cube 渲染形状以及 torch、album、spaceship、slab、door、stairs、fence、glass_pane 排除在合并之外；`GreedyFaceCellEqual` 只在类型、贴图、岸边干湿状态、角 AO 与局部光照都相同时允许合并，因此合并不改变光照结果。合并后的矩形用 `AtlasRepeatedUVs` 重复贴图，`GREEDY_MESH_UV_STRIDE`（32）是图集的 UV 步长。
 

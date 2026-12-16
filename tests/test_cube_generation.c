@@ -2436,8 +2436,8 @@ static void TestCubeUploadPacing(void)
     assert(DeferCubeLodUpload(&job, &coverage, .065));
     coverage.saturated = true;
     job.lod = CHUNK_LOD_HALF;
-    assert(!DeferCubeLodUpload(&job, &coverage, .199));
-    assert(DeferCubeLodUpload(&job, &coverage, .200));
+    assert(!DeferCubeLodUpload(&job, &coverage, .139));
+    assert(DeferCubeLodUpload(&job, &coverage, .140));
     job.priority = true;
     assert(!DeferCubeLodUpload(&job, &coverage, 1.0));
     job.priority = false;
