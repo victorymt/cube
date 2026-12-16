@@ -125,6 +125,7 @@ bool LandformRuntimePrepareSurface(const LandformRuntimeInput *input)
     LandformAtlas *atlas = LandformBuildWithInput(&build);
     if (!atlas) return false;
     atlas->terraces = input->terrainVersion >= 8;
+    atlas->mountainBanks = input->surfaceKind == WORLD_SURFACE_HOME && input->terrainVersion >= 9;
 
     unsigned slot = LANDFORM_RUNTIME_CACHE_CAPACITY;
     for (unsigned i = 0; i < LANDFORM_RUNTIME_CACHE_CAPACITY; i++) {

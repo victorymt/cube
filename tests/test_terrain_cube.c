@@ -193,6 +193,28 @@ static void CheckSummitRoute(const TerrainCubeContext *ctx)
     assert(reached[summit]);
 }
 
+// Follow the water to the first dry column. The inlet and the high lake
+// used to end in exposed vertical walls seven and fifteen blocks deep.
+static void CheckAlpineBank(const TerrainCubeContext *ctx, int v, LandformKind kind)
+{
+    TerrainCubeColumn water = AlpineColumn(ctx, 3919, v);
+    assert(water.terrain.landform.kind == kind && water.terrain.landform.hasWater);
+    int level = (int)floorf(water.terrain.landform.waterLevel);
+    assert(level == 158);
+    for (int u = 3918; u >= 3896; --u) {
+        TerrainCubeColumn bank = AlpineColumn(ctx, u, v);
+        BlockType block;
+        assert(TerrainCubeBlock(ctx, &bank, level, &block));
+        if (!bank.terrain.landform.hasWater) {
+            assert(lroundf(bank.terrain.elevation) >= level);
+            assert(block != BLOCK_AIR && block != BLOCK_WATER);
+            return;
+        }
+        assert(block == BLOCK_WATER);
+    }
+    assert(false && "missing dry bank");
+}
+
 static void TestAlpineLake(void)
 {
     WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
@@ -212,6 +234,8 @@ static void TestAlpineLake(void)
     assert(pass.terrain.landform.hasWater && pass.terrain.elevation < lake.terrain.landform.waterLevel);
     assert(secondary.terrain.elevation > lake.terrain.landform.waterLevel + 40);
     assert(main.terrain.elevation > secondary.terrain.elevation + 20 && main.terrain.elevation <= 240);
+    CheckAlpineBank(ctx, 3847, LANDFORM_RIVER);
+    CheckAlpineBank(ctx, 3768, LANDFORM_LAKE);
     CheckSummitRoute(ctx);
     TerrainCubeContextRelease(ctx);
 }

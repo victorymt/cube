@@ -338,7 +338,8 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
     const LandformCell *channel = NULL;
     float channelLevel = 0;
     LandformSample deposit = s;
-    float lakeWeight = 0, lakeTotal = 0, lakeLevel = 1e6f;
+    const float lakeEdge = .45f;
+    float lakeWeight = 0, lakeTotal = 0, lakeLevel = INFINITY;
     for (int v = -3; v <= 3; v++) for (int u = -3; u <= 3; u++) {
         int localU = anchor.u / STEP + u, localV = anchor.v / STEP + v;
         uint32_t id = localU >= 0 && localU < N && localV >= 0 && localV < N
@@ -417,7 +418,8 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
         s = deposit;
         if (carved < base) s.elevation = carved;
     }
-    if (lakeTotal > 0 && lakeWeight / lakeTotal > .45f && base < lakeLevel &&
+    float lakeFraction = lakeTotal > 0 ? lakeWeight / lakeTotal : 0;
+    if (lakeFraction > lakeEdge && isfinite(lakeLevel) && base < lakeLevel &&
         (!s.hasWater || lakeLevel <= s.waterLevel)) {
         s.kind = LANDFORM_LAKE;
         s.hasWater = home->runoff > .18f;
@@ -425,6 +427,29 @@ LandformSample LandformSampleAt(const LandformAtlas *a, Vector3 p, float base)
         s.wetness = s.hasWater ? 1 : .2f;
         s.gravel = .05f; s.sand = .15f; s.fines = .8f;
         s.sedimentDepth = 4;
+    }
+    // A lake cell can end halfway across a deep hollow. Taper its bed to the
+    // spill height through the transition instead of exposing a wall of water.
+    const float highland = a->seaLevel + 45;
+    if (a->mountainBanks && isfinite(lakeLevel) && lakeLevel >= highland &&
+        home->runoff > .18f && (s.kind == LANDFORM_LAKE || s.kind == LANDFORM_UPLAND)) {
+        float edge = fabsf(lakeFraction - lakeEdge);
+        float ramp = SmoothWeight((.42f - edge) / .33f);
+        float rim = floorf(lakeLevel) + .25f - fmaxf(0, edge - .045f) * 28;
+        if (s.elevation < rim) s.elevation = Lerp(s.elevation, rim, ramp);
+    }
+    // At high elevation a reach interpolated between atlas cells can cross a
+    // gully below its bed. Give the stream a sloping bank on both sides of
+    // the wet-bank cutoff, leaving the channel core and lake basins intact.
+    if (a->mountainBanks && perennial && channelLevel >= highland &&
+        nearest > 1 && nearest < 5 && (s.kind == LANDFORM_RIVER || s.kind == LANDFORM_UPLAND)) {
+        float width = s.channelDistance / nearest;
+        float distance = fabsf(nearest - 3) * width;
+        float rim = floorf(channelLevel) + .25f - fmaxf(0, distance - 1);
+        if (s.elevation < rim) {
+            float weight = SmoothWeight(nearest - 1) * SmoothWeight(5 - nearest);
+            s.elevation = Lerp(s.elevation, rim, weight);
+        }
     }
     if (s.hasWater && (int)floorf(s.waterLevel) <= (int)lroundf(s.elevation))
         s.hasWater = false;

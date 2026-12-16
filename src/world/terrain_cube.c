@@ -103,6 +103,7 @@ TerrainCubeContext *TerrainCubeContextCreate(const WorldSurfaceSnapshot *snapsho
         context->atlas = LandformBuildWithInput(&build);
         if (!context->atlas) { TerrainCubeContextRelease(context); return NULL; }
         context->atlas->terraces = true;
+        context->atlas->mountainBanks = snapshot->context.kind == WORLD_SURFACE_HOME;
     }
     return context;
 }

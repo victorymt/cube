@@ -1,3 +1,5 @@
+/* Check drainage, water and sediment against controlled relief. The highland
+ * cases isolate bank shaping from the separate game and rendering tests. */
 #include "world/landform_model.h"
 #include <assert.h>
 #include "landform_assert.h"
@@ -140,12 +142,34 @@ static void TestRiverBanks(void)
         }
     }
     assert(wetBanks > 0 && dryBanks > 0);
+    // A gully below the atlas bed must bank up to both sides of the water.
+    // The channel core and ground beyond the transition retain their depths.
+    LandformSample core = LandformSampleAt(a, middle, 131);
+    a->mountainBanks = true;
+    AssertLandformEqual(core, LandformSampleAt(a, middle, 131));
+    for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
+        bool leftWater = false;
+        for (int offset = 1; offset <= 21; offset++) {
+            Vector3 p = Vector3Normalize(Vector3Add(middle,
+                Vector3Scale(side, sideSign * (float)offset / SURFACE_RADIUS_BLOCKS)));
+            LandformSample bank = LandformSampleAt(a, p, 131);
+            if (!leftWater && !bank.hasWater) {
+                assert(lroundf(bank.elevation) >= 140);
+                leftWater = true;
+            }
+            if (leftWater) assert(!bank.hasWater);
+            if (offset == 21) assert(bank.elevation == 131);
+        }
+        assert(leftWater);
+    }
     // Broadening the wet shore must not introduce water in arid channels.
     c->discharge = c->area * .1f;
     for (int offset = -16; offset <= 16; offset++) {
         Vector3 p = Vector3Normalize(Vector3Add(middle,
             Vector3Scale(side, (float)offset / SURFACE_RADIUS_BLOCKS)));
         assert(!LandformSampleAt(a, p, 144).hasWater);
+        LandformSample dry = LandformSampleAt(a, p, 131);
+        assert(!dry.hasWater && dry.elevation <= 131);
     }
     LandformDestroy(a);
 }

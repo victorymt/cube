@@ -49,7 +49,6 @@ tests/test_homeworld_map_model.c
 tests/test_hydrology_model.c
 tests/test_hydrology_runtime.c
 tests/test_inventory.c
-tests/test_landform.c
 tests/test_landform_physics.c
 tests/test_lava.c
 tests/test_local_climate.c

@@ -41,6 +41,7 @@ typedef struct LandformAtlas {
     LandformPhysics physics; // Build metadata, never copied into voxel samples.
     uint32_t strategyId;
     bool terraces; // Version 8 static river history; disabled for version 7.
+    bool mountainBanks; // Blend high lake and river margins into Homeworld relief.
 } LandformAtlas;
 
 typedef enum LandformKind {
