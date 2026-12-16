@@ -320,6 +320,40 @@ static void TestUnobstructedCascade(void)
     TerrainCubeContextRelease(ctx);
 }
 
+static void TestSparseCavernShell(void)
+{
+    TerrainCubeContext *ctx = SeededContext(TERRAIN_VARIED,DEFAULT_WORLD_SEED);
+    SurfaceAddress samples[] = {{0,0,255953,227549,0},{0,1,187336,157094,0}};
+    for (unsigned i=0; i<sizeof(samples)/sizeof(*samples); ++i) {
+        SurfaceAddress a = samples[i];
+        SurfaceCubeChunkKey key;
+        TerrainCubeColumn col;
+        assert(SurfaceCubeChunkAt(a,&key) && TerrainCubeSampleColumn(ctx,a,&col));
+        Chunk *chunk = calloc(1,sizeof(*chunk));
+        assert(chunk && TerrainCubeGenerateChunk(ctx,key,chunk));
+        int lo = col.terrain.strata.voidBottom, hi = col.terrain.strata.voidTop;
+        int middle = SurfaceSectionYFromBlockY((lo+hi)/2);
+        int u = a.u % CHUNK_SIZE, v = a.v % CHUNK_SIZE;
+        assert(hi-lo>240);
+        int ys[] = {lo-1,lo,hi-1,hi};
+        for (int j=0; j<4; ++j) {
+            BlockType expected;
+            assert(ChunkTerrainSectionIsResolved(chunk,SurfaceSectionYFromBlockY(ys[j])));
+            assert(TerrainCubeBlock(ctx,&col,ys[j],&expected));
+            assert(ChunkGetLocalBlock(chunk,u,ys[j],v)==expected);
+            assert((expected==BLOCK_AIR)==(j==1 || j==2));
+        }
+        assert(!ChunkTerrainSectionIsResolved(chunk,middle));
+        assert(!ChunkGetSectionConst(chunk,middle));
+        assert(TerrainCubeGenerateChunkSection(ctx,chunk,middle));
+        assert(ChunkTerrainSectionIsResolved(chunk,middle));
+        assert(!ChunkGetSectionConst(chunk,middle));
+        ChunkClearBlockStorage(chunk);
+        free(chunk);
+    }
+    TerrainCubeContextRelease(ctx);
+}
+
 static void TestGeneratedHomeCover(void)
 {
     TerrainCubeContext *context = SeededContext(TERRAIN_VARIED, 1448040515u);
@@ -2636,6 +2670,7 @@ static void TestCubeUploadPacing(void)
 int main(void)
 {
     TestCubeUploadPacing();
+    TestSparseCavernShell();
     TestNatureBatch();
     TestGeneratedSeamDungeon();
     TestDungeonTopologyMatrix();

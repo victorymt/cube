@@ -279,6 +279,14 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->elevation += history.depth;
     }
     s->elevation = Clamp(s->elevation, TERRAIN_CUBE_MIN_RADIAL + 2, TERRAIN_CUBE_GROUND_CEILING);
+    // Once a valley cuts through a roof, the exposed surface is the
+    // passage floor. Discarding only the void would seal the entrance
+    // with a vertical wall as high as the original passage.
+    if (s->strata.voidTop && s->elevation < s->strata.voidTop+3) {
+        s->elevation = fminf(s->elevation,s->strata.voidBottom-1);
+        s->landform.elevation = s->elevation;
+        s->strata.voidBottom = s->strata.voidTop = 0;
+    }
     s->bathymetry.seaLevel = (int)s->seaLevel;
     s->bathymetry.seabedY = (int)lroundf(s->elevation);
     s->bathymetry.waterDepth = s->seaLevel >= 0 ?
@@ -316,6 +324,8 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
     uint32_t hash = SurfaceCubeCellHash(cell) ^ context->snapshot.context.seed;
     BlockType type = BLOCK_AIR;
     if (radial == TERRAIN_CUBE_MIN_RADIAL) type = BLOCK_BEDROCK;
+    else if (radial >= s->strata.voidBottom && radial < s->strata.voidTop)
+        type = BLOCK_AIR;
     else if (depth < 0) {
         if (s->seaLevel >= 0 && radial <= (int)s->seaLevel) {
             type = !home && style == SOLAR_STYLE_LAVA ? BLOCK_LAVA : BLOCK_WATER;
@@ -329,6 +339,10 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
         type = choice < s->landform.gravel ? BLOCK_GRAVEL
             : choice < s->landform.gravel + s->landform.sand ? BLOCK_SAND
             : s->landform.hasWater ? BLOCK_MUD : BLOCK_SILT;
+    } else if (s->strata.kind == PROVINCE_KARST && (depth < 80 ||
+               (s->strata.voidTop && radial >= s->strata.voidBottom-32))) {
+        int band = (radial+(int)(s->erosion*23))%91;
+        type = band < 9 ? BLOCK_SHALE : band < 27 ? BLOCK_STONE : BLOCK_LIMESTONE;
     } else if (home && depth < s->strata.iceDepth) {
         type = !depth && s->strata.iceDepth > 340 && s->ridge < .65f
             ? BLOCK_SNOW : (depth % 53 < 7 ? BLOCK_ICE : BLOCK_PACKED_ICE);

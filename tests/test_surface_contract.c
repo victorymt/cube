@@ -4,6 +4,7 @@
 #include "world/chunks.h"
 #include "world/surface_lod.h"
 #include "world/surface_far.h"
+#include "world/surface_cube.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
 #include "world/chunks_internal.h"
@@ -20,6 +21,7 @@
 #include <sched.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Mesh construction links the generic block accessors. Snapshot jobs must
@@ -553,6 +555,34 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(walls[0].low == 599 && walls[0].block == BLOCK_SNOW);
     assert(walls[1].low == 238 && walls[1].high == 599 && walls[1].block == BLOCK_PACKED_ICE);
     assert(walls[2].low == 90 && walls[2].high == 238 && walls[2].block == BLOCK_STONE);
+    FarCell arch = {.bed=1450,.water=1450,.block=BLOCK_STONE,.voidBottom=320,.voidTop=1088};
+    assert(FarWalls(arch,valley,walls)==2);
+    assert(walls[0].low==1088 && walls[0].high==1450);
+    assert(walls[1].low==90 && walls[1].high==320);
+    FarCell cave = {.bed=1520,.water=1520,.block=BLOCK_STONE,.voidBottom=260,.voidTop=744};
+    assert(FarWalls(cave,arch,walls)==2);
+    assert(walls[0].low==1450 && walls[0].high==1520);
+    assert(walls[1].low==744 && walls[1].high==1088);
+    assert(FarWalls(arch,cave,walls)==1 && walls[0].low==260 && walls[0].high==320);
+    assert(!FarWalls(arch,arch,walls));
+    // Compare the interval walker against a dense reference that also
+    // includes a surface cave, an ice layer and a shallow pool.
+    arch.air = 0x0313;
+    cave.iceDepth = 307;
+    cave.water += 25;
+    int count = FarWalls(cave,arch,walls);
+    for (int y=0; y<=cave.water; ++y) {
+        BlockType own = FarMaterial(cave,y), other = FarMaterial(arch,y);
+        bool visible = own != BLOCK_AIR && (other == BLOCK_AIR ||
+                       (own!=BLOCK_WATER && other==BLOCK_WATER));
+        int hits = 0;
+        for (int i=0; i<count; ++i)
+            if (y>=walls[i].low && y<walls[i].high) {
+                assert(own == walls[i].block);
+                hits++;
+            }
+        assert(hits == (int)visible);
+    }
     assert(FarWalls(snow,valley,walls) == 2);
     assert(walls[0].low == 90 && walls[0].high == 99 && walls[0].block == BLOCK_STONE);
     assert(walls[1].low == 99 && walls[1].high == 100 && walls[1].block == BLOCK_SNOW);
@@ -575,6 +605,64 @@ static void TestFarCaves(const TerrainCubeContext *context)
     // aquifer. The sea already covers these heights on both sides.
     valley.water = cliff.water = 105;
     assert(!FarWalls(valley,cliff,walls));
+}
+
+static void TestThroughArch(void)
+{
+    SurfaceTopologyVersion topology = SURFACE_TOPOLOGY_CUBE_V2;
+    WorldSurfaceSnapshot snapshot = Snapshot(WORLD_SURFACE_HOME,topology,0,DEFAULT_WORLD_SEED,0,0);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
+    assert(ctx);
+    // A straight flight 560 m above the datum enters, crosses the
+    // gallery and emerges on the opposite side. Include both portals.
+    int entrances = 0, exits = 0, covered = 0;
+    bool under = false;
+    for (int dx=-288; dx<=1960; ++dx) {
+        SurfaceAddress a = {0,0,255249+dx,227805-(int)lround(dx*.375),0};
+        TerrainCubeColumn col;
+        FarCell far;
+        assert(TerrainCubeSampleColumn(ctx,a,&col));
+        assert(FarSampleCell(ctx,a,&far));
+        BlockType block;
+        assert(TerrainCubeBlock(ctx,&col,560,&block) && block==BLOCK_AIR);
+        assert(FarMaterial(far,560)==BLOCK_AIR);
+        bool inside = far.voidBottom < far.voidTop;
+        entrances += inside && !under;
+        exits += !inside && under;
+        covered += inside;
+        under = inside;
+        if (!inside) continue;
+        assert(far.voidBottom==col.terrain.strata.voidBottom);
+        assert(far.voidTop==col.terrain.strata.voidTop);
+        assert(far.voidTop-far.voidBottom > 450);
+        for (int y=far.voidBottom-1; y<=far.voidTop; ++y) {
+            assert(TerrainCubeBlock(ctx,&col,y,&block));
+            assert((block==BLOCK_AIR)==(y>=far.voidBottom && y<far.voidTop));
+            assert((block==BLOCK_AIR)==(FarMaterial(far,y)==BLOCK_AIR));
+        }
+    }
+    printf("through arch %d covered samples, %d entrances, %d exits\n",
+           covered,entrances,exits);
+    assert(covered>1600 && entrances==1 && exits==1);
+    // A second gallery straddles the -X / -Z seam. The two sides
+    // must be sampled independently in their own integer face grids.
+    int worst = 0;
+    for (int v=139900; v<=140960; ++v) {
+        SurfaceAddress a = {0,SURFACE_FACE_NEG_X,0,v,0}, b;
+        assert(SurfaceCubeCellNeighbor(a,SURFACE_CUBE_U_MINUS,&b,NULL));
+        assert(b.face==SURFACE_FACE_NEG_Z);
+        FarCell left, right;
+        assert(FarSampleCell(ctx,a,&left) && FarSampleCell(ctx,b,&right));
+        assert(left.voidTop-left.voidBottom > 250);
+        assert(right.voidTop-right.voidBottom > 250);
+        int floorStep = abs(left.voidBottom-right.voidBottom);
+        int roofStep = abs(left.voidTop-right.voidTop);
+        if (floorStep>worst) worst=floorStep;
+        if (roofStep>worst) worst=roofStep;
+    }
+    printf("arch seam maximum floor or roof step %d\n",worst);
+    assert(worst<=5);
+    TerrainCubeContextRelease(ctx);
 }
 
 static void TestLodSnapshot(const SurfaceContract *contract)
@@ -677,6 +765,7 @@ static void TestCubeContract(void)
     TestCubeHydrologySamples();
     TestLodSnapshot(contract);
     TestFarCaves(SurfaceCubeContractTerrain(contract));
+    TestThroughArch();
     TestLodTopology();
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(

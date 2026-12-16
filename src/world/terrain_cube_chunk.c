@@ -151,71 +151,99 @@ bool TerrainCubeGenerateChunkSection(const TerrainCubeContext *context,
     return ok;
 }
 
-// The union of exposed solid walls in a connected square is contiguous
-// between its lowest and highest ground samples. Water above the floor is
-// a separate band. A high plateau must not allocate its buried sea level.
 enum { WATER_SURFACE_DEPTH = 6 * SURFACE_SECTION_HEIGHT };
-typedef struct SurfaceBand { int first, last; } SurfaceBand;
 
-static void IncludeHeight(SurfaceBand *band, int height)
+// A chunk that intersects a hollow ridge can have several disjoint
+// surfaces at one horizontal coordinate. Record sections on both sides
+// of each exposed face, leaving the buried interior and open air sparse.
+typedef struct RockColumn {
+    int top, liquid, bottom, ceiling;
+    bool river;
+} RockColumn;
+
+static RockColumn Profile(const SurfaceTerrainSample *s)
 {
-    int section = SurfaceSectionYFromBlockY(height);
-    if (section < band->first) band->first = section;
-    if (section > band->last) band->last = section;
+    int liquid = (int)s->seaLevel;
+    if (s->landform.hasWater && s->landform.waterLevel > liquid)
+        liquid = (int)floorf(s->landform.waterLevel);
+    return (RockColumn){(int)lroundf(s->elevation),liquid,s->strata.voidBottom,
+                        s->strata.voidTop,s->landform.kind == LANDFORM_RIVER};
 }
 
-static bool GenerateBand(const TerrainCubeContext *context, Chunk *staging,
-                         SurfaceBand band)
+static void Expose(bool *sections, int bottom, int top)
 {
-    if (band.first > band.last) return true;
-    int first = band.first - 1, last = band.last + 1;
-    if (first < SURFACE_SECTION_MIN_Y) first = SURFACE_SECTION_MIN_Y;
-    if (last >= SURFACE_SECTION_MAX_Y_EXCLUSIVE) last = SURFACE_SECTION_MAX_Y_EXCLUSIVE - 1;
-    for (int sy = first; sy <= last; ++sy)
-        if (!ChunkTerrainSectionIsResolved(staging, sy) &&
-            !GenerateCubeSectionBase(context, staging, sy)) return false;
-    return true;
+    if (top < bottom || bottom >= SURFACE_MAX_Y_EXCLUSIVE || top < SURFACE_MIN_Y) return;
+    if (top >= SURFACE_MAX_Y_EXCLUSIVE) top = SURFACE_MAX_Y_EXCLUSIVE-1;
+    if (bottom < SURFACE_MIN_Y) bottom = SURFACE_MIN_Y;
+    int a = SurfaceSectionYFromBlockY(bottom)-SURFACE_SECTION_MIN_Y;
+    int b = SurfaceSectionYFromBlockY(top)-SURFACE_SECTION_MIN_Y;
+    if (a > 0) --a;
+    if (b+1 < SURFACE_SECTION_COUNT) ++b;
+    memset(sections+a,1,(size_t)(b-a+1)*sizeof(*sections));
+}
+
+static void ExposeSolid(bool *sections, RockColumn c, int low, int high)
+{
+    if (high > c.top) high = c.top;
+    if (high < low) return;
+    if (c.bottom == c.ceiling) {
+        Expose(sections,low,high);
+        return;
+    }
+    Expose(sections,low,high<c.bottom?high:c.bottom-1);
+    Expose(sections,low>c.ceiling?low:c.ceiling,high);
 }
 
 static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *staging)
 {
-    SurfaceBand ground = {INT_MAX, INT_MIN}, water = ground;
+    RockColumn columns[CHUNK_SIZE+2][CHUNK_SIZE+2];
+    bool sections[SURFACE_SECTION_COUNT] = {false};
     for (int u = 0; u < CHUNK_SIZE; u++) for (int v = 0; v < CHUNK_SIZE; v++) {
         SurfaceAddress cell = staging->surfaceAddress;
         cell.u += u;
         cell.v += v;
         TerrainCubeColumn column;
         if (!TerrainCubeSampleColumn(context, cell, &column)) return false;
-        const SurfaceTerrainSample *s = &column.terrain;
-        int top = (int)lroundf(s->elevation);
-        int liquid = (int)s->seaLevel;
-        if (s->landform.hasWater && s->landform.waterLevel > liquid)
-            liquid = (int)floorf(s->landform.waterLevel);
-        if (liquid >= 0 && liquid > top) {
-            IncludeHeight(&water, liquid);
-            // A submerged abyss is invisible from the surface. Diving requests
-            // the player's section and its neighbors through the normal queue.
-            // A falling sheet is visible from the side at its full height.
-            if (s->landform.kind == LANDFORM_RIVER) IncludeHeight(&water,top+1);
-            else if (liquid - top > WATER_SURFACE_DEPTH) continue;
-        }
-        IncludeHeight(&ground, top);
+        columns[u+1][v+1] = Profile(&column.terrain);
         if (u && v && u != CHUNK_SIZE-1 && v != CHUNK_SIZE-1) continue;
-        // Only exposed boundary cells need the neighboring floor. Integer
-        // transport works across a fold and never samples a diagonal.
+        // Integer transport gives the four edges, including face folds.
         for (int side = 0; side < 4; ++side) {
             if ((side < 2 ? u : v) != ((side & 1) ? CHUNK_SIZE - 1 : 0)) continue;
             SurfaceAddress other;
-            TerrainCubeColumn across;
             if (!SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &other, NULL) ||
-                !TerrainCubeSampleColumn(context, other, &across)) return false;
-            int low = (int)lroundf(across.terrain.elevation);
-            if (liquid >= 0 && low < liquid - WATER_SURFACE_DEPTH)
-                low = liquid - WATER_SURFACE_DEPTH;
-            if (low < top - SURFACE_SECTION_HEIGHT) IncludeHeight(&ground, low + 1);
+                !TerrainCubeSampleColumn(context,other,&column)) return false;
+            int du = (side == 1)-(side == 0), dv = (side == 3)-(side == 2);
+            columns[u+1+du][v+1+dv] = Profile(&column.terrain);
         }
     }
-    return GenerateBand(context, staging, ground) && GenerateBand(context, staging, water);
+    for (int u=1; u<=CHUNK_SIZE; ++u) for (int v=1; v<=CHUNK_SIZE; ++v) {
+        RockColumn c = columns[u][v];
+        if (c.ceiling > c.bottom) {
+            Expose(sections,c.bottom-1,c.bottom);
+            Expose(sections,c.ceiling-1,c.ceiling);
+        }
+        if (c.liquid >= 0 && c.liquid > c.top) {
+            // Diving requests deep water on demand, but a falling river
+            // sheet must be visible all the way to the plunge pool.
+            Expose(sections,c.river?c.top+1:c.liquid,c.liquid);
+            if (!c.river && c.liquid-c.top > WATER_SURFACE_DEPTH) continue;
+        }
+        Expose(sections,c.top,c.top);
+        RockColumn edges[] = {columns[u-1][v],columns[u+1][v],
+                              columns[u][v-1],columns[u][v+1]};
+        for (int k=0; k<4; ++k) {
+            RockColumn n = edges[k];
+            int low = n.top+1;
+            if (c.liquid>=0 && low<c.liquid-WATER_SURFACE_DEPTH+1)
+                low = c.liquid-WATER_SURFACE_DEPTH+1;
+            if (low <= c.top) ExposeSolid(sections,c,low,c.top);
+            if (n.ceiling > n.bottom) ExposeSolid(sections,c,n.bottom,n.ceiling-1);
+        }
+    }
+    for (int i=0; i<SURFACE_SECTION_COUNT; i++)
+        if (sections[i] && !GenerateCubeSectionBase(context,staging,i+SURFACE_SECTION_MIN_Y))
+            return false;
+    return true;
 }
 
 bool TerrainCubeGenerateChunk(const TerrainCubeContext *context,

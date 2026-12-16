@@ -23,12 +23,15 @@
 
 typedef enum TerrainProvinceKind {
     PROVINCE_NONE, PROVINCE_RIFT, PROVINCE_VOLCANO, PROVINCE_GLACIER,
-    PROVINCE_PINNACLE, PROVINCE_HEADLAND
+    PROVINCE_PINNACLE, PROVINCE_HEADLAND, PROVINCE_KARST
 } TerrainProvinceKind;
 
 typedef struct TerrainStrata {
     TerrainProvinceKind kind;
     uint16_t iceDepth;
+    // Empty interval in this column, in absolute radial cells. Both
+    // boundaries are zero if no subterranean passage crosses it.
+    int16_t voidBottom, voidTop;
 } TerrainStrata;
 
 typedef struct SurfaceTerrainSample {

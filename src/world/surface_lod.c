@@ -283,9 +283,12 @@ bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address, Fa
         if (surface == BLOCK_ICE) { y = water; block = surface; }
     }
     *cell = (FarCell){.bed=y+1, .water=(water > y ? water : y)+1, .block=block};
+    cell->voidBottom = s->strata.voidBottom;
+    cell->voidTop = s->strata.voidTop;
     if (y == lroundf(s->elevation)) {
         cell->iceDepth = s->strata.iceDepth;
         if (cell->iceDepth > FAR_DEPTH || s->strata.kind == PROVINCE_VOLCANO ||
+            s->strata.kind == PROVINCE_KARST ||
             (s->strata.kind == PROVINCE_RIFT && y > 240)) return true;
     }
     for (int d = 0; d < FAR_DEPTH && y-d-1 >= TERRAIN_CUBE_MIN_RADIAL; d++) {
@@ -301,6 +304,7 @@ BlockType FarMaterial(FarCell cell, int y)
     if (y >= cell.water) return BLOCK_AIR;
     if (y >= cell.bed) return BLOCK_WATER;
     if (y == cell.bed-1) return cell.block;
+    if (y >= cell.voidBottom && y < cell.voidTop) return BLOCK_AIR;
     int depth = cell.bed-2-y;
     if (depth < FAR_DEPTH) {
         uint32_t bit = UINT32_C(1) << depth;
@@ -316,15 +320,19 @@ static int LayerBase(FarCell c, int y)
 {
     if (y >= c.water) return c.water;
     if (y >= c.bed) return c.bed;
+    if (c.voidTop > c.voidBottom && y >= c.voidBottom && y < c.voidTop)
+        return c.voidBottom;
     if (y == c.bed-1 || ((c.air || c.flooded) && y >= c.bed-1-FAR_DEPTH)) return y;
-    if (y >= c.bed-c.iceDepth) return c.bed-c.iceDepth;
-    return TERRAIN_CUBE_MIN_RADIAL;
+    int base = y >= c.bed-c.iceDepth ? c.bed-c.iceDepth : TERRAIN_CUBE_MIN_RADIAL;
+    if (c.voidTop > c.voidBottom && y >= c.voidTop && base < c.voidTop) base = c.voidTop;
+    return base;
 }
 
 int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
 {
     int count = 0;
-    if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded | cell.iceDepth)) {
+    if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded | cell.iceDepth) &&
+        cell.voidTop == cell.voidBottom && neighbor.voidTop == neighbor.voidBottom) {
         if (cell.bed > neighbor.bed) {
             // Match FarMaterial's single snow cap even when both cave masks are empty.
             int base = neighbor.bed;
@@ -342,6 +350,8 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
     // introduce at most FAR_DEPTH transitions plus its bed and waterline.
     int bottom = neighbor.bed;
     if (neighbor.air || neighbor.flooded) bottom -= 1 + FAR_DEPTH;
+    if (neighbor.voidTop > neighbor.voidBottom && bottom > neighbor.voidBottom)
+        bottom = neighbor.voidBottom;
     if (bottom < TERRAIN_CUBE_MIN_RADIAL) bottom = TERRAIN_CUBE_MIN_RADIAL;
     int waterBase = neighbor.water > cell.bed ? neighbor.water : cell.bed;
     if (cell.water > waterBase) walls[count++] = (FarWall){waterBase,cell.water,BLOCK_WATER};

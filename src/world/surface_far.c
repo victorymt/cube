@@ -35,7 +35,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 17 };
+enum { SAMPLE_REVISION = 19 };
 
 static uint32_t Hash(const void *data, size_t n)
 {
@@ -271,10 +271,20 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             int last = first == t ? t+width : t;
             Cap(land,a,step,side,first,last,c.bed,c.block);
             if (c.water > c.bed) Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
+            // The same fan subdivision as the surface keeps the two
+            // horizontal rims joined to neighbouring wall segments.
+            if (c.voidBottom < c.voidTop) {
+                Cap(land,a,step,side,first,last,c.voidBottom,FarMaterial(c,c.voidBottom-1));
+                Cap(land,a,step,side,last,first,c.voidTop,FarMaterial(c,c.voidTop));
+            }
             if (c.air || c.flooded) {
                 BlockType above = c.block;
                 for (int y = c.bed-1; y >= c.bed-1-FAR_DEPTH; y--) {
                     BlockType below = FarMaterial(c,y-1);
+                    if (c.voidBottom<c.voidTop && (y==c.voidBottom || y==c.voidTop)) {
+                        above = below;
+                        continue;
+                    }
                     // Reverse the fan for downward-facing ceilings. A flooded
                     // cave has a water surface only where it borders air.
                     if (below != BLOCK_AIR && (below != BLOCK_WATER || y > HOME_SEA_LEVEL) &&

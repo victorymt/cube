@@ -5,7 +5,7 @@
 #include "world/world_surface_snapshot.h"
 #include "world/surface_cube.h"
 
-#define TERRAIN_GENERATION_CUBE 14u
+#define TERRAIN_GENERATION_CUBE 15u
 // Signed metres on the reference sphere. Leave room above natural summits
 // for ice, vegetation, structures and flight. Legacy planets keep their own band.
 #define TERRAIN_CUBE_MIN_RADIAL SURFACE_MIN_Y

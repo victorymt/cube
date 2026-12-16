@@ -34,11 +34,12 @@ typedef struct FarCell {
     int16_t bed, water;
     BlockType block;
     uint16_t iceDepth;
+    int16_t voidBottom, voidTop;
     // Bit zero denotes the first block below the bed's top solid block.
     uint32_t air, flooded;
 } FarCell;
 
-enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 6 };
+enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 10 };
 typedef struct FarWall {
     int low, high;
     BlockType block;

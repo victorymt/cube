@@ -4,6 +4,7 @@
 
 #include "app/game_debug.h"
 #include "app/game_debug_player.h"
+#include "gameplay/camera_world.h"
 #include "app/game_debug_cga.h"
 #include "app/game_geology.h"
 #include "app/game_debug_landform.h"
@@ -1418,6 +1419,9 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
     }
     if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "player.position") == 0) {
         return GameDebugDslVec3(outValue, game->player.position);
+    }
+    if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "camera.inside_solid") == 0) {
+        return GameDebugDslBool(outValue, PlayerCameraPositionInsideSolid(game->camera.position));
     }
     if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "player.velocity") == 0) {
         return GameDebugDslVec3(outValue, game->player.velocity);

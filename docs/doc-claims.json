@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
+        "commit": "72ba8b14c84aecbff239e2d1fd65a6d21ff1fd25",
         "date": "2026-12-16"
       }
     },
@@ -499,8 +499,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "7ccb23d78ed75761377b137fc7dce4e8546c73ef",
-        "date": "2026-12-01"
+        "commit": "72ba8b14c84aecbff239e2d1fd65a6d21ff1fd25",
+        "date": "2026-12-16"
       }
     },
     "docs/debug-dsl.md": {
@@ -552,8 +552,8 @@
         ]
       },
       "verifiedAt": {
-        "commit": "7ccb23d78ed75761377b137fc7dce4e8546c73ef",
-        "date": "2026-12-01"
+        "commit": "72ba8b14c84aecbff239e2d1fd65a6d21ff1fd25",
+        "date": "2026-12-16"
       }
     },
     "docs/cube-contract.md": {
@@ -577,7 +577,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+14u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+15u"
         },
         {
           "file": "src/world/save_format.h",
@@ -597,7 +597,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "74aec2a2d11613bef0434a3f51c8e694be1822cc",
+        "commit": "72ba8b14c84aecbff239e2d1fd65a6d21ff1fd25",
         "date": "2026-12-16"
       }
     },

@@ -553,6 +553,7 @@ Runtime values are sampled when an expression is evaluated:
 | `evolution.bootstrap_complete` | bool | Whether regional evolution bootstrap has reached generation 24 |
 | `evolution.herbivore_density`, `evolution.omnivore_density`, `evolution.carnivore_density` | number | Current regional fauna density split by trophic class (0 when unavailable) |
 | `player.position` | vec3 | Player world position |
+| `camera.inside_solid` | bool | Same camera collision query as the screenshot report. Wait for local streaming before checking a new location. |
 | `player.velocity` | vec3 | Player velocity |
 | `player.input_frames` | number | Remaining scripted player-input frames |
 | `interaction.mouse_left_mesh_ready` | bool | The latest scripted left-click block edit has reached the uploaded section mesh |

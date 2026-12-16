@@ -161,6 +161,39 @@ static float Pinnacle(float x, float z, float rank, float rough)
     return fmaxf(0,flank+buttress*(1860-.74f*d)+rough*270*Ease(6100,2400,d));
 }
 
+// A soluble seam crosses the raised rib at the foot of an isolated
+// peak. The main arch opens at both flanks. A much lower passage in
+// the same bedding plane leads into a chamber below the long axis.
+static float Karst(float x, float z, float rank, float rough, float detail,
+                   float base, float fade, TerrainStrata *strata)
+{
+    x -= 8400;
+    if (fabsf(x)>3000 || fabsf(z)>5450 || fade<.001f) return base;
+    float axis = x + 290*sinf(.0013f*z) + 97*rough;
+    float spine = hypotf(axis*.94f,z*.32f) + rough*162;
+    float flanks = Ease(1570,370,spine);
+    float crown = Ease(720,250,fabsf(axis)+rough*220)*Ease(4600,2300,fabsf(z));
+    float ridge = (280+100*rank)*flanks + (440+320*rank)*crown;
+    float crest = base+fade*ridge*(1+.12f*sinf(.006f*z)+.1f*rough+.025f*detail);
+    if (crest < base+1) return base;
+    *strata = (TerrainStrata){.kind=PROVINCE_KARST};
+    float width = 470+240*rank;
+    float cross = (z + 104*sinf(x*.0034f) + rough*110)/width;
+    float arch = sqrtf(fmaxf(0,1-cross*cross));
+    float joint = fabsf(axis+210*sinf(.005f*z)+75*rough);
+    float gallery = Ease(141,55,joint)*Ease(0,380,z)*Ease(3000,2100,z);
+    float chamber = Ease(630,200,hypotf(axis+60,(z-2210)*.62f)+65*rough);
+    float high = fmaxf((420+140*rank)*arch,fmaxf(73*gallery,268*chamber));
+    float low = 24*flanks + 12*detail + 20*rough - 55*chamber;
+    int floor = (int)lroundf(base+fade*low);
+    int roof = floor + (int)lroundf(fade*high*(1+.10f*rough+.04f*detail));
+    if (roof <= floor+2) return crest;
+    if (crest <= roof+5) return fminf(crest,(float)floor);
+    strata->voidBottom = floor+1;
+    strata->voidTop = roof;
+    return crest;
+}
+
 // Uplifted coasts follow a resistant belt along the continental shelf.
 // The narrow littoral scarp gives way inland to a much longer dip slope.
 static float Headland(uint32_t seed, Vector3 direction, float continent)
@@ -221,11 +254,18 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
         } else {
             h = Pinnacle(x,z,r,rough);
             fade *= inland;
+            TerrainStrata karst = {0};
+            float rib = Karst(x,z,r,rough,detail,base,fade,&karst);
+            if (rib > ground && rib > base+fade*h) {
+                ground = rib;
+                strata = karst;
+                continue;
+            }
         }
         float peak = base + fade*h;
         if (peak <= ground) continue;
         ground = peak;
-        if (fade*h > 14) strata = (TerrainStrata){kind, (uint16_t)lroundf(ice*fade)};
+        if (fade*h > 14) strata = (TerrainStrata){.kind=kind, .iceDepth=(uint16_t)lroundf(ice*fade)};
     }
     if (out) *out = strata;
     // Compressed summits keep their local gradients above the highest
