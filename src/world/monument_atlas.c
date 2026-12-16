@@ -1,4 +1,5 @@
 #include "world/monument_internal.h"
+#include "world/monument_traffic.h"
 #include "world/terrain_cube_flora.h"
 
 #include <math.h>
@@ -241,6 +242,7 @@ MonumentAtlas *MonumentAtlasCreate(const TerrainCubeContext *ctx)
                 s->approachDistance = 0;
             }
             Foundations(ctx,s);
+            s->traffic = MonumentFlightClear(ctx,s);
         }
     }
     free(survey);

@@ -17,6 +17,8 @@ Windmill models also live outside the chunk mesh allocator. Each submission adds
 
 Natural coastal rocks and `render rock lod final` share two indexed meshes outside the chunk allocator. Their triangles count toward solid submissions. Compare `render.coastal_rock.visible`, `previews`, `near` and `shadows` in the same screenshot report. See the [five-site measurement](performance/crag-2026-12-15/README.md).
 
+The [maintenance convoy](visual/planet-convoy.dsl) shares a model across all three ships. Visible submissions contribute to solid scene counts. The chunk benchmark omits this traffic and the static monument geometry.
+
 Fixed diagnostic views and `timed` use separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).
 
 ## Recipe

@@ -4,6 +4,8 @@
 #include "core/perf.h"
 #include "world/block_atlas.h"
 #include "world/monument_shape.h"
+#include "world/monument_traffic.h"
+#include "space/space_state.h"
 #include "world/world_surface_snapshot.h"
 
 #include "raymath.h"
@@ -27,6 +29,7 @@ static struct {
     uint64_t generation;
     ModelSite site[MONUMENT_CAPACITY + MONUMENT_SECTORS];
     MonumentShape scratch;
+    Layer courier;
 } cache;
 
 static const Color finish[RELIC_FINISH_COUNT] = {
@@ -108,6 +111,7 @@ void RenderMonumentsShutdown(void)
         for (int k=0; k<RELIC_LEVELS; ++k) Drop(&cache.site[i].layers[k]);
         cache.site[i].valid=false;
     }
+    Drop(&cache.courier);
     cache.generation=0;
 }
 
@@ -196,6 +200,33 @@ static void RenderSite(const Camera3D *camera, bool shadow, Color tint,
     }
 }
 
+// Traffic is visual. Its simulated flight, pose and geometry never enter
+// the static monument collision or picking cache.
+static void RenderConvoy(const Camera3D *camera, const SurfaceFrame *ref,
+                         const MonumentSite *site, Color tint, ChunkRenderCoverageStats *stats)
+{
+    if (!site->traffic) return;
+    Matrix base=SiteTransform(&site->frame,ref,camera->position);
+    Vector3 origin={base.m12,base.m13,base.m14};
+    if (Vector3DistanceSqr(camera->position,origin)>22100.0f*22100) return;
+    Matrix local[MONUMENT_CONVOY];
+    int count=MonumentConvoy(site,SpaceElapsedSimulationTime(),local);
+    for (int j=0; j<count; ++j) {
+        Matrix pose=MatrixMultiply(local[j],base);
+        Vector3 p={pose.m12,pose.m13,pose.m14};
+        if (Vector3DistanceSqr(p,camera->position)>12000.0f*12000 ||
+            !SurfaceHorizonVisible(camera,p,44)) continue;
+        if (!cache.courier.prepared) {
+            MonumentCourier(&cache.scratch);
+            if (!Upload(&cache.courier,&cache.scratch,RELIC_OUTLINE)) return;
+        }
+        PerfRecordDrawCall(PERF_DRAW_SOLID);
+        WorldRendererDrawMonument(&cache.courier.model,pose,tint);
+        ++stats->mainSolidDraws;
+        stats->mainSolidTriangles+=cache.courier.parts*12;
+    }
+}
+
 void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
                       ChunkRenderCoverageStats *stats)
 {
@@ -211,6 +242,7 @@ void RenderMonuments(const Camera3D *camera, bool shadow, Color tint,
     for (int i=0; i<atlas->count; ++i) {
         const MonumentSite *site=&atlas->sites[i];
         RenderSite(camera,shadow,tint,stats,&ref,site,&cache.site[i]);
+        if (!shadow) RenderConvoy(camera,&ref,site,tint,stats);
         if (site->kind!=MONUMENT_SPIRE) continue;
         for (int j=0; j<MONUMENT_SECTORS; ++j) {
             MonumentSite arc;

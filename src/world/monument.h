@@ -29,6 +29,7 @@ typedef struct MonumentSite {
     float bed[MONUMENT_SUPPORTS]; // contact heights relative to the deck
     SurfaceAddress approach;  // wooded approach on the -z side of a ring
     float approachDistance;
+    bool traffic;             // clear path for a maintenance convoy
 } MonumentSite;
 
 typedef struct MonumentAtlas {
