@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
+        "commit": "37f18a658409c0985bb53acded333835520ce878",
         "date": "2026-12-16"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
+        "commit": "37f18a658409c0985bb53acded333835520ce878",
         "date": "2026-12-16"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "c4b226321c5e861ee3e56d43f416a5cd3004107c",
+        "commit": "37f18a658409c0985bb53acded333835520ce878",
         "date": "2026-12-16"
       }
     },
@@ -630,8 +630,8 @@
         "make build/normal/tests/test_atmosphere_model && ./build/normal/tests/test_atmosphere_model"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "37f18a658409c0985bb53acded333835520ce878",
+        "date": "2026-12-16"
       }
     },
     "docs/weather-simulation.md": {

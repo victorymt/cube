@@ -349,6 +349,13 @@ static void GamePresentFrameEnvironment(GameRuntime *game,
         &game->camera, game->dayTime, frame->daylight, sunset,
         &frame->planetLight, &frame->weatherVisual, frame->skyHorizon,
         frame->inNether, &frame->environmentPresentation);
+    if (frame->environmentSample.distantTerrain) {
+        frame->worldLighting.seaRadius = SURFACE_RADIUS_BLOCKS + HOME_SEA_LEVEL;
+        // A thin cloud deck alone should not obscure a mountain range.
+        float fog = fmaxf(0, frame->weatherVisual.fogDensity - .025f);
+        frame->worldLighting.weatherExtinction = fog*fog*.018f +
+            frame->weatherVisual.precipitationVeil*.0035f;
+    }
     if (frame->environmentPresentation.scene == ENVIRONMENT_SCENE_HOME ||
         frame->environmentPresentation.scene == ENVIRONMENT_SCENE_PLANET) {
         frame->skyHorizon = frame->worldLighting.fogColor;

@@ -17,6 +17,10 @@ typedef struct WorldLightingState {
     float shadowStrength;
     float fogDensity;
     float fogStart;
+    // Nonzero only for the spherical Homeworld atmosphere. Weather and
+    // molecular attenuation are kept separate on orbital sight lines.
+    float seaRadius;
+    float weatherExtinction;
     float underwaterAmount;
     float underwaterDepth;
     float causticStrength;

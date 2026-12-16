@@ -104,7 +104,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 模拟时间只从 `core/simulation_clock.h` 的固定步里来，不从 `GetFrameTime()` 直接积分；单帧最多追赶有限步，超出部分丢弃，避免死亡螺旋。约定与限制见 [统一模拟时钟](architecture/00-simulation-clock.md)。
 
-母星远景由 `render_horizon.c` 在主视图绘制。两个切平面网格共享每帧 80 次地表采样预算，换锚点时保留旧网格直到下一张就绪。世界代次变化使缓存失效。远景不占用地形流送槽位，也不参与碰撞。`game_environment.c`用 `distantTerrain` 标记启用远景的视图，天空渐变和空气透视共用该标记。
+母星的多样地形在最终视图使用球面远景。`game_environment.c` 在 `distantTerrain` 有效时把海平面半径和消光系数交给渲染器。天空、地形、水面和巨构共用 [球面空气路径](../src/presentation/aerial_perspective.h)。先绘制天空、星空和日月，再绘制有深度的场景。天体移到山后就会被山体遮挡。
 
 ## 线程模型
 

@@ -1,4 +1,5 @@
 #include "presentation/world_depth.h"
+#include "presentation/aerial_perspective.h"
 #include "presentation/world_renderer.h"
 
 #include "raymath.h"
@@ -42,6 +43,7 @@
     "}\n"
 
 typedef struct WorldRendererResources {
+    Shader airShader;
     Shader surfaceShader;
     Shader monumentShader;
     Shader waterShader;
@@ -186,6 +188,8 @@ static const char *worldFragmentShader =
     "uniform int debugMode;\n"
     "uniform vec2 shadowTexelSize;\n"
     "out vec4 finalColor;\n"
+    AIR_COLUMN_GLSL
+    AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "float unpackDepth(vec3 encodedDepth) {\n"
     "    return dot(encodedDepth, vec3(1.0, 1.0/255.0, 1.0/65025.0));\n"
@@ -250,6 +254,7 @@ static const char *worldFragmentShader =
     "    float foliage = step(0.90, material.a);\n"
     "    float metallic = step(0.70, material.a) - foliage;\n"
     "    vec3 viewDir = normalize(cameraPosition - fragPosition);\n"
+    "    vec2 sunlightHere = sunlight(fragPosition-cameraPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
     "    float nDotL = max(dot(normal, lightDir), 0.0);\n"
     "    float shadow = sampleShadow(geometricNormal);\n"
@@ -261,15 +266,15 @@ static const char *worldFragmentShader =
     // albedo inspector in the same colour space as the original artwork.
     "    vec3 base = pow(max(texel.rgb, vec3(0.0)), vec3(2.2));\n"
     "    float contact = ao*ao;\n"
-    "    vec3 diffuse = base*sunColor*directStrength*nDotL*shadow*(1.0 - metallic*0.62);\n"
+    "    vec3 diffuse = base*sunColor*sunlightHere.x*nDotL*shadow*(1.0 - metallic*0.62);\n"
     "    vec3 specularColor = mix(vec3(0.04), base, metallic);\n"
-    "    vec3 highlights = specularColor*sunColor*directStrength*specular*shadow*(0.4 + fresnel);\n"
+    "    vec3 highlights = specularColor*sunColor*sunlightHere.x*specular*shadow*(0.4 + fresnel);\n"
     "    diffuse *= mix(0.46, 1.0, contact);\n"
     "    float backlight = max(-dot(geometricNormal, lightDir), 0.0);\n"
-    "    float through = foliage*directStrength*backlight*mix(0.16, 0.45, shadow);\n"
+    "    float through = foliage*sunlightHere.x*backlight*mix(0.16, 0.45, shadow);\n"
     "    diffuse += base*sunColor*vec3(1.24, 1.08, 0.65)*through*ao;\n"
     "    vec3 skyFill = mix(vec3(0.73, 0.85, 1.0), vec3(1.0), shadow);\n"
-    "    vec3 ambient = base*ambientColor*skyFill*ambientStrength*contact;\n"
+    "    vec3 ambient = base*ambientColor*skyFill*sunlightHere.y*contact;\n"
     "    vec3 torch = base*vec3(1.0, 0.58, 0.24)*localLight*1.55;\n"
     "    vec3 emission = base*material.b*2.4;\n"
     "    vec3 color = (ambient + diffuse)*(1.0 - film*0.13) + highlights + torch + emission;\n"
@@ -288,7 +293,7 @@ static const char *worldFragmentShader =
     "    float causticB = sin(fragPosition.z*1.31 - sceneTime*1.23 + sin(fragPosition.x*0.63));\n"
     "    float caustic = pow(max(causticA*causticB, 0.0), 3.0);\n"
     "    caustic *= max(geometricNormal.y, 0.0)*causticStrength*underwaterAmount;\n"
-    "    color += base*vec3(0.20, 0.58, 0.64)*caustic*directStrength;\n"
+    "    color += base*vec3(0.20, 0.58, 0.64)*caustic*sunlightHere.x;\n"
     "    color *= exposure;\n"
     "    color = color/(color + vec3(1.0));\n"
     "    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -299,9 +304,7 @@ static const char *worldFragmentShader =
     "    vec3 absorption = exp(-distanceToCamera*underwaterAmount*\n"
     "        vec3(0.052, 0.017, 0.008)*(1.0 + underwaterDepth*0.012));\n"
     "    color *= absorption;\n"
-    "    float fogDistance = max(distanceToCamera - fogStart, 0.0);\n"
-    "    float fog = 1.0 - exp(-fogDistance*fogDensity);\n"
-    "    finalColor = vec4(mix(color, fogColor, clamp(fog, 0.0, 0.96)), texel.a);\n"
+    "    finalColor = vec4(aerialPerspective(color, -viewDir, distanceToCamera, .96), texel.a);\n"
     "}\n";
 
 static const char *waterFragmentShader =
@@ -318,6 +321,8 @@ static const char *waterFragmentShader =
     "uniform vec2 depthProjection; uniform mat4 waterViewProjection;\n"
     "uniform float waveStrength; uniform float underwaterAmount;\n"
     "out vec4 finalColor;\n"
+    AIR_COLUMN_GLSL
+    AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     "vec2 hash22(vec2 p) {\n"
     "    vec3 v = fract(p.xyx*vec3(0.1031,0.1030,0.0973));\n"
@@ -397,10 +402,10 @@ static const char *waterFragmentShader =
     "    vec3 normal = normalize(fragNormal);\n"
     "    if (!gl_FrontFacing) normal = -normal;\n"
     "    vec3 viewDir = normalize(cameraPosition - fragPosition);\n"
+    "    vec2 sunlightHere = sunlight(fragPosition-cameraPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
     "    float distanceToCamera = length(cameraPosition - fragPosition);\n"
-    "    float fog = 1.0 - exp(-max(distanceToCamera - fogStart, 0.0)*fogDensity);\n"
-    "    vec3 base = texel.rgb*(ambientColor*ambientStrength + 0.34);\n"
+    "    vec3 base = texel.rgb*(ambientColor*sunlightHere.y + 0.34);\n"
     "    float alpha = texel.a;\n"
     "    if (water > 0.5) {\n"
     "        float air = 1.0 - underwaterAmount;\n"
@@ -437,7 +442,7 @@ static const char *waterFragmentShader =
     "            strength *= 1.0-smoothstep(25.0,55.0,distanceToCamera);\n"
     "            if (top > 0.5 && strength > 0.0) reflected = reflectedScene(ray,sky,strength);\n"
     "        }\n"
-    "        vec3 light = (ambientColor*ambientStrength + 0.32*directStrength)*exposure;\n"
+    "        vec3 light = (ambientColor*sunlightHere.y + 0.32*sunlightHere.x)*exposure;\n"
     "        vec3 sea = mix(vec3(0.055,0.46,0.47),vec3(0.018,0.17,0.29),1.0-exp(-path*0.13));\n"
     "        sea = mix(sea,vec3(0.085,0.23,0.28),rain*0.52)*light;\n"
     "        // Wave faces tilted toward the viewer catch more skylight in deep water.\n"
@@ -445,7 +450,7 @@ static const char *waterFragmentShader =
     "        vec3 transmission = exp(-path*vec3(0.54,0.235,0.18));\n"
     "        vec3 body = resolved && top > 0.5 ? mix(sea,bed,transmission) : sea;\n"
     "        float glint = pow(max(dot(ray,lightDir),0.0),mix(520.0,120.0,waveStrength));\n"
-    "        reflected += sunColor*glint*directStrength*3.8;\n"
+    "        reflected += sunColor*glint*sunlightHere.x*3.8;\n"
     "        vec3 color = mix(body,reflected,fresnel*top);\n"
     "        alpha = resolved && top > 0.5 ? 1.0 : mix(0.36,0.98,1.0-exp(-path*air*0.31));\n"
     "        float fall = (1.0-smoothstep(0.10,0.52,abs(normal.y)))*air;\n"
@@ -460,16 +465,16 @@ static const char *waterFragmentShader =
     "            color = mix(color,aerated*light,fall*0.84);\n"
     "            alpha = mix(alpha,0.85+0.14*spray,fall);\n"
     "        }\n"
-    "        finalColor = vec4(mix(color,fogColor,clamp(fog,0.0,0.94)),alpha);\n"
+    "        finalColor = vec4(aerialPerspective(color, -viewDir, distanceToCamera, .94),alpha);\n"
     "        return;\n"
     "    }\n"
     "    vec3 halfDir = normalize(viewDir + lightDir);\n"
-    "    float highlight = pow(max(dot(normal, halfDir), 0.0), mix(72.0, 150.0, water))*directStrength;\n"
+    "    float highlight = pow(max(dot(normal, halfDir), 0.0), mix(72.0, 150.0, water))*sunlightHere.x;\n"
     "    vec3 color = (base + sunColor*highlight*0.55)*exposure;\n"
     "    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n"
     "    color = mix(vec3(luma), color, saturation);\n"
     "    color *= mix(vec3(1.0), vec3(1.08, 0.99, 0.90), warmth);\n"
-    "    finalColor = vec4(mix(color, fogColor, clamp(fog, 0.0, 0.94)), alpha);\n"
+    "    finalColor = vec4(aerialPerspective(color, -viewDir, distanceToCamera, .94), alpha);\n"
     "}\n";
 
 static const char *shadowVertexShader =
@@ -667,6 +672,8 @@ WorldLightingState WorldLightingStateSanitize(WorldLightingState state)
     state.ambientStrength = ClampFinite(state.ambientStrength, 0.02f, 2.0f, 0.2f);
     state.shadowStrength = ClampFinite(state.shadowStrength, 0.0f, 0.92f, 0.0f);
     state.fogDensity = ClampFinite(state.fogDensity, 0.0f, 0.20f, 0.0f);
+    state.seaRadius = ClampFinite(state.seaRadius, 0, 1000000, 0);
+    state.weatherExtinction = ClampFinite(state.weatherExtinction, 0, .2f, 0);
     state.fogStart = ClampFinite(state.fogStart, 0.0f, 10000.0f, 48.0f);
     state.underwaterAmount = ClampFinite(state.underwaterAmount, 0.0f, 1.0f, 0.0f);
     state.underwaterDepth = ClampFinite(state.underwaterDepth, 0.0f, 512.0f, 0.0f);
@@ -783,6 +790,7 @@ void WorldRendererShutdown(void)
     if (resources.shadowTarget.id != 0) UnloadRenderTexture(resources.shadowTarget);
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
+    UnloadWorldShader(resources.airShader);
     UnloadWorldShader(resources.surfaceShader);
     UnloadWorldShader(resources.monumentShader);
     UnloadWorldShader(resources.waterShader);
@@ -798,6 +806,7 @@ bool WorldRendererInit(GraphicsQuality quality)
     }
     resources.quality = quality;
     resources.qualityProfile = GraphicsQualityProfileFor(quality);
+    resources.airShader = LoadShaderFromMemory(NULL, airFragmentShader);
     resources.surfaceShader = LoadShaderFromMemory(worldVertexShader,
                                                     worldFragmentShader);
     const char *vertexBody = strchr(worldVertexShader,'\n');
@@ -954,9 +963,47 @@ static Vector3 LightSpaceShadowTarget(Vector3 cameraPosition,
     return target;
 }
 
+static void BindAir(Shader shader, const WorldLightingState *state)
+{
+    const float air[3] = {state->seaRadius, state->cameraPosition.y-HOME_SEA_LEVEL,
+                          state->weatherExtinction};
+    SetShaderValue(shader, GetShaderLocation(shader, "airShell"), air, SHADER_UNIFORM_VEC3);
+}
+
+bool WorldRendererDrawSky(const Camera3D *camera, const WorldLightingState *state,
+                          Color zenith)
+{
+    Shader shader = resources.airShader;
+    if (!state || !camera || state->seaRadius <= 0 || !shader.id ||
+        shader.id == rlGetShaderIdDefault() || camera->projection != CAMERA_PERSPECTIVE)
+        return false;
+    Vector2 viewport = { (float)GetRenderWidth(), (float)GetRenderHeight() };
+    if (viewport.x < 1 || viewport.y < 1) return false;
+    float scale = tanf(camera->fovy * DEG2RAD * .5f);
+    Vector3 forward = Vector3Normalize(Vector3Subtract(camera->target, camera->position));
+    Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, camera->up));
+    Vector3 up = Vector3Scale(Vector3CrossProduct(right, forward), scale);
+    right = Vector3Scale(right, scale*viewport.x/viewport.y);
+    Vector3 top = ColorVector(zenith), fog = ColorVector(state->fogColor);
+    BindAir(shader, state);
+    SetShaderValue(shader, GetShaderLocation(shader, "viewport"), &viewport, SHADER_UNIFORM_VEC2);
+    SetShaderValue(shader, GetShaderLocation(shader, "viewForward"), &forward, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "viewRight"), &right, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "viewUp"), &up, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "sunDirection"),
+                   &state->sunDirection, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "skyColor"), &top, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, GetShaderLocation(shader, "fogColor"), &fog, SHADER_UNIFORM_VEC3);
+    BeginShaderMode(shader);
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), WHITE);
+    EndShaderMode();
+    return true;
+}
+
 static void SetCommonUniforms(Shader shader)
 {
     WorldLightingState *state = &resources.state;
+    BindAir(shader, state);
     Vector3 sunColor = ColorVector(state->sunColor);
     Vector3 ambient = ColorVector(state->ambientColor);
     Vector3 fog = ColorVector(state->fogColor);

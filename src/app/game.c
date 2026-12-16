@@ -718,20 +718,7 @@ static void GameUpdateWorldJobs(GameRuntime *game, float dt)
 static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
 {
     ClearBackground(frame->skyTop);
-    if (frame->environmentSample.distantTerrain) {
-        Vector3 look = Vector3Subtract(game->camera.target, game->camera.position);
-        // The vertical vanishing angle tracks the camera pitch. Clamp the
-        // gradient outside the viewport for near-vertical views.
-        float horizontal = hypotf(look.x, look.z);
-        float scale = horizontal * tanf(game->camera.fovy * DEG2RAD * 0.5f);
-        int span = GetScreenHeight();
-        int horizon = (int)roundf(span * Clamp(0.5f + 0.5f*look.y/fmaxf(scale, 0.001f), 0, 2));
-        if (horizon < span)
-            DrawRectangle(0, horizon, GetScreenWidth(), span - horizon, frame->skyHorizon);
-        if (horizon > 0 && horizon < 2*span)
-            DrawRectangleGradientV(0, horizon - span, GetScreenWidth(), span,
-                                   frame->skyTop, frame->skyHorizon);
-    } else {
+    if (!WorldRendererDrawSky(&game->camera, &frame->worldLighting, frame->skyTop)) {
         DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
                                frame->skyTop, frame->skyHorizon);
     }
@@ -739,6 +726,17 @@ static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
         DrawPlanetAtmosphereSky(&game->camera, &frame->planetLight,
                                 &frame->planetObservation,
                                 &frame->weatherVisual);
+        DrawStars(&game->camera,
+                  frame->inNether
+                      ? 1.0f
+                      : 1.0f - frame->environmentPresentation.starVisibility,
+                  &frame->planetObservation, &frame->weatherVisual);
+        DrawSpaceSky(frame->skyFade, frame->daylight, &game->camera);
+        if (frame->spaceFade < 0.5f && !frame->inNether) {
+            DrawCelestial(&game->camera, game->dayTime, frame->daylight,
+                          &frame->planetLight, &frame->planetObservation,
+                          &frame->weatherVisual);
+        }
     }
 }
 
@@ -818,17 +816,6 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
                                           const ShipHudState *shipHud)
 {
     if (!frame->underwater) {
-        DrawStars(&game->camera,
-                  frame->inNether
-                      ? 1.0f
-                      : 1.0f - frame->environmentPresentation.starVisibility,
-                  &frame->planetObservation, &frame->weatherVisual);
-        DrawSpaceSky(frame->skyFade, frame->daylight, &game->camera);
-        if (frame->spaceFade < 0.5f && !frame->inNether) {
-            DrawCelestial(&game->camera, game->dayTime, frame->daylight,
-                          &frame->planetLight, &frame->planetObservation,
-                          &frame->weatherVisual);
-        }
         if (!frame->inNether && frame->skyFade < 0.5f) {
             DrawWeatherOverlay(&game->camera, &frame->weatherVisual, &frame->worldLighting);
             DrawTornadoOverlay(&game->camera, &frame->tornado);

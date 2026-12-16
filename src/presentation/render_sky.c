@@ -14,6 +14,7 @@
 #include "presentation/planet_renderer.h"
 #include "space/planet_surface.h"
 #include "world/terrain.h"
+#include "world/surface_types.h"
 #include "presentation/particles.h"
 #include "space/space_query.h"
 #include "space/space_state.h"
@@ -821,6 +822,16 @@ static void RefreshSkySystems(Vector3 observer)
     skySystemCacheValid = true;
 }
 
+// A light below the observer's tangent plane can still clear the planet.
+static float HorizonSine(const Camera3D *camera)
+{
+    if (!HomeWorldSurfaceIsActive() || WorldTerrainMode() != TERRAIN_VARIED)
+        return 0;
+    float height = fmaxf(0, camera->position.y - HOME_SEA_LEVEL);
+    float radius = SURFACE_RADIUS_BLOCKS + HOME_SEA_LEVEL;
+    return -sqrtf(height*(2*radius+height))/(radius+height);
+}
+
 void DrawStars(const Camera3D *camera, float daylight,
                const PlanetObservationState *observation,
                const WeatherVisualState *weatherVisual)
@@ -901,7 +912,7 @@ void DrawStars(const Camera3D *camera, float daylight,
             if (sourceDistance < 0.01f) continue;
             Vector3 sourceDir = SolarSystemApparentDirection(&apparent, observer);
             if (planetSurface) sourceDir = PlanetWorldSkyDirection(sourceDir);
-            if (surfaceActive && sourceDir.y < -0.05f) continue;
+            if (surfaceActive && sourceDir.y < HorizonSine(camera) - .05f) continue;
             if (Vector3DotProduct(sourceDir, forward) <= 0.01f) continue;
 
             Vector3 sourcePos = Vector3Add(camera->position,
@@ -1110,7 +1121,8 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
     Color sunColor = (Color){ 255, 214, 120, 255 };
     if (SurfaceHostSystem(&host)) sunColor = SpectrumColor(host.spectrum);
 
-    if (sinf(theta) > 0.0f && Vector3DotProduct(sunDir, forward) > 0.05f) {
+    float horizon = HorizonSine(camera);
+    if (sunDir.y > horizon && Vector3DotProduct(sunDir, forward) > 0.05f) {
         Vector3 sunPos = Vector3Add(camera->position, Vector3Scale(sunDir, SUN_DISTANCE));
         Vector2 sunScreen = GetWorldToScreen(sunPos, *camera);
         float glowRadius = 28.0f + daylight * 24.0f;
@@ -1120,7 +1132,7 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
                    Fade(ColorLerp(sunColor, WHITE, 0.48f), weatherVisibility));
     }
 
-    if (sinf(theta) < 0.0f && Vector3DotProduct(moonDir, forward) > 0.05f) {
+    if (moonDir.y > horizon && Vector3DotProduct(moonDir, forward) > 0.05f) {
         Vector3 moonPos = Vector3Add(camera->position, Vector3Scale(moonDir, SUN_DISTANCE));
         Vector2 moonScreen = GetWorldToScreen(moonPos, *camera);
         DrawCircle((int)moonScreen.x, (int)moonScreen.y, 12.0f,

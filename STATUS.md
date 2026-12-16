@@ -8,6 +8,8 @@ Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.
 
 Homeworld now has 262,144 cells on each face and a reference radius of 166.89 km. V31 saves from the previous grid require a fresh world. The [terrain test](tests/test_terrain_cube.c) checks a lake at 2,244 m, a walkable ridge at 2,391 m, a 4,512 m summit in the same range and an 8,251 m snow peak on another divide. The [current replay](docs/visual/planet-relief.dsl) starts on foot in the forest, then visits the alpine shore and three orbital altitudes. The [Snowpeak Lake images](docs/visual/snowpeak-lake-comparison.jpg) and [ten-view replay](tests/test_snowpeak_lake_e2e.py) document the earlier grid. Their locations need fresh captures for the new terrain.
 
+The [atmosphere replay](docs/visual/planet-air.dsl) covers dawn to midnight over the ring and a changing terminator at 180 km. The [image test](tests/test_planet_air_e2e.py) checks the ring opening, limb colour, emptiness of space and which side of the planet receives daylight.
+
 The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable layer at 16,384 m in both directions and moves at 50 km. The [cascade replay](docs/visual/planet-cascades.dsl) follows a river over two ledges. The [generated chunk test](tests/test_cube_generation.c) checks the falling water column and clearance above the upstream channel.
 
 The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a flooded rift, an ice front, a high lake, a volcanic island and a sea cliff. The [terrain test](tests/test_terrain_cube.c) checks the two canyon rims, 11.92 km of uninterrupted lake water and the thickness of the ice. These are seed-specific measurements along sampled profiles.

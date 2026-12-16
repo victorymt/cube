@@ -104,6 +104,8 @@ static void TestLightingSanitization(void)
         .shadowStrength = 12.0f,
         .fogDensity = INFINITY,
         .fogStart = -50.0f,
+        .seaRadius = -1,
+        .weatherExtinction = NAN,
         .wetness = 3.0f,
         .exposure = NAN,
         .saturation = 8.0f,
@@ -122,6 +124,7 @@ static void TestLightingSanitization(void)
     assert(state.shadowStrength <= 0.92f);
     assert(state.fogDensity == 0.0f);
     assert(state.fogStart == 0.0f);
+    assert(state.seaRadius == 0 && state.weatherExtinction == 0);
     assert(state.natureWind.x == 0 && state.natureWind.y == 0 && state.naturePhase == 0);
     assert(state.wetness == 1.0f);
     assert(state.exposure == 1.0f);
@@ -139,6 +142,9 @@ static void TestNoContextFallback(void)
     assert(!WorldRendererShadowsReady());
     assert(WorldRendererTextureBytes() == 0);
     assert(!WorldRendererInit(GRAPHICS_QUALITY_MEDIUM));
+    Camera3D camera = { .projection = CAMERA_PERSPECTIVE };
+    WorldLightingState orbit = { .seaRadius = 167000 };
+    assert(!WorldRendererDrawSky(&camera, &orbit, WHITE));
     assert(!WorldRendererIsReady());
     WorldRendererShutdown();
     WorldRendererShutdown();

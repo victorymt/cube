@@ -76,6 +76,22 @@ approximate scattering shell; this change supplies a stratified physical
 column and local sky response, not a full volumetric multiple-scattering
 renderer.
 
+## Looking through the atmosphere
+
+On varied Homeworld terrain the renderer clips each view ray to the first
+40 km of air above sea level. An eight-point Gauss rule integrates two
+exponential density profiles with scale heights of 7,600 and 1,550 m.
+This optical approximation keeps thin air above the limb visible while the
+physical model continues into the exosphere. A ray to a surface stops at
+the fragment. Empty sky uses the full chord or stops at sea level.
+Terrain, structures and water use the same air path.
+
+The light direction follows the game clock in the observer’s local frame.
+From orbit the local radial vector at each fragment determines the
+illuminated hemisphere. The angular depression of the horizon also controls
+visibility of the sun and moon. Run `python3 tests/test_planet_air_e2e.py`
+to compare the [16 views](visual/planet-air.dsl) at 1280×720.
+
 ## Validation
 
 `test_atmosphere_model` compares lower-column temperatures and pressures with
