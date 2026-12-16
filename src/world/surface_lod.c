@@ -309,8 +309,15 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
 {
     int count = 0;
     if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded)) {
-        if (cell.bed > neighbor.bed)
-            walls[count++] = (FarWall){neighbor.bed, cell.bed, cell.block};
+        if (cell.bed > neighbor.bed) {
+            // Match FarMaterial's single snow cap even when both cave masks are empty.
+            int base = neighbor.bed;
+            if (cell.block == BLOCK_SNOW && base < cell.bed - 1) {
+                walls[count++] = (FarWall){base, cell.bed - 1, BLOCK_STONE};
+                base = cell.bed - 1;
+            }
+            walls[count++] = (FarWall){base, cell.bed, cell.block};
+        }
         int bottom = neighbor.water > cell.bed ? neighbor.water : cell.bed;
         if (cell.water > bottom) walls[count++] = (FarWall){bottom, cell.water, BLOCK_WATER};
         return count;

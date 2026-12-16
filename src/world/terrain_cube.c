@@ -3,6 +3,7 @@
 
 #include "world/planet_landform_strategy.h"
 #include "world/terrain_geology_internal.h"
+#include "world/terrain_mountains_internal.h"
 #include "world/subsurface.h"
 #include "world/volcano_history_cache.h"
 #include "world/terrain_generation.h"
@@ -350,8 +351,8 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
             else if (depth) type = s->biome == BIOME_MOUNTAIN && height >= 125
                 ? BLOCK_STONE : BLOCK_DIRT;
             else if (s->biome == BIOME_MOUNTAIN)
-                type = height >= 165 ? BLOCK_SNOW
-                    : height >= 125 ? BLOCK_STONE : BLOCK_GRASS;
+                type = TerrainMountainSurface(context->snapshot.context.seed,
+                                              column->direction, height);
             else type = BLOCK_GRASS;
         }
         else type = TerrainGeologyHomeStoneBlock(s->biome, depth,

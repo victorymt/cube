@@ -323,6 +323,8 @@ int AppendHomeNature(Mesh *mesh, SurfaceCubeChunkKey key, int sectionY,
                 blocks[x+dx][y][z+dz] != block || blocks[x-dx][above][z-dz] ||
                 blocks[x+dx][above][z+dz])) kind = BRANCH;
             if (coast) kind = Coast(block, family, distance == 0, water > 0, h >> 8);
+            // Above the treeline, leave snowfields clear of fallen timber.
+            if (block == BLOCK_SNOW && level > 90) break;
             if (block == BLOCK_SNOW) kind = BRANCH;
             if (!water && Stone(block) && nearby && distance == 0 && level < 32 &&
                 blocks[x+dx][y][z+dz] == BLOCK_AIR && !blocks[x+dx][above][z+dz]) kind = VINE;

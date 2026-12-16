@@ -2,6 +2,10 @@
 
 #include "world/chunks.h"
 #include "world/terrain_geology_internal.h"
+#include "world/terrain_generation.h"
+#include "world/terrain_mountains_internal.h"
+#include "world/surface_topology.h"
+#include "world/world_state.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -276,8 +280,13 @@ BlockType TerrainHomeBaseBlockFromSample(
     } else if (biome == BIOME_SNOW) {
         type = BLOCK_SNOW;
     } else if (biome == BIOME_MOUNTAIN) {
-        type = height >= 165 ? BLOCK_SNOW
-                             : (height >= 125 ? BLOCK_STONE : BLOCK_GRASS);
+        if (TerrainGenerationVersion() <= 8u) {
+            type = height >= 165 ? BLOCK_SNOW : height >= 125 ? BLOCK_STONE : BLOCK_GRASS;
+        } else {
+            SurfaceMapCell cell = SurfaceCanonicalMapCell((float)worldX, (float)worldZ);
+            Vector3 direction = SurfaceDirectionFromMapCoordinates(cell.x + .5f, cell.z + .5f);
+            type = TerrainMountainSurface(WorldGetSeed(), direction, height);
+        }
     } else if (biome == BIOME_SWAMP) {
         type = swampPool ? BLOCK_WATER
                          : (compost ? BLOCK_COMPOST

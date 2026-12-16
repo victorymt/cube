@@ -99,6 +99,8 @@ float TerrainMountainElevation(uint32_t seed, Vector3 direction, float base,
     int iy = (int)floorf(p.y/SPACING);
     int iz = (int)floorf(p.z/SPACING);
     float height = base;
+    float folds = 0;
+    bool sampled = false;
     for (int i = 0; i < 8; i++) {
         int x = ix + (i & 1), y = iy + ((i >> 1) & 1), z = iz + (i >> 2);
         uint32_t bits = Mix((Hash3D(x, y, z) ^ seed) + 0xf73401ffu);
@@ -109,11 +111,50 @@ float TerrainMountainElevation(uint32_t seed, Vector3 direction, float base,
         float d2 = Vector3LengthSqr(delta);
         if (d2 >= REACH*REACH) continue;
         float weight = inland * (1 - Ramp(154*154, REACH*REACH, d2));
-        float folds = TerrainDirectionalNoise(seed, direction, .041f, 1249u) - .5f;
+        if (!sampled) {
+            folds = TerrainDirectionalNoise(seed, direction, .041f, 1249u) - .5f;
+            sampled = true;
+        }
         float summit = RangeHeight(delta, Vector3Normalize(center), Mix(bits),
                                    detail*23 + folds*7, folds*22 - detail*13);
         summit += detail*9 + folds*7;
         height = fmaxf(height, Lerp(base, summit, weight));
     }
     return fminf(240, height);
+}
+
+// Use a tetrahedron around the sample so the gradient stays in world space
+// across cube edges and poles. The atlas slope belongs to a river reach.
+static Vector3 MountainGradient(uint32_t seed, Vector3 direction)
+{
+    const Vector3 corners[] = {{1,1,1}, {1,-1,-1}, {-1,1,-1}, {-1,-1,1}};
+    const float span = 2.25f;
+    Vector3 gradient = {0};
+    for (int i = 0; i < 4; ++i) {
+        Vector3 step = Vector3Scale(corners[i], span / SURFACE_RADIUS_BLOCKS);
+        Vector3 p = Vector3Normalize(Vector3Add(direction, step));
+        float height = TerrainHomeBaselineAtDirection(seed, p, NULL);
+        gradient = Vector3Add(gradient, Vector3Scale(corners[i], height));
+    }
+    // Remove the radial component left by curvature over the sample span.
+    Vector3 radial = Vector3Scale(direction, Vector3DotProduct(gradient, direction));
+    return Vector3Scale(Vector3Subtract(gradient, radial), 1 / (4 * span));
+}
+
+BlockType TerrainMountainSurface(uint32_t seed, Vector3 direction, int height)
+{
+    if (height < 125) return BLOCK_GRASS;
+    Vector3 gradient = MountainGradient(seed, direction);
+    float slope = Vector3Length(gradient);
+    Vector3 east = Vector3CrossProduct(direction, (Vector3){0,1,0});
+    float exposure = Vector3DotProduct(gradient, east);
+    float drift = TerrainDirectionalNoise(seed, direction, .024f, 1279u) - .5f;
+    // A west wind strips the windward scarp. Higher up, only the steepest
+    // ribs protrude through the snowfields on the sheltered side.
+    float snowline = 177 + 42*drift + 8*exposure + 21*fmaxf(0, slope - .72f);
+    if (height >= snowline) return BLOCK_SNOW;
+    if (height < 171 + 28*drift && slope < 1.04f + .24f*drift) return BLOCK_GRASS;
+    if (slope > 2.1f + drift) return BLOCK_SLATE;
+    if (slope > 1.15f + drift) return BLOCK_GNEISS;
+    return BLOCK_STONE;
 }

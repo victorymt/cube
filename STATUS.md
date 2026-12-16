@@ -4,6 +4,8 @@ Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.
 
 ## Current work
 
+**Snowpeak Lake.** Seeded ranges in varied Homeworld terrain form a main crest, lower summits and passes. At the default lake the water reaches block 156 and the highest snow block is 237. The [terrain test](tests/test_terrain_cube.c) checks for a route up the bare ground in one-block steps and compares a snowfield with a slate cliff at the same elevation.
+
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.
 
 **Natural wood.** All six Homeworld tree species now have flared roots, tapered trunks and branches on an eighth-block grid. The [earlier Pine Bay comparison](docs/visual/pine-bay-tree.jpg) predates whole-crown removal. The [flight replay](tests/test_home_tree_wood_e2e.py) checks selection, movement, inventory, undo, redo and the saved cut. Nearby natural leaves have stepped silhouettes on the same grid and retain block-level edits. Medium and distant crowns share a layered outline. A trunk cut now clears the upper trunk, limbs and foliage owned by that tree in one undo step. Branch cuts remove a single log.

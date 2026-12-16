@@ -34,7 +34,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 3 };
+enum { SAMPLE_REVISION = 5 };
 
 static uint32_t Hash(const void *data, size_t n)
 {

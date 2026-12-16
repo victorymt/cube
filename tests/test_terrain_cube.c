@@ -82,7 +82,7 @@ static void TestImmutableContext(void)
     uint32_t dryHash = Fingerprint(planet);
     assert(dryHash != expected);
     fprintf(stderr, "home=%u desert=%u\n", expected, dryHash);
-    assert(expected == 3769314266u);
+    assert(expected == 1215084646u);
     assert(dryHash == 1510604102u);
     TerrainCubeContextRelease(planet);
 }
@@ -216,7 +216,7 @@ static void TestAlpineLake(void)
     TerrainCubeContextRelease(ctx);
 }
 
-static void TestMountainSurfaceUsesAltitude(void)
+static void TestMountainSurface(void)
 {
     WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
     TerrainCubeContext *context = TerrainCubeContextCreate(&snapshot, TERRAIN_VARIED, 101);
@@ -237,19 +237,25 @@ static void TestMountainSurfaceUsesAltitude(void)
     assert(TerrainCubeBlock(context, &column, 82, &block));
     assert(block == BLOCK_DIRT);
 
-    assert(column.terrain.biome == BIOME_MOUNTAIN);
-    column.terrain.elevation = 125;
-    assert(TerrainCubeBlock(context, &column, 125, &block));
-    assert(block == BLOCK_STONE);
-    assert(TerrainCubeBlock(context, &column, 124, &block));
-    assert(block == BLOCK_STONE);
-
-    column.terrain.elevation = 164;
-    assert(TerrainCubeBlock(context, &column, 164, &block));
-    assert(block == BLOCK_STONE);
-    column.terrain.elevation = 165;
-    assert(TerrainCubeBlock(context, &column, 165, &block));
-    assert(block == BLOCK_SNOW);
+    // The same elevation can hold a sheltered snowfield or an exposed cliff.
+    // These are generated columns, including any channel or cave cut into them.
+    const struct { int u, v, height; BlockType cap; } sites[] = {
+        {3847, 3875, 156, BLOCK_GRASS},
+        {3888, 3812, 163, BLOCK_GNEISS},
+        {3857, 3734, 201, BLOCK_SNOW},
+        {3784, 3764, 201, BLOCK_SLATE},
+        {3704, 3831, 206, BLOCK_SNOW},
+        {3811, 3764, 237, BLOCK_SNOW}
+    };
+    for (unsigned i = 0; i < sizeof(sites)/sizeof(sites[0]); ++i) {
+        column = AlpineColumn(context, sites[i].u, sites[i].v);
+        assert(column.terrain.biome == BIOME_MOUNTAIN);
+        assert(lroundf(column.terrain.elevation) == sites[i].height);
+        assert(TerrainCubeBlock(context, &column, sites[i].height, &block));
+        assert(block == sites[i].cap);
+        assert(TerrainCubeBlock(context, &column, sites[i].height - 1, &block));
+        assert(block == BLOCK_STONE);
+    }
     TerrainCubeContextRelease(context);
 }
 
@@ -330,7 +336,7 @@ int main(void)
     TestSeaStackAndChannel();
     TestRidgeAcrossCorner();
     TestAlpineLake();
-    TestMountainSurfaceUsesAltitude();
+    TestMountainSurface();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();
     puts("cube terrain tests passed");
