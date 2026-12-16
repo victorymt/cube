@@ -26,8 +26,8 @@ typedef struct FarPatch {
     SurfaceAddress origin;
     int size, step;
     FarCell cells[16 * 16];
-    Vector3 center;
-    float radius;
+    Vector3 center, waterCenter;
+    float radius, waterRadius;
     bool solid, wet, cached, sampled;
     Model terrain, water;
 } FarPatch;

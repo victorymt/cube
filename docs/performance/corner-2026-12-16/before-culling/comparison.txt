@@ -1,0 +1,12 @@
+perf-compare: baseline  3 report(s) under docs/performance/corner-2026-12-16/before-culling/old
+perf-compare: candidate 3 report(s) under docs/performance/corner-2026-12-16/before-culling/new
+
+metric                       baseline    spread    candidate      delta  verdict          cand.spread  samples (base,cand)
+upload_p95_ms                   0.212     0.002        0.146     -0.066  improvement            0.003  3/3,3/3
+first_settled_frame           213.000     2.000      213.000      0.000  within noise          14.000  3/3,3/3
+cpu_frame_p95_ms               15.482     3.150       18.951      3.469  regression             0.138  3/3,3/3
+cpu_draw_p95_ms                11.348     3.296       15.099      3.751  regression             0.342  3/3,3/3
+gpu_frame_p95_ms                7.927     2.339       10.081      2.154  within noise           0.333  3/3,3/3
+cpu_update_p95_ms               4.253     0.105        4.469      0.216  regression             0.016  3/3,3/3
+
+perf-compare: 6 metric(s) compared, 3 regression(s)

@@ -329,6 +329,24 @@ static void Trees(Buffer *b, FarPatch *p, const TerrainCubeContext *terrain)
     }
 }
 
+// A deep seabed must not expand the water bounds all the way down to
+// the cave floor. Bound each submitted mesh by its own vertices.
+static void Bounds(const Buffer *buffer, Vector3 *center, float *radius)
+{
+    if (!buffer->count) return;
+    Vector3 low = buffer->data[0].position, high = low;
+    for (int i = 1; i < buffer->count; i++) {
+        Vector3 point = buffer->data[i].position;
+        low = Vector3Min(low,point);
+        high = Vector3Max(high,point);
+    }
+    *center = Vector3Scale(Vector3Add(high,low),.5f);
+    float max = 0;
+    for (int i = 0; i < buffer->count; i++)
+        max = fmaxf(max,Vector3DistanceSqr(*center,buffer->data[i].position));
+    *radius = sqrtf(max)+.01f;
+}
+
 static bool Build(FarJob *job)
 {
     FarPatch *p = &job->patch;
@@ -341,11 +359,8 @@ static bool Build(FarJob *job)
         Cell(&land,&water,p,a,job);
     }
     Trees(&land,p,job->terrain);
-    p->center = FarPoint(p->origin.face,p->origin.u+p->size*.5f,p->origin.v+p->size*.5f,80);
-    float max = 0;
-    for (int i = 0; i < land.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,land.data[i].position));
-    for (int i = 0; i < water.count; i++) max = fmaxf(max,Vector3DistanceSqr(p->center,water.data[i].position));
-    p->radius = sqrtf(max)+.01f;
+    Bounds(&land, &p->center, &p->radius);
+    Bounds(&water, &p->waterCenter, &p->waterRadius);
     bool ok = Pack(&land, &job->land) && Pack(&water, &job->water);
     free(land.data);
     free(water.data);

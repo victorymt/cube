@@ -34,7 +34,7 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     return a;
 }
 static unsigned cancelled;
-static bool held, track;
+static bool held, track, hideWater;
 static unsigned char covered[SURFACE_FACE_COUNT][SURFACE_FACE_CHUNKS][SURFACE_FACE_CHUNKS];
 struct FarJob { int unused; };
 static FarJob job;
@@ -56,6 +56,8 @@ FarStatus FarPublishPatch(FarPatch *p, FarJob **ticket, bool borderChanged)
     if (borderChanged) return FAR_PENDING;
     if (!p->solid) samples++;
     p->solid = p->wet = true;
+    p->waterRadius = 2;
+    p->radius = 1;
     return FAR_READY;
 }
 void FarCancelPatch(FarJob **ticket) { if (*ticket) cancelled++; *ticket = NULL; }
@@ -63,8 +65,8 @@ void FarReleasePatch(FarPatch *p) { if (p->solid) released++; }
 void FarStopWorkers(void) {}
 bool SphereInFrustum(const Camera3D *view, Vector3 center, float radius)
 {
-    (void)center; (void)radius;
-    return view == &camera;
+    (void)center;
+    return view == &camera && !(hideWater && radius == 2);
 }
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform, Color tint, bool water)
 {
@@ -119,6 +121,12 @@ int main(void)
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
+    hideWater = true;
+    ChunkRenderCoverageStats landOnly = Prepare();
+    DrawSurfaceHorizon(false, WHITE, &landOnly);
+    DrawSurfaceHorizon(true, WHITE, &landOnly);
+    assert(landOnly.farDraws == a.farDraws && !landOnly.farWater);
+    hideWater = false;
     unsigned stable = lookups;
     assert(!Prepare().farBuilt && !released && lookups == stable);
     // Hold every new child. Refining the same terrain must keep the

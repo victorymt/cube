@@ -11,7 +11,7 @@ typedef struct Leaf {
     FarPatch patch;
     uint64_t used;
     unsigned border, queuedBorder;
-    bool visible, built, dirty, blocked, standby;
+    bool visible, waterVisible, built, dirty, blocked, standby;
     FarJob *ticket;
     struct Leaf *next;
 } Leaf;
@@ -185,6 +185,15 @@ static bool KeepPrevious(const FarPatch *p)
     return true;
 }
 
+static void Cull(Leaf *leaf, const Camera3D *camera, bool eligible)
+{
+    const FarPatch *p = &leaf->patch;
+    leaf->visible = eligible && p->solid && SphereInFrustum(camera,
+        Vector3Transform(p->center, transform), p->radius);
+    leaf->waterVisible = eligible && p->wet && SphereInFrustum(camera,
+        Vector3Transform(p->waterCenter, transform), p->waterRadius);
+}
+
 static void Handoff(const Camera3D *camera)
 {
     for (Leaf *leaf = leaves; leaf; leaf = leaf->next) leaf->blocked = false;
@@ -193,7 +202,7 @@ static void Handoff(const Camera3D *camera)
         Leaf *old = *link;
         FarPatch *p = &old->patch;
         if (KeepPrevious(p)) {
-            old->visible = SphereInFrustum(camera, Vector3Transform(p->center, transform), p->radius);
+            Cull(old, camera, true);
             link = &old->next;
         } else {
             *link = old->next;
@@ -285,8 +294,7 @@ void PrepareSurfaceHorizon(const Camera3D *camera, const LiveLodColumn *live, in
         FarPatch *p = &leaf->patch;
         stats->farPending += leaf->dirty;
         stats->farCached += p->cached && !leaf->standby;
-        leaf->visible = leaf->built && !leaf->blocked && !leaf->standby && SphereInFrustum(camera,
-            Vector3Transform(p->center, transform), p->radius);
+        Cull(leaf, camera, leaf->built && !leaf->blocked && !leaf->standby);
     }
 }
 
@@ -294,7 +302,7 @@ static void DrawList(Leaf *list, bool water, Color tint, ChunkRenderCoverageStat
 {
     for (Leaf *leaf = list; leaf; leaf = leaf->next) {
         FarPatch *p = &leaf->patch;
-        if (!leaf->visible || !(water ? p->wet : p->solid)) continue;
+        if (!(water ? leaf->waterVisible : leaf->visible)) continue;
         const Model *model = water ? &p->water : &p->terrain;
         if (water) WorldRendererDrawOcean(model, transform, tint);
         else WorldRendererDrawModelTransformed(model, transform, tint, false);

@@ -188,19 +188,34 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
     if (!world.active || world.kind != WORLD_SURFACE_HOME || WorldTerrainMode() != TERRAIN_VARIED)
         return NULL;
     Vector3 direction = SurfaceDirectionFromMapCoordinates(world.originX + camera.x, world.originZ + camera.z);
-    SurfaceCubeCoverageResult result;
-    if (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
-        (radius + 1) * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &result) ||
-        result.saturated) return NULL;
-    unsigned total = result.admitted;
-    // Keep the outer ring in separate storage so edits can still use all slots.
+    // Only the geometric candidates are reusable. Re-evaluate edits,
+    // pending work and local availability even for a stationary camera.
+    static struct {
+        uint64_t generation;
+        Vector3 direction;
+        int radius;
+        unsigned admitted, prefetch;
+    } last;
     static SurfaceCubeCoverageCandidate ahead[SURFACE_COVERAGE_MAX_CANDIDATES];
-    unsigned prefetch = 0;
-    result.admitted = 0;
-    for (unsigned i = 0; i < total; i++) {
-        if (wanted[i].minimumDistance > radius * CHUNK_SIZE + 1e-7) ahead[prefetch++] = wanted[i];
-        else wanted[result.admitted++] = wanted[i];
+    if (last.generation != generation || last.radius != radius ||
+        last.direction.x != direction.x || last.direction.y != direction.y ||
+        last.direction.z != direction.z) {
+        SurfaceCubeCoverageResult fresh;
+        last.radius = 0;
+        if (!SurfaceCoverageCollect(world.bodyId, (SurfaceVector){direction.x,direction.y,direction.z},
+            (radius + 1) * CHUNK_SIZE, wanted, SURFACE_COVERAGE_MAX_CANDIDATES, &fresh) ||
+            fresh.saturated) return NULL;
+        last.admitted = last.prefetch = 0;
+        for (unsigned i = 0; i < fresh.admitted; i++) {
+            if (wanted[i].minimumDistance > radius * CHUNK_SIZE + 1e-7)
+                ahead[last.prefetch++] = wanted[i];
+            else wanted[last.admitted++] = wanted[i];
+        }
+        last.generation = generation;
+        last.radius = radius;
+        last.direction = direction;
     }
+    SurfaceCubeCoverageResult result = {.admitted = last.admitted};
     // Edited columns keep their full vertical spans even outside the live
     // radius. Include their four neighbors so a cut on an edge exposes the
     // matching face and a floating edit never fills the gap beneath it.
@@ -251,7 +266,7 @@ const SurfaceLodSources *SurfaceLodWindow(Vector3 camera, int radius, int range,
         };
         tile->selected = frame;
     }
-    for (unsigned i = 0; i < prefetch; i++) {
+    for (unsigned i = 0; i < last.prefetch; i++) {
         LiveTile *tile = Acquire(ahead[i].key);
         if (tile && tile->selected != frame) PrepareTile(tile);
     }
