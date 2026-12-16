@@ -141,8 +141,10 @@ invariants and its source closure remain unchanged.
 
 The [monument test](../tests/test_monument.c) runs a sparse survey against the
 terrain sampler. Its foundation samples belong to the surface contract and do
-not enter the per-section mesh benchmark. Recheck the live renderer separately
-when adding geometry for these sites.
+not enter the per-section mesh benchmark. Use the live renderer's
+`render.coverage.monument_parts` and `render.coverage.monument_draws` to track
+submitted boxes and meshes. Shadow draws have a separate counter. A single
+mesh can include parts hidden behind the terrain.
 
 M3 adds V30 save/cell reload tests to `mk/tests.mk` but does not alter the chunk
 mesh benchmark closure. Re-run `make -s benchmark-chunks` only when changing mesh

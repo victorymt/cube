@@ -23,6 +23,8 @@ static bool CameraRaycastSolid(void *user, Vector3 origin, Vector3 direction,
         SurfaceContractSupportsPhysicalRaycast(WorldCurrentSurfaceContract())) {
         HitResult hit = RaycastBlocksFiltered(origin, direction, maxDistance,
                                               RAYCAST_BLOCK_SOLID);
+        if (WorldMonumentDistance(origin,direction,hit.hit ? hit.distance : maxDistance,
+                                  outDistance)) return true;
         if (!hit.hit || hit.distance < 0.0f) return false;
         *outDistance = hit.distance;
         return true;

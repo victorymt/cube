@@ -7,6 +7,7 @@
 
 #include "world/block_catalog.h"
 #include "world/home_tree_query.h"
+#include "world/monument.h"
 #include "world/fluid.h"
 #include "gameplay/ship.h"
 #include "world/block_types.h"
@@ -1117,6 +1118,42 @@ static void TestCubeGroundedPlayerWalks(void)
     cubeSurface = false;
 }
 
+/* A level deck in the building frame slopes relative to local gravity.
+ * Cross an inlaid stripe uphill, stop at a pier, then walk back downhill. */
+static void TestWalkingOnMonument(void)
+{
+    cubeSurface = true;
+    cubeTerrainKnown = true;
+    cubeGroundRadial = 0;
+    MonumentAtlas atlas = {.count=1};
+    MonumentSite *s = &atlas.sites[0];
+    s->kind = MONUMENT_RING;
+    s->datum = 1340;
+    s->span = 9984;
+    SurfacePose origin;
+    assert(SurfacePoseFromGeographic(0,0,0,s->datum,0,0,&origin));
+    assert(SurfacePoseBasis(&origin,&s->frame));
+    playerContract.monuments = &atlas;
+    Player player = {0};
+    SurfaceVector p = SurfacePointFromLocal(&s->frame,(Vector3){-3120,1,-741});
+    assert(SurfacePoseFromGeographic(0,atan2(p.z,p.x),atan2(p.y,hypot(p.x,p.z)),
+                                     SurfaceVectorLength(p)-SURFACE_RADIUS_BLOCKS,0,0,&origin));
+    assert(SurfacePoseToMap(&origin,0,0,&player.position,&player.surfaceRemainder));
+    for (int i=0; i<15; ++i) MovePlayer(&player,(Vector3){0,-.1f,0});
+    assert(player.onGround);
+    for (int i=0; i<270; ++i) MovePlayer(&player,(Vector3){-.16f,-.01f,0});
+    assert(WorldActorPoseFromLocal(player.position,&origin));
+    Vector3 local = SurfacePointToLocal(&s->frame,origin.position);
+    assert(local.x < -3152 && local.x > -3153.5f);
+    assert(local.y > -.002f && local.y < .025f && player.onGround);
+    for (int i=0; i<205; ++i) MovePlayer(&player,(Vector3){.16f,-.01f,0});
+    assert(WorldActorPoseFromLocal(player.position,&origin));
+    local = SurfacePointToLocal(&s->frame,origin.position);
+    assert(fabsf(local.x+3120) < .9f && fabsf(local.y) < .025f);
+    playerContract.monuments = NULL;
+    cubeSurface = false;
+}
+
 static void TestCubeMoveIsPhysical(void)
 {
     cubeSurface = true;
@@ -1255,6 +1292,7 @@ int main(void)
     TestCubeDecorationBlocksArePassable();
     TestCubeReadinessUsesPhysicalBodyCells();
     TestCubeGroundedPlayerWalks();
+    TestWalkingOnMonument();
     TestCubeHeightSurvivesMovement();
     TestCubeMoveIsPhysical();
     TestSubpixelMotionAtMapSeam();

@@ -2,12 +2,72 @@
  * frame order, map origin, terrain generation number and chunk residency.
  * The structure-local look direction remains valid well past the horizon. */
 #include "world/monument_internal.h"
+#include "world/monument_shape.h"
 #include "world/terrain_cube_flora.h"
 
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+// Solid foundations, a hollow bearing and a walkable deck must agree with
+// the geometry emitted for all three levels of the renderer.
+static void CheckShape(const MonumentAtlas *atlas, const MonumentSite *s)
+{
+    if (s->kind>MONUMENT_FOUNDRY) return;
+    MonumentShape *shape = malloc(sizeof(*shape));
+    assert(shape && MonumentBuild(s,shape));
+    int detail[RELIC_LEVELS] = {0};
+    int parts = 0;
+    for (int i=0; i<shape->groups; ++i) {
+        const MonumentGroup *g = &shape->group[i];
+        assert(g->first==parts);
+        for (int j=0; j<g->count; ++j) {
+            const MonumentPart *p = &shape->part[parts++];
+            assert(p->finish<RELIC_FINISH_COUNT && p->detail<RELIC_LEVELS);
+            detail[p->detail]++;
+            SurfaceVector centre = SurfacePointFromLocal(&s->frame,p->centre);
+            assert(MonumentContains(atlas,centre));
+        }
+    }
+    assert(parts==shape->count && detail[0]>0 && detail[1]>0 && detail[2]>0);
+    free(shape);
+    double distance;
+    if (s->kind==MONUMENT_RING) {
+        float r = s->span/2;
+        // A 30 km ray through the centre must not hit a proxy disk.
+        SurfaceVector a = SurfacePointFromLocal(&s->frame,(Vector3){0,r+540,-15000});
+        assert(!MonumentRay(atlas,a,s->frame.forward,30000,&distance));
+        a = SurfacePointFromLocal(&s->frame,(Vector3){r,r+540,-15000});
+        assert(MonumentRay(atlas,a,s->frame.forward,30000,&distance));
+        assert(distance>14500 && distance<14800);
+        // Test a hall's portal and a side pier with the same bearings.
+        float x = -.625f*r;
+        a = SurfacePointFromLocal(&s->frame,(Vector3){x,6,-1200});
+        assert(!MonumentRay(atlas,a,s->frame.forward,1760,&distance));
+        a = SurfacePointFromLocal(&s->frame,(Vector3){x+41,6,-1200});
+        assert(MonumentRay(atlas,a,s->frame.forward,1760,&distance));
+        assert(distance>290 && distance<320);
+        // Test a fast vertical sweep and the first contact using an actor
+        // aligned to the local gravity at the far corner of the apron.
+        SurfacePose feet;
+        double yaw;
+        assert(MonumentView(s,(Vector3){x,18,-969},(Vector3){x,17,-610},&feet,&yaw));
+        double fraction;
+        assert(MonumentSweep(atlas,&feet,(Vector3){.3f,.875f,.3f},
+                             (Vector3){0,-1800,0},&fraction));
+        assert(fraction*1800>17.95 && fraction*1800<18.05);
+        assert(!MonumentSweep(atlas,&feet,(Vector3){.3f,.875f,.3f},
+                              (Vector3){0,-17,0},&fraction));
+    } else {
+        for (int i=-30; i<=30; ++i) {
+            float x = s->span*i/64;
+            SurfaceVector a = SurfacePointFromLocal(&s->frame,(Vector3){x,4,0});
+            assert(MonumentRay(atlas,a,SurfaceVectorScale(s->frame.up,-1),6,&distance));
+            assert(fabs(distance-4)<.001);
+        }
+    }
+}
 
 static MonumentAtlas *Generate(uint32_t seed, uint64_t generation)
 {
@@ -22,6 +82,7 @@ static MonumentAtlas *Generate(uint32_t seed, uint64_t generation)
     int counts[MONUMENT_KIND_COUNT] = {0};
     for (int i=0; i<a->count; ++i) {
         const MonumentSite *s = &a->sites[i];
+        CheckShape(a,s);
         assert((unsigned)s->kind<MONUMENT_KIND_COUNT);
         assert(MonumentFind(a,MonumentName(s->kind),counts[s->kind]++)==s);
         assert(fabs(SurfaceVectorLength(s->frame.origin)-SURFACE_RADIUS_BLOCKS-s->datum)<1e-6);

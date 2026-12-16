@@ -810,6 +810,11 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.live_requested` | number | Exact columns including remote edit neighbors before frustum culling, zero outside this pass |
 | `render.coverage.live_local`, `render.coverage.live_backup` | number | Columns assigned to resident exact models and to same-source replacement models |
 | `render.coverage.live_changes` | number | Columns present in consecutive frames whose source changed |
+| `render.coverage.monument_draws` | number | Relic mesh submissions to the main pass this frame |
+| `render.coverage.monument_parts` | number | Submitted structural boxes across all detail levels, including occluded parts |
+| `render.coverage.monument_walk` | number | Subset of submitted parts for walkways, doors, lights and railings |
+| `render.coverage.monument_shadows` | number | Relic meshes submitted during a shadow refresh. Cached shadow frames can report zero |
+| `render.coverage.monument_missing` | number | Failures to build or upload a requested monument layer this frame |
 | `render.coverage.live_missing`, `render.coverage.live_duplicates` | number | Failed snapshots or uploads and repeated source keys. Either discards the whole candidate list |
 | `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |

@@ -51,6 +51,7 @@ Texture2D WorldRendererOpaqueDepth(void);
 void WorldRendererDrawModel(const Model *model, Vector3 translation, Color fallbackTint,
                             bool transparent);
 void WorldRendererDrawOcean(const Model *model, Matrix transform, Color tint);
+void WorldRendererDrawMonument(const Model *model, Matrix transform, Color tint);
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,
                                        Color fallbackTint, bool transparent);
 void WorldRendererDrawModelTransformedTwoSided(

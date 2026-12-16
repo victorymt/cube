@@ -6,6 +6,7 @@
 #include "presentation/micro_rock.h"
 #include "presentation/coastal_landmark.h"
 #include "presentation/render_horizon.h"
+#include "presentation/render_monument.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
 #include "presentation/surface_render_transform.h"
@@ -298,6 +299,7 @@ void WorldRenderFrameShutdown(void)
     MicroRockShutdown();
     CoastalRockShutdown();
     WindmillShutdown();
+    RenderMonumentsShutdown();
     ResetSurfaceHorizon();
     surfaceFrame = 0;
     free(surfaceTransparentItems);
@@ -437,6 +439,8 @@ void DrawWorld(const Camera3D *camera, Color tint, bool drawNetherChunks,
     WorldRendererBeginSurfaceBatch();
     if (far) DrawSurfaceHorizon(false, tint, &worldFrameRenderCoverage);
     CollectSurfaceRenderItems(camera, tint);
+    if (worldFrameDrawSurfaceChunks && !drawNetherChunks)
+        RenderMonuments(camera,false,tint,&worldFrameRenderCoverage);
     WorldRendererEndSurfaceBatch();
     if (worldFrameDrawSurfaceChunks && !drawNetherChunks) {
         MicroRockDraw(camera->position, false, tint, &worldFrameRenderCoverage);
@@ -546,6 +550,7 @@ void DrawWorldShadowMap(const Camera3D *camera, bool drawNetherChunks,
                     worldFrameRenderCoverage.shadowDrawnSections++;
             }
         }
+        if (!drawNetherChunks) RenderMonuments(camera,true,WHITE,&worldFrameRenderCoverage);
         WorldRendererEndSurfaceBatch();
         if (!drawNetherChunks) {
             MicroRockDraw(camera->position, true, WHITE, &worldFrameRenderCoverage);

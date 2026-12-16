@@ -1,5 +1,6 @@
 #include "world/world_collision.h"
 #include "world/home_tree_query.h"
+#include "world/monument_shape.h"
 
 #include "world/block_edits.h"
 #include "world/block_types.h"
@@ -27,8 +28,6 @@ static bool CubePointInsideSolid(Vector3 position)
 {
     if (!PointIsFinite(position)) return true;
     WorldSurfaceContext context = WorldCurrentSurfaceContext();
-    if (context.bodyId == 0 && position.y >= SURFACE_MAX_Y_EXCLUSIVE)
-        return false;
     SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
         (double)context.originX + position.x,
         (double)context.originZ + position.z);
@@ -38,6 +37,12 @@ static bool CubePointInsideSolid(Vector3 position)
             (double)projection.latitude, (double)position.y, 0.0, 0.0,
             &pose)) {
         return true;
+    }
+
+    if (context.bodyId == 0) {
+        if (MonumentContains(SurfaceContractMonuments(WorldCurrentSurfaceContract()),
+                             pose.position)) return true;
+        if (position.y >= SURFACE_MAX_Y_EXCLUSIVE) return false;
     }
 
     BlockType type = BLOCK_AIR;
@@ -87,6 +92,24 @@ static bool LegacyPointInsideSolid(Vector3 position)
     }
     return position.y > (float)y + CAMERA_POINT_MARGIN &&
            position.y < top - CAMERA_POINT_MARGIN;
+}
+
+bool WorldMonumentDistance(Vector3 origin, Vector3 direction, float limit, float *distance)
+{
+    const MonumentAtlas *atlas = SurfaceContractMonuments(WorldCurrentSurfaceContract());
+    if (!distance || !atlas) return false;
+    WorldSurfaceContext ctx = WorldCurrentSurfaceContext();
+    SurfaceMapProjection projection = SurfaceProjectMapCoordinates(
+        (double)ctx.originX + origin.x,(double)ctx.originZ + origin.z);
+    SurfacePose pose;
+    SurfaceBasis basis;
+    if (!SurfacePoseFromGeographic(ctx.bodyId,projection.longitude,projection.latitude,
+                                   origin.y,0,0,&pose) || !SurfacePoseBasis(&pose,&basis)) return false;
+    SurfaceVector ray = SurfaceVectorSubtract(SurfacePointFromLocal(&basis,direction),pose.position);
+    double d;
+    if (!MonumentRay(atlas,pose.position,ray,limit,&d)) return false;
+    *distance = (float)d;
+    return true;
 }
 
 bool WorldPointInsideSolid(Vector3 position)

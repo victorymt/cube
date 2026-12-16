@@ -9,5 +9,6 @@
  * to a legacy map cell or a physical cube cell; gameplay consumers do not need
  * the backend storage API or topology kind. */
 bool WorldPointInsideSolid(Vector3 position);
+bool WorldMonumentDistance(Vector3 origin, Vector3 direction, float limit, float *distance);
 
 #endif

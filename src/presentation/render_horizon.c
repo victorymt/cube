@@ -239,7 +239,7 @@ static bool KeepPrevious(const FarPatch *p)
 // The horizon is the cone of rays tangent to the reference sphere.
 // Test the entire bounding sphere against both its side and the plane of
 // tangency. A mountain can project above the horizon even with its foot hidden.
-static bool Visible(const Camera3D *camera, Vector3 center, float radius)
+bool SurfaceHorizonVisible(const Camera3D *camera, Vector3 center, float radius)
 {
     const float r = SURFACE_RADIUS_BLOCKS;
     Vector3 pos = camera->position;
@@ -265,9 +265,9 @@ static void Cull(Leaf *leaf, const Camera3D *camera, bool eligible)
         .m0=east.x, .m4=east.y, .m8=east.z, .m12=t.x+camera->position.x,
         .m1=up.x, .m5=up.y, .m9=up.z, .m13=t.y,
         .m2=north.x, .m6=north.y, .m10=north.z, .m14=t.z+camera->position.z, .m15=1};
-    leaf->visible = p->solid && Visible(camera,
+    leaf->visible = p->solid && SurfaceHorizonVisible(camera,
         Vector3Transform(p->center, leaf->transform), p->radius);
-    leaf->waterVisible = p->wet && Visible(camera,
+    leaf->waterVisible = p->wet && SurfaceHorizonVisible(camera,
         Vector3Transform(p->waterCenter, leaf->transform), p->waterRadius);
 }
 

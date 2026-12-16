@@ -17,6 +17,8 @@ metadata:
 
 自动运行默认隐藏且静音，`--interactive` 用于主动打开可见窗口。查看 `game.log` 的 `GAME_WINDOW` 行核对实际渲染器。
 
+检查巨构时对照同名报告的 `render.coverage.monument_parts`、`render.coverage.monument_walk` 和 `camera.inside_solid`。提交量包含被山体遮挡的构件，需打开截图判断遮挡是否正确。
+
 ## 两种跑法，都走同一个脚本
 
 - `scripts/run-scene.sh <scene>`：人和 CI 的入口。

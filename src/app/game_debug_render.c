@@ -323,6 +323,11 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         RENDER_COVERAGE_NUMBER("live_changes", coverage.liveChanges);
         RENDER_COVERAGE_NUMBER("live_missing", coverage.liveMissing);
         RENDER_COVERAGE_NUMBER("live_duplicates", coverage.liveDuplicates);
+        RENDER_COVERAGE_NUMBER("monument_draws", coverage.monumentDraws);
+        RENDER_COVERAGE_NUMBER("monument_parts", coverage.monumentParts);
+        RENDER_COVERAGE_NUMBER("monument_walk", coverage.monumentWalk);
+        RENDER_COVERAGE_NUMBER("monument_shadows", coverage.monumentShadows);
+        RENDER_COVERAGE_NUMBER("monument_missing", coverage.monumentMissing);
         RENDER_COVERAGE_NUMBER("frame_sequence", coverage.frameSequence);
         RENDER_COVERAGE_NUMBER("observation_sequence",
                                coverage.observationSequence);

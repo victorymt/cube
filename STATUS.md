@@ -14,6 +14,8 @@ The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a floo
 
 The [arch replay](docs/visual/planet-arch.dsl) visits both entrances, the vaulted passage and a side chamber. [The surface contract test](tests/test_surface_contract.c) compares the generated floor, ceiling and air along the route with the distant representation. A section containing only open space can be resolved for collision without allocating a block array.
 
+The [monument replay](docs/visual/planet-monuments.dsl) approaches a 9.984 km ring, walks through a support and visits a 25.344 km viaduct and a suspended foundry. The [survey replay](docs/visual/planet-survey.dsl) returns to the same site and heading after a save and reload. The structure generator supplies the boxes for drawing, camera occlusion and player collision.
+
 **Planetary horizon.** The [deep-ocean replay](docs/visual/planet-deep-ocean.dsl) exercises sparse water sections and reload. The remote terrain renderer expands its 32 km range with altitude. Homeworld air now follows the physical column in [the atmosphere model](docs/atmosphere-model.md).
 
 **Homeworld ground and plants.** Four ground materials and sixteen collectible decorations now appear in varied terrain. The [gallery](docs/visual/homeworld-wildflowers.jpg) shows all twenty. The [replay](docs/visual/homeworld-wildflowers.dsl) checks daisy harvesting, undo and reload, then removes and restores eelgrass while preserving a full cell of water.

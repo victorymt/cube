@@ -5,6 +5,8 @@
 #include "world/surface_pose.h"
 #include "world/surface_topology.h"
 #include "world/world_environment.h"
+#include "world/world_surface_snapshot.h"
+#include "world/monument_shape.h"
 
 #include <math.h>
 
@@ -56,6 +58,14 @@ HitResult InteractionCubeRaycast(Vector3 origin, Vector3 direction,
         SurfaceVectorScale((SurfaceVector){ basis.up.x, basis.up.y, basis.up.z },
                            (double)direction.y));
 
+    // An intact wall cannot be mined as if it were a hidden cell behind
+    // it. The camera separately needs the actual wall distance.
+    double occluder;
+    if (MonumentRay(SurfaceContractMonuments(WorldCurrentSurfaceContract()),
+                    pose.position,worldDirection,maxDistance,&occluder)) {
+        if (occluder<=.001) return result;
+        maxDistance = (float)(occluder-.001);
+    }
     CubeRaycastHit hit;
     unsigned cubeMask = 0u;
     if (mask & RAYCAST_BLOCK_SOLID) cubeMask |= CUBE_RAYCAST_BLOCK_SOLID;

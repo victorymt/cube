@@ -1,6 +1,7 @@
 #include "world/actor_motion.h"
 #include "world/subvoxel_scene.h"
 #include "world/home_tree_query.h"
+#include "world/monument_shape.h"
 
 #include "space/space_chunks.h"
 #include "world/block_catalog.h"
@@ -252,6 +253,12 @@ static bool ActorFineSweep(const ActorCollider *collider, const SurfacePose *fee
 {
     Vector3 half = { collider->radius, collider->height * .5f, collider->radius };
     bool hit = SubvoxelSceneSweep(SubvoxelSceneCurrent(), feet, half, delta, fraction);
+    const MonumentAtlas *atlas = SurfaceContractMonuments(WorldCurrentSurfaceContract());
+    double relic;
+    if (MonumentSweep(atlas, feet, half, delta, &relic) && (!hit || relic < *fraction)) {
+        *fraction = relic;
+        hit = true;
+    }
     double tree;
     if (HomeTreeSweep(feet, half, delta, &tree) && (!hit || tree < *fraction)) {
         *fraction = tree;
@@ -436,8 +443,33 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
     return !stopped;
 }
 
+/* A straight deck gains radial height towards either end. If the level
+ * sweep catches the floor, try the same step a little higher, then settle
+ * onto a real contact. All three legs use the regular clearance checks.
+ * A failed retry preserves the partial movement up to a wall. */
+static bool ActorCubeWalkAxis(const ActorCollider *collider, ActorBody *body,
+                              Vector3 delta, bool allowUnready, bool canStepUp)
+{
+    ActorBody trial = *body;
+    if (ActorCubeTryAxis(collider, body, delta, allowUnready)) return true;
+    if (!canStepUp || !trial.onGround || !collider->stepHeight) return false;
+    float lift = fminf(.125f, collider->stepHeight);
+    if (!ActorCubeTryAxis(collider, &trial, (Vector3){0,lift,0}, allowUnready) ||
+        !ActorCubeTryAxis(collider, &trial, delta, allowUnready)) return false;
+    SurfacePose pose;
+    double fraction;
+    Vector3 lower = {0,-lift,0};
+    if (!ActorPose(trial.position, trial.surfaceRemainder, &pose) ||
+        !ActorFineSweep(collider, &pose, lower, &fraction)) return false;
+    lower.y *= (float)fraction;
+    lower.y = fminf(0, lower.y + ACTOR_CUBE_COLLISION_SKIN);
+    if (!ActorCubeTryAxis(collider, &trial, lower, allowUnready)) return false;
+    *body = trial;
+    return true;
+}
+
 static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
-                              Vector3 delta, bool allowUnready)
+                              Vector3 delta, bool allowUnready, bool canStepUp)
 {
     float span = fmaxf(fabsf(delta.x), fmaxf(fabsf(delta.y), fabsf(delta.z)));
     unsigned steps = 1u;
@@ -460,12 +492,12 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
         } else if (step.y > 0.0f) {
             body->onGround = false;
         }
-        if (!ActorCubeTryAxis(
-                collider, body, (Vector3){step.x, 0.0f, 0.0f}, allowUnready)) {
+        if (!ActorCubeWalkAxis(
+                collider, body, (Vector3){step.x, 0.0f, 0.0f}, allowUnready, canStepUp)) {
             body->velocity.x = 0.0f;
         }
-        if (!ActorCubeTryAxis(
-                collider, body, (Vector3){0.0f, 0.0f, step.z}, allowUnready)) {
+        if (!ActorCubeWalkAxis(
+                collider, body, (Vector3){0.0f, 0.0f, step.z}, allowUnready, canStepUp)) {
             body->velocity.z = 0.0f;
         }
     }
@@ -523,7 +555,7 @@ bool WorldActorResolveMotion(const ActorBody *body,
         SurfaceContractSupportsPhysicalPose(WorldCurrentSurfaceContract())) {
         if (request->delta.y < 0.0f) working.onGround = false;
         outResult->moved = ActorCubeDisplace(
-            collider, &working, request->delta, request->allowUnready);
+            collider, &working, request->delta, request->allowUnready, request->canStepUp);
     } else {
         working.surfaceRemainder = (Vector3){0};
         bool canStepUp = request->canStepUp && WorldIsSurfaceActive();

@@ -787,6 +787,11 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.live_changes=%" PRIu64 "\n", info->coverage.render.liveChanges);
     REPORT_LINE("render.coverage.live_missing=%" PRIu64 "\n", info->coverage.render.liveMissing);
     REPORT_LINE("render.coverage.live_duplicates=%" PRIu64 "\n", info->coverage.render.liveDuplicates);
+    REPORT_LINE("render.coverage.monument_draws=%" PRIu64 "\n", info->coverage.render.monumentDraws);
+    REPORT_LINE("render.coverage.monument_parts=%" PRIu64 "\n", info->coverage.render.monumentParts);
+    REPORT_LINE("render.coverage.monument_walk=%" PRIu64 "\n", info->coverage.render.monumentWalk);
+    REPORT_LINE("render.coverage.monument_shadows=%" PRIu64 "\n", info->coverage.render.monumentShadows);
+    REPORT_LINE("render.coverage.monument_missing=%" PRIu64 "\n", info->coverage.render.monumentMissing);
     REPORT_LINE("render.coverage.main_admission_culled_columns=%" PRIu64 "\n",
                 info->coverage.render.mainAdmissionCulledColumns);
     REPORT_LINE("render.coverage.main_distance_culled_columns=%" PRIu64 "\n",

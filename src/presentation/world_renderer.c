@@ -43,6 +43,7 @@
 
 typedef struct WorldRendererResources {
     Shader surfaceShader;
+    Shader monumentShader;
     Shader waterShader;
     Shader shadowShader;
     Texture2D materialAtlas;
@@ -113,10 +114,12 @@ static const char *worldVertexShader =
     "out vec3 fragPosition;\n"
     "out vec3 fragNormal;\n"
     "out vec4 fragLightPosition;\n"
+    "out vec3 objectPoint;\n"
     NATURE_MOTION_GLSL
     "void main() {\n"
     "    fragTexCoord = vertexTexCoord; fragLighting = vertexTexCoord2;\n"
     "    vec3 pos = bendProp(vertexPosition, fragTexCoord, fragLighting);\n"
+    "    objectPoint = pos;\n"
     "    vec4 world = matModel*vec4(pos, 1.0);\n"
     "    fragPosition = world.xyz;\n"
     "    fragNormal = normalize((matModel*vec4(vertexNormal, 0.0)).xyz);\n"
@@ -148,6 +151,9 @@ static const char *worldFragmentShader =
     "in vec3 fragPosition;\n"
     "in vec3 fragNormal;\n"
     "in vec4 fragLightPosition;\n"
+    "#ifdef MONUMENT\n"
+    "in vec3 objectPoint;\n"
+    "#endif\n"
     "uniform sampler2D texture0;\n"
     "uniform sampler2D texture1;\n"
     "uniform sampler2D texture2;\n"
@@ -208,6 +214,23 @@ static const char *worldFragmentShader =
     "    vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
+    "#ifdef MONUMENT\n"
+    // Large faces can cross the 512 m join within one triangle. Interpolating
+    // logarithmic depth at the corners falsely brings the far end forward.
+    "    float z = 1.0/gl_FragCoord.w;\n"
+    "    gl_FragDepth = z<512.0 ? .75-.09375/z :\n"
+    "        mix(.74981689453125,1.0,log2(z/512.0)/12.0);\n"
+    "    vec3 cell = floor(objectPoint*.03125);\n"
+    "    float weathering = fract(dot(cell,vec3(.10317,.5721,.7193)));\n"
+    "    vec3 axis = abs(normalize(cross(dFdx(objectPoint),dFdy(objectPoint))));\n"
+    "    vec2 plate = axis.z>.51 ? objectPoint.xy :\n"
+    "                 axis.y>axis.x ? objectPoint.xz : objectPoint.zy;\n"
+    "    vec2 g = abs(fract(plate/vec2(12.0,8.0)+.5)-.5)*vec2(12.0,8.0);\n"
+    "    float footprint = max(length(dFdx(plate)),length(dFdy(plate)));\n"
+    "    float joint = (1.0-smoothstep(.055,.13+footprint,min(g.x,g.y)))\n"
+    "                  *(1.0-smoothstep(.25,1.3,footprint));\n"
+    "    texel.rgb *= 1.02-.145*weathering*(1.0-smoothstep(8.0,38.0,footprint))-.45*joint;\n"
+    "#endif\n"
     "    applyLodCoverage();\n"
     "    if (texel.a < 0.08) discard;\n"
     "    vec4 material = textureGrad(texture1, atlasUv, atlasDx, atlasDy);\n"
@@ -756,6 +779,7 @@ void WorldRendererShutdown(void)
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
     UnloadWorldShader(resources.surfaceShader);
+    UnloadWorldShader(resources.monumentShader);
     UnloadWorldShader(resources.waterShader);
     UnloadWorldShader(resources.shadowShader);
     resources = (WorldRendererResources){ 0 };
@@ -771,11 +795,23 @@ bool WorldRendererInit(GraphicsQuality quality)
     resources.qualityProfile = GraphicsQualityProfileFor(quality);
     resources.surfaceShader = LoadShaderFromMemory(worldVertexShader,
                                                     worldFragmentShader);
+    const char *body = strchr(worldFragmentShader,'\n');
+    const char prefix[] = "#version 330\n#define MONUMENT 1\n";
+    if (body) {
+        char *fragment = MemAlloc(sizeof(prefix)+strlen(body));
+        if (fragment) {
+            memcpy(fragment,prefix,sizeof(prefix)-1);
+            strcpy(fragment+sizeof(prefix)-1,body);
+            resources.monumentShader = LoadShaderFromMemory(worldVertexShader,fragment);
+            MemFree(fragment);
+        }
+    }
     resources.waterShader = LoadShaderFromMemory(worldVertexShader,
                                                   waterFragmentShader);
     resources.shadowShader = LoadShaderFromMemory(shadowVertexShader,
                                                    shadowFragmentShader);
     ConfigureShaderLocations(&resources.surfaceShader);
+    ConfigureShaderLocations(&resources.monumentShader);
     ConfigureShaderLocations(&resources.shadowShader);
     ConfigureShaderLocations(&resources.waterShader);
     resources.materialAtlas = MakeMaterialAtlas(false);
@@ -963,7 +999,7 @@ static void SetCommonUniforms(Shader shader)
                    &shadowTexel, SHADER_UNIFORM_VEC2);
     SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightMatrix"),
                          resources.lightMatrix);
-    if (shader.id == resources.surfaceShader.id) {
+    if (shader.id == resources.surfaceShader.id || shader.id == resources.monumentShader.id) {
         int debugMode = (int)worldRendererDebugMode;
         SetShaderValue(shader, GetShaderLocation(shader, "debugMode"),
                        &debugMode, SHADER_UNIFORM_INT);
@@ -976,6 +1012,8 @@ void WorldRendererPrepare(const WorldLightingState *state)
     if (!state) return;
     resources.state = WorldLightingStateSanitize(*state);
     if (resources.surfaceReady) SetCommonUniforms(resources.surfaceShader);
+    if (resources.surfaceReady && resources.monumentShader.id)
+        SetCommonUniforms(resources.monumentShader);
     if (resources.waterReady) SetCommonUniforms(resources.waterShader);
 }
 
@@ -1165,6 +1203,13 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
     if (disableCulling) rlDisableBackfaceCulling();
     DrawShadedMeshes(model, transform, shader, transparent, false);
     if (disableCulling) rlEnableBackfaceCulling();
+}
+
+void WorldRendererDrawMonument(const Model *model, Matrix transform, Color tint)
+{
+    if (resources.surfaceReady && resources.monumentShader.id)
+        DrawShadedMeshes(model,transform,resources.monumentShader,false,false);
+    else DrawModelTransformed(model,transform,tint,false,false);
 }
 
 void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,
