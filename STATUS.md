@@ -72,6 +72,8 @@ The [exhaust replay](docs/visual/planet-exhaust.dsl) checks the cockpit during a
 
 The [convoy replay](docs/visual/planet-convoy.dsl) follows three maintenance ships through the ring. [The image test](tests/test_planet_convoy_e2e.py) tracks the silhouettes relative to the rim. These ships provide a visual scale reference. They have no collision or interaction.
 
+The [sky renderer](src/presentation/render_sky.c) scales the sun, moon, stars and atmospheric glow with viewport height. The [drawing tests](tests/test_planet_texture_resources.c) check the projected centres, disc sizes, crescent offset and halo at 720p, 1080p and 2160p.
+
 The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views with shadow visibility. The [image test](tests/test_planet_shadows_e2e.py) follows a ring shadow across a lakeshore, a viaduct spanning the valley and the unlit side of a ridge. Medium and high quality cache one 40.96 km projection in addition to local shadows.
 
 The [vertical flight](docs/visual/planet-cloud-flight.dsl) checks the cloud shadow, distant ridges and the ship on both legs. The [island flight](docs/visual/planet-horizon-flight.dsl) samples consecutive frames during acceleration and cruise. Its [image test](tests/test_planet_horizon_flight_e2e.py) checks for holes, flashes and coarse steps as the remote mesh takes over.

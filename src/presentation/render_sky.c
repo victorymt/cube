@@ -319,6 +319,13 @@ void ApplyPlanetWorldPalette(Color *top, Color *horizon, Color *worldTint)
     ApplyPlanetWorldPaletteWithLight(top, horizon, worldTint, NULL);
 }
 
+// Sky artwork uses a 720-line reference viewport. GetWorldToScreen already
+// projects centres into logical screen pixels, so only scale the extents.
+static float SkyPixelScale(int screenHeight)
+{
+    return screenHeight > 0 ? screenHeight / 720.0f : 1.0f;
+}
+
 void DrawPlanetAtmosphereSky(const Camera3D *camera, const PlanetLightState *light,
                              const PlanetObservationState *observation,
                              const WeatherVisualState *weatherVisual)
@@ -337,6 +344,7 @@ void DrawPlanetAtmosphereSky(const Camera3D *camera, const PlanetLightState *lig
 
     int screenWidth = GetScreenWidth();
     int screenHeight = GetScreenHeight();
+    float scale = SkyPixelScale(screenHeight);
     Vector3 forward = Vector3Normalize(Vector3Subtract(camera->target, camera->position));
     Vector3 flatForward = { forward.x, 0.0f, forward.z };
     if (Vector3LengthSqr(flatForward) > 0.0001f) {
@@ -344,7 +352,7 @@ void DrawPlanetAtmosphereSky(const Camera3D *camera, const PlanetLightState *lig
         Vector3 horizonPoint = Vector3Add(camera->position,
                                           Vector3Scale(flatForward, SUN_DISTANCE));
         float horizonY = GetWorldToScreen(horizonPoint, *camera).y;
-        int band = (int)(54.0f + visual.opticalDepth * 126.0f);
+        int band = (int)((54.0f + visual.opticalDepth * 126.0f) * scale);
         if (horizonY > (float)-band && horizonY < (float)(screenHeight + band)) {
             int centerY = (int)Clamp(horizonY, 0.0f, (float)screenHeight);
             int topY = centerY - band;
@@ -382,8 +390,9 @@ void DrawPlanetAtmosphereSky(const Camera3D *camera, const PlanetLightState *lig
         Vector3 sourcePoint = Vector3Add(camera->position,
                                          Vector3Scale(direction, SUN_DISTANCE));
         Vector2 screen = GetWorldToScreen(sourcePoint, *camera);
-        if (screen.x < -260.0f || screen.x > (float)screenWidth + 260.0f ||
-            screen.y < -260.0f || screen.y > (float)screenHeight + 260.0f) continue;
+        float margin = 260.0f * scale;
+        if (screen.x < -margin || screen.x > screenWidth + margin ||
+            screen.y < -margin || screen.y > screenHeight + margin) continue;
 
         float airMass = Clamp(1.0f / (0.20f + fmaxf(direction.y, 0.0f)), 0.85f, 4.20f);
         float visibility = Clamp(light->sourceVisibility[i], 0.0f, 1.0f);
@@ -399,7 +408,7 @@ void DrawPlanetAtmosphereSky(const Camera3D *camera, const PlanetLightState *lig
                                    0.0f, 0.20f);
         float radius = Clamp((32.0f + visual.opticalDepth * 42.0f) * airMass *
                              (0.78f + sourceBrightness * 0.42f),
-                             42.0f, 230.0f);
+                             42.0f, 230.0f) * scale;
         Color scatter = ColorLerp(visual.haze, light->sourceColors[i], 0.48f);
         float lowSunWarmth = observed->horizonWarmth *
                              (1.0f - Clamp(direction.y * 2.5f, 0.0f, 1.0f));
@@ -533,6 +542,8 @@ static void DrawNebulae(const Camera3D *camera, float spaceFade)
 
     int sw = GetScreenWidth();
     int sh = GetScreenHeight();
+    float scale = SkyPixelScale(sh);
+    float margin = 80.0f * scale;
     uint32_t seed = WorldGetSeed();
     unsigned int orientationHash = Hash2D((int)(seed ^ 0x41a7u), (int)(seed >> 16));
     Vector3 normal = Vector3Normalize((Vector3){
@@ -561,8 +572,8 @@ static void DrawNebulae(const Camera3D *camera, float spaceFade)
             !ProjectGalaxyDirection(camera, forward, nextDirection, GALAXY_DIST, &nextScreen)) {
             continue;
         }
-        if (screen.x < -80.0f || screen.x > (float)sw + 80.0f ||
-            screen.y < -80.0f || screen.y > (float)sh + 80.0f) continue;
+        if (screen.x < -margin || screen.x > sw + margin ||
+            screen.y < -margin || screen.y > sh + margin) continue;
 
         float bandDensity = expf(-fabsf(latitude) * 7.2f);
         float variation = 0.45f + (float)((h2 >> 11) & 0xffu) / 255.0f * 0.55f;
@@ -571,7 +582,7 @@ static void DrawNebulae(const Camera3D *camera, float spaceFade)
                                       (Color){ 131, 129, 171, 255 };
         float alpha = (0.026f + bandDensity * 0.072f) * variation * spaceFade;
         float width = 1.0f + bandDensity * 2.4f;
-        DrawLineEx(screen, nextScreen, width, Fade(bandColor, alpha));
+        DrawLineEx(screen, nextScreen, width * scale, Fade(bandColor, alpha));
     }
 
     // Dark dust lanes interrupt the bright band and provide depth cues.
@@ -590,8 +601,8 @@ static void DrawNebulae(const Camera3D *camera, float spaceFade)
             continue;
         }
         float width = 2.0f + (float)((h1 >> 13) % 6u);
-        DrawLineEx(screen, nextScreen, width, Fade((Color){ 5, 8, 18, 255 },
-                                                   0.055f * spaceFade));
+        DrawLineEx(screen, nextScreen, width * scale,
+                   Fade((Color){ 5, 8, 18, 255 }, 0.055f * spaceFade));
     }
 
     // A few structured nebulae are drawn as curved filaments, rather than
@@ -622,7 +633,7 @@ static void DrawNebulae(const Camera3D *camera, float spaceFade)
                 }
                 if (havePrevious) {
                     float alpha = (0.025f + (float)(h & 7u) * 0.004f) * spaceFade;
-                    DrawLineEx(previous, screen, 2.0f + strand * 0.45f,
+                    DrawLineEx(previous, screen, (2.0f + strand * 0.45f) * scale,
                                Fade(structureColors[patch % 4], alpha));
                 }
                 previous = screen;
@@ -832,6 +843,14 @@ static float HorizonSine(const Camera3D *camera)
     return -sqrtf(height*(2*radius+height))/(radius+height);
 }
 
+static void DrawStarRay(Vector2 center, Vector2 offset, float width, Color color)
+{
+    Vector2 start = Vector2Subtract(center, offset);
+    Vector2 end = Vector2Add(center, offset);
+    if (width <= 1.0f) DrawLineV(start, end, color);
+    else DrawLineEx(start, end, width, color);
+}
+
 void DrawStars(const Camera3D *camera, float daylight,
                const PlanetObservationState *observation,
                const WeatherVisualState *weatherVisual)
@@ -878,6 +897,8 @@ void DrawStars(const Camera3D *camera, float daylight,
     if (visibility <= 0.005f) return;
     int sw = GetScreenWidth();
     int sh = GetScreenHeight();
+    float scale = SkyPixelScale(sh);
+    float margin = 20.0f * scale;
     float time = GetTime();
     bool planetSurface = PlanetWorldIsActive();
     bool surfaceActive = WorldIsSurfaceActive();
@@ -918,8 +939,8 @@ void DrawStars(const Camera3D *camera, float daylight,
             Vector3 sourcePos = Vector3Add(camera->position,
                                           Vector3Scale(sourceDir, STAR_SHELL_DISTANCE));
             Vector2 sourceScreen = GetWorldToScreen(sourcePos, *camera);
-            if (sourceScreen.x < -20.0f || sourceScreen.x > (float)sw + 20.0f ||
-                sourceScreen.y < -20.0f || sourceScreen.y > (float)sh + 20.0f) continue;
+            if (sourceScreen.x < -margin || sourceScreen.x > sw + margin ||
+                sourceScreen.y < -margin || sourceScreen.y > sh + margin) continue;
 
             unsigned int sourceHash = WorldHash2D(system->anchorX, system->anchorZ) ^
                                        (0x9e3779b9u * (unsigned int)(sourceIndex + 1));
@@ -958,22 +979,18 @@ void DrawStars(const Camera3D *camera, float daylight,
             if (sourceIndex > 0) size *= 0.82f;
             bool bright = (sourceHash % 17u) == 0u;
 
+            Vector2 center = { (int)sourceScreen.x, (int)sourceScreen.y };
+            DrawCircleV(center, (bright ? 2.6f : size) * scale, color);
             if (bright) {
-                DrawCircle((int)sourceScreen.x, (int)sourceScreen.y, 2.6f, color);
-                DrawLine((int)sourceScreen.x - 6, (int)sourceScreen.y,
-                         (int)sourceScreen.x + 6, (int)sourceScreen.y,
-                         Fade(color, 0.35f));
-                DrawLine((int)sourceScreen.x, (int)sourceScreen.y - 6,
-                         (int)sourceScreen.x, (int)sourceScreen.y + 6,
-                         Fade(color, 0.35f));
-            } else {
-                DrawCircle((int)sourceScreen.x, (int)sourceScreen.y, size, color);
+                Color ray = Fade(color, 0.35f);
+                DrawStarRay(center, (Vector2){6.0f * scale, 0}, scale, ray);
+                DrawStarRay(center, (Vector2){0, 6.0f * scale}, scale, ray);
             }
         }
     }
 }
 
-static void DrawMoonPhase(Vector2 center, float radius, float illumination,
+static void DrawMoonPhase(Vector2 center, float radius, float scale, float illumination,
                           Vector3 sunDirection, Color light, float visibility)
 {
     Color dark = (Color){ 24, 30, 52, 235 };
@@ -1000,7 +1017,9 @@ static void DrawMoonPhase(Vector2 center, float radius, float illumination,
             }
         }
     }
-    DrawCircleLines((int)center.x, (int)center.y, radius, Fade(light, 0.50f));
+    Color rim = Fade(light, 0.50f);
+    if (scale <= 1.0f) DrawCircleLines((int)center.x, (int)center.y, radius, rim);
+    else DrawRing(center, radius - 0.5f * scale, radius + 0.5f * scale, 0, 360, 36, rim);
 }
 
 void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
@@ -1008,6 +1027,7 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
                    const PlanetObservationState *observation,
                    const WeatherVisualState *weatherVisual)
 {
+  float scale = SkyPixelScale(GetScreenHeight());
   float weatherVisibility = 1.0f;
   if (weatherVisual && weatherVisual->active) {
     weatherVisibility = Clamp(weatherVisual->visibility *
@@ -1067,7 +1087,7 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
                               0.0f, 0.34f);
       glowAlpha *= weatherVisibility;
       DrawCircleGradient((Vector2){ (float)(int)sourceScreen.x, (float)(int)sourceScreen.y },
-                         glowRadius,
+                         glowRadius * scale,
                          Fade(sourceColor, glowAlpha), BLANK);
       Color sourceCore = ColorLerp((Color){12, 16, 28, 255},
                                    ColorLerp(sourceColor, WHITE, 0.48f),
@@ -1076,9 +1096,9 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
           (0.24f + contribution * 0.76f) * weatherVisibility * 255.0f,
           0.0f, 255.0f);
       DrawCircle((int)sourceScreen.x, (int)sourceScreen.y,
-                 10.0f + sqrtf(contribution) * 6.0f, sourceCore);
+                 (10.0f + sqrtf(contribution) * 6.0f) * scale, sourceCore);
       if (sourceOccultation > 0.1f) {
-        DrawCircle((int)sourceScreen.x, (int)sourceScreen.y, 11.0f,
+        DrawCircle((int)sourceScreen.x, (int)sourceScreen.y, 11.0f * scale,
                    Fade((Color){18, 18, 28, 255}, 0.74f * sourceOccultation));
       }
     }
@@ -1095,7 +1115,7 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
       float referenceAngularRadius = 0.25f * DEG2RAD;
       float moonRadius =
           Clamp(12.0f * state->moonAngularRadius / referenceAngularRadius, 3.0f,
-                30.0f);
+                30.0f) * scale;
       Color moonLight =
           ColorLerp((Color){214, 226, 244, 240}, (Color){172, 62, 44, 240},
                     Clamp(state->moonUmbra * 0.82f, 0.0f, 0.82f));
@@ -1107,7 +1127,7 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
                            moonRadius * (2.7f + atmosphere.opticalDepth),
                            Fade(moonLight, haloStrength), BLANK);
       }
-      DrawMoonPhase(moonScreen, moonRadius, state->moonIllumination,
+      DrawMoonPhase(moonScreen, moonRadius, scale, state->moonIllumination,
                     state->sunDirection, moonLight, moonVisibility);
     }
     return;
@@ -1125,19 +1145,21 @@ void DrawCelestial(const Camera3D *camera, float currentDayTime, float daylight,
     if (sunDir.y > horizon && Vector3DotProduct(sunDir, forward) > 0.05f) {
         Vector3 sunPos = Vector3Add(camera->position, Vector3Scale(sunDir, SUN_DISTANCE));
         Vector2 sunScreen = GetWorldToScreen(sunPos, *camera);
-        float glowRadius = 28.0f + daylight * 24.0f;
+        float glowRadius = (28.0f + daylight * 24.0f) * scale;
         DrawCircleGradient((Vector2){ (float)(int)sunScreen.x, (float)(int)sunScreen.y }, glowRadius,
                            Fade(sunColor, 0.28f * weatherVisibility), BLANK);
-        DrawCircle((int)sunScreen.x, (int)sunScreen.y, 15.0f,
+        DrawCircle((int)sunScreen.x, (int)sunScreen.y, 15.0f * scale,
                    Fade(ColorLerp(sunColor, WHITE, 0.48f), weatherVisibility));
     }
 
     if (moonDir.y > horizon && Vector3DotProduct(moonDir, forward) > 0.05f) {
         Vector3 moonPos = Vector3Add(camera->position, Vector3Scale(moonDir, SUN_DISTANCE));
         Vector2 moonScreen = GetWorldToScreen(moonPos, *camera);
-        DrawCircle((int)moonScreen.x, (int)moonScreen.y, 12.0f,
-                   Fade((Color){ 214, 226, 244, 240 }, weatherVisibility));
-        DrawCircle((int)moonScreen.x - 5, (int)moonScreen.y - 3, 10.0f,
-                   Fade((Color){ 24, 30, 52, 235 }, weatherVisibility));
+        Vector2 center = { (int)moonScreen.x, (int)moonScreen.y };
+        Vector2 shadow = { center.x - 5.0f * scale, center.y - 3.0f * scale };
+        DrawCircleV(center, 12.0f * scale,
+                    Fade((Color){ 214, 226, 244, 240 }, weatherVisibility));
+        DrawCircleV(shadow, 10.0f * scale,
+                    Fade((Color){ 24, 30, 52, 235 }, weatherVisibility));
     }
 }

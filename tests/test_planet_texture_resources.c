@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -7,6 +8,10 @@
 #include <string.h>
 
 #include "presentation/render.h"
+#include "space/planet_atmosphere.h"
+#include "space/space_query.h"
+#include "space/space_state.h"
+#include "world/world_state.h"
 
 #define PLANET_TEXTURE_WIDTH 8
 #define PLANET_TEXTURE_HEIGHT 4
@@ -20,6 +25,104 @@ static size_t unloadedTextureCount;
 static uint32_t testWorldSeed;
 static int rendererEnsureCalls;
 static int rendererShutdownCalls;
+
+// Record the submitted sky geometry without a window or GPU. Keep projection
+// independent of object size so scaling the centre a second time is observable.
+static int skyHeight;
+static bool generatedPlanet;
+static struct {
+    int count;
+    Vector2 center[4];
+    float radius[4], glow, rim, phaseWidth;
+} sky;
+
+int GetScreenHeight(void) { return skyHeight; }
+Vector2 GetWorldToScreen(Vector3 position, Camera camera)
+{
+    (void)position;
+    (void)camera;
+    return (Vector2){skyHeight * .75f, skyHeight * .25f};
+}
+bool HomeWorldSurfaceIsActive(void) { return !generatedPlanet; }
+TerrainMode WorldTerrainMode(void) { return TERRAIN_FLAT; }
+bool SurfaceHostSystem(SolarSystemDef *out) { (void)out; return false; }
+Color SpectrumColor(SpectrumType type) { (void)type; return WHITE; }
+bool PlanetWorldIsActive(void) { return generatedPlanet; }
+const PlanetProfile *PlanetWorldProfile(void)
+{
+    static const PlanetProfile bare = {.atmosphereType = PLANET_ATMOSPHERE_NONE};
+    return &bare;
+}
+AtmosphereSample PlanetAtmosphereAtHeight(const PlanetProfile *profile, float height)
+{
+    (void)profile;
+    (void)height;
+    return (AtmosphereSample){0};
+}
+float PlanetAtmosphereSkyVisibility(AtmosphereSample sample) { (void)sample; return 0; }
+void DrawCircleV(Vector2 center, float radius, Color color)
+{
+    (void)color;
+    assert(sky.count < 4);
+    sky.center[sky.count] = center;
+    sky.radius[sky.count++] = radius;
+}
+void DrawCircle(int x, int y, float radius, Color color)
+{
+    DrawCircleV((Vector2){x,y}, radius, color);
+}
+void DrawCircleGradient(Vector2 center, float radius, Color inner, Color outer)
+{
+    (void)center; (void)inner; (void)outer;
+    sky.glow = radius;
+}
+void DrawEllipseV(Vector2 center, float width, float height, Color color)
+{
+    (void)center; (void)height; (void)color;
+    sky.phaseWidth = width;
+}
+void DrawCircleLines(int x, int y, float radius, Color color)
+{
+    (void)x; (void)y; (void)radius; (void)color;
+    sky.rim = 1;
+}
+void DrawRing(Vector2 center, float inner, float outer, float start, float end,
+              int segments, Color color)
+{
+    (void)center; (void)start; (void)end; (void)segments; (void)color;
+    sky.rim = outer - inner;
+}
+
+static void TestCelestialGeometry(int height)
+{
+    skyHeight = height;
+    float scale = height/720.0f;
+    Camera camera = {.target = {0,1,0}, .fovy = 90};
+    generatedPlanet = false;
+    memset(&sky, 0, sizeof(sky));
+    DrawCelestial(&camera, .5f, 1, NULL, NULL, NULL);
+    assert(sky.count == 1 && sky.radius[0] == 15*scale && sky.glow == 52*scale);
+    assert(sky.center[0].x == height*.75f && sky.center[0].y == height*.25f);
+    sky.count = 0;
+    camera.fovy = 100;
+    DrawCelestial(&camera, 0, 0, NULL, NULL, NULL);
+    assert(sky.count == 2 && sky.radius[0] == 12*scale && sky.radius[1] == 10*scale);
+    assert(sky.center[0].x - sky.center[1].x == 5*scale);
+    assert(sky.center[0].y - sky.center[1].y == 3*scale);
+
+    generatedPlanet = true;
+    PlanetLightState light = {
+        .sourceCount = 1, .sourceDirections = {{0,1,0}}, .sourceOccultations = {.5f},
+        .hasMoon = true, .moonDirection = {0,1,0}, .moonAngularRadius = 1,
+        .moonIllumination = .25f
+    };
+    PlanetObservationState observed = {.valid = true, .moonVisibility = 1, .moonHaloStrength = 1};
+    memset(&sky, 0, sizeof(sky));
+    DrawCelestial(&camera, 0, 0, &light, &observed, NULL);
+    assert(sky.count == 3 && sky.radius[0] == 10*scale && sky.radius[1] == 11*scale);
+    assert(sky.radius[2] == 30*scale && sky.phaseWidth == 15*scale && sky.rim == scale);
+    assert(fabsf(sky.glow - 81*scale) < .001f);
+}
 
 Texture2D LoadTextureFromImage(Image image)
 {
@@ -362,6 +465,9 @@ static void TestHomeCloudSeedReplacementIsAtomic(void)
 
 int main(void)
 {
+    TestCelestialGeometry(720);
+    TestCelestialGeometry(1080);
+    TestCelestialGeometry(2160);
     TestCanonicalTexturesAreDistinct();
     TestCanonicalIdentityIsPartOfTextureCacheKey();
     TestPartialSurfaceCreationRollsBack();
