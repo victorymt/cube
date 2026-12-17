@@ -34,7 +34,7 @@ enum { MAX_IN_FLIGHT = 256 };
 static int range = 2048, quality = 2;
 static float cutRange, cutHeight;
 static struct {
-    bool valid, building, cold, orbit;
+    bool valid, building, cold, orbit, atlas;
     WorldSurfaceKind kind;
     uint32_t seed;
     uint64_t patches, faces;
@@ -329,7 +329,6 @@ static int Priority(const Leaf *leaf, const Camera3D *camera, Vector3 forward)
 static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageStats *stats)
 {
     if (available<=0) return;
-    bool atlas = WorldRendererIsReady();
     enum { BANDS=4 };
     Leaf *heads[BANDS]={0};
     Vector3 forward=Vector3Normalize(Vector3Subtract(camera->target,camera->position));
@@ -349,7 +348,7 @@ static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageS
                 any=true;
                 Leaf *leaf=heads[i];
                 heads[i]=leaf->queuedNext;
-                FarStatus status=FarQueuePatch(&leaf->patch,Lookup,atlas,&leaf->ticket);
+                FarStatus status=FarQueuePatch(&leaf->patch,Lookup,selection.atlas,&leaf->ticket);
                 if (status==FAR_FAILED) { stats->farMissing++; continue; }
                 available--;
                 if (status==FAR_READY) return;
@@ -432,6 +431,12 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
         if (!handoff) ResetSurfaceHorizon();
         generation = WorldCurrentGeneration();
     }
+    // A failed quality change can disable the shader without changing
+    // world generation. Discard both packed residents and queued uploads
+    // before the legacy renderer sees any encoded atlas coordinates.
+    bool atlas = WorldRendererIsReady();
+    if (selection.atlas && !atlas && leaves) ResetSurfaceHorizon();
+    selection.atlas = atlas;
     selection.kind=world.kind;
     selection.seed=world.seed;
     reference = SurfaceFrameAtMapCoordinates(world.bodyId,

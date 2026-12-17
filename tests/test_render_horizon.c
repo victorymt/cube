@@ -410,6 +410,42 @@ static void TestDetachedBedClearance(void)
     assert(SurfaceLiveRadius(SurfaceLiveClearance(0,952,&layers)) == LIVE_LOD_RADIUS);
 }
 
+// A failed quality reset can leave the same view using the legacy shader.
+// It cannot draw previously packed UVs, even for an unchanged footprint.
+static void TestAtlasFallback(void)
+{
+    camera = (Camera3D){.target={0,0,1}};
+    local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
+    ConfigureSurfaceHorizon(2048,2);
+    generation++;
+    shaderReady = true;
+    ChunkRenderCoverageStats first = Prepare();
+    assert(first.farBuilt && !Prepare().farBuilt);
+    unsigned oldReleased = released;
+    shaderReady = false;
+    ChunkRenderCoverageStats fallback = Prepare();
+    assert(fallback.farBuilt == first.farResident);
+    assert(released-oldReleased == first.farResident && !Prepare().farBuilt);
+    // Float UVs remain valid after the shader recovers.
+    shaderReady = true;
+    assert(!Prepare().farBuilt);
+    ResetSurfaceHorizon();
+    assert(samples == released);
+
+    // Fail again with atlas jobs queued. None may publish after fallback.
+    held = true;
+    ChunkRenderCoverageStats waiting = {0};
+    PrepareView(&waiting);
+    assert(waiting.farTickets && !waiting.farBuilt);
+    unsigned oldCancelled = cancelled;
+    shaderReady = false;
+    held = false;
+    assert(Prepare().farBuilt == first.farResident);
+    assert(cancelled-oldCancelled == waiting.farTickets);
+    ResetSurfaceHorizon();
+    assert(samples == released);
+}
+
 static void TestUploadBudgets(void)
 {
     camera = (Camera3D){.target={0,0,1}};
@@ -582,6 +618,7 @@ int main(void)
     free(covered);
     ResetSurfaceHorizon();
     assert(samples == released);
+    TestAtlasFallback();
     TestUploadBudgets();
     puts("render horizon tests passed");
 }

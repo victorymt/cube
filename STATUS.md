@@ -50,6 +50,8 @@ At grazing angles, a long, narrow pixel footprint blends the block texture towar
 
 Exposed walls in high rifts and inland headlands use the same rock layers up close and in the distance. The [surface test](tests/test_surface_contract.c) checks three bands of rock on a 40 m rift wall and compares the upper 320 m of sampled columns at six grid spacings.
 
+If the lighting shader is lost during a quality change, the horizon discards the old packed coordinates and pending uploads. The [fallback test](tests/test_render_horizon.c) simulates the loss both before and after publication and checks that the renderer releases all samples.
+
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.
