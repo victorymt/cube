@@ -154,7 +154,7 @@ screenshot
 render debug final
 wait frames 4
 
-# Descend into the valley between the two ridges and pull up over the summit.
+# Descend to the entrance of the gorge on the west side of the peak.
 look 0.7432216 -0.430396
 let valleyStart = ship.travelled
 ship cruise 280
@@ -177,16 +177,69 @@ assert render.debug_mode == "clay" && !camera.inside_solid
 screenshot
 render debug final
 wait frames 4
-look 1.9765152 1.17672094
+
+# Follow the dry gorge between two spurs. The flight path bends upward
+# with the bed. Keep the walls above the ship until the turn at the lip.
+look 1.4573499 0.42139553
+let gorgeStart = ship.travelled
+ship cruise 280
+wait until ship.travelled + ship.braking_distance >= gorgeStart + 780 || ship.contacts > 0 || ship.waits > 0 timeout 1200
+ship brake
+wait until ship.travelled > gorgeStart + 535 || !ship.braking timeout 480
+assert ship.speed > 110 && ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+screenshot
+wait until !ship.braking && ship.speed == 0 timeout 900
+assert player.position.y > 1990 && player.position.y < 2030
+assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+# Check the loaded floor and open passage. The distant shoulders are
+# sampled directly in test_terrain_cube as they exceed the streaming radius.
+cell inspect address 2 102313 195212 1816
+assert cell.known && cell.block == "Slate"
+cell inspect address 2 102313 195212 2012
+assert cell.known && cell.block == "Air"
+look delta 3.141593 -0.82
+wait frames 16
+wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 && render.coverage.target_missing_sections == 0 timeout 5400
+screenshot
+render debug clay
+wait frames 8
+assert render.debug_mode == "clay" && !camera.inside_solid
+screenshot
+render debug final
+wait frames 4
+look 1.465249 1.1549493
+let throatStart = ship.travelled
+ship cruise 280
+wait until ship.travelled + ship.braking_distance >= throatStart + 1580 || ship.contacts > 0 || ship.waits > 0 timeout 1200
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 900
+assert player.position.y > 3440 && player.position.y < 3480
+assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+assert ship.travelled > gorgeStart + 2350 && ship.travelled < gorgeStart + 2390
+cell inspect address 2 101831 194922 3248
+assert cell.known && cell.block == "Slate"
+look delta 3.141593 -2.14
+wait frames 16
+wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 && render.coverage.target_missing_sections == 0 timeout 5400
+screenshot
+render debug clay
+wait frames 8
+assert render.debug_mode == "clay" && !camera.inside_solid
+screenshot
+render debug final
+wait frames 4
+
+# Cross the shoulder to rejoin the original bearing above the summit.
+look 2.5630654 1.23664718
 let summitStart = ship.travelled
 ship cruise 280
 wait until ship.travelled >= summitStart + 3000 || ship.waits > 0 || ship.contacts > 0 timeout 2400
 screenshot
-wait until ship.travelled + ship.braking_distance >= summitStart + 5869.92 || ship.contacts > 0 || ship.waits > 0 timeout 7200
+wait until ship.travelled + ship.braking_distance >= summitStart + 3861 || ship.contacts > 0 || ship.waits > 0 timeout 7200
 ship brake
 wait until !ship.braking && ship.speed == 0 timeout 2400
 assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
-look delta 3.141593 -2.374
+look 5.140383 -1.197279
 wait frames 18
 assert player.position.y > 7060 && player.position.y < 7160
 # The summit is bare slate. Check the snow on its shoulder as well.
@@ -315,7 +368,7 @@ wait frames 16
 assert ship.dock_distance > 12 && !camera.inside_solid
 screenshot
 look monument ring 0 -3120 14 -1010
-wait frames 28
+wait frames 100
 wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 && render.coverage.target_missing_sections == 0 timeout 5400
 screenshot
 render debug clay
@@ -484,7 +537,7 @@ input 1 0 0 0 180
 wait until (player.position.x - home.x)*(player.position.x - home.x) + (player.position.z - home.z)*(player.position.z - home.z) < 0.50 || player.input_frames == 0 timeout 230
 input scripted
 look 0.725232 0.106848
-wait frames 20
+wait frames 100
 assert ship.docked && !ship.driving && !camera.inside_solid
 assert !water.feet_submerged && !water.eyes_submerged && player.velocity.y == 0
 assert ship.fuel > 1 && ship.waits == 0 && ship.contacts == 1

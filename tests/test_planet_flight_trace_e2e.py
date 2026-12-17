@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import subprocess
-import sys
+import argparse
 import tempfile
 
 
@@ -82,11 +82,17 @@ def verify(run, *, expected_captures=22, flights=1):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1:
-        verify(Path(sys.argv[1]))
-    else:
+    routes = {'shelf': ('shelf-flight', 22, 1), 'expedition': ('expedition', 76, 2),
+              'grand': ('grand-expedition', 93, 2)}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run', nargs='?', type=Path, help='existing run with --trace-frames')
+    parser.add_argument('--route', choices=routes, default='shelf')
+    args = parser.parse_args()
+    scene, captures, flights = routes[args.route]
+    directory = args.run
+    if directory is None:
         directory = Path(tempfile.mkdtemp(prefix='planet-flight-trace-'))
         subprocess.run(['scripts/run-scene.sh', '--trace-frames', '--scene-file',
-                        'docs/visual/planet-shelf-flight.dsl', '--run-dir', directory,
-                        '--timeout', '900'], check=True)
-        verify(directory)
+                        f'docs/visual/planet-{scene}.dsl', '--run-dir', directory,
+                        '--timeout', '2200' if flights == 2 else '900'], check=True)
+    verify(directory, expected_captures=captures, flights=flights)

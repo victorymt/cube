@@ -499,11 +499,78 @@ static void CheckGlacier(const TerrainCubeContext *ctx)
     }
 }
 
+// Compare both flanks at successive cross sections of the dry gorge in
+// planet-grand-expedition.dsl. This channel lies between summit spurs.
+// Its geology and water checks differ from the flooded rift below.
+static int GorgeHeight(const TerrainCubeContext *ctx, const SurfacePose *station,
+                       int across)
+{
+    SurfacePose point;
+    SurfaceAddress a;
+    TerrainCubeColumn c;
+    assert(SurfacePoseDisplace(station, across, 0, 0, &point));
+    assert(SurfaceCellFromPoint(0, point.position, &a));
+    assert(TerrainCubeSampleColumn(ctx, a, &c));
+    assert(c.terrain.strata.kind == PROVINCE_PINNACLE);
+    assert(!c.terrain.landform.hasWater);
+    return (int)lroundf(c.terrain.elevation);
+}
+
+static void CheckDryGorge(const TerrainCubeContext *ctx)
+{
+    SurfaceMapProjection p = SurfaceProjectMapCoordinates(330993.59375, 179915.84375);
+    SurfacePose start;
+    assert(SurfacePoseFromGeographic(0, p.longitude, p.latitude, 0, 1.4573499, 0, &start));
+    int deepest = 0;
+    for (int along = 340; along <= 1340; along += 10) {
+        SurfacePose station;
+        assert(SurfacePoseDisplace(&start, 0, along, 0, &station));
+        int floor = GorgeHeight(ctx, &station, 0);
+        // Approximate envelope between the three measured stops. The real
+        // hull and continuous flight path are checked by the replay.
+        double y = along <= 710 ? 1691 + (2013 - 1691) * along / 710.0
+                                 : 2013 + (3461 - 2013) * (along - 710) / 630.0;
+        assert(y - floor > 140 && y - floor < 400);
+        int depth = INT_MAX, low = floor, offset = 0;
+        for (int sign = -1; sign <= 1; sign += 2) {
+            int rim = floor, last = floor, steepest = 0;
+            for (int distance = 5; distance <= 1000; distance += 5) {
+                int rock = GorgeHeight(ctx, &station, sign * distance);
+                if (rock > rim) rim = rock;
+                if (distance <= 250 && rock < low) {
+                    low = rock;
+                    offset = distance;
+                }
+                if (distance == 250) assert(rock - floor > 80);
+                if (distance % 100 == 0) {
+                    if (rock - last > steepest) steepest = rock - last;
+                    last = rock;
+                }
+            }
+            // A distant high peak alone should not qualify as a gorge.
+            assert(steepest >= 110 && rim > y + 120);
+            if (rim - floor < depth) depth = rim - floor;
+        }
+        // Follow the trough itself even where a lower valley runs beyond a spur.
+        assert(offset < 100 && floor - low < 100);
+        assert(depth > 500);
+        if (depth > deepest) deepest = depth;
+    }
+    assert(deepest > 1500);
+    // At the bend, the two shoulders are outside the pilot's live chunks.
+    TerrainCubeColumn north = RegionalColumn(ctx, 2, 102544, 194803, PROVINCE_PINNACLE);
+    TerrainCubeColumn south = RegionalColumn(ctx, 2, 101814, 196094, PROVINCE_PINNACLE);
+    BlockType top;
+    assert(TerrainCubeBlock(ctx, &north, 3430, &top) && top == BLOCK_SNOW);
+    assert(TerrainCubeBlock(ctx, &south, 3490, &top) && top == BLOCK_SLATE);
+}
+
 static void TestProvinces(void)
 {
     WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 1);
     assert(ctx);
+    CheckDryGorge(ctx);
     TerrainCubeColumn lake = RegionalColumn(ctx,0,75292,130012,PROVINCE_RIFT);
     int level = (int)floorf(lake.terrain.landform.waterLevel);
     assert(level == 2037 && lake.terrain.landform.hasWater);

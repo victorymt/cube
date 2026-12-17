@@ -1635,7 +1635,18 @@ current local position, heading and pitch. The usual pitch limits apply.
 An unavailable site or a coincident target leaves the view unchanged.
 The [cavern replay](visual/planet-cavern-bank.dsl) descends through a shaft, lands beside the lake and returns to the surface. Run `python3 tests/test_planet_cavern_bank_e2e.py RUN_DIR` with its 16∶9 clear-sky captures to check touchdown, the walk and three views where the rock should hide the sky. Dark gaps may escape this check. The [coast replay](visual/planet-littoral.dsl) checks the inlet waterline and dry ledge. The [habitat replay](visual/planet-terrain-site.dsl) compares `site.*` with generated vegetation using assertions alone.
 
-The [island survey](visual/planet-archipelago.dsl) captures five matching pairs of colour and clay frames. Run `python3 tests/test_planet_archipelago_e2e.py RUN_DIR` to compare the cameras and coverage. The moving replay uses `--trace-frames` with `visual/planet-shelf-flight.dsl`. Run `python3 tests/test_planet_flight_trace_e2e.py RUN_DIR` to check the hull, camera and tile counts between its 22 captures.
+The [island survey](visual/planet-archipelago.dsl) captures five matching pairs of colour and clay frames. Run `python3 tests/test_planet_archipelago_e2e.py RUN_DIR` to compare the cameras and coverage. The moving replay uses `--trace-frames` with `visual/planet-shelf-flight.dsl`. Run `python3 tests/test_planet_flight_trace_e2e.py --route shelf RUN_DIR` to check the hull, camera and tile counts between its 22 captures.
+
+To check an existing `--trace-frames` recording, run
+`python3 tests/test_planet_flight_trace_e2e.py --route grand RUN_DIR`.
+The verifier matches all 93 captures to their rendered frames and checks
+both flights and the walks after disembarking. Select `--route expedition`
+for the shorter two-flight route with 76 captures, or `--route shelf`
+for the single island flight with 22 captures. The default is `shelf`.
+Omit `RUN_DIR` to record the selected route with a trace. Running
+`python3 tests/test_planet_grand_expedition_e2e.py` alone records images without
+a trace. Pass the traced run directory to that script to check the route
+and paired cameras on the same flight.
 
 The [continuous expedition](visual/planet-expedition.dsl) starts on foot in
 a forest, crosses the opening from both sides and lands inside a pylon.
@@ -1646,10 +1657,14 @@ Pass the resulting run directory to `python3 tests/test_planet_expedition_e2e.py
 to check positions, contacts, fuel and coverage at the recorded frames.
 
 The [mountain detour](visual/planet-grand-expedition.dsl) passes under a
-floating shelf, crosses a valley and climbs above a snowy peak before
-entering the ring. It uses the same ship for both legs. Run
-`python3 tests/test_planet_grand_expedition_e2e.py` to capture 76 views and
-12 matching clay views. Supply a run directory to check an existing replay.
+floating shelf, follows a dry gorge between two mountain spurs and climbs
+above a snowy peak before entering the ring. The pilot looks back from
+inside the gorge and again at its upper lip. `test_terrain_cube` samples
+101 cross sections along one kilometre of the gorge. Both sides rise more
+than 500 m above the channel at every section. The flooded tectonic rift
+has a separate terrain test. The same ship completes both flight legs.
+Run `python3 tests/test_planet_grand_expedition_e2e.py` to capture 79 views
+and 14 matching clay views. Supply a run directory to check an existing replay.
 
 The [rift flight](visual/planet-rift-flight.dsl) starts with a single
 `surface address` and `ship begin` above a generated lake. It holds 2145 m
