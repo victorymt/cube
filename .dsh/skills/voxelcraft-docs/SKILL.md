@@ -122,4 +122,4 @@ make check-docs && make docs-probe && git diff --check
 
 文档改动和代码改动**分开提交**：`docs: give current state one home and gate the rules` 这样的信息，而不是塞进一个 feature commit。
 
-字段探针只有在批次进程成功退出并打印 DSL 结束标记时才计入通过。用 `--batch` 调整每批字段数时必须给正整数。
+`make docs-probe` 通常只启动一次游戏，依次核实就绪行、运行时字段和命令回复。每批都要求进程成功退出并打印 DSL 结束标记。要定位错误，给 `node scripts/docs-probe.mjs` 加 `--keep` 保留脚本和运行日志，或加 `--batch N` 限制每批字段数。`N` 必须为正整数。探针会尝试继续检查出错行之后的内容，已记录的错误仍会使门禁失败。

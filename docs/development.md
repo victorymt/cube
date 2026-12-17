@@ -226,4 +226,6 @@ See the [landscape plan](../todo/12-natural-landscapes.md#风车复拍) for came
 
 `make hooks` installs the [pre-commit hook](../tools/git-hooks/pre-commit) in this clone. It checks the staged tree with `make check-docs`. Changes under `src/`, `mk/` or to the Makefile also trigger `make docs-probe` in a Wayland session. With `SKIP_DOCS_PROBE=1` or no session, the hook reports a skipped runtime check.
 
+The [runtime probe](../scripts/docs-probe.mjs) normally checks the ready line, fields and command replies in one launch. To inspect a failure, run `./dev gpu run -- node scripts/docs-probe.mjs --require-display --keep` after building the game. This queues only the runtime check and preserves the generated scenes and logs. Use `--batch N` to cap fields per scene. A failing statement can trigger further launches to check later entries. The original failure still counts. Run `node --test tests/test_docs_probe.mjs` to exercise these paths without a display.
+
 Follow the [documentation rules](documentation-rules.md) when adding a page or resolving a stale document warning. Register the page in [doc-claims.json](doc-claims.json) and link it from the [documentation index](README.md) or the relevant topic index.

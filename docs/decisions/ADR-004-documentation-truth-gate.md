@@ -17,7 +17,7 @@
 
 [文本检查配置](../../docs-check.config.json)中的 `volatileCountIgnore` 只豁免指定历史报告里的数量提示。例如，代码复核报告保留当时检查的文件数和问题数。链接、登记项和文档可达性仍须通过检查。
 
-`make docs-probe` 在游戏进程中逐项解析[运行时字段](../debug-dsl.md#runtime-namespaces)。提交钩子只在暂存改动涉及 `src/`、`mk/` 或 `Makefile` 时尝试运行探针。
+`make docs-probe` 默认在同一次启动中核对就绪行、逐项解析[运行时字段](../debug-dsl.md#runtime-namespaces)，再按登记顺序检查命令回复。脚本接近 DSL 文件大小上限或调用者指定 `--batch N` 时，字段可以分批，命令放在最后一批。探针记录失败项后重放剩余检查，重试成功也会保留原有错误。提交钩子只在暂存改动涉及 `src/`、`mk/` 或 `Makefile` 时尝试运行探针。
 
 ## 备选方案
 ### 备选 1：给每份文档配一个专用校验脚本

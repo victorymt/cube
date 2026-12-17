@@ -174,6 +174,8 @@ Use the ring hall or canyon wall for local material passes. The [camera tests](t
 
 Before comparing distant terrain, Debug View waits for deferred landscape shadows. The [renderer tests](tests/test_world_renderer.c) distinguish immediate and deferred refreshes from a current map. The [report test](tests/test_screenshot.c) checks the recorded state.
 
+The [runtime documentation check](scripts/docs-probe.mjs) normally uses one game process for the ready line, field names and command replies. The [probe tests](tests/test_docs_probe.mjs) check failures, retries, batching and skipped displays.
+
 The [developer CLI](docs/development.md#developer-cli) checks the shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.

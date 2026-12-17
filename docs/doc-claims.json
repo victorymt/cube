@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "a60dbf0e1b984144276bb5e2739c9a925075e480",
+        "commit": "25b3e352d06b7ab167a68289b171e08987fa4a20",
         "date": "2026-12-17"
       }
     },
@@ -131,7 +131,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "e8abb1e45005b213314f14f1d68267db52816910",
+        "commit": "25b3e352d06b7ab167a68289b171e08987fa4a20",
         "date": "2026-12-17"
       }
     },
@@ -277,8 +277,8 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "24636598de0d032ede1299043836fc3d10504ee7",
-        "date": "2026-12-03"
+        "commit": "25b3e352d06b7ab167a68289b171e08987fa4a20",
+        "date": "2026-12-17"
       }
     },
     "docs/decisions/ADR-005-cube-grid-gated-topology.md": {
@@ -498,8 +498,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "25b3e352d06b7ab167a68289b171e08987fa4a20",
+        "date": "2026-12-17"
       }
     },
     ".dsh/skills/voxelcraft-dsl/SKILL.md": {
