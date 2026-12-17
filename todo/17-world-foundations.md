@@ -374,3 +374,7 @@
 ## V10.4 巨环内廊和裂谷近壁
 
 `ring` 和 `canyon` 用于实景、灰模和阴影远景。检查材质时用 `./dev debug-view capture hall --mode normal` 或 `./dev debug-view capture cliff --mode albedo`。内廊和近壁背光，镜面与阴影通道可能接近纯黑。对照林地 `forest` 可以检查受光表面。远景机位会在排队前拒绝没有近景几何的材质通道，面板切换机位时会提示并选择可用通道。
+
+## V10.4 等待远景阴影完成刷新
+
+最后一批地形到达时，阴影可能还沿用旧图。实景、灰模与阴影通道现在等待 `render.coverage.far_pending`、`render.coverage.live_pending` 和 `render.coverage.landscape_pending` 在同一帧归零。确认截图报告里没有待刷新的远景阴影后再做 A/B 比较。阴影关闭或不可用时也会得到零，核实当帧实际提交需看 `render.coverage.landscape_shadows`。

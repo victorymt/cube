@@ -69,9 +69,15 @@ void WorldRendererDrawModelTransformed(const Model *model, Matrix transform,
 void WorldRendererDrawModelTransformedTwoSided(
     const Model *model, Matrix transform, Color fallbackTint);
 
+typedef enum LandscapeAction {
+    LANDSCAPE_SKIP,  // Disabled or already current.
+    LANDSCAPE_DEFER, // Reusing the map until its next refresh interval.
+    LANDSCAPE_DRAW   // The caller must draw casters and end the shadow pass.
+} LandscapeAction;
+
 // frame maps camera-ground-relative coordinates to the planet frame.
 // Generation zero invalidates the cached landscape on leaving Homeworld.
-bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
+LandscapeAction WorldRendererBeginLandscapeShadow(const Camera3D *camera,
                                       const WorldLightingState *state,
                                       uint64_t generation, Matrix frame,
                                       bool pending, bool built);
@@ -88,7 +94,7 @@ void WorldRendererEndShadow(void);
 
 #ifdef WORLD_RENDERER_TESTING
 Matrix WorldRendererTestLandscapeFrame(Matrix current, Matrix cached);
-bool WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
+LandscapeAction WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
                                       bool pending, bool built);
 bool WorldRendererTestBatchEligible(const Model *model);
 bool WorldRendererTestShadowSphereVisible(Vector3 target,

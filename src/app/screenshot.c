@@ -799,6 +799,7 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.far_missing=%" PRIu64 "\n", info->coverage.render.farMissing);
     REPORT_LINE("render.coverage.far_draws=%" PRIu64 "\n", info->coverage.render.farDraws);
     REPORT_LINE("render.coverage.landscape_shadows=%" PRIu64 "\n", info->coverage.render.landscapeShadows);
+    REPORT_LINE("render.coverage.landscape_pending=%" PRIu64 "\n", info->coverage.render.landscapePending);
     REPORT_LINE("render.coverage.landscape_triangles=%" PRIu64 "\n", info->coverage.render.landscapeTriangles);
     REPORT_LINE("render.coverage.landscape_monuments=%" PRIu64 "\n", info->coverage.render.landscapeMonuments);
     REPORT_LINE("render.coverage.far_water=%" PRIu64 "\n", info->coverage.render.farWater);

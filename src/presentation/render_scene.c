@@ -548,10 +548,12 @@ void DrawWorldShadowMap(bool drawNetherChunks,
 {
     ChunkRenderCoverageStats *stats = &worldFrameRenderCoverage;
     const Camera3D *camera = &surfaceView.camera;
-    if (WorldRendererBeginLandscapeShadow(camera, lighting,
+    LandscapeAction action = WorldRendererBeginLandscapeShadow(camera, lighting,
             live && !drawNetherChunks ? WorldCurrentGeneration() : 0,
             SurfaceHorizonFrame(), stats->farPending != 0,
-            stats->farBuilt != 0)) {
+            stats->farBuilt != 0);
+    stats->landscapePending = action == LANDSCAPE_DEFER;
+    if (action == LANDSCAPE_DRAW) {
         WorldRendererBeginSurfaceBatch();
         DrawSurfaceHorizonShadows(stats);
         RenderMonuments(&surfaceView, true, WHITE, stats);

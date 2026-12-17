@@ -930,6 +930,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.live_missing`, `render.coverage.live_duplicates` | number | Failed snapshots or uploads and repeated source keys. Either discards the whole candidate list |
 | `render.coverage.far_range`, `render.coverage.far_quality` | number | Requested remote coverage in chunks and detail preset |
 | `render.coverage.landscape_shadows` | number | Terrain models submitted for the wide shadow map, including offscreen casters. Zero on cached frames |
+| `render.coverage.landscape_pending` | number | 1 when the renderer deferred a wide shadow refresh and reused an older map this frame. 0 after refresh, on a current map, or when the pass is disabled or unavailable |
 | `render.coverage.landscape_monuments` | number | Monument models submitted for the wide shadow map, separate from near `monument_shadows` |
 | `render.coverage.landscape_triangles` | number | Total terrain and monument triangles submitted during a wide shadow refresh |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
@@ -1269,6 +1270,10 @@ transitions until changed; it is not saved in settings. In the modes above, wate
 and landscape shadows. Wait for `render.coverage.landscape_shadows > 0` and
 `render.coverage.landscape_monuments > 0` in the same expression after
 changing the sun angle to observe both submissions during one refresh.
+For fixed-camera comparisons, first let the new camera render. Then wait for
+`render.coverage.far_pending == 0 && render.coverage.live_pending == 0 && render.coverage.landscape_pending == 0`
+in the same frame. The last tile can arrive before its shadow is redrawn.
+This waits for deferred work and does not require an enabled shadow pass.
 
 `clay` checks geometry in the live scene. Its distant tiles, depth range,
 alpha cutouts and shadows follow `final`. Terrain, monuments and water use

@@ -93,7 +93,7 @@ typedef struct ChunkRenderCoverageStats {
     uint64_t farRange, farQuality, farPatches, farBuilt, farPending, farFaces, farMissing, farDraws, farWater, farEdited, farCached;
     uint64_t farUploadLimit, farUploadBudgetUs, farUploadBytes, farTickets;
     uint64_t farResident, farPublished, farCpuTileBytes, farGpuVertexBytes;
-    uint64_t landscapeShadows, landscapeTriangles, landscapeMonuments;
+    uint64_t landscapeShadows, landscapeTriangles, landscapeMonuments, landscapePending;
     uint64_t liveRequested, livePending, liveLocal, liveBackup, liveHeld;
     uint64_t liveChanges, liveMissing, liveDuplicates;
     uint64_t monumentDraws, monumentParts, monumentWalk, monumentShadows, monumentMissing;

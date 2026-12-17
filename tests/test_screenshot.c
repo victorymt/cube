@@ -383,6 +383,7 @@ static void TestDebugReport(void)
                 .farUploadBytes = 7296,
                 .farCpuTileBytes = 57344,
                 .farGpuVertexBytes = 4294967297ull,
+                .landscapePending = 1,
                 .observationSequence = 1234u,
                 .requested = 800u,
                 .admitted = 625u,
@@ -420,6 +421,7 @@ static void TestDebugReport(void)
     assert(strstr(contents, "ship.contacts=0\n"));
     assert(strstr(contents, "ship.waits=0\n"));
     assert(strstr(contents, "render.coverage.landscape_shadows=0\n"));
+    assert(strstr(contents, "render.coverage.landscape_pending=1\n"));
     assert(strstr(contents, "render.coverage.landscape_triangles=0\n"));
     assert(strstr(contents, "render.coverage.landscape_monuments=0\n"));
     assert(strstr(contents, "render.coverage.live_pending=0\n"));

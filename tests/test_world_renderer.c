@@ -153,7 +153,8 @@ static void TestNoContextFallback(void)
     Camera3D camera = { .projection = CAMERA_PERSPECTIVE };
     WorldLightingState orbit = { .seaRadius = 167000 };
     assert(!WorldRendererDrawSky(&camera, &orbit, WHITE));
-    assert(!WorldRendererBeginLandscapeShadow(&camera,&orbit,1,MatrixIdentity(),false,true));
+    assert(WorldRendererBeginLandscapeShadow(&camera,&orbit,1,MatrixIdentity(),false,true)
+           == LANDSCAPE_SKIP);
     assert(!WorldRendererLandscapePass());
     assert(!WorldRendererIsReady());
     WorldRendererShutdown();
@@ -279,12 +280,15 @@ static void TestLandscapeShadow(void)
     assert(Vector3Distance(ground,back) < .03f);
 
     Vector3 sun = {0,1,0};
-    assert(!WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,900,true,false));
-    assert(!WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,0,true,true));
-    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,20,false,false));
-    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,20,true,true));
-    assert(WorldRendererTestLandscapeRefresh(MatrixTranslate(5000,0,0),sun,0,true,false));
-    assert(WorldRendererTestLandscapeRefresh(MatrixRotateZ(1),sun,0,true,false));
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,900,true,false) == LANDSCAPE_SKIP);
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,0,true,true) == LANDSCAPE_DEFER);
+    // The sample cache went from busy to empty, even if no tile was built this frame.
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,18,false,false) == LANDSCAPE_DEFER);
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,19,false,false) == LANDSCAPE_DRAW);
+    assert(WorldRendererTestLandscapeRefresh(MatrixIdentity(),sun,20,true,true) == LANDSCAPE_DRAW);
+    assert(WorldRendererTestLandscapeRefresh(MatrixTranslate(600,0,0),sun,0,true,false) == LANDSCAPE_DEFER);
+    assert(WorldRendererTestLandscapeRefresh(MatrixTranslate(5000,0,0),sun,0,true,false) == LANDSCAPE_DRAW);
+    assert(WorldRendererTestLandscapeRefresh(MatrixRotateZ(1),sun,0,true,false) == LANDSCAPE_DRAW);
 }
 
 static void TestRenderDebugModes(void)

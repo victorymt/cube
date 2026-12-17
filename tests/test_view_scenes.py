@@ -42,6 +42,8 @@ class ViewSceneTests(unittest.TestCase):
                         self.assertEqual('!ecology.catchup_pending' in commands, previous != scene)
                         self.assertTrue(commands.endswith('screenshot\nwait frames 1\n'))
                         self.assertEqual(commands.count('screenshot'), 1)
+                        self.assertEqual('render.coverage.landscape_pending == 0' in commands,
+                                         mode in ('final', 'clay', 'shadow'))
                         for line in ('photo light 1', 'photo fog 0', 'photo exposure 0',
                                      f'photo fov {SCENES[scene]}', f'render debug {mode}'):
                             self.assertIn(line, commands.splitlines())
@@ -69,18 +71,20 @@ class ViewSceneTests(unittest.TestCase):
                   'capture.simulation_tick': '1911', 'chunks.simulation_tick': '1911',
                   'render.debug_mode': 'clay', 'render.coverage.far_patches': '501'}
         for key in ('live_pending', 'live_duplicates', 'live_missing', 'far_pending', 'far_missing',
-                    'monument_missing', 'target_missing_sections'):
+                    'monument_missing', 'target_missing_sections', 'landscape_pending'):
             report['render.coverage.' + key] = '0'
         verify(settings, report)
         for key in report:
             with self.assertRaises(RuntimeError, msg=key):
                 verify(settings, {k: v for k, v in report.items() if k != key})
         for key, value in (('render.coverage.far_patches', '0'), ('render.coverage.far_pending', '3'),
+                           ('render.coverage.landscape_pending', '1'),
                            ('camera.position', 'nan,1,2'), ('camera.target', '1,2,3'), ('camera.fov_y_degrees', '88'),
                            ('camera.exposure', '0'), ('chunks.simulation_tick', '1910')):
             with self.assertRaises(RuntimeError, msg=key):
                 verify(settings, {**report, key: value})
-        report.update({'render.debug_mode': 'albedo', 'render.coverage.far_patches': '0'})
+        report.update({'render.debug_mode': 'albedo', 'render.coverage.far_patches': '0',
+                       'render.coverage.landscape_pending': '1'})
         verify({**settings, 'mode': 'albedo'}, report)
 
 

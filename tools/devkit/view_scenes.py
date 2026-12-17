@@ -59,7 +59,7 @@ def options(payload: dict) -> dict:
 
 _READY = ('wait until camera.surface_ready && render.coverage.target_missing_sections == 0'
           ' && render.coverage.far_patches > 0 && render.coverage.far_pending == 0'
-          ' && render.coverage.live_pending == 0 timeout 10500')
+          ' && render.coverage.live_pending == 0')
 
 
 def script(settings: dict, previous: str | None) -> str:
@@ -78,11 +78,11 @@ def script(settings: dict, previous: str | None) -> str:
         if scene == 'canyon':
             commands.append('photo move 0 0 500')
         if mode not in _HORIZON:
-            commands.extend(('wait frames 2', _READY))
+            commands.extend(('wait frames 2', _READY + ' timeout 10500'))
     commands.extend(f'photo {key} {settings[key]:.9g}' for key in LIMITS)
     commands.extend((f'render debug {mode}', 'wait frames 2'))
     # Only final, clay and shadow submit distant tiles.
-    commands.append(_READY if mode in _HORIZON else
+    commands.append(_READY + ' && render.coverage.landscape_pending == 0 timeout 10500' if mode in _HORIZON else
                     'wait until camera.surface_ready && render.coverage.target_missing_sections == 0 timeout 10500')
     commands.extend(('assert camera.photo && !camera.inside_solid && !camera.hud_visible',
                      'screenshot', 'wait frames 1'))
@@ -105,6 +105,8 @@ def verify(settings: dict, report: dict[str, str]) -> None:
     expected = {'world.seed': '1448040515', 'world.dimension': 'home',
                 'camera.photo': 'true', 'camera.inside_solid': 'false',
                 'weather.phenomenon': 'Clear', 'render.debug_mode': settings['mode']}
+    if settings['mode'] in _HORIZON:
+        expected['render.coverage.landscape_pending'] = '0'
     for name in ('far_pending', 'live_pending', 'far_missing', 'live_missing',
                  'target_missing_sections', 'live_duplicates', 'monument_missing'):
         expected['render.coverage.' + name] = '0'

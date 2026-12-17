@@ -95,6 +95,8 @@ PNG 和同名 `.txt` 报告在同一目录。报告是 `key=value`，先看 `for
 
 复现加载中的移动问题时保留默认 HUD 和最终渲染模式。隐藏界面、诊断模式、水面调试和性能路线会绕过地形进度条与它引起的暂停。
 
+同机位比较实景、灰模或阴影时，确认截图报告中 `render.coverage.landscape_pending=0`。该字段表示是否仍在等远景阴影刷新，关闭阴影时同样为零。
+
 检查母星首次进入和读档时用 `docs/visual/planet-first-cover.dsl` 并加 `--trace-frames`。报告中 `render.coverage.far_published` 大于零才有整批远景，`far_missing` 为零时也可能还在加载。用 `python3 tests/test_planet_first_cover_e2e.py RUN_DIR` 检查加载提示、海面和悬岩。
 
 **比较两张截图前先对齐 seed、位置、相机、天气、day time**，否则差异不代表回归。

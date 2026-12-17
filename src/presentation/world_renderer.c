@@ -1671,8 +1671,8 @@ static Matrix LandscapeToCachedFrame(Matrix current, Matrix cached)
     return MatrixMultiply(current,MatrixTranspose(cached));
 }
 
-static bool LandscapeRefresh(LandscapeShadow *map, uint64_t generation, Matrix frame,
-                             Vector3 light, bool pending, bool built, unsigned interval)
+static LandscapeAction LandscapeRefresh(LandscapeShadow *map, uint64_t generation, Matrix frame,
+                                        Vector3 light, bool pending, bool built, unsigned interval)
 {
     Matrix local = LandscapeToCachedFrame(frame,map->frame);
     map->receiver = MatrixMultiply(local,map->projection);
@@ -1682,11 +1682,12 @@ static bool LandscapeRefresh(LandscapeShadow *map, uint64_t generation, Matrix f
     map->age++;
     map->dirty |= built || (map->pending && !pending);
     if (generation != map->generation || Vector3LengthSqr(movement) > 2048*2048 ||
-        sunShift > .02f*.02f) return true;
+        sunShift > .02f*.02f) return LANDSCAPE_DRAW;
     // Refresh in groups during streaming. Reuse a settled map indefinitely
     // when both the clock and the observer are stationary.
-    return map->age >= interval && (map->dirty || sunShift > .0015f*.0015f ||
-                                    Vector3LengthSqr(movement) > 512*512);
+    if (map->dirty || sunShift > .0015f*.0015f || Vector3LengthSqr(movement) > 512*512)
+        return map->age >= interval ? LANDSCAPE_DRAW : LANDSCAPE_DEFER;
+    return LANDSCAPE_SKIP;
 }
 
 bool WorldRendererLandscapePass(void)
@@ -1694,7 +1695,7 @@ bool WorldRendererLandscapePass(void)
     return resources.landscapePass;
 }
 
-bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
+LandscapeAction WorldRendererBeginLandscapeShadow(const Camera3D *camera,
                                       const WorldLightingState *state,
                                       uint64_t generation, Matrix frame,
                                       bool pending, bool built)
@@ -1704,18 +1705,19 @@ bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
         !state->shadowsEnabled || state->shadowStrength <= .001f ||
         state->seaRadius <= 0 || camera->position.y >= 55000) {
         map->generation = 0;
-        return false;
+        return LANDSCAPE_SKIP;
     }
     unsigned interval = resources.quality == GRAPHICS_QUALITY_HIGH ? 12 : 20;
-    if (!LandscapeRefresh(map,generation,frame,state->sunDirection,pending,built,interval))
-        return false;
+    LandscapeAction action = LandscapeRefresh(map, generation, frame, state->sunDirection,
+                                              pending, built, interval);
+    if (action != LANDSCAPE_DRAW) return action;
     if (!map->target.id) {
         int size = resources.shadowMapSize;
         map->target = LoadRenderTexture(size,size);
         if (!map->target.id || !map->target.texture.id) {
             if (map->target.id) UnloadRenderTexture(map->target);
             *map = (LandscapeShadow){0};
-            return false;
+            return LANDSCAPE_SKIP;
         }
     }
     Vector3 eye = camera->position;
@@ -1728,7 +1730,7 @@ bool WorldRendererBeginLandscapeShadow(const Camera3D *camera,
     map->age = 0;
     map->pending = pending;
     map->dirty = false;
-    return true;
+    return LANDSCAPE_DRAW;
 }
 
 bool WorldRendererBeginShadow(const Camera3D *camera,
@@ -1751,7 +1753,7 @@ Matrix WorldRendererTestLandscapeFrame(Matrix current, Matrix cached)
     return LandscapeToCachedFrame(current,cached);
 }
 
-bool WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
+LandscapeAction WorldRendererTestLandscapeRefresh(Matrix current, Vector3 light, unsigned age,
                                       bool pending, bool built)
 {
     LandscapeShadow map = {.frame=MatrixIdentity(),.generation=1,.sun={0,1,0},
