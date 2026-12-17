@@ -262,10 +262,16 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
             columns[u+1+du][v+1+dv] = Profile(&column.terrain);
         }
     }
+    // Intersect the free interval of every column in this chunk. Include
+    // lakes and rivers, and stop below the first overlying slab anywhere.
+    int ground = SURFACE_MIN_Y, ceiling = SURFACE_MAX_Y_EXCLUSIVE;
     for (int u=1; u<=CHUNK_SIZE; ++u) for (int v=1; v<=CHUNK_SIZE; ++v) {
         RockColumn c = columns[u][v];
+        if (c.top > ground) ground = c.top;
+        if (c.liquid > ground) ground = c.liquid;
         for (int i=0; i<c.layers.count; ++i) {
             TerrainLayer s = c.layers.spans[i];
+            if (i >= c.layers.cavities && s.low < ceiling) ceiling = s.low;
             Expose(sections,s.low-1,s.low);
             Expose(sections,s.high-1,s.high);
             if (s.waterEnd > s.low && s.waterEnd < s.high)
@@ -286,6 +292,10 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
                         (k==2 && v==1) || (k==3 && v==CHUNK_SIZE);
             TerrainCubeExposeSides(sections,&c,&n,edge,deep);
         }
+    }
+    if (ceiling < SURFACE_MAX_Y_EXCLUSIVE) {
+        staging->cubeGapFirst = SurfaceSectionYFromBlockY(ground)+1;
+        staging->cubeGapEnd = SurfaceSectionYFromBlockY(ceiling);
     }
     for (int i=0; i<SURFACE_SECTION_COUNT; i++)
         if (sections[i] && !GenerateCubeSectionBase(context,staging,i+SURFACE_SECTION_MIN_Y))

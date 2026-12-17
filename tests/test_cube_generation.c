@@ -398,6 +398,7 @@ static void TestSparseCavernShell(void)
             assert((expected==BLOCK_AIR)==(j==1 || j==2));
         }
         assert(!ChunkTerrainSectionIsResolved(chunk,middle));
+        assert(middle < chunk->cubeGapFirst || middle >= chunk->cubeGapEnd);
         assert(!ChunkGetSectionConst(chunk,middle));
         assert(TerrainCubeGenerateChunkSection(ctx,chunk,middle));
         assert(ChunkTerrainSectionIsResolved(chunk,middle));
@@ -1606,6 +1607,93 @@ static void TestCubeRuntimeReload(void)
 static bool AllowSectionUnload(Chunk *chunk, int sectionY)
 {
     return chunk->loaded && ChunkGetSectionConst(chunk, sectionY);
+}
+
+// Compare the air interval with the original terrain, including every
+// column at the margin. The two partial sections must stay outside it.
+static void CheckShelfGap(TerrainCubeContext *context, const Chunk *chunk)
+{
+    int first = chunk->cubeGapFirst*SURFACE_SECTION_HEIGHT;
+    int end = chunk->cubeGapEnd*SURFACE_SECTION_HEIGHT;
+    bool touchesGround = false, touchesRock = false;
+    for (int i=0; i<CHUNK_SIZE; ++i) for (int j=0; j<CHUNK_SIZE; ++j) {
+        SurfaceAddress cell = chunk->surfaceAddress;
+        cell.u += i;
+        cell.v += j;
+        TerrainCubeColumn column;
+        assert(TerrainCubeSampleColumn(context,cell,&column));
+        const TerrainLayers *layers = &column.terrain.strata.layers;
+        assert(first > lroundf(column.terrain.elevation));
+        assert(first > column.terrain.seaLevel);
+        assert(!column.terrain.landform.hasWater || first > column.terrain.landform.waterLevel);
+        for (int k=layers->cavities; k<layers->count; ++k) assert(end <= layers->spans[k].low);
+        BlockType block;
+        assert(TerrainCubeBlock(context,&column,first-SURFACE_SECTION_HEIGHT,&block));
+        if (block != BLOCK_AIR) touchesGround = true;
+        assert(TerrainCubeBlock(context,&column,end+SURFACE_SECTION_HEIGHT-1,&block));
+        if (block != BLOCK_AIR) touchesRock = true;
+    }
+    assert(touchesGround && touchesRock);
+}
+
+// On the archipelago flight, moving into an already generated column
+// should publish the three air sections without queuing any terrain work.
+static void TestCubeAirUnderShelf(void)
+{
+    Reset();
+    assert(InstallTestSurfaceContract(0));
+    WorldInstallExtensionHooks(&(WorldExtensionHooks){
+        .prepareChunkSectionUnload = AllowSectionUnload
+    });
+    TerrainCubeContext *context = SeededContext(TERRAIN_VARIED,DEFAULT_WORLD_SEED);
+    SurfaceAddress a = {0,0,253291,224888,2200};
+    SurfaceCubeChunkKey key;
+    assert(SurfaceCubeChunkAt(a,&key));
+    assert(ChunksRequestCubeColumn(context,key,false) == CUBE_CHUNK_READY);
+    Chunk *chunk = FindCubeChunk(key);
+    assert(chunk && chunk->cubeShellCount > 0);
+    CheckShelfGap(context,chunk);
+    int sy = SurfaceSectionYFromBlockY(a.radial);
+    assert(chunk->cubeGapFirst <= sy-1 && chunk->cubeGapEnd > sy+1);
+    WorldBlockAddress wet = Address(0,a.face,a.u,a.v,a.radial);
+    WorldBlockAddress brick = Address(0,a.face,a.u,a.v,a.radial+SURFACE_SECTION_HEIGHT);
+    assert(WorldCubeSetCell(wet,(WorldCell){BLOCK_AIR,73}));
+    assert(WorldCubeSetBlock(brick,BLOCK_BRICK));
+    SurfaceVector focus;
+    CubeCoverageStatus status;
+    SurfaceAddress center = a;
+    center.u = key.u*CHUNK_SIZE+CHUNK_SIZE/2;
+    center.v = key.v*CHUNK_SIZE+CHUNK_SIZE/2;
+    assert(SurfaceCellCenter(center,&focus));
+    uint64_t before = ChunksGetStreamingStats().generationSubmitted;
+    for (int pass=0; pass<2; ++pass) {
+        for (int i=-1; i<=1; ++i) assert(!ChunkTerrainSectionIsResolved(chunk,sy+i));
+        assert(ChunksUpdateCubeCoverage(context,focus,1,8,&status));
+        assert(status.admitted == 1 && status.ready == 1 && status.submitted == 3);
+        assert(ChunksGetStreamingStats().generationSubmitted == before);
+        for (int i=-1; i<=1; ++i) assert(ChunkTerrainSectionIsResolved(chunk,sy+i));
+        int u = a.u%CHUNK_SIZE, v = a.v%CHUNK_SIZE;
+        assert(!ChunkGetSectionConst(chunk,sy-1));
+        assert(ChunkGetLocalWaterVolume(chunk,u,a.radial,v) == 73);
+        assert(ChunkGetLocalBlock(chunk,u,brick.at.surface.radial,v) == BLOCK_BRICK);
+        PruneCubeTerrainSections(chunk->cubeGapEnd);
+    }
+    // An unmaterialized section inside the shelf is not an air gap.
+    TerrainCubeColumn column;
+    assert(TerrainCubeSampleColumn(context,a,&column));
+    TerrainLayers layers = column.terrain.strata.layers;
+    assert(layers.count > layers.cavities);
+    TerrainLayer bed = layers.spans[layers.cavities];
+    center.radial = (bed.low+bed.high)/2;
+    int rock = SurfaceSectionYFromBlockY(center.radial);
+    assert(!ChunkTerrainSectionIsResolved(chunk,rock));
+    assert(SurfaceCellCenter(center,&focus));
+    assert(ChunksUpdateCubeCoverage(context,focus,1,8,&status));
+    assert(ChunksGetStreamingStats().generationSubmitted > before);
+    assert(ChunkGetLocalBlock(chunk,a.u%CHUNK_SIZE,center.radial,a.v%CHUNK_SIZE)==BLOCK_STONE);
+    WorldInstallExtensionHooks(NULL);
+    TerrainCubeContextRelease(context);
+    Reset();
 }
 
 static void TestCubeVerticalTravel(void)
@@ -2909,6 +2997,7 @@ int main(void)
     TestCubeEditPersistence();
     TestCubeEditIndex();
     TestCubeRuntimeReload();
+    TestCubeAirUnderShelf();
     TestCubeVerticalTravel();
     TestCubeRuntimeAsyncEdits();
     TestCubePoolAdmission();

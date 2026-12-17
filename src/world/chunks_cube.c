@@ -338,7 +338,11 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
                 y >= SURFACE_MAX_Y_EXCLUSIVE / SURFACE_SECTION_HEIGHT ||
                 ChunkTerrainSectionIsResolved(chunk, y) || ChunkGetSectionConst(chunk, y) ||
                 SectionPending(chunk, y)) continue;
-            if (ChunkAboveCubeShell(chunk, y)) {
+            // The full column pass already resolved any trees or structures
+            // crossing the gap. Publish remaining air through the same edit
+            // and fluid restoration path as the open sky.
+            if (ChunkAboveCubeShell(chunk, y) || (chunk->cubeShellCount > 0 &&
+                y >= chunk->cubeGapFirst && y < chunk->cubeGapEnd)) {
                 if (!PublishTerrainSection(chunk, y)) continue;
                 MarkGeneratedSectionAndNeighborsDirty(chunk, y);
             } else if (ChunksRequestCubeSection(context, chunk->cubeKey, y) == CUBE_CHUNK_UNAVAILABLE)

@@ -120,6 +120,9 @@ typedef struct Chunk {
     // dives or climbs. Additional resolved sections follow the local focus.
     int *cubeShellYs;
     int cubeShellCount;
+    // Complete sections between the highest ground or water and the
+    // lowest detached rock. Only unresolved sections may use this bound.
+    int cubeGapFirst, cubeGapEnd;
 } Chunk;
 
 typedef struct ChunkGenJob {

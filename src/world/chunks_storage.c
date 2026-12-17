@@ -1019,6 +1019,7 @@ void ChunkClearBlockStorage(Chunk *chunk)
     free(chunk->cubeShellYs);
     chunk->cubeShellYs = NULL;
     chunk->cubeShellCount = 0;
+    chunk->cubeGapFirst = chunk->cubeGapEnd = 0;
 }
 
 void MarkSectionDirty(ChunkSection *section)
