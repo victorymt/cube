@@ -526,6 +526,11 @@ Runtime values are sampled when an expression is evaluated:
 | `world.dimension` | string | Current dimension name |
 | `world.surface_topology` | string | `cube-grid` for Homeworld (including after `surface debug home`), `legacy-map` for planets, and `none` outside surface dimensions |
 | `world.surface_topology_version` | number | `2` for `cube-grid`, `1` for `legacy-map`, `0` for no active surface |
+| `world.map_slice` | string | Regional chart selection. One of `closed`, `surface`, `island`, `upper`, `lower` |
+| `world.map_point` | vec3 | Survey pin or map center as `(face, u, v)`, or `(-1, -1, -1)` with the map closed |
+| `world.map_present` | bool | The selected chart has terrain at this point. False for a missing layer or a closed map |
+| `world.map_span` | vec3 | Half-open radial interval `(low, waterEnd, high)`, or zeroes for the surface, absent layers and a closed map |
+| `world.map_shaft` | bool | This cave interval connects the upper and lower passages |
 | `world.cube_cell` | vec3 | Player cell `(face, u, v)` from the spherical position, or `(-1, -1, -1)` off the cube grid. Use `player.position.y` for radial height. |
 | `world.surface_body` | number | Canonical ID of the active solid body |
 | `world.monument_count` | number | Number of surveyed relic sites on the current surface |
@@ -1211,9 +1216,23 @@ uses the wheel and Page Up / Down scale. Levels 1 through 10 cover
 shows 131072 rows, roughly 131.1 km from south to north. East-west width
 shrinks with latitude. The title reports width at the center parallel.
 A closed map returns `map_not_open`. See the [map replay](visual/planet-map.dsl).
-`map layer liquids` controls the
-map's water-cave/lava-cavity
-overlay. `surface debug home` returns to Homeworld using the installed policy.
+The four chart buttons select surface, islands, upper caves and lower caves.
+`ui key right_bracket` cycles forward and `ui key left_bracket` goes back.
+`ui click X Y` on the chart away from an existing marker places a survey pin.
+The pin stays at the same surface address across layer and zoom changes. Recenter,
+pick a globe location or reopen the map to use the new chart center. The pin
+is temporary. Named markers still refer to horizontal locations on all charts.
+The regional chart reads generated terrain and does not include player edits.
+On wide screens the island and cave charts include an east-west section across
+65 columns centered on the pin (or the chart center). It spans the current
+map width at the selected latitude. Its vertical range adapts to local relief.
+The white dot marks the selected cave floor or island top. The line remains
+when that layer is missing. Adjacent samples may skip narrow passages.
+The island chart shows the highest detached bed at each point. In caves, the
+first dry cell is `world.map_span.y` and the ceiling starts at `world.map_span.z`.
+A completely flooded interval has no air gap. Both cave charts show the same
+interval for a connecting shaft. See the [layer replay](visual/planet-map-layers.dsl).
+`map layer liquids` controls the surface chart's water-cave/lava-cavity overlay. `surface debug home` returns to Homeworld using the installed policy.
 A fresh Homeworld starts on cube-grid. The planet form
 creates a deterministic solid surface for the requested style and seed. These
 surface commands use normal chunk teardown and surface activation, and require

@@ -114,6 +114,72 @@ static void TestRegionalSurvey(void)
     assert(HomeWorldMapReliefColor(cells,size-1,size-1,500,500).r == flat.r);
 }
 
+static void TestCaveSurvey(void)
+{
+    TerrainLayers layers = {0};
+    assert(TerrainLayersAddCavity(&layers,-295,116,-197));
+    assert(TerrainLayersAddCavity(&layers,154,257,154));
+    assert(TerrainLayersAddRock(&layers,2896,3515));
+    layers.lowerMask = 1;
+    HomeWorldMapTerrainCell cell = {.elevation=953};
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_SURFACE,&layers);
+    assert(!cell.missing && cell.elevation == 953);
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_ISLAND,&layers);
+    assert(!cell.missing && cell.elevation == 3515 && cell.span.low == 2896);
+    assert(!cell.shaft && !cell.waterDepth);
+    Color island = HomeWorldMapTerrainColor(cell);
+    assert(island.g > island.r && island.g > island.b);
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_UPPER,&layers);
+    assert(!cell.missing && cell.elevation == 154 && cell.span.high == 257);
+    assert(!cell.shaft && !cell.waterDepth);
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_LOWER,&layers);
+    assert(!cell.missing && cell.elevation == -295 && cell.span.high == 116);
+    assert(!cell.shaft && cell.waterDepth == 98);
+    Color pool = HomeWorldMapTerrainColor(cell);
+    assert(pool.b > pool.r && pool.g > pool.r);
+
+    // The upper gallery ends before the aquifer. A dry lower gallery
+    // remains on its own chart after its roof becomes the highest roof.
+    layers.count = layers.cavities = 1;
+    layers.spans[0].waterEnd = layers.spans[0].low;
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_UPPER,&layers);
+    assert(cell.missing && !cell.shaft && !cell.waterDepth);
+    Color blank = HomeWorldMapTerrainColor(cell);
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_ISLAND,&layers);
+    assert(cell.missing);
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_LOWER,&layers);
+    assert(!cell.missing && !cell.waterDepth && cell.elevation == -295);
+    layers.lowerMask = 0;
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_LOWER,&layers);
+    assert(cell.missing);
+    // A dry upper cave below the datum must still be shown on the upper map.
+    HomeWorldMapSelectSlice(&cell,MAP_SLICE_UPPER,&layers);
+    assert(!cell.missing && cell.elevation == -295);
+
+    layers.lowerMask = layers.shaftMask = 1;
+    layers.spans[0] = (TerrainLayer){-295,257,-197};
+    for (int i=MAP_SLICE_UPPER; i<=MAP_SLICE_LOWER; ++i) {
+        HomeWorldMapSelectSlice(&cell,i,&layers);
+        assert(cell.shaft && !cell.missing && cell.span.high == 257);
+        assert(cell.elevation == -295 && cell.waterDepth == 98);
+        Color shaft = HomeWorldMapTerrainColor(cell);
+        assert(shaft.r > shaft.g && shaft.g > shaft.b);
+    }
+    // A narrow hanging bed beside voids must not pick up a phantom slope.
+    layers = (TerrainLayers){0};
+    assert(TerrainLayersAddRock(&layers,1800,1910));
+    assert(TerrainLayersAddRock(&layers,2400,2560));
+    const int n = HOMEWORLD_MAP_RASTER_SIZE;
+    HomeWorldMapTerrainCell raster[HOMEWORLD_MAP_RASTER_SIZE*3];
+    for (int i=0; i<3*n; ++i) HomeWorldMapSelectSlice(raster+i,MAP_SLICE_ISLAND,NULL);
+    HomeWorldMapSelectSlice(raster+n+1,MAP_SLICE_ISLAND,&layers);
+    assert(raster[n+1].elevation == 2560);
+    assert(HomeWorldMapReliefColor(raster,0,1,4,4).r == blank.r);
+    Color rim = HomeWorldMapReliefColor(raster,1,1,4,4);
+    raster[n+2] = raster[n+1];
+    assert(HomeWorldMapReliefColor(raster,1,1,4,4).g == rim.g);
+}
+
 static void TestTerrainPalette(void)
 {
     Color colors[BIOME_SWAMP + 1];
@@ -292,6 +358,7 @@ int main(void)
     TestSphericalSeamVisibility();
     TestPolarChart();
     TestRegionalSurvey();
+    TestCaveSurvey();
     TestTerrainPalette();
     TestPlanetTerrainPalette();
     TestHeatInterpolation();

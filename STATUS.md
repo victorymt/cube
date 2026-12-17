@@ -44,7 +44,7 @@ The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a floo
 
 The [pinnacle replay](docs/visual/planet-pinnacle.dsl) compares the approach, reverse pass and foot of an isolated peak. A tilted divide links the summit to two uneven shoulders, with branching spurs on each flank. [Cross-sections](tests/test_terrain_cube.c) check the valleys between the ridges on two seeds.
 
-The [regional map](docs/visual/planet-map.dsl) has ten zoom levels up to 131.1 km along a meridian. [Nine captures](tests/test_planet_map_e2e.py) check the pier waypoint, globe picks and navigation after a reload. The chart currently surveys the upper surface.
+The [regional map](docs/visual/planet-map.dsl) has ten zoom levels up to 131.1 km along a meridian. [Nine captures](tests/test_planet_map_e2e.py) check the pier waypoint, globe picks and navigation after a reload. The [layer replay](docs/visual/planet-map-layers.dsl) switches between the surface, floating rock and two cave levels. A temporary survey pin keeps the selected address through zoom and layer changes. The cave charts show water depth and open shafts. Wide screens also show an east-west section through the pin.
 
 The [arch replay](docs/visual/planet-arch.dsl) visits both entrances, the vaulted passage and a side chamber. [The surface contract test](tests/test_surface_contract.c) compares the generated floor, ceiling and air along the route with the distant representation. A section containing only open space can be resolved for collision without allocating a block array.
 

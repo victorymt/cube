@@ -3,8 +3,18 @@
 
 #include "core/input_event.h"
 #include "raylib.h"
+#include "world/surface_types.h"
+#include "world/terrain_layers.h"
 
+typedef struct HomeWorldMapSelection {
+    const char *slice;
+    SurfaceAddress address;
+    TerrainLayer span;
+    bool present;
+    bool shaft;
+} HomeWorldMapSelection;
 
+HomeWorldMapSelection HomeWorldMapSelectedPoint(void);
 void HomeWorldMapOpen(Vector3 playerPosition, float daylight);
 void HomeWorldMapClose(void);
 bool HomeWorldMapIsOpen(void);

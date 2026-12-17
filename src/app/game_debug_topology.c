@@ -170,6 +170,25 @@ static bool MonumentField(const GameRuntime *game, const char *field, DebugDslVa
     return false;
 }
 
+static bool MapField(const char *field, DebugDslValue *value)
+{
+    HomeWorldMapSelection point = HomeWorldMapSelectedPoint();
+    if (!strcmp(field,"slice")) {
+        *value = (DebugDslValue){.type=DEBUG_DSL_VALUE_STRING};
+        value->as.string = point.slice;
+        return true;
+    }
+    if (!strcmp(field,"present")) return DslBool(value,point.present);
+    if (!strcmp(field,"shaft")) return DslBool(value,point.shaft);
+    if (!strcmp(field,"point")) {
+        SurfaceAddress a = point.address;
+        return DslVec3(value,HomeWorldMapIsOpen() ? (Vector3){a.face,a.u,a.v} : (Vector3){-1,-1,-1});
+    }
+    if (!strcmp(field,"span"))
+        return DslVec3(value,(Vector3){point.span.low,point.span.waterEnd,point.span.high});
+    return false;
+}
+
 bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
                                  DebugDslValue *outValue)
 {
@@ -179,6 +198,7 @@ bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
          strncmp(name, "ecology.", 8u) != 0)) {
         return false;
     }
+    if (!strncmp(name,"world.map_",10)) return MapField(name+10,outValue);
     if (!strncmp(name,"world.monument_",15)) return MonumentField(game,name+15,outValue);
     if (!strcmp(name, "world.cube_cell")) {
         // Resolve the actor before any projection onto the map. The two

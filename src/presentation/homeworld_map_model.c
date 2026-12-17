@@ -90,8 +90,50 @@ bool HomeWorldMapWorldVisible(HomeWorldMapBounds bounds, float worldX,
     return fabsf(offset.x) <= half && fabsf(offset.y) <= half;
 }
 
+void HomeWorldMapSelectSlice(HomeWorldMapTerrainCell *cell, HomeWorldMapSlice slice,
+                             const TerrainLayers *layers)
+{
+    if (slice == MAP_SLICE_SURFACE) return;
+    *cell = (HomeWorldMapTerrainCell){.slice=slice, .missing=true};
+    if (slice <= MAP_SLICE_SURFACE || slice >= MAP_SLICE_COUNT || !layers ||
+        layers->count > TERRAIN_LAYER_LIMIT || layers->cavities > layers->count) return;
+    // Show the uppermost matching interval. A shaft has one shared floor,
+    // waterline and ceiling on both charts, even where the other caves end.
+    for (int i=layers->count-1; i>=0; --i) {
+        bool rock = i >= layers->cavities;
+        if (rock != (slice == MAP_SLICE_ISLAND)) continue;
+        bool shaft = (layers->shaftMask & (1u<<i)) != 0;
+        bool lower = (layers->lowerMask & (1u<<i)) != 0;
+        if (!rock && !shaft && lower != (slice == MAP_SLICE_LOWER)) continue;
+        TerrainLayer span = layers->spans[i];
+        *cell = (HomeWorldMapTerrainCell){
+            .slice=slice, .shaft=shaft, .span=span,
+            .elevation=rock ? span.high : span.low,
+            .waterDepth=span.waterEnd-span.low
+        };
+        return;
+    }
+}
+
+static Color MapSliceColor(HomeWorldMapTerrainCell cell)
+{
+    if (cell.shaft) return (Color){255,185,72,255};
+    if (cell.waterDepth > 0) {
+        float depth = MapClamp(cell.waterDepth/125.0f,0,1);
+        return MapScaleColor((Color){64,215,222,255},1-.52f*depth);
+    }
+    if (cell.slice == MAP_SLICE_ISLAND) {
+        float thickness = MapClamp((cell.span.high-cell.span.low)/780.f,0,1);
+        return MapScaleColor((Color){186,231,188,255},.64f+.39f*thickness);
+    }
+    float clearance = MapClamp((cell.span.high-cell.span.low)/360.f,0,1);
+    return MapScaleColor((Color){227,204,173,255},.55f+.45f*clearance);
+}
+
 Color HomeWorldMapTerrainColor(HomeWorldMapTerrainCell cell)
 {
+    if (cell.missing) return (Color){23,35,45,255};
+    if (cell.slice != MAP_SLICE_SURFACE) return MapSliceColor(cell);
     Color base = { 86, 132, 76, 255 };
     if (cell.planetSurface && cell.planetBiome == PLANET_BIOME_LAVA_SEA) {
         float depth = MapClamp(
@@ -207,16 +249,21 @@ Color HomeWorldMapReliefColor(const HomeWorldMapTerrainCell *cells, int x, int z
     const int size = HOMEWORLD_MAP_RASTER_SIZE;
     const HomeWorldMapTerrainCell *cell = cells + z*size + x;
     Color base = HomeWorldMapTerrainColor(*cell);
-    if (cell->planetSurface || cell->waterDepth || stepX <= 0 || stepZ <= 0) return base;
+    if (cell->missing || cell->shaft || cell->planetSurface || cell->waterDepth ||
+        stepX <= 0 || stepZ <= 0) return base;
     // Water is flat even when the seabed lies kilometres below the shore.
     const HomeWorldMapTerrainCell *west = x > 0 ? cell-1 : cell;
     const HomeWorldMapTerrainCell *east = x+1 < size ? cell+1 : cell;
     const HomeWorldMapTerrainCell *top = z > 0 ? cell-size : cell;
     const HomeWorldMapTerrainCell *bottom = z+1 < size ? cell+size : cell;
-    float dx = ((east->waterDepth ? cell : east)->elevation -
-                (west->waterDepth ? cell : west)->elevation) / (2*stepX);
-    float dz = ((bottom->waterDepth ? cell : bottom)->elevation -
-                (top->waterDepth ? cell : top)->elevation) / (2*stepZ);
+    // A missing bed beside a cliff has no reference height. Shading it
+    // against radial zero would create a spurious dark rim at every edge.
+    if (west->waterDepth || west->missing || west->shaft) west = cell;
+    if (east->waterDepth || east->missing || east->shaft) east = cell;
+    if (top->waterDepth || top->missing || top->shaft) top = cell;
+    if (bottom->waterDepth || bottom->missing || bottom->shaft) bottom = cell;
+    float dx = (east->elevation-west->elevation) / (2*stepX);
+    float dz = (bottom->elevation-top->elevation) / (2*stepZ);
     float light = (.65f*dx + .51f*dz + .56f) / sqrtf(1+dx*dx+dz*dz);
     float shade = MapClamp(.70f+.54f*light,.52f,1.22f);
     return MapScaleColor(base,shade);
