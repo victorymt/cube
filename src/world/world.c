@@ -800,9 +800,9 @@ static bool ExchangeBlock(const BlockUndo *entry, bool forward)
     return false;
 }
 
-bool WorldCollectLandscapeBlock(WorldBlockAddress address, BlockType type, WorldBlockExchange exchange)
+bool WorldCollectCubeBlock(WorldBlockAddress address, BlockType type, WorldBlockExchange exchange)
 {
-    if (!exchange || type < BLOCK_LANDSCAPE_START || type > BLOCK_LANDSCAPE_END) return false;
+    if (!exchange || !IsValidBlockType(type) || type == BLOCK_AIR || type == BLOCK_WATER) return false;
     BlockUndo entry = {.cube = true, .cubeAddress = address, .prev = type,
                        .next = BLOCK_AIR, .exchange = exchange};
     if (!ExchangeBlock(&entry, true)) return false;

@@ -52,7 +52,7 @@ bool WorldSurfaceCellWriteWithUndo(
 /* Exchange one inventory unit together with a harvested block. The callback
  * is replayed on undo/redo and must leave inventory unchanged on failure. */
 typedef bool (*WorldBlockExchange)(BlockType type, bool collect);
-bool WorldCollectLandscapeBlock(WorldBlockAddress address, BlockType type, WorldBlockExchange exchange);
+bool WorldCollectCubeBlock(WorldBlockAddress address, BlockType type, WorldBlockExchange exchange);
 bool WorldCollectHomeLog(SurfaceAddress cell, BlockType log, WorldBlockExchange exchange);
 
 /* The persisted edit store, indexed for save/load and diagnostics. */

@@ -2240,6 +2240,58 @@ static void TestPreloadJobsYieldToCurrentWork(void)
     assert(ChunksTestNextMeshJobIndex() == 0);
 }
 
+static int collectedStone;
+
+static bool ExchangeStone(BlockType type, bool collect)
+{
+    assert(type == BLOCK_STONE);
+    if (collectedStone != (collect ? 0 : 1)) return false;
+    collectedStone += collect ? 1 : -1;
+    return true;
+}
+
+static void TestCubeHarvestMovesExactlyOneItem(void)
+{
+    ClearUndoHistory();
+    WorldCubeClearEdits();
+    WorldBlockAddress address = {
+        .dimension = WORLD_DIMENSION_HOME,
+        .at.surface = { 0, SURFACE_FACE_POS_Y, 100, 200, 8 }
+    };
+    WorldCell stone = { BLOCK_STONE, 0u }, cell;
+    assert(WorldCubeSetCell(address, stone));
+    collectedStone = 1;
+    assert(!WorldCollectCubeBlock(address, BLOCK_STONE, ExchangeStone));
+    assert(!UndoBlockEdit() && collectedStone == 1);
+    assert(WorldCubeCellAt(address, &cell) && WorldCellEqual(cell, stone));
+    collectedStone = 0;
+    assert(!WorldCollectCubeBlock(address, BLOCK_GLASS, ExchangeStone));
+    assert(WorldCollectCubeBlock(address, BLOCK_STONE, ExchangeStone));
+    assert(WorldCubeCellAt(address, &cell) && cell.block == BLOCK_AIR);
+    assert(!WorldCollectCubeBlock(address, BLOCK_AIR, ExchangeStone));
+    assert(collectedStone == 1);
+
+    // No inventory to return, then flooding in the vacant cell. Both
+    // failures must preserve the item count and the same pending undo.
+    collectedStone = 0;
+    assert(!UndoBlockEdit() && collectedStone == 0);
+    collectedStone = 1;
+    assert(WorldCubeSetCell(address, (WorldCell){ BLOCK_AIR, 48u }));
+    assert(!UndoBlockEdit() && collectedStone == 1);
+    assert(WorldCubeCellAt(address, &cell) && cell.waterVolume == 48u);
+    assert(WorldCubeSetCell(address, (WorldCell){ BLOCK_AIR, 0u }));
+    assert(UndoBlockEdit() && collectedStone == 0);
+    assert(WorldCubeCellAt(address, &cell) && WorldCellEqual(cell, stone));
+    collectedStone = 1;
+    assert(!RedoBlockEdit() && collectedStone == 1);
+    assert(WorldCubeCellAt(address, &cell) && WorldCellEqual(cell, stone));
+    collectedStone = 0;
+    assert(RedoBlockEdit() && collectedStone == 1);
+    assert(WorldCubeCellAt(address, &cell) && cell.block == BLOCK_AIR);
+    ClearUndoHistory();
+    WorldCubeClearEdits();
+}
+
 static void TestCubeCellUndoPreservesWater(void)
 {
     ClearUndoHistory();
@@ -2353,6 +2405,7 @@ int main(void)
     TestPreloadJobsYieldToCurrentWork();
     TestWorkerPoolRunsJobsConcurrently();
     TestCubeCellUndoPreservesWater();
+    TestCubeHarvestMovesExactlyOneItem();
     ChunksTestResetScheduler();
     puts("chunk streaming tests passed");
     return 0;

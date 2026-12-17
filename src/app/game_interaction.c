@@ -221,8 +221,9 @@ static bool GameCollectHitBlock(const HitResult *hit, BlockType type,
     if (type == BLOCK_AIR || InventoryCount(type) >= INVENTORY_MAX_PER_BLOCK) {
         return false;
     }
-    if (type >= BLOCK_LANDSCAPE_START && type <= BLOCK_LANDSCAPE_END)
-        return WorldCollectLandscapeBlock(hit->address, type, GameExchangeBlock);
+    // Water lives in a separate volume channel, not in the block slot.
+    if (type != BLOCK_WATER)
+        return WorldCollectCubeBlock(hit->address, type, GameExchangeBlock);
     if (!SurfaceContractCellWrite(WorldCurrentSurfaceContract(),
                                   hit->address.at.surface,
                                   (WorldCell){ BLOCK_AIR, 0u })) return false;
