@@ -21,6 +21,7 @@
 #include "gameplay/player_world.h"
 #include "gameplay/inventory.h"
 #include "gameplay/ship.h"
+#include "gameplay/survey_scope.h"
 #include "world/block_type.h"
 #include "world/terrain_types.h"
 #include "world/chunks.h"
@@ -78,6 +79,7 @@ typedef struct GameRuntime {
   bool photoHelp;
   bool photoPreviousHideHud;
   CameraWorldOps cameraWorldOps;
+  SurveyScope scope;
   EnvironmentPresentationRuntime environment;
   DebugControl debugControl;
   VoxelcraftPluginHost plugins;

@@ -848,6 +848,9 @@ int main(void)
     assert(DebugControlParseText(&geology, "ui click 640 557") ==
            DEBUG_CONTROL_COMMAND_UI_CLICK);
     assert(geology.uiX == 640.0f && geology.uiY == 557.0f);
+    assert(DebugControlParseText(&geology, "ui wheel 121.5 7 -0.25") ==
+           DEBUG_CONTROL_COMMAND_UI_WHEEL);
+    assert(geology.uiX == 121.5f && geology.uiY == 7 && geology.uiWheel == -0.25f);
     assert(DebugControlParseText(&geology, "UI KEY I") ==
            DEBUG_CONTROL_COMMAND_UI_KEY);
     assert(strcmp(geology.uiKey, "i") == 0);
@@ -856,7 +859,9 @@ int main(void)
     assert(strcmp(geology.uiKey, "never") == 0);
     const char *invalidUi[] = { "ui click", "ui click 1",
         "ui click -1 2", "ui click 1 -2", "ui click nan 2",
-        "ui click inf 2", "ui click 1 2 extra", "ui move 1 2",
+        "ui click inf 2", "ui click 1 2 extra", "ui wheel 1 2",
+        "ui wheel 1 2 0", "ui wheel 1 2 nan", "ui wheel -1 2 1",
+        "ui wheel 1 inf 1", "ui wheel 1 2 1 extra", "ui move 1 2",
         "ui key", "ui key i extra", "ui key i j" };
     for (unsigned i = 0; i < sizeof(invalidUi) / sizeof(invalidUi[0]); i++)
         assert(DebugControlParseText(&geology, invalidUi[i]) ==

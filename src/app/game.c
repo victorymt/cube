@@ -3,6 +3,8 @@
 #include "world/home_nature.h"
 #include "presentation/inventory_ui.h"
 #include "app/game_player_input.h"
+#include "app/game_scope.h"
+#include "presentation/survey_scope_ui.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "app/game.h"
@@ -68,7 +70,6 @@
 #include "space/space_state.h"
 #include "space/space_units.h"
 #include "world/world_environment.h"
-#include "world/flight_motion.h"
 #include "world/world_surface_snapshot.h"
 #include "gameplay/ship.h"
 #include "gameplay/ship_docking.h"
@@ -350,42 +351,13 @@ static float GameSurfaceMapDaylight(const GameRuntime *game)
     return daylight;
 }
 
-static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed)
+static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed, float dt)
 {
     if (game->inventoryOpen) return;
     GameUpdateAlbum(game);
 
-    const InputFrame *frame = InputSourceFrame(&game->inputSource);
-    bool flightKeys = !GameWorldSimulationUserPaused(game) && !StarMapIsOpen();
-    if (flightKeys && InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_TAB, true)) {
-        game->cursorReleased = !game->cursorReleased;
-        if (game->cursorReleased) {
-            if (!ShipAutopilotActive()) PlayerHaltMotion(&game->player);
-            GameWindowCaptureCursor(game->windowMode, false);
-        } else {
-            GameWindowCaptureCursor(game->windowMode, true);
-        }
-    }
-    // Read each edge once per input frame, even when physics catches up
-    // with several ticks. A free pointer belongs to the UI.
-    if (flightKeys && !game->cursorReleased && ShipIsDriving() && WorldFlightActive() &&
-        InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_G, true)) {
-        ActorBody pilot = PlayerActorBody(&game->player);
-        ShipSetAutopilot(&pilot, !ShipAutopilotActive());
-    }
-    if (!game->landingTransition.active && !landingSkipPressed &&
-        !HomeWorldMapIsOpen() && !StarMapIsOpen() && !game->paused &&
-        !game->albumOpen && !game->importDialog.open && ShipIsDriving() &&
-        InputFrameKeyPressed(InputSourceFrame(&game->inputSource),
-                             &game->inputEvents, INPUT_KEY_E, true)) {
-        if (!WorldIsSpaceActive() ||
-            !LandingTransitionBegin(&game->landingTransition,
-                                    &game->player)) {
-            ActorBody ship = PlayerActorBody(&game->player);
-            ShipExit(&ship);
-            PlayerApplyActorBody(&game->player, &ship);
-        }
-    }
+    GameUpdateFlightInput(game, landingSkipPressed);
+
     bool openedHomeMap = false;
     bool homeMapWasOpen = HomeWorldMapIsOpen();
     WorldDimension currentDimension = WorldCurrentDimension();
@@ -403,7 +375,7 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed)
     }
     if (!openedHomeMap && HomeWorldMapIsOpen()) {
         HomeWorldMapUpdate(game->player.position, game->player.yaw,
-                           GameSurfaceMapDaylight(game),
+                           GameSurfaceMapDaylight(game), dt,
                            InputSourceFrame(&game->inputSource));
         if (!HomeWorldMapIsOpen()) {
             game->cursorReleased = false;
@@ -634,6 +606,8 @@ static void GameStagePlayerInput(GameRuntime *game, bool inputBlocked)
     }
 
     PlayerInput frameInput = GameReadPlayerInput(game);
+    if (game->scope.active) frameInput.lookDelta = Vector2Scale(
+        frameInput.lookDelta, 1.0f / SURVEY_MAGNIFICATION);
     GamePlayerInputStageFixed(&game->stagedPlayerInput,
                               &game->playerInputEdgesPending, &frameInput);
 }
@@ -836,7 +810,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     if (frame->localWorldActive && !frame->inNether && !frame->underwater) {
         GameGeologyDraw(game, frame);
     }
-    if (!game->hideHud) GameRenderInteractionGuides(game, frame);
+    if (!game->hideHud && !game->scope.active) GameRenderInteractionGuides(game, frame);
     EndMode3D();
     PerfEndGpuFrame();
 }
@@ -857,7 +831,7 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
     DrawEnvironmentPostProcess(&frame->environmentPresentation);
     DrawWarpTunnel(&game->camera, ShipDriveTunnelIntensity(),
                    ShipIsSupercruising());
-    if (game->hideHud) return;
+    if (game->hideHud || game->scope.active) return;
     DrawSolarGuide(&game->camera, frame->spaceFade);
     if (game->scannerActive && PlanetWorldIsActive()) {
         DrawPlanetPoiScanner(&game->camera, game->player.position);
@@ -896,11 +870,13 @@ static void GameRenderEvolutionPanel(GameRuntime *game, const GameFrameView *fra
 
 static void GameRenderStatusHud(GameRuntime *game)
 {
-    DrawHotbar(game->hotbar, game->selectedIndex);
+    bool narrowFlight = ShipIsDriving() && HomeWorldSurfaceIsActive() &&
+                        (GetScreenWidth() < 1000 || GetScreenHeight() < 430);
+    if (!narrowFlight) DrawHotbar(game->hotbar, game->selectedIndex);
     DrawImportStatus();
-    DrawStatusHUD(game->player.position, game->player.yaw,
-                  game->player.pitch, game->dayTime,
-                  game->autoSaveEnabled);
+    if (!narrowFlight || (GetScreenWidth() >= 640 && GetScreenHeight() >= 430))
+        DrawStatusHUD(game->player.position, game->player.yaw,
+                      game->player.pitch, game->dayTime, game->autoSaveEnabled);
     if (game->cursorReleased && !game->importDialog.open) {
         DrawCursorReleasedOverlay();
     }
@@ -910,7 +886,10 @@ static void GameRenderHud(GameRuntime *game, const GameFrameView *frame,
                           float shipSpeed)
 {
     if (!game->biologyAtlasOpen && !game->inventoryOpen && !HomeWorldMapIsOpen()) {
-        DrawCrosshair(GetScreenWidth(), GetScreenHeight());
+        DrawSurveyScope(&game->scope, game->camera.fovy);
+        if (game->scope.active) { DrawImportStatus(); return; }
+        if (!ShipIsDriving() || GetScreenWidth() >= 640)
+            DrawCrosshair(GetScreenWidth(), GetScreenHeight());
     }
     if (!game->inventoryOpen && !HomeWorldMapIsOpen()) GameRenderEvolutionPanel(game, frame);
     if (!game->biologyAtlasOpen && !game->inventoryOpen && !HomeWorldMapIsOpen()) {
@@ -1138,7 +1117,7 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
     GameEndDrawing(game, frame);
     PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }
-static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed)
+static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float dt)
 {
     GameUiInputResult uiInput = { 0 };
     if (!game->perfMode) {
@@ -1160,7 +1139,7 @@ static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed)
             .hotbarKey = HotbarKeyToIndex()
         });
     }
-    GameUpdateViewModes(game, landingSkipPressed);
+    GameUpdateViewModes(game, landingSkipPressed, dt);
     bool inputBlocked = GameInputBlocked(game);
     GameUpdateGameplayShortcuts(game, inputBlocked);
     return inputBlocked;
@@ -1187,7 +1166,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
 
     if (!game->perfMode && IsKeyPressed(KEY_F10)) game->screenshotPending = true;
     bool photographing = GameUpdatePhotoControls(game, dt);
-    bool inputBlocked = photographing || GameUpdateControls(game, landingSkipPressed);
+    bool inputBlocked = photographing || GameUpdateControls(game, landingSkipPressed, dt);
     if (photographing) {
         game->debugMouseLeftPressed = false;
         game->debugMouseRightPressed = false;
@@ -1198,6 +1177,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     GameStagePlayerInput(game, inputBlocked);
     GameAdvanceSimulationFrame(game, (double)dt);
     GameUpdateCamera(game, dt);
+    GameUpdateScope(game, inputBlocked);
     double debugSimulationMainCpuMs = 0.0;
     if (game->debugTraceEnabled) {
         double now = GameDebugTraceMainCpuNowMs();
@@ -1220,7 +1200,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     GameInteractionContext interaction = { 0 };
     if (!photographing && !game->ecologyCatchupPending) {
         effectiveRenderDistance = GameUpdateInteractions(
-            game, inputBlocked, &interaction);
+            game, inputBlocked || game->scope.active, &interaction);
     }
     if (interaction.meshPriority) {
         if (interaction.meshPriorityHasAddress) {

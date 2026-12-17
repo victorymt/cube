@@ -4,6 +4,7 @@
 
 #include "app/game_debug.h"
 #include "app/game_debug_player.h"
+#include "app/game_scope.h"
 #include "app/game_debug_ship.h"
 #include "app/game_debug_value.h"
 #include "app/game_photo.h"
@@ -882,6 +883,7 @@ static GameDebugDispatchResult GameDebugDispatchMotionCommand(
     case DEBUG_CONTROL_COMMAND_MOUSE_RIGHT:
         GameInteractionQueueDebugMouse(game, true);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_UI_WHEEL:
     case DEBUG_CONTROL_COMMAND_UI_CLICK:
     case DEBUG_CONTROL_COMMAND_UI_KEY:
         return GameDebugUiInput(game, command);
@@ -1661,6 +1663,7 @@ static const GameDebugDslResolverFn gameDebugDslResolvers[] = {
     /* Preserve the historical ordering between each domain group. */
     GameDebugDslResolveCore,
     GameDebugDslResolveTopology,
+    GameScopeResolve,
     GameDebugDslResolveEcologyStorage,
     GameDebugDslResolveEvolution,
     GameDebugDslResolvePlayer,

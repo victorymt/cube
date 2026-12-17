@@ -33,6 +33,55 @@ float HomeWorldMapSpanForLevel(int level)
     return (float)(256u << level);
 }
 
+void HomeWorldMapZoomBegin(HomeWorldMapZoom *zoom, HomeWorldMapBounds view,
+                           Rectangle map, Vector2 anchor, float levels)
+{
+    if (!zoom || !isfinite(levels) || !levels || map.width <= 0 || map.height <= 0)
+        return;
+    // Accumulate successive notches but reverse immediately when the user
+    // scrolls back. A trackpad can supply a fraction of a notch.
+    float base = view.span;
+    if (zoom->active && (zoom->targetSpan - view.span) * levels > 0)
+        base = zoom->targetSpan;
+    float target = MapClamp(base * exp2f(levels), HomeWorldMapSpanForLevel(0),
+                            HomeWorldMapSpanForLevel(HOMEWORLD_MAP_ZOOM_LEVELS-1));
+    if (target == base) return;
+    *zoom = (HomeWorldMapZoom){
+        .start = view, .targetSpan = target, .active = true,
+        .offset = {MapClamp((anchor.x-map.x)/map.width, 0, 1)-.5f,
+                   .5f-MapClamp((anchor.y-map.y)/map.height, 0, 1)}
+    };
+}
+
+HomeWorldMapBounds HomeWorldMapZoomStep(HomeWorldMapZoom *zoom, float seconds)
+{
+    const float duration = .20f;
+    zoom->elapsed += fmaxf(seconds, 0);
+    float remaining = fmaxf(0, 1 - zoom->elapsed / duration);
+    zoom->active = remaining > 0;
+    HomeWorldMapBounds view = zoom->start;
+    float t = 1 - remaining * remaining * remaining;
+    float span = zoom->active ? view.span * exp2f(t * log2f(zoom->targetSpan / view.span))
+                              : zoom->targetSpan;
+    view.centerX += zoom->offset.x * (view.span - span);
+    view.centerZ += zoom->offset.y * (view.span - span);
+    view.span = span;
+    return view;
+}
+
+Rectangle HomeWorldMapRasterRect(HomeWorldMapBounds view, Rectangle map,
+                                 HomeWorldMapBounds raster)
+{
+    // The sampled chart stays in its original unwrapped coordinates, even
+    // during a drag across a pole or the antimeridian.
+    float scale = raster.span / view.span;
+    return (Rectangle){
+        map.x + map.width * ((raster.centerX-view.centerX)/view.span + (1-scale)/2),
+        map.y + map.height * ((view.centerZ-raster.centerZ)/view.span + (1-scale)/2),
+        map.width*scale, map.height*scale
+    };
+}
+
 static Vector2 HomeWorldMapDisplayOffset(HomeWorldMapBounds bounds,
                                          float worldX, float worldZ)
 {
@@ -267,6 +316,86 @@ Color HomeWorldMapReliefColor(const HomeWorldMapTerrainCell *cells, int x, int z
     float light = (.65f*dx + .51f*dz + .56f) / sqrtf(1+dx*dx+dz*dz);
     float shade = MapClamp(.70f+.54f*light,.52f,1.22f);
     return MapScaleColor(base,shade);
+}
+
+static bool MapContourValid(const HomeWorldMapTerrainCell *cell)
+{
+    return !cell->missing && !cell->shaft && isfinite(cell->elevation) &&
+           !(cell->slice == MAP_SLICE_SURFACE && cell->waterDepth > 0);
+}
+
+static int MapTraceContours(const HomeWorldMapTerrainCell *cells, int step,
+                            HomeWorldMapContour *out, int capacity)
+{
+    const int size = HOMEWORLD_MAP_RASTER_SIZE;
+    int count = 0;
+    for (int z = 0; z < size-1; ++z) {
+        for (int x = 0; x < size-1; ++x) {
+            const HomeWorldMapTerrainCell *p = cells + z*size + x;
+            if (!MapContourValid(p) || !MapContourValid(p+1) ||
+                !MapContourValid(p+size) || !MapContourValid(p+size+1)) continue;
+            // Clockwise from the northwest sample, whose center is at .5,.5.
+            float h[] = {p->elevation, p[1].elevation, p[size+1].elevation, p[size].elevation};
+            float low = fminf(fminf(h[0],h[1]),fminf(h[2],h[3]));
+            float high = fmaxf(fmaxf(h[0],h[1]),fmaxf(h[2],h[3]));
+            int first = ((int)floorf(low/step)+1)*step;
+            for (int level = first; level <= high; level += step) {
+                const Vector2 corner[] = {{0,0},{1,0},{1,1},{0,1}};
+                Vector2 hit[4];
+                int n = 0;
+                for (int i = 0; i < 4; ++i) {
+                    int j = (i+1)%4;
+                    if ((h[i] < level) == (h[j] < level)) continue;
+                    float t = (level-h[i]) / (h[j]-h[i]);
+                    hit[n++] = (Vector2){
+                        (x+.5f+corner[i].x+t*(corner[j].x-corner[i].x))/size,
+                        (z+.5f+corner[i].y+t*(corner[j].y-corner[i].y))/size
+                    };
+                }
+                // On saddles the sign of the bilinear determinant chooses
+                // which pair of diagonally opposed regions is connected.
+                if (n == 4 && (h[0]-level)*(h[2]-level) < (h[1]-level)*(h[3]-level)) {
+                    Vector2 tmp = hit[1]; hit[1] = hit[3]; hit[3] = tmp;
+                }
+                for (int i = 0; i < n; i += 2) {
+                    if (hit[i].x == hit[i+1].x && hit[i].y == hit[i+1].y) continue;
+                    if (count >= capacity) return -1;
+                    out[count++] = (HomeWorldMapContour){hit[i],hit[i+1],level};
+                }
+            }
+        }
+    }
+    return count;
+}
+
+int HomeWorldMapContours(const HomeWorldMapTerrainCell *cells, float span,
+                         HomeWorldMapContour *out, int capacity, int *interval)
+{
+    if (!interval) return 0;
+    *interval = 0;
+    if (!cells || !out || capacity <= 0 || !(span > 0) || !isfinite(span)) return 0;
+    float low = INFINITY, high = -INFINITY;
+    for (int i = 0; i < HOMEWORLD_MAP_RASTER_SIZE*HOMEWORLD_MAP_RASTER_SIZE; ++i) {
+        if (!MapContourValid(&cells[i])) continue;
+        low = fminf(low,cells[i].elevation);
+        high = fmaxf(high,cells[i].elevation);
+    }
+    if (low >= high) return 0;
+    // Use round metric intervals. Avoid a dense tangle of lines when the
+    // same chart spans a plain, a cliff face and a summit.
+    float minimum = fmaxf(span/256, (high-low)/24);
+    const int factors[] = {1,2,5};
+    for (int decade = 1; decade <= 100000; decade *= 10) {
+        for (int i = 0; i < 3; ++i) {
+            int step = decade * factors[i];
+            if (step < minimum) continue;
+            int count = MapTraceContours(cells,step,out,capacity);
+            if (count < 0) continue;
+            if (count) *interval = step;
+            return count;
+        }
+    }
+    return 0;
 }
 
 const char *HomeWorldMapBiomeName(Biome biome, bool water)

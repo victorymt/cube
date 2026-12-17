@@ -3,6 +3,8 @@
 #include "ecology/ecology.h"
 #include "ecology/entity.h"
 #include "presentation/homeworld_map_model.h"
+#include "presentation/homeworld_map_layout.h"
+#include "presentation/field_log.h"
 #include "presentation/surface_globe.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -19,19 +21,6 @@
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
-
-typedef struct HomeWorldMapLayout {
-    Rectangle panel;
-    Rectangle map;
-    Rectangle sidebar;
-    Rectangle closeButton;
-    Rectangle zoomOutButton;
-    Rectangle zoomInButton;
-    Rectangle recenterButton;
-    Rectangle globe;
-    Rectangle globeResetButton;
-    bool compact;
-} HomeWorldMapLayout;
 
 typedef struct MapSurfaceTerrainSample {
     HomeWorldMapTerrainCell cell;
@@ -59,15 +48,6 @@ static int MapWorldCoordinate(float value)
     return (int)coordinate;
 }
 
-typedef struct MapMarkerEditorLayout {
-    Rectangle panel;
-    Rectangle input;
-    Rectangle swatches[MAP_MARKER_COLOR_COUNT];
-    Rectangle saveButton;
-    Rectangle cancelButton;
-    Rectangle deleteButton;
-} MapMarkerEditorLayout;
-
 typedef struct HomeWorldMapState {
     bool open;
     bool textureReady;
@@ -84,11 +64,16 @@ typedef struct HomeWorldMapState {
     bool mapPressPending;
     bool markerEditorOpen;
     bool markerEditorEditing;
-    int zoomLevel;
+    HomeWorldMapZoom zoom;
+    HomeWorldMapBounds raster;
+    bool showContours;
+    int contourCount, interval;
+    HomeWorldMapContour contours[4096];
     HomeWorldMapSlice slice;
     bool pointPinned;
     Vector2 surveyPoint;
     MapSection section;
+    FieldLog fieldLog;
     bool overlaysReady;
     MapSurfaceTerrainSample columns[HOMEWORLD_MAP_RASTER_SIZE * HOMEWORLD_MAP_RASTER_SIZE];
     uint32_t mapPressMarkerId;
@@ -145,78 +130,6 @@ static float MapClamp(float value, float low, float high)
 static float MapGlobeLatitude(float latitude)
 {
     return MapClamp(latitude, -PI * 0.48f, PI * 0.48f);
-}
-
-static HomeWorldMapLayout MapLayout(void)
-{
-    int sw = GetScreenWidth();
-    int sh = GetScreenHeight();
-    float margin = sw < 900 ? 10.0f : 16.0f;
-    Rectangle panel = {
-        margin, margin, (float)sw - margin * 2.0f,
-        (float)sh - margin * 2.0f
-    };
-    bool compact = sw < 900 || sh < 700;
-    Rectangle map = { 0 };
-    Rectangle sidebar = { 0 };
-    if (!compact) {
-        float sidebarWidth = 244.0f;
-        float availableWidth = panel.width - sidebarWidth - 54.0f;
-        float availableHeight = panel.height - 92.0f;
-        float mapSize = fminf(availableWidth, availableHeight);
-        map = (Rectangle){
-            panel.x + 24.0f,
-            panel.y + 68.0f + (availableHeight - mapSize) * 0.5f,
-            mapSize, mapSize
-        };
-        sidebar = (Rectangle){
-            map.x + map.width + 24.0f, panel.y + 68.0f,
-            panel.x + panel.width - map.x - map.width - 40.0f,
-            panel.height - 88.0f
-        };
-    } else {
-        float sidebarHeight = fminf(178.0f, panel.height * 0.42f);
-        float availableHeight = panel.height - sidebarHeight - 92.0f;
-        float mapSize = fminf(panel.width - 32.0f, availableHeight);
-        map = (Rectangle){
-            panel.x + (panel.width - mapSize) * 0.5f,
-            panel.y + 62.0f, mapSize, mapSize
-        };
-        sidebar = (Rectangle){
-            panel.x + 16.0f, map.y + map.height + 10.0f,
-            panel.width - 32.0f,
-            panel.y + panel.height - map.y - map.height - 20.0f
-        };
-    }
-    float globeSize = compact
-        ? sidebar.width - 206.0f
-        : fminf(sidebar.width * 0.48f, sidebar.height * 0.31f);
-    float maximumGlobeSize = compact
-        ? fmaxf(1.0f, sidebar.height - 24.0f) : 320.0f;
-    float minimumGlobeSize = compact ? 64.0f : 128.0f;
-    globeSize = fminf(fmaxf(globeSize, minimumGlobeSize), maximumGlobeSize);
-    Rectangle globe = compact
-        ? (Rectangle){ sidebar.x, sidebar.y + 18.0f, globeSize, globeSize }
-        : (Rectangle){ sidebar.x + (sidebar.width - globeSize) * 0.5f,
-                       sidebar.y + 18.0f, globeSize, globeSize };
-    return (HomeWorldMapLayout){
-        .panel = panel,
-        .map = map,
-        .sidebar = sidebar,
-        .closeButton = {
-            panel.x + panel.width - 42.0f, panel.y + 13.0f, 28.0f, 28.0f
-        },
-        .zoomOutButton = { map.x + 10.0f, map.y + 10.0f, 30.0f, 30.0f },
-        .zoomInButton = { map.x + 44.0f, map.y + 10.0f, 30.0f, 30.0f },
-        .recenterButton = {
-            map.x + map.width - 40.0f, map.y + 10.0f, 30.0f, 30.0f
-        },
-        .globe = globe,
-        .globeResetButton = {
-            globe.x + globe.width - 25.0f, globe.y + 5.0f, 21.0f, 21.0f
-        },
-        .compact = compact
-    };
 }
 
 static HomeWorldMapBounds MapViewBounds(const HomeWorldMapLayout *layout)
@@ -320,7 +233,11 @@ HomeWorldMapSelection HomeWorldMapSelectedPoint(void)
     if (!homeMap.open) return (HomeWorldMapSelection){.slice="closed"};
     HomeWorldMapTerrainCell cell = MapSliceAt(&homeMap.section.columns[MAP_SECTION_SIZE / 2]);
     return (HomeWorldMapSelection){.slice=names[homeMap.slice], .address=homeMap.section.address,
-        .span=cell.span, .present=!cell.missing, .shaft=cell.shaft};
+        .span=cell.span, .present=!cell.missing, .shaft=cell.shaft,
+        .view={homeMap.bounds.centerX, homeMap.bounds.centerZ, homeMap.bounds.span},
+        .zooming=homeMap.zoom.active, .interval=homeMap.interval,
+        .contours=homeMap.showContours && (homeMap.showTerrain || homeMap.slice != MAP_SLICE_SURFACE)
+            ? homeMap.contourCount : 0};
 }
 
 static void MapRefreshOverlays(float daylight, float half)
@@ -331,10 +248,10 @@ static void MapRefreshOverlays(float daylight, float half)
                       (float)HOMEWORLD_MAP_HEAT_SIZE;
             float v = ((float)z + 0.5f) /
                       (float)HOMEWORLD_MAP_HEAT_SIZE;
-            int worldX = MapWorldCoordinate(homeMap.bounds.centerX - half +
-                                            u * homeMap.bounds.span);
-            int worldZ = MapWorldCoordinate(homeMap.bounds.centerZ + half -
-                                            v * homeMap.bounds.span);
+            int worldX = MapWorldCoordinate(homeMap.raster.centerX - half +
+                                            u * homeMap.raster.span);
+            int worldZ = MapWorldCoordinate(homeMap.raster.centerZ + half -
+                                            v * homeMap.raster.span);
             PlanetLocalEcology ecology =
                 PlanetEcologyLocalAt(worldX, worldZ, daylight);
             int index = z * HOMEWORLD_MAP_HEAT_SIZE + x;
@@ -350,7 +267,7 @@ static void MapRefreshOverlays(float daylight, float half)
 
 static void MapRedrawSlice(void)
 {
-    float half = homeMap.bounds.span * 0.5f;
+    float half = homeMap.raster.span * 0.5f;
     if (homeMap.slice == MAP_SLICE_SURFACE && !homeMap.overlaysReady) {
         MapRefreshOverlays(homeMap.daylight, half);
         homeMap.overlaysReady = true;
@@ -358,9 +275,9 @@ static void MapRedrawSlice(void)
     for (int i = 0; i < HOMEWORLD_MAP_RASTER_SIZE * HOMEWORLD_MAP_RASTER_SIZE; ++i)
         homeMap.cells[i] = MapSliceAt(&homeMap.columns[i]);
 
-    float step = homeMap.bounds.span / HOMEWORLD_MAP_RASTER_SIZE;
+    float step = homeMap.raster.span / HOMEWORLD_MAP_RASTER_SIZE;
     for (int z = 0; z < HOMEWORLD_MAP_RASTER_SIZE; z++) {
-        float row = homeMap.bounds.centerZ+half-(z+.5f)*step;
+        float row = homeMap.raster.centerZ+half-(z+.5f)*step;
         double latitude = SurfaceProjectMapCoordinates(
             0, row + (double)WorldSurfaceMapOriginZ()).latitude;
         float stepX = step*fmaxf((float)cos(latitude),.01f);
@@ -394,40 +311,50 @@ static void MapRedrawSlice(void)
         UpdateTexture(homeMap.terrainTexture, homeMap.pixels);
     }
     homeMap.landmarkCount = homeMap.slice != MAP_SLICE_SURFACE ? 0 : HomeWorldMapSelectLandmarks(
-        homeMap.cells, homeMap.bounds, homeMap.landmarks,
+        homeMap.cells, homeMap.raster, homeMap.landmarks,
         HOMEWORLD_MAP_MAX_LANDMARKS);
+    homeMap.contourCount = HomeWorldMapContours(homeMap.cells, homeMap.raster.span,
+        homeMap.contours, sizeof(homeMap.contours)/sizeof(homeMap.contours[0]), &homeMap.interval);
     homeMap.cacheDirty = false;
 }
 
 // Keep the chart's footprint fixed. Only a change of bounds or surface
 // needs to regenerate terrain. Switching layers reuses these same columns.
-static void MapRefresh(float daylight)
+static void MapSampleRaster(HomeWorldMapBounds raster, float daylight)
 {
+    homeMap.raster = raster;
     homeMap.daylight = daylight;
-    float half = homeMap.bounds.span * 0.5f;
-    float step = homeMap.bounds.span / HOMEWORLD_MAP_RASTER_SIZE;
+    float half = homeMap.raster.span * 0.5f;
+    float step = homeMap.raster.span / HOMEWORLD_MAP_RASTER_SIZE;
     for (int z = 0; z < HOMEWORLD_MAP_RASTER_SIZE; z++) {
         for (int x = 0; x < HOMEWORLD_MAP_RASTER_SIZE; x++) {
-            Vector2 point = {homeMap.bounds.centerX - half + (x + 0.5f) * step,
-                             homeMap.bounds.centerZ + half - (z + 0.5f) * step};
+            Vector2 point = {homeMap.raster.centerX - half + (x + 0.5f) * step,
+                             homeMap.raster.centerZ + half - (z + 0.5f) * step};
             homeMap.columns[z * HOMEWORLD_MAP_RASTER_SIZE + x] = MapTerrainAt(point);
         }
     }
     homeMap.overlaysReady = false;
-    MapRefreshSection();
     MapRedrawSlice();
+}
+
+static void MapRefresh(float daylight)
+{
+    homeMap.zoom.active = false;
+    MapSampleRaster(homeMap.bounds, daylight);
+    MapRefreshSection();
 }
 
 void HomeWorldMapOpen(Vector3 playerPosition, float daylight)
 {
     homeMap.open = true;
+    homeMap.fieldLog = (FieldLog){0};
     homeMap.cacheDirty = true;
     homeMap.dragging = false;
     homeMap.globeDragging = false;
     homeMap.mapPressPending = false;
     MapCloseMarkerEditor();
     homeMap.dragOffset = Vector2Zero();
-    homeMap.zoomLevel = 1;
+    homeMap.showContours = true;
     homeMap.slice = MAP_SLICE_SURFACE;
     homeMap.pointPinned = false;
     homeMap.planetSurface = PlanetWorldIsActive() &&
@@ -436,7 +363,7 @@ void HomeWorldMapOpen(Vector3 playerPosition, float daylight)
              homeMap.planetSurface ? PlanetWorldName() : "Homeworld");
     homeMap.bounds = (HomeWorldMapBounds){
         playerPosition.x, playerPosition.z,
-        HomeWorldMapSpanForLevel(homeMap.zoomLevel)
+        HomeWorldMapSpanForLevel(1)
     };
     homeMap.playerPosition = playerPosition;
     MapPlayerLatLon(&homeMap.globeLongitude, &homeMap.globeLatitude);
@@ -453,6 +380,7 @@ void HomeWorldMapOpen(Vector3 playerPosition, float daylight)
 void HomeWorldMapClose(void)
 {
     homeMap.open = false;
+    homeMap.fieldLog = (FieldLog){0};
     homeMap.dragging = false;
     homeMap.mapPressPending = false;
     MapCloseMarkerEditor();
@@ -474,18 +402,37 @@ bool HomeWorldMapSubsurfaceLiquidsVisible(void)
     return homeMap.showSubsurfaceLiquids;
 }
 
-static void MapZoom(int direction)
+static void MapZoom(Rectangle map, Vector2 anchor, float levels)
 {
-    HomeWorldMapSetZoom(homeMap.zoomLevel + direction);
+    if (homeMap.dragging || homeMap.mapPressPending) return;
+    HomeWorldMapZoomBegin(&homeMap.zoom, homeMap.bounds, map, anchor, levels);
+    if (!homeMap.zoom.active) return;
+    // A wider view needs the outer terrain immediately. Zooming in uses
+    // the existing raster until the gesture settles, then resolves detail.
+    HomeWorldMapZoom end = homeMap.zoom;
+    HomeWorldMapBounds target = HomeWorldMapZoomStep(&end, 1);
+    if (target.span > homeMap.bounds.span &&
+        (target.span != homeMap.raster.span || target.centerX != homeMap.raster.centerX ||
+         target.centerZ != homeMap.raster.centerZ)) MapSampleRaster(target, homeMap.daylight);
+}
+
+static void MapAdvanceZoom(float dt)
+{
+    if (!homeMap.zoom.active) return;
+    homeMap.bounds = HomeWorldMapZoomStep(&homeMap.zoom, dt);
+    if (!homeMap.zoom.active && homeMap.bounds.span < homeMap.zoom.start.span)
+        MapSampleRaster(homeMap.bounds, homeMap.daylight);
+    MapRefreshSection();
 }
 
 bool HomeWorldMapSetZoom(int level)
 {
     if (!homeMap.open || level < 0 || level >= HOMEWORLD_MAP_ZOOM_LEVELS) return false;
-    if (level == homeMap.zoomLevel) return true;
-    homeMap.zoomLevel = level;
-    homeMap.bounds.span = HomeWorldMapSpanForLevel(level);
-    MapRefresh(homeMap.daylight);
+    float span = HomeWorldMapSpanForLevel(level);
+    if (span != homeMap.bounds.span || homeMap.zoom.active) {
+        homeMap.bounds.span = span;
+        MapRefresh(homeMap.daylight);
+    }
     return true;
 }
 
@@ -503,15 +450,6 @@ static void MapRecenter(void)
     homeMap.bounds.centerZ = homeMap.playerPosition.z;
     homeMap.dragOffset = Vector2Zero();
     MapRefresh(homeMap.daylight);
-}
-
-static Rectangle MapSliceButton(const HomeWorldMapLayout *layout, int index)
-{
-    float available = layout->panel.width - 320;
-    float width = fminf(108,available/MAP_SLICE_COUNT);
-    if (width < 52) return (Rectangle){0};
-    return (Rectangle){layout->panel.x+layout->panel.width-65-(MAP_SLICE_COUNT-index)*width,
-                       layout->panel.y+16,width-4,32};
 }
 
 static bool MapChangeSlice(const HomeWorldMapLayout *layout, const InputFrame *input,
@@ -537,38 +475,6 @@ static bool MapChangeSlice(const HomeWorldMapLayout *layout, const InputFrame *i
     return clicked;
 }
 
-static Rectangle MapLayerButton(const HomeWorldMapLayout *layout, int index)
-{
-    if (layout->compact) {
-        float startX = layout->globe.x + layout->globe.width + 12.0f;
-        float available = layout->sidebar.x + layout->sidebar.width - startX;
-        float width = fmaxf(78.0f, (available - 6.0f) * 0.5f);
-        if (index == 4) {
-            return (Rectangle){
-                startX, layout->sidebar.y + 80.0f,
-                available, 24.0f
-            };
-        }
-        return (Rectangle){
-            startX + (float)(index % 2) * (width + 6.0f),
-            layout->sidebar.y + 24.0f + (float)(index / 2) * 28.0f,
-            width, 24.0f
-        };
-    }
-    float width = (layout->sidebar.width - 8.0f) * 0.5f;
-    float startY = layout->globe.y + layout->globe.height + 34.0f;
-    if (index == 4) {
-        return (Rectangle){
-            layout->sidebar.x, startY + 56.0f,
-            layout->sidebar.width, 24.0f
-        };
-    }
-    return (Rectangle){
-        layout->sidebar.x + (float)(index % 2) * (width + 8.0f),
-        startY + (float)(index / 2) * 28.0f, width, 24.0f
-    };
-}
-
 static bool MapPointInButton(Vector2 mouse, Rectangle button)
 {
     return CheckCollisionPointRec(mouse, button);
@@ -579,6 +485,20 @@ static MapMarkerSurface MapCurrentSurface(void)
     return (MapMarkerSurface){
         .dimension = WorldCurrentDimension(),
         .surfaceId = WorldCurrentSurfaceId()
+    };
+}
+
+static const char *MapTerrainName(HomeWorldMapTerrainCell cell);
+
+static FieldLogSite MapLogSite(void)
+{
+    HomeWorldMapTerrainCell cell = MapSliceAt(&homeMap.section.columns[MAP_SECTION_SIZE / 2]);
+    return (FieldLogSite){
+        .surface = MapCurrentSurface(),
+        .point = homeMap.pointPinned ? homeMap.surveyPoint :
+                 (Vector2){homeMap.bounds.centerX, homeMap.bounds.centerZ},
+        .origin = {WorldSurfaceMapOriginX(), WorldSurfaceMapOriginZ()},
+        .cell = cell, .terrain = MapTerrainName(cell)
     };
 }
 
@@ -666,41 +586,6 @@ static uint32_t MapMarkerAt(const HomeWorldMapLayout *layout,
     return closestId;
 }
 
-static MapMarkerEditorLayout MapEditorLayout(
-    const HomeWorldMapLayout *layout)
-{
-    float width = fminf(430.0f, layout->panel.width - 28.0f);
-    float height = 236.0f;
-    Rectangle panel = {
-        layout->panel.x + (layout->panel.width - width) * 0.5f,
-        layout->panel.y + (layout->panel.height - height) * 0.5f,
-        width, height
-    };
-    MapMarkerEditorLayout editor = {
-        .panel = panel,
-        .input = { panel.x + 24.0f, panel.y + 66.0f,
-                   panel.width - 48.0f, 42.0f },
-        .deleteButton = { panel.x + 24.0f, panel.y + 182.0f,
-                          82.0f, 34.0f },
-        .cancelButton = { panel.x + panel.width - 202.0f,
-                          panel.y + 182.0f, 82.0f, 34.0f },
-        .saveButton = { panel.x + panel.width - 106.0f,
-                        panel.y + 182.0f, 82.0f, 34.0f }
-    };
-    float swatchSize = 28.0f;
-    float swatchGap = 10.0f;
-    float total = (float)MAP_MARKER_COLOR_COUNT * swatchSize +
-                  (float)(MAP_MARKER_COLOR_COUNT - 1) * swatchGap;
-    float startX = panel.x + (panel.width - total) * 0.5f;
-    for (int i = 0; i < MAP_MARKER_COLOR_COUNT; i++) {
-        editor.swatches[i] = (Rectangle){
-            startX + (float)i * (swatchSize + swatchGap), panel.y + 130.0f,
-            swatchSize, swatchSize
-        };
-    }
-    return editor;
-}
-
 static void MapCloseMarkerEditor(void)
 {
     homeMap.markerEditorOpen = false;
@@ -754,18 +639,18 @@ static bool MapSaveMarkerEditor(void)
     return true;
 }
 
-static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout)
+static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout, const InputFrame *input)
 {
     MapMarkerEditorLayout editor = MapEditorLayout(layout);
-    Vector2 mouse = GetMousePosition();
-    if (IsKeyPressed(KEY_ESCAPE)) {
+    Vector2 mouse = { input->pointer.x, input->pointer.y };
+    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_ESCAPE, false)) {
         MapCloseMarkerEditor();
         return;
     }
 
-    bool controlDown = IsKeyDown(KEY_LEFT_CONTROL) ||
-                       IsKeyDown(KEY_RIGHT_CONTROL);
-    if (controlDown && IsKeyPressed(KEY_V)) {
+    bool controlDown = input->keysDown[INPUT_KEY_LEFT_CONTROL] ||
+                       input->keysDown[INPUT_KEY_RIGHT_CONTROL];
+    if (controlDown && InputFrameKeyPressed(input, NULL, INPUT_KEY_V, false)) {
         const char *clipboard = GetClipboardText();
         if (clipboard && clipboard[0] != '\0' &&
             !MapMarkerNameAppendUtf8(homeMap.markerEditorName,
@@ -777,11 +662,11 @@ static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout)
         }
     }
     if (!controlDown) {
-        for (int codepoint = GetCharPressed(); codepoint > 0;
-             codepoint = GetCharPressed()) {
+        for (size_t i = 0; i < input->eventCount; ++i) {
+            if (input->events[i].type != INPUT_EVENT_TEXT_INPUT) continue;
             if (!MapMarkerNameAppendCodepoint(
                     homeMap.markerEditorName,
-                    sizeof(homeMap.markerEditorName), codepoint)) {
+                    sizeof(homeMap.markerEditorName), input->events[i].codepoint)) {
                 snprintf(homeMap.markerEditorError,
                          sizeof(homeMap.markerEditorError),
                          "Name is limited to 63 UTF-8 bytes");
@@ -790,12 +675,12 @@ static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout)
             }
         }
     }
-    if (IsKeyPressed(KEY_BACKSPACE)) {
+    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_BACKSPACE, false)) {
         MapMarkerNameBackspace(homeMap.markerEditorName);
         homeMap.markerEditorError[0] = '\0';
     }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    if (InputFrameButtonPressed(input, NULL, INPUT_BUTTON_LEFT, false)) {
         for (int i = 0; i < MAP_MARKER_COLOR_COUNT; i++) {
             if (CheckCollisionPointRec(mouse, editor.swatches[i])) {
                 homeMap.markerEditorColor = (MapMarkerColor)i;
@@ -816,11 +701,13 @@ static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout)
             return;
         }
     }
-    if (IsKeyPressed(KEY_ENTER)) MapSaveMarkerEditor();
+    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_ENTER, false)) {
+        MapSaveMarkerEditor();
+    }
 }
 
 void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
-                        float daylight, const InputFrame *input)
+                        float daylight, float dt, const InputFrame *input)
 {
     if (!homeMap.open || !input) return;
     homeMap.playerPosition = playerPosition;
@@ -831,13 +718,29 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     MapPlayerLatLon(&playerLongitude, &playerLatitude);
     if (!homeMap.textureReady || homeMap.cacheDirty) MapRefresh(daylight);
 
-    HomeWorldMapLayout layout = MapLayout();
+    HomeWorldMapLayout layout = MapLayoutForWindow(GetScreenWidth(), GetScreenHeight());
     Vector2 mouse = { input->pointer.x, input->pointer.y };
     bool pressed = InputFrameButtonPressed(input, NULL, INPUT_BUTTON_LEFT, false);
     bool released = InputFrameButtonReleased(input, NULL, INPUT_BUTTON_LEFT, false);
     bool held = input->buttonsDown[INPUT_BUTTON_LEFT];
     if (homeMap.markerEditorOpen) {
-        MapUpdateMarkerEditor(&layout);
+        MapUpdateMarkerEditor(&layout, input);
+        return;
+    }
+    MapMarker chosen;
+    FieldLogAction action = FieldLogUpdate(&homeMap.fieldLog, layout.map,
+                                           MapLogSite(), input, &chosen);
+    if (action != FIELD_LOG_PASS) {
+        homeMap.mapPressPending = homeMap.dragging = homeMap.globeDragging = false;
+        homeMap.dragOffset = Vector2Zero();
+        if (action == FIELD_LOG_TRACK) {
+            float longitude, latitude;
+            MapMarkerLatLon(&chosen, &longitude, &latitude);
+            MapMarkersSetTarget(chosen.id);
+            MapFocusGlobe(longitude, latitude, (Vector2){chosen.x, chosen.z});
+        } else if (action == FIELD_LOG_EDIT) {
+            MapOpenMarkerEditor(chosen.id, (Vector2){chosen.x, chosen.z});
+        }
         return;
     }
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_M) ||
@@ -847,10 +750,16 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
         return;
     }
 
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_C,false))
+        homeMap.showContours = !homeMap.showContours;
     if (MapChangeSlice(&layout,input,mouse,pressed)) return;
+    Vector2 center = {layout.map.x+layout.map.width/2, layout.map.y+layout.map.height/2};
+    bool right = InputFrameButtonPressed(input, NULL, INPUT_BUTTON_RIGHT, false);
+    if ((pressed || right) && homeMap.zoom.active && CheckCollisionPointRec(mouse,layout.map) &&
+        !MapPointInButton(mouse,layout.zoomOutButton) && !MapPointInButton(mouse,layout.zoomInButton))
+        MapRefresh(daylight);
     HomeWorldMapBounds viewBounds = MapViewBounds(&layout);
-    if (InputFrameButtonPressed(input, NULL, INPUT_BUTTON_RIGHT, false) &&
-        CheckCollisionPointRec(mouse, layout.map)) {
+    if (right && CheckCollisionPointRec(mouse, layout.map)) {
         uint32_t markerId = MapMarkerAt(&layout, viewBounds, mouse);
         Vector2 world = HomeWorldMapScreenToWorld(
             viewBounds, layout.map, mouse);
@@ -863,10 +772,10 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     bool pointerHandled = false;
     if (pressed) {
         if (MapPointInButton(mouse, layout.zoomOutButton)) {
-            MapZoom(1);
+            MapZoom(layout.map, center, 1);
             pointerHandled = true;
         } else if (MapPointInButton(mouse, layout.zoomInButton)) {
-            MapZoom(-1);
+            MapZoom(layout.map, center, -1);
             pointerHandled = true;
         } else if (MapPointInButton(mouse, layout.recenterButton)) {
             MapRecenter();
@@ -930,8 +839,7 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
 
     if (!homeMap.globeDragging && CheckCollisionPointRec(mouse, layout.map)) {
         float wheel = InputFrameWheel(input, NULL, false);
-        if (wheel > 0.0f) MapZoom(-1);
-        if (wheel < 0.0f) MapZoom(1);
+        if (wheel && !pressed) MapZoom(layout.map, mouse, -wheel/3);
         if (!pointerHandled && pressed) {
             homeMap.mapPressPending = true;
             homeMap.mapPressStart = mouse;
@@ -972,13 +880,14 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     }
 
     float step = homeMap.bounds.span * 0.25f;
-    if (IsKeyPressed(KEY_A)) MapPan(-step, 0.0f);
-    if (IsKeyPressed(KEY_D)) MapPan(step, 0.0f);
-    if (IsKeyPressed(KEY_W)) MapPan(0.0f, step);
-    if (IsKeyPressed(KEY_S)) MapPan(0.0f, -step);
-    if (IsKeyPressed(KEY_R)) MapRecenter();
-    if (IsKeyPressed(KEY_PAGE_UP)) MapZoom(-1);
-    if (IsKeyPressed(KEY_PAGE_DOWN)) MapZoom(1);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_A,false)) MapPan(-step, 0);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_D,false)) MapPan(step, 0);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_W,false)) MapPan(0, step);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_S,false)) MapPan(0, -step);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_R,false)) MapRecenter();
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_PAGE_UP,false)) MapZoom(layout.map,center,-1);
+    if (InputFrameKeyPressed(input,NULL,INPUT_KEY_PAGE_DOWN,false)) MapZoom(layout.map,center,1);
+    MapAdvanceZoom(dt);
 }
 
 static void MapDrawIconButton(Rectangle button, int icon)
@@ -1014,17 +923,28 @@ static void MapDrawIconButton(Rectangle button, int icon)
     }
 }
 
-static void MapDrawHeat(const HomeWorldMapLayout *layout)
+static void MapDrawContours(Rectangle area)
 {
-    float cellWidth = layout->map.width / (float)HOMEWORLD_MAP_HEAT_SIZE;
-    float cellHeight = layout->map.height / (float)HOMEWORLD_MAP_HEAT_SIZE;
+    for (int i = 0; i < homeMap.contourCount; ++i) {
+        HomeWorldMapContour line = homeMap.contours[i];
+        Vector2 a = {area.x+line.a.x*area.width, area.y+line.a.y*area.height};
+        Vector2 b = {area.x+line.b.x*area.width, area.y+line.b.y*area.height};
+        bool major = line.height % (homeMap.interval*5) == 0;
+        DrawLineEx(a,b,major ? 1.65f : 1.0f,(Color){21,24,21,major ? 168 : 94});
+    }
+}
+
+static void MapDrawHeat(Rectangle area)
+{
+    float cellWidth = area.width / (float)HOMEWORLD_MAP_HEAT_SIZE;
+    float cellHeight = area.height / (float)HOMEWORLD_MAP_HEAT_SIZE;
     for (int z = 0; z < HOMEWORLD_MAP_HEAT_SIZE; z++) {
         for (int x = 0; x < HOMEWORLD_MAP_HEAT_SIZE; x++) {
             float activity = homeMap.heat[z * HOMEWORLD_MAP_HEAT_SIZE + x];
             if (activity < 0.08f) continue;
             Rectangle cell = {
-                layout->map.x + (float)x * cellWidth + homeMap.dragOffset.x,
-                layout->map.y + (float)z * cellHeight + homeMap.dragOffset.y,
+                area.x + (float)x * cellWidth,
+                area.y + (float)z * cellHeight,
                 cellWidth + 1.0f, cellHeight + 1.0f
             };
             Color heatColor = activity > 0.62f
@@ -1044,10 +964,10 @@ static Color MapSubsurfaceLiquidColor(TerrainSubsurfaceLiquidKind kind,
     return (Color){ 44, 177, 226, alpha };
 }
 
-static void MapDrawSubsurfaceLiquids(const HomeWorldMapLayout *layout)
+static void MapDrawSubsurfaceLiquids(Rectangle area)
 {
-    float cellWidth = layout->map.width / (float)HOMEWORLD_MAP_HEAT_SIZE;
-    float cellHeight = layout->map.height / (float)HOMEWORLD_MAP_HEAT_SIZE;
+    float cellWidth = area.width / (float)HOMEWORLD_MAP_HEAT_SIZE;
+    float cellHeight = area.height / (float)HOMEWORLD_MAP_HEAT_SIZE;
     for (int z = 0; z < HOMEWORLD_MAP_HEAT_SIZE; z++) {
         for (int x = 0; x < HOMEWORLD_MAP_HEAT_SIZE; x++) {
             TerrainSubsurfaceLiquidSummary summary =
@@ -1057,8 +977,8 @@ static void MapDrawSubsurfaceLiquids(const HomeWorldMapLayout *layout)
             unsigned char alpha = (unsigned char)MapClamp(
                 18.0f + summary.floodedFraction * 70.0f, 18.0f, 58.0f);
             Rectangle cell = {
-                layout->map.x + (float)x * cellWidth + homeMap.dragOffset.x,
-                layout->map.y + (float)z * cellHeight + homeMap.dragOffset.y,
+                area.x + (float)x * cellWidth,
+                area.y + (float)z * cellHeight,
                 cellWidth + 1.0f, cellHeight + 1.0f
             };
             Color fill = MapSubsurfaceLiquidColor(summary.kind, alpha);
@@ -1373,8 +1293,9 @@ static void MapDrawGlobe(const HomeWorldMapLayout *layout)
         .markers = globeMarkers,
         .markerCount = markerCount
     });
-    UiDrawText("GLOBAL SURFACE", (int)layout->globe.x,
-               (int)layout->globe.y - 16, 12, Fade(WHITE, 0.58f));
+    if (layout->globe.y > layout->sidebar.y && layout->globe.width >= 90)
+        UiDrawText("GLOBAL SURFACE", (int)layout->globe.x,
+                   (int)layout->globe.y - 16, 12, Fade(WHITE, 0.58f));
     DrawCircleLines((int)(layout->globe.x + layout->globe.width * 0.5f),
                     (int)(layout->globe.y + layout->globe.height * 0.5f),
                     layout->globe.width * 0.49f, Fade(WHITE, 0.42f));
@@ -1395,7 +1316,7 @@ static void MapDrawSlices(const HomeWorldMapLayout *layout)
         if (!selected && CheckCollisionPointRec(GetMousePosition(),r)) bg = (Color){59,81,82,255};
         DrawRectangleRounded(r,.22f,4,bg);
         UiDrawText(name,(int)(r.x+(r.width-UiMeasureText(name,size))*.5f),
-                   (int)r.y+8,size,selected ? WHITE : Fade(WHITE,.82f));
+                   (int)(r.y+(r.height-size)*.5f),size,selected ? WHITE : Fade(WHITE,.82f));
     }
 }
 
@@ -1480,10 +1401,23 @@ static void MapDrawSurvey(const HomeWorldMapLayout *layout)
     SurfaceAddress a = point.address;
     TerrainLayer span = point.span;
     bool island = homeMap.slice == MAP_SLICE_ISLAND;
-    int x = layout->compact ? (int)(layout->globe.x+layout->globe.width)+12 : (int)layout->sidebar.x;
-    int y = layout->compact ? (int)layout->sidebar.y : (int)(layout->globe.y+layout->globe.height)+14;
+    int x = layout->controls.x;
+    int y = layout->controls.y + (layout->compact ? 0 : 6);
     int gap = layout->compact ? 19 : 26;
     Color soft = Fade(WHITE,.72f);
+    if (layout->compact && (layout->controls.width < 210 || layout->controls.height < 135)) {
+        UiDrawText(homeMap.pointPinned ? "SURVEY PIN" : "MAP CENTER",x,y,13,soft);
+        UiDrawText(TextFormat("F%d  %d %d",(int)a.face,a.u,a.v),x,y+18,13,WHITE);
+        if (!point.present)
+            UiDrawText(island ? "No island here" : "No passage here",x,y+36,13,soft);
+        else {
+            UiDrawText(TextFormat("%d to %d m",span.low,span.high-1),x,y+36,13,WHITE);
+            const char *detail = island ? TextFormat("Rock %d m",span.high-span.low) :
+                TextFormat("%s  Wet %d m",point.shaft ? "Shaft" : "Cave",span.waterEnd-span.low);
+            UiDrawText(detail,x,y+54,13,soft);
+        }
+        return;
+    }
     UiDrawText(homeMap.pointPinned ? "SURVEY PIN" : "MAP CENTER",x,y,14,soft);
     UiDrawText(TextFormat("Face %d   U %d   V %d",(int)a.face,a.u,a.v),x,y+gap,15,WHITE);
     if (!point.present) {
@@ -1532,31 +1466,38 @@ static void MapDrawSidebar(const HomeWorldMapLayout *layout,
         MapDrawSurvey(layout);
         return;
     }
-    float layerX = layout->compact
-        ? layout->globe.x + layout->globe.width + 12.0f
-        : layout->sidebar.x;
-    float layerY = layout->compact
-        ? layout->sidebar.y
-        : layout->globe.y + layout->globe.height + 8.0f;
-    UiDrawText("LAYERS", (int)layerX, (int)layerY, 14, Fade(WHITE, 0.58f));
-    const char *labels[] = {
-        "Terrain", "Ecology", "Creatures", "Landmarks",
-        "Subsurface liquids"
-    };
+    int layerX = layout->controls.x, layerY = layout->controls.y;
+    if (layout->controls.height >= 110)
+        UiDrawText("LAYERS", layerX, layerY, 14, Fade(WHITE, 0.58f));
+    const char *labels[] = {"Terrain", "Ecology", "Creatures", "Landmarks", "Subsurface liquids"};
+    const char *shortLabels[] = {"Land", "Life", "Fauna", "Sites", "Liquids"};
     bool enabled[] = {
         homeMap.showTerrain, homeMap.showEcology,
         homeMap.showCreatures, homeMap.showLandmarks,
         homeMap.showSubsurfaceLiquids
     };
     for (int i = 0; i < 5; i++) {
-        MapDrawLayerToggle(MapLayerButton(layout, i), enabled[i], labels[i]);
+        Rectangle row = MapLayerButton(layout, i);
+        MapDrawLayerToggle(row, enabled[i],
+                           UiMeasureText(labels[i],15)+26 > row.width ? shortLabels[i] : labels[i]);
     }
 
     if (layout->compact) {
-        int infoY = (int)layout->sidebar.y + 116;
-        UiDrawText(hoverTitle, (int)layerX, infoY, 15, WHITE);
-        UiDrawText(hoverDetail, (int)layerX, infoY + 21, 12,
-                   Fade(WHITE, 0.66f));
+        if (layout->controls.height >= 138) {
+            BeginScissorMode(layerX,layerY,(int)layout->controls.width,(int)layout->controls.height);
+            UiDrawText(hoverTitle, layerX, layerY + 112, 15, WHITE);
+            if (UiMeasureText(hoverDetail,12) > layout->controls.width) {
+                char detail[128];
+                snprintf(detail, sizeof(detail), "%s", hoverDetail);
+                char *split = strstr(detail,"   |   ");
+                if (split) {
+                    *split = '\0';
+                    UiDrawText(detail, layerX, layerY + 132, 12, Fade(WHITE, .66f));
+                    UiDrawText(split+7, layerX, layerY + 148, 12, Fade(WHITE, .66f));
+                } else UiDrawText(detail, layerX, layerY + 132, 12, Fade(WHITE, .66f));
+            } else UiDrawText(hoverDetail, layerX, layerY + 132, 12, Fade(WHITE, .66f));
+            EndScissorMode();
+        }
         return;
     }
 
@@ -1645,11 +1586,22 @@ static void MapDrawMarkerEditor(const HomeWorldMapLayout *layout)
                (int)editor.input.width - 18) {
         nameFont--;
     }
-    UiDrawText(homeMap.markerEditorName, (int)editor.input.x + 9,
-               (int)editor.input.y + 11, nameFont, WHITE);
+    // The edit point is always at the end. Show its suffix without cutting a
+    // UTF-8 codepoint, and keep the original name intact until confirmation.
+    const char *visible = homeMap.markerEditorName;
+    if (UiMeasureText(visible, nameFont) > (int)editor.input.width-18) {
+        int room = (int)editor.input.width-18-UiMeasureText("...", nameFont);
+        while (*visible && UiMeasureText(visible,nameFont) > room) {
+            int bytes;
+            GetCodepointNext(visible,&bytes);
+            visible += bytes;
+        }
+        visible = TextFormat("...%s",visible);
+    }
+    UiDrawText(visible, (int)editor.input.x + 9, (int)editor.input.y + 11, nameFont, WHITE);
     if (((int)(GetTime() * 2.0) & 1) == 0) {
         int cursorX = (int)editor.input.x + 9 +
-                      UiMeasureText(homeMap.markerEditorName, nameFont) + 2;
+                      UiMeasureText(visible, nameFont) + 2;
         cursorX = (int)fminf((float)cursorX,
                              editor.input.x + editor.input.width - 7.0f);
         DrawLine(cursorX, (int)editor.input.y + 9,
@@ -1701,7 +1653,7 @@ static void MapRangeText(Vector2 target, char *out, size_t size)
 void HomeWorldMapDraw(void)
 {
     if (!homeMap.open) return;
-    HomeWorldMapLayout layout = MapLayout();
+    HomeWorldMapLayout layout = MapLayoutForWindow(GetScreenWidth(), GetScreenHeight());
     HomeWorldMapBounds viewBounds = MapViewBounds(&layout);
     Vector2 mouse = GetMousePosition();
     char mapTitle[64];
@@ -1718,9 +1670,8 @@ void HomeWorldMapDraw(void)
         viewBounds.centerZ + (double)WorldSurfaceMapOriginZ()).latitude;
     MapFormatDistance(height, sizeof(height), viewBounds.span);
     MapFormatDistance(width, sizeof(width), (float)(viewBounds.span*cos(latitude)));
-    snprintf(hoverDetail, sizeof(hoverDetail), "Center %.0f, %.0f   |   Level %d/%d",
-             viewBounds.centerX, viewBounds.centerZ, homeMap.zoomLevel+1,
-             HOMEWORLD_MAP_ZOOM_LEVELS);
+    snprintf(hoverDetail, sizeof(hoverDetail), "Center %.0f, %.0f   |   Scroll to zoom",
+             viewBounds.centerX, viewBounds.centerZ);
 
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(),
                   Fade(BLACK, 0.72f));
@@ -1728,33 +1679,35 @@ void HomeWorldMapDraw(void)
                          (Color){ 22, 28, 29, 250 });
     DrawRectangleRoundedLinesEx(layout.panel, 0.018f, 6, 1.5f,
                                 Fade(WHITE, 0.34f));
-    UiDrawText(mapTitle, (int)layout.panel.x + 22,
-               (int)layout.panel.y + 13, 25, WHITE);
-    UiDrawText(TextFormat("%s wide at center   /   %s tall", width, height),
-               (int)layout.panel.x + 22, (int)layout.panel.y + 42, 14,
-               Fade(WHITE, 0.58f));
+    if (layout.panel.width < 560) {
+        const char *scale = TextFormat("%s x %s", width, height);
+        int left = layout.panel.x+8;
+        int right = layout.closeButton.x-10-UiMeasureText(scale,13);
+        UiDrawText(UiMeasureText(mapTitle,16) < right-left-6 ? mapTitle : "Map",
+                   left, (int)layout.panel.y+6, 16, WHITE);
+        UiDrawText(scale, right, (int)layout.panel.y+8, 13, Fade(WHITE,.8f));
+    } else {
+        const char *title = UiMeasureText(mapTitle,25) > 224 ? "Surface Map" : mapTitle;
+        UiDrawText(title, (int)layout.panel.x + 22, (int)layout.panel.y + 13, 25, WHITE);
+        const char *scale = TextFormat("%s wide at center   /   %s tall", width, height);
+        if (UiMeasureText(scale,14) > MapSliceButton(&layout,0).x-layout.panel.x-28)
+            scale = TextFormat("%s wide   /   %s tall", width, height);
+        UiDrawText(scale, (int)layout.panel.x+22, (int)layout.panel.y+42, 14, Fade(WHITE,.58f));
+    }
 
     DrawRectangleRec(layout.map, (Color){ 11, 17, 19, 255 });
     BeginScissorMode((int)layout.map.x, (int)layout.map.y,
                      (int)layout.map.width, (int)layout.map.height);
     bool surface = homeMap.slice == MAP_SLICE_SURFACE;
-    if ((homeMap.showTerrain || !surface) && homeMap.textureReady) {
-        Rectangle source = {
-            0.0f, 0.0f, (float)homeMap.terrainTexture.width,
-            (float)homeMap.terrainTexture.height
-        };
-        Rectangle destination = {
-            layout.map.x + homeMap.dragOffset.x,
-            layout.map.y + homeMap.dragOffset.y,
-            layout.map.width, layout.map.height
-        };
-        DrawTexturePro(homeMap.terrainTexture, source, destination,
-                       Vector2Zero(), 0.0f, WHITE);
+    bool terrain = (homeMap.showTerrain || !surface) && homeMap.textureReady;
+    Rectangle raster = HomeWorldMapRasterRect(viewBounds, layout.map, homeMap.raster);
+    if (terrain) {
+        Rectangle source = {0, 0, homeMap.terrainTexture.width, homeMap.terrainTexture.height};
+        DrawTexturePro(homeMap.terrainTexture, source, raster, Vector2Zero(), 0, WHITE);
     }
-    if (surface && homeMap.showEcology) MapDrawHeat(&layout);
-    if (surface && homeMap.showSubsurfaceLiquids) {
-        MapDrawSubsurfaceLiquids(&layout);
-    }
+    if (surface && homeMap.showEcology) MapDrawHeat(raster);
+    if (surface && homeMap.showSubsurfaceLiquids) MapDrawSubsurfaceLiquids(raster);
+    if (terrain && homeMap.showContours) MapDrawContours(raster);
 
     if (surface && homeMap.showLandmarks) {
         for (int i = 0; i < homeMap.landmarkCount; i++) {
@@ -1849,11 +1802,22 @@ void HomeWorldMapDraw(void)
     EndScissorMode();
 
     DrawRectangleLinesEx(layout.map, 1.5f, Fade(WHITE, 0.45f));
-    UiDrawText("N", (int)(layout.map.x + layout.map.width * 0.5f - 5.0f),
-               (int)layout.map.y + 8, 14, Fade(WHITE, 0.8f));
+    if (layout.map.width >= 410)
+        UiDrawText("N", (int)(layout.map.x + layout.map.width * 0.5f - 5.0f),
+                   (int)layout.map.y + 8, 14, Fade(WHITE, 0.8f));
     MapDrawIconButton(layout.zoomOutButton, 0);
     MapDrawIconButton(layout.zoomInButton, 1);
     MapDrawIconButton(layout.recenterButton, 2);
+    if (terrain) {
+        const char *label = !homeMap.showContours ? "C   Contours off" : homeMap.interval ?
+            TextFormat("C   Contours   %d m",homeMap.interval) : "C   No contours";
+        if (UiMeasureText(label,14)+40 > layout.map.width)
+            label = !homeMap.showContours ? "C   Off" : homeMap.interval ?
+                TextFormat("C   %d m",homeMap.interval) : "C   None";
+        int x = layout.map.x+10, y = layout.map.y+layout.map.height-32;
+        DrawRectangle(x,y,UiMeasureText(label,14)+20,23,(Color){20,31,34,218});
+        UiDrawText(label,x+9,y+4,14,WHITE);
+    }
     MapDrawIconButton(layout.closeButton, 3);
 
     if (CheckCollisionPointRec(mouse, layout.zoomOutButton)) {
@@ -1886,10 +1850,10 @@ void HomeWorldMapDraw(void)
         Vector2 world = HomeWorldMapScreenToWorld(
             viewBounds, layout.map, mouse);
         MapSurfaceTerrainSample sample = MapTerrainAt(world);
-        float u = (world.x - (homeMap.bounds.centerX - homeMap.bounds.span * 0.5f)) /
-                  homeMap.bounds.span;
-        float v = ((homeMap.bounds.centerZ + homeMap.bounds.span * 0.5f) - world.y) /
-                  homeMap.bounds.span;
+        float u = (world.x - (homeMap.raster.centerX - homeMap.raster.span * 0.5f)) /
+                  homeMap.raster.span;
+        float v = ((homeMap.raster.centerZ + homeMap.raster.span * 0.5f) - world.y) /
+                  homeMap.raster.span;
         float fauna = HomeWorldMapHeatSample(homeMap.heat, u, v);
         if (hoverTitle == surveyTitle) {
             TerrainSubsurfaceLiquidSummary liquid =
@@ -1925,6 +1889,8 @@ void HomeWorldMapDraw(void)
     }
     MapDrawSlices(&layout);
     MapDrawSidebar(&layout, hoverTitle, hoverDetail);
+    FieldLogDraw(&homeMap.fieldLog, layout.map, MapLogSite(),
+                 (Vector2){homeMap.playerPosition.x, homeMap.playerPosition.z});
     MapDrawMarkerEditor(&layout);
 }
 

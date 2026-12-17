@@ -13,6 +13,7 @@
 #include "world/monument.h"
 #include "world/fluid.h"
 #include "gameplay/ship.h"
+#include "gameplay/ship_approach.h"
 #include "world/block_types.h"
 #include "world/block_edits.h"
 #include "world/environment_query.h"
@@ -1697,6 +1698,80 @@ static void TestPlanetaryFlight(void)
     cubeSurface=false;
 }
 
+static void TestShipApproach(void)
+{
+    cubeSurface = cubeTerrainKnown = true;
+    cubeGroundRadial = 10;
+    ActorBody pilot = {.position={0,40,0}, .velocity={0,-12,0}, .surfaceRemainder={0,.01f,0}};
+    assert(!ShipScanApproach(&pilot).active);
+    shipDriving = true;
+    unsigned char original[sizeof(pilot)];
+    memcpy(original, &pilot, sizeof(pilot));
+    ShipApproach scan = ShipScanApproach(&pilot);
+    assert(scan.active && scan.below == FLIGHT_SOLID && scan.path == FLIGHT_SOLID);
+    assert(fabsf(scan.clearance - 29.01f) < .005f && !scan.brakeNow);
+    assert(scan.descent == 12 && scan.drift == 0 && fabsf(scan.impactSeconds - 2.417f) < .002f);
+    assert(memcmp(&pilot, original, sizeof(pilot)) == 0 && !WorldLandedHull());
+    pilot.velocity.y = -40;
+    assert(ShipScanApproach(&pilot).brakeNow);
+
+    // A high wing clips a wall away from the centerline. A down-only ray
+    // or a scan along the nose would miss this sideways collision.
+    pilot = (ActorBody){.position={0,104,0}, .velocity={30,0,0}};
+    SurfacePose pose;
+    assert(WorldActorPoseFromLocal(pilot.position, &pose));
+    assert(SurfacePoseDisplace(&pose, 16, 1.9, .8, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideBlock = BLOCK_BRICK;
+    cubeOverrideEnabled = true;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.below == FLIGHT_CLEAR && scan.clearance == -1);
+    assert(scan.path == FLIGHT_SOLID && scan.impactDistance > 12 && scan.impactDistance < 15);
+    assert(scan.brakeNow && scan.drift == 30 && scan.descent == 0);
+    pilot.velocity.x = -30;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.path == FLIGHT_CLEAR && scan.impactSeconds == -1 && !scan.brakeNow);
+    cubeOverrideEnabled = false;
+    cubeTerrainKnown = false;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.below == FLIGHT_PENDING && scan.path == FLIGHT_PENDING);
+    assert(scan.clearance == -1 && scan.impactDistance == -1 && !scan.brakeNow);
+    // Open air confirmed by the column profile remains flyable even before
+    // publication, but a known edit under the wing still takes precedence.
+    flightSky = 80;
+    assert(WorldActorPoseFromLocal(pilot.position, &pose));
+    assert(SurfacePoseDisplace(&pose, 0, 1.9, -10.5, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideEnabled = true;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.below == FLIGHT_SOLID && fabsf(scan.clearance - 10) < .005f);
+    cubeOverrideEnabled = false;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.below == FLIGHT_PENDING && scan.clearance == -1);
+    flightSky = 0;
+
+    cubeTerrainKnown = true;
+    pilot = (ActorBody){.position={0,11.8f,0}, .velocity={1,0,0}};
+    assert(ShipScanApproach(&pilot).landing == SHIP_LANDING_SLOW_DOWN);
+    pilot.velocity.x = 0;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.landing == SHIP_LANDING_READY && scan.pathRange == 0 && !WorldLandedHull());
+    // A single floating block below the ship gives a real range but leaves
+    // the landing gear unsupported. Removing it must update the next scan.
+    pilot.position.y = 25.8f;
+    assert(WorldActorPoseFromLocal(pilot.position, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideAddress.radial = 24;
+    cubeOverrideEnabled = true;
+    scan = ShipScanApproach(&pilot);
+    assert(fabsf(scan.clearance - .8f) < .005f && scan.landing == SHIP_LANDING_BLOCKED);
+    cubeOverrideEnabled = false;
+    scan = ShipScanApproach(&pilot);
+    assert(fabsf(scan.clearance - 14.8f) < .005f && scan.landing == SHIP_LANDING_OUT_OF_RANGE);
+    assert(!WorldLandedHull());
+    shipDriving = cubeSurface = false;
+}
+
 static void TestPhysicalLanding(void)
 {
     cubeSurface=cubeTerrainKnown=true;
@@ -1818,6 +1893,7 @@ int main(void)
     TestSubpixelMotionAtMapSeam();
     TestEditableCeilingIsOpenSky();
     TestPlanetaryFlight();
+    TestShipApproach();
     TestPhysicalLanding();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));

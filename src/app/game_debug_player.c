@@ -141,23 +141,27 @@ void GameDebugApplyInput(GameRuntime *game)
 GameDebugDispatchResult GameDebugUiInput(GameRuntime *game, DebugControlCommand command)
 {
     switch (command) {
-    case DEBUG_CONTROL_COMMAND_UI_CLICK:
+    case DEBUG_CONTROL_COMMAND_UI_WHEEL:
+    case DEBUG_CONTROL_COMMAND_UI_CLICK: {
         if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
             GameDebugMarkCommandError(game, "invalid_ui_screen");
             return GAME_DEBUG_DISPATCH_HANDLED;
         }
-        if (!InputSourceInjectClick(
-                &game->inputSource,
-                (InputPoint){ game->debugControl.uiX,
-                              game->debugControl.uiY },
-                INPUT_BUTTON_LEFT)) {
+        InputPoint point = { game->debugControl.uiX, game->debugControl.uiY };
+        bool wheel = command == DEBUG_CONTROL_COMMAND_UI_WHEEL;
+        bool queued = wheel ? game->inputSource.pendingCount <= INPUT_EVENT_MAX_EVENTS-2 &&
+            InputSourceInjectPointer(&game->inputSource, point) &&
+            InputSourceInjectWheel(&game->inputSource, game->debugControl.uiWheel) :
+            InputSourceInjectClick(&game->inputSource, point, INPUT_BUTTON_LEFT);
+        if (!queued) {
             GameDebugMarkCommandError(game, "input_rejected");
             return GAME_DEBUG_DISPATCH_HANDLED;
         }
         DebugControlReply(&game->debugControl,
-                          "DEBUG_CONTROL ui click scheduled x=%.3f y=%.3f\n",
-                          game->debugControl.uiX, game->debugControl.uiY);
+                          "DEBUG_CONTROL ui %s scheduled x=%.3f y=%.3f\n",
+                          wheel ? "wheel" : "click", point.x, point.y);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_UI_KEY: {
         InputKey key = INPUT_KEY_UNKNOWN;
         if (!InputKeyFromName(game->debugControl.uiKey, &key)) {

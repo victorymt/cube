@@ -31,6 +31,8 @@ Fixed diagnostic views and `timed` use separate GPU resources. Use `render rock`
 
 Automatic waypoint flight may climb higher when the route passes a shelf. Record `ship.autopilot.phase` and `ship.autopilot.altitude` with the actual path. For a fixed view, wait for the sprint field of view to settle before collecting matching images.
 
+Map zoom rebuilds terrain samples as the scale changes. In [the zoom scene](visual/planet-map-zoom.dsl) let `world.map_zooming` return to false before comparing the same chart. Keep chart and flight frames separate.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

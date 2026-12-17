@@ -106,6 +106,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_MOUSE_LEFT,
     DEBUG_CONTROL_COMMAND_MOUSE_RIGHT,
     DEBUG_CONTROL_COMMAND_UI_CLICK,
+    DEBUG_CONTROL_COMMAND_UI_WHEEL,
     DEBUG_CONTROL_COMMAND_UI_KEY,
     DEBUG_CONTROL_COMMAND_SHIP_BEGIN,
     DEBUG_CONTROL_COMMAND_SHIP_ENTER,
@@ -274,6 +275,7 @@ typedef struct DebugControl {
     float monumentView[6];
     float uiX;
     float uiY;
+    float uiWheel;
     char uiKey[24];
     bool lookAt;
     bool lookMonument;

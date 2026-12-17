@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -477,8 +477,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "9866f0bb258c6c4727e283d5da526def02767ac5",
-        "date": "2026-12-16"
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "date": "2026-12-17"
       }
     },
     ".dsh/skills/voxelcraft-docs/SKILL.md": {
@@ -514,7 +514,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -870,7 +870,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },
@@ -1440,7 +1440,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "70363834fbaf5e6fb084be01b2990d6f8111e460",
+        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
         "date": "2026-12-17"
       }
     },

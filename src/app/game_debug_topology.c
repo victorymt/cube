@@ -178,6 +178,10 @@ static bool MapField(const char *field, DebugDslValue *value)
         value->as.string = point.slice;
         return true;
     }
+    if (!strcmp(field,"view")) return DslVec3(value,point.view);
+    if (!strcmp(field,"zooming")) return DslBool(value,point.zooming);
+    if (!strcmp(field,"contours")) return DslNumber(value,point.contours);
+    if (!strcmp(field,"interval")) return DslNumber(value,point.interval);
     if (!strcmp(field,"present")) return DslBool(value,point.present);
     if (!strcmp(field,"shaft")) return DslBool(value,point.shaft);
     if (!strcmp(field,"point")) {

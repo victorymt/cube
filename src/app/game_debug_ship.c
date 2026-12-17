@@ -5,6 +5,7 @@
 #include "gameplay/map_markers.h"
 #include "gameplay/ship.h"
 #include "gameplay/ship_docking.h"
+#include "gameplay/ship_approach.h"
 #include "world/landed_hull.h"
 
 #include <string.h>
@@ -23,10 +24,42 @@ static bool ResolveNavigation(GameRuntime *game, const char *key, DebugDslValue 
     return false;
 }
 
+static const char *ScanResult(FlightContact contact)
+{
+    if (contact == FLIGHT_CLEAR) return "clear";
+    if (contact == FLIGHT_SOLID) return "solid";
+    if (contact == FLIGHT_PENDING) return "pending";
+    return "off";
+}
+
+static bool ResolveApproach(GameRuntime *game, const char *key, DebugDslValue *outValue)
+{
+    ActorBody pilot = PlayerActorBody(&game->player);
+    ShipApproach scan = ShipScanApproach(&pilot);
+    if (!strcmp(key, "active")) return GameDebugDslBool(outValue, scan.active);
+    if (!strcmp(key, "below")) return GameDebugDslString(outValue, ScanResult(scan.below));
+    if (!strcmp(key, "clearance")) return GameDebugDslNumber(outValue, scan.clearance);
+    if (!strcmp(key, "descent")) return GameDebugDslNumber(outValue, scan.descent);
+    if (!strcmp(key, "drift")) return GameDebugDslNumber(outValue, scan.drift);
+    if (!strcmp(key, "path")) return GameDebugDslString(outValue, ScanResult(scan.path));
+    if (!strcmp(key, "range")) return GameDebugDslNumber(outValue, scan.pathRange);
+    if (!strcmp(key, "distance")) return GameDebugDslNumber(outValue, scan.impactDistance);
+    if (!strcmp(key, "seconds")) return GameDebugDslNumber(outValue, scan.impactSeconds);
+    if (!strcmp(key, "brake")) return GameDebugDslBool(outValue, scan.brakeNow);
+    if (!strcmp(key, "landing")) {
+        const char *status = scan.landing == SHIP_LANDING_READY ? "ready" :
+                             scan.landing == SHIP_LANDING_SLOW_DOWN ? "slow" :
+                             scan.landing == SHIP_LANDING_BLOCKED ? "blocked" : "off";
+        return GameDebugDslString(outValue, status);
+    }
+    return false;
+}
+
 bool GameDebugShipResolve(GameRuntime *game, const char *name, DebugDslValue *outValue)
 {
     if (!game || !name || !outValue || strncmp(name, "ship.", 5)) return false;
     const char *field = name + 5;
+    if (!strncmp(field, "approach.", 9)) return ResolveApproach(game, field + 9, outValue);
     if (!strncmp(field, "nav.", 4)) return ResolveNavigation(game, field + 4, outValue);
     if (!strcmp(field, "autopilot.active")) return GameDebugDslBool(outValue, ShipAutopilotActive());
     if (!strcmp(field, "autopilot.phase")) return GameDebugDslString(outValue, ShipAutopilotPhase());

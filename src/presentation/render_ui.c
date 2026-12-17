@@ -331,13 +331,57 @@ static void DrawFlightWaypoint(const MapFlightGuidance *nav, int x, int y, int w
     else if (ShipGetFuel() > 0) UiDrawText("G  AUTOPILOT", x+166, y+52, 14, pale);
 }
 
+static void DrawApproach(const ShipApproach *scan, int x, int y, int w)
+{
+    const Color pale = {206,230,234,255}, amber = {255,193,97,255}, cyan = {114,232,222,255};
+    const Color danger = {255,133,112,255};
+    DrawLine(x+12, y, x+w-12, y, Fade(pale, .26f));
+    const char *clearance = scan->below == FLIGHT_SOLID ? TextFormat("GAP %.1f M", scan->clearance) :
+                            scan->below == FLIGHT_CLEAR ? TextFormat("GAP >%d M", SHIP_SCAN_METRES) :
+                            scan->below == FLIGHT_PENDING ? "GAP PENDING" : "GAP --";
+    UiDrawText(clearance, x+13, y+8, 15, scan->below == FLIGHT_PENDING ? amber : WHITE);
+    UiDrawText(TextFormat("DRIFT %.1f M/S", scan->drift), x+166, y+8, 14, pale);
+    if (scan->path == FLIGHT_PENDING) {
+        UiDrawText("PATH PENDING", x+13, y+30, 14, amber);
+    } else if (scan->path == FLIGHT_SOLID && scan->landing != SHIP_LANDING_READY) {
+        Color alert = scan->brakeNow ? danger : amber;
+        const char *hit = scan->drift == 0 && scan->descent > 0 ?
+                          TextFormat("DOWN %.1f M/S", scan->descent) :
+                          TextFormat("HIT %.1f M", scan->impactDistance);
+        UiDrawText(hit, x+13, y+30, 14, alert);
+        const char *action = scan->brakeNow ? (ShipSurfaceBraking() ? "BRAKING" : "SHIFT BRAKE") :
+                             scan->impactSeconds > 99 ? "IN >99 S" :
+                             TextFormat("IN %.1f S", scan->impactSeconds);
+        UiDrawText(action, x+166, y+30, 14, alert);
+    } else if (scan->landing == SHIP_LANDING_READY) {
+        UiDrawText("LANDING READY", x+13, y+30, 14, cyan);
+        UiDrawText("E  DISEMBARK", x+166, y+30, 14, cyan);
+    } else if (scan->landing == SHIP_LANDING_BLOCKED) {
+        UiDrawText("NO LANDING  /  CHECK SITE", x+13, y+30, 14, amber);
+    } else if (scan->landing == SHIP_LANDING_SLOW_DOWN) {
+        UiDrawText("BRAKE TO LAND", x+13, y+30, 14, amber);
+    } else {
+        UiDrawText(TextFormat("SCAN %d M", SHIP_SCAN_METRES), x+13, y+30, 14, pale);
+        if (scan->path == FLIGHT_CLEAR)
+            UiDrawText(TextFormat("PATH %.1f M", scan->pathRange), x+166, y+30, 14, pale);
+        else if (scan->pathRange == 0)
+            UiDrawText("HOVER", x+166, y+30, 14, pale);
+    }
+}
+
 static void DrawSurfaceInstruments(const ShipHudState *hud)
 {
     const Color pale={206,230,234,255}, amber={255,193,97,255}, cyan={114,232,222,255};
-    int w=310, x=GetScreenWidth()-w-14, y=14;
+    int sw = GetScreenWidth(), sh = GetScreenHeight();
+    int w = sw < 680 ? 296 : 310, x = sw-w-(sw < 680 ? 8 : 14), y = 14;
+    bool compact = sh < 430 || sw < 640;
     const MapFlightGuidance *nav = &hud->waypoint;
     int extra = !nav->target.id ? 0 : nav->hasBearing ? 73 : 52;
-    Rectangle panel={x,y,w,183+extra};
+    const ShipApproach *scan = &hud->approach;
+    bool approach = scan->active && (scan->below != FLIGHT_CLEAR ||
+                                     scan->path == FLIGHT_SOLID || scan->path == FLIGHT_PENDING);
+    int instruments = compact ? 68 : 183;
+    Rectangle panel={x,y,w,instruments+extra+(approach ? 53 : 0)};
     bool alert=ShipWaitingForTerrain() || ShipHullContact();
     const char *mode=ShipWaitingForTerrain() ? "TERRAIN PENDING" :
                      ShipHullContact() ? "CONTACT" : ShipSurfaceBraking() ? "BRAKING" :
@@ -350,6 +394,13 @@ static void DrawSurfaceInstruments(const ShipHudState *hud)
     UiDrawText(TextFormat("FUEL %3.0f%%",ShipGetFuel()),x+219,y+10,14,
                ShipGetFuel()<20 ? amber : pale);
     DrawLine(x+12,y+32,x+w-12,y+32,Fade(pale,.26f));
+    if (compact) {
+        UiDrawText(TextFormat("%.1f M/S",hud->speed),x+13,y+40,14,accent);
+        UiDrawText(TextFormat("ALT %.0f M",hud->altitude),x+166,y+40,14,WHITE);
+        if (nav->target.id) DrawFlightWaypoint(nav, x, y+instruments, w);
+        if (approach) DrawApproach(scan, x, y+instruments+extra, w);
+        return;
+    }
     UiDrawText("SPEED   M/S",x+13,y+41,13,Fade(pale,.8f));
     UiDrawText("ALT   M ASL",x+166,y+41,13,Fade(pale,.8f));
     UiDrawText(TextFormat(hud->speed<10 ? "%.1f" : "%.0f",hud->speed),
@@ -361,6 +412,7 @@ static void DrawSurfaceInstruments(const ShipHudState *hud)
     UiDrawText(TextFormat("TRIP %.2f KM",ShipSurfaceDistance()/1000),x+166,y+112,14,pale);
     DrawShipHeadingTape((Rectangle){x+14,y+133,w-28,43},hud->heading,accent);
     if (nav->target.id) DrawFlightWaypoint(nav, x, y+183, w);
+    if (approach) DrawApproach(scan, x, y+183+extra, w);
 }
 
 void DrawShipHud(const ShipHudState *hud)
@@ -1086,7 +1138,7 @@ void DrawHelpPanel(bool floating, bool cursorReleased, int viewDistance)
     UiDrawText("F float    Ctrl down (float)    Wheel hotbar", x + 14, y + 98, 17, RAYWHITE);
     UiDrawText("Tab mouse    M star map/warp    L locate ship", x + 14, y + 123, 17, RAYWHITE);
     UiDrawText("N scan organism    B biology atlas", x + 14, y + 148, 17, RAYWHITE);
-    UiDrawText("RMB on placed album opens it", x + 14, y + 173, 17, RAYWHITE);
+    UiDrawText("RMB album    T telescope    H mark signal", x + 14, y + 173, 17, RAYWHITE);
     UiDrawText("Esc pause    F6 day/night    O orbit paths", x + 14, y + 198, 17, RAYWHITE);
     UiDrawText("F2 photo  F4 view  F5 save  F9 load  F10 shot", x + 14, y + 223, 17, RAYWHITE);
     UiDrawText(TextFormat("Fly above y=%.0f to reach space", SPACE_ENTER_Y),
@@ -1121,15 +1173,22 @@ void DrawImportStatus(void)
     if (timer <= 0.0f) return;
 
     const char *message = GameNoticeCurrent();
-    int fontSize = 18;
-    int padding = 12;
-    int width = UiMeasureText(message, fontSize) + padding * 2;
-    int x = GetScreenWidth() / 2 - width / 2;
-    int y = 18;
-    Rectangle rect = { (float)x, (float)y, (float)width, 42.0f };
+    int sw = GetScreenWidth(), sh = GetScreenHeight();
+    bool flying = ShipIsDriving() && HomeWorldSurfaceIsActive();
+    bool compact = flying && (sw < 640 || sh < 430);
+    int fontSize = 18, padding = 12;
+    while (fontSize > 10 && UiMeasureText(message, fontSize) > sw-2*padding-10) --fontSize;
+    int width = UiMeasureText(message, fontSize) + 2*padding;
+    int x = (sw-width)/2, y = 18;
+    if (flying && x+width > sw-336) {
+        if (width < sw-348) x = 10;
+        else y = sh-(compact ? 34 : 92);
+    }
+    int height = fontSize+12;
+    Rectangle rect = {x,y,width,height};
     DrawRectangleRounded(rect, 0.08f, 8, Fade(BLACK, 0.54f));
     DrawRectangleRoundedLinesEx(rect, 0.08f, 8, 1.5f, Fade(WHITE, 0.38f));
-    UiDrawText(message, x + padding, y + 12, fontSize, WHITE);
+    UiDrawText(message, x+padding, y+6, fontSize, WHITE);
 }
 
 const char *VisiblePathTail(const char *path, int maxWidth, int fontSize)

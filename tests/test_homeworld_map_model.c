@@ -1,10 +1,68 @@
 #include "presentation/homeworld_map_model.h"
+#include "presentation/homeworld_map_layout.h"
 #include "world/terrain.h"
 
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+static void Inside(Rectangle outer, Rectangle inner)
+{
+    assert(inner.width > 0 && inner.height > 0);
+    assert(inner.x >= outer.x && inner.y >= outer.y);
+    assert(inner.x+inner.width <= outer.x+outer.width+.001f);
+    assert(inner.y+inner.height <= outer.y+outer.height+.001f);
+}
+
+static void Separate(Rectangle a, Rectangle b)
+{
+    assert(a.x+a.width <= b.x || a.y+a.height <= b.y ||
+           b.x+b.width <= a.x || b.y+b.height <= a.y);
+}
+
+static void TestChartLayout(void)
+{
+    // Include the minimum DSL window, portrait/landscape transitions, and
+    // widths just either side of the compact toolbar and short slice tabs.
+    for (int w = 320; w <= 1600; w += 5) for (int h = 240; h <= 940; h += 5) {
+        Rectangle screen = {0,0,w,h};
+        HomeWorldMapLayout v = MapLayoutForWindow(w,h);
+        Inside(screen,v.panel);
+        Inside(v.panel,v.map);
+        Inside(v.panel,v.sidebar);
+        Separate(v.map,v.sidebar);
+        Inside(v.sidebar,v.globe);
+        Inside(v.globe,v.globeResetButton);
+        Inside(v.sidebar,v.controls);
+        Separate(v.globe,v.controls);
+        assert(v.map.width == v.map.height && v.map.width >= 144);
+        Rectangle toolbar[] = {v.zoomOutButton,v.zoomInButton,MapLogButton(v.map),v.recenterButton};
+        for (int i = 0; i < 4; ++i) {
+            Inside(v.map,toolbar[i]);
+            if (i) Separate(toolbar[i-1],toolbar[i]);
+            Rectangle tab = MapSliceButton(&v,i);
+            Inside(v.panel,tab);
+            Separate(v.closeButton,tab);
+            Separate(v.map,tab);
+            if (i) Separate(MapSliceButton(&v,i-1),tab);
+        }
+        for (int i = 0; i < 5; ++i) {
+            Inside(v.controls,MapLayerButton(&v,i));
+            for (int j = 0; j < i; ++j) Separate(MapLayerButton(&v,i),MapLayerButton(&v,j));
+        }
+        MapMarkerEditorLayout edit = MapEditorLayout(&v);
+        Inside(screen,edit.panel);
+        Inside(edit.panel,edit.input);
+        Inside(edit.panel,edit.deleteButton);
+        Inside(edit.panel,edit.saveButton);
+        Separate(edit.deleteButton,edit.cancelButton);
+        Separate(edit.cancelButton,edit.saveButton);
+    }
+    assert(MapLayoutForWindow(640,480).map.width >= 370);
+    HomeWorldMapLayout wide = MapLayoutForWindow(1280,720);
+    assert(wide.map.x == 40 && wide.map.y == 84 && wide.map.width == 596);
+}
 
 static void TestZoomLevels(void)
 {
@@ -17,6 +75,78 @@ static void TestZoomLevels(void)
     assert(HomeWorldMapSpanForLevel(99) >= 128000.0f);
     for (int i=1; i<HOMEWORLD_MAP_ZOOM_LEVELS; ++i)
         assert(HomeWorldMapSpanForLevel(i) == 2*HomeWorldMapSpanForLevel(i-1));
+}
+
+static void TestContinuousZoom(void)
+{
+    Rectangle map = {40,84,596,596};
+    Vector2 cursor = {120,470};
+    HomeWorldMapBounds original = {310332,166402,4096};
+    Vector2 expected = HomeWorldMapScreenToWorld(original,map,cursor);
+    HomeWorldMapZoom zoom = {0};
+    HomeWorldMapZoomBegin(&zoom,original,map,cursor,-.5f);
+    HomeWorldMapBounds view = original;
+    for (int i = 0; i < 4; ++i) {
+        float before = view.span;
+        view = HomeWorldMapZoomStep(&zoom, .05f);
+        assert(view.span < before && view.span > 2048);
+        Vector2 point = HomeWorldMapScreenToWorld(view,map,cursor);
+        assert(fabsf(point.x-expected.x) < .04f && fabsf(point.y-expected.y) < .04f);
+        Rectangle raster = HomeWorldMapRasterRect(view,map,original);
+        Vector2 pin = HomeWorldMapWorldToScreen(original,raster,expected.x,expected.y);
+        assert(fabsf(pin.x-cursor.x) < .01f && fabsf(pin.y-cursor.y) < .01f);
+    }
+    assert(!zoom.active && fabsf(view.span-4096/sqrtf(2)) < .01f);
+    HomeWorldMapZoomBegin(&zoom,view,map,cursor,.5f);
+    view = HomeWorldMapZoomStep(&zoom,.03f);
+    HomeWorldMapZoomBegin(&zoom,view,map,cursor,.5f);
+    assert(fabsf(zoom.targetSpan-4096*sqrtf(2)) < .01f);
+    HomeWorldMapZoomBegin(&zoom,view,map,cursor,-.125f);
+    assert(zoom.targetSpan < view.span);
+    HomeWorldMapZoomBegin(&zoom,view,map,cursor,-100);
+    assert(HomeWorldMapZoomStep(&zoom,1).span == 256);
+    HomeWorldMapZoomBegin(&zoom,view,map,cursor,100);
+    assert(HomeWorldMapZoomStep(&zoom,1).span == HomeWorldMapSpanForLevel(9));
+}
+
+static void TestContourProfiles(void)
+{
+    const int n = HOMEWORLD_MAP_RASTER_SIZE;
+    HomeWorldMapTerrainCell cells[HOMEWORLD_MAP_RASTER_SIZE * HOMEWORLD_MAP_RASTER_SIZE] = {0};
+    HomeWorldMapContour lines[1024];
+    int interval = -1;
+    assert(!HomeWorldMapContours(cells,256,lines,1024,&interval) && !interval);
+    for (int i = 0; i < n*n; ++i) {
+        cells[i].elevation = i%n - 31.25f;
+        cells[i].slice = MAP_SLICE_LOWER;
+        cells[i].waterDepth = 10;
+    }
+    int count = HomeWorldMapContours(cells,256,lines,1024,&interval);
+    assert(interval == 5 && count == (n-1)*13);
+    for (int i = 0; i < count; ++i) {
+        assert(lines[i].height % interval == 0);
+        assert(lines[i].a.x == lines[i].b.x);
+        assert(fabsf(lines[i].a.x*n - 31.75f - lines[i].height) < .001f);
+    }
+    // Reduce density across the entire chart when an initial pass overflows.
+    int sparse = HomeWorldMapContours(cells,256,lines,256,&interval);
+    assert(sparse == (n-1)*3 && interval == 20);
+    for (int i = 0; i < n*n; ++i) cells[i].slice = MAP_SLICE_SURFACE;
+    assert(!HomeWorldMapContours(cells,256,lines,1024,&interval));
+    for (int i = 0; i < n*n; ++i) cells[i].missing = true;
+    int q[] = {0,1,n,n+1};
+    for (int i = 0; i < 4; ++i)
+        cells[q[i]] = (HomeWorldMapTerrainCell){.elevation=i==1 || i==2 ? -.8f : .2f};
+    assert(HomeWorldMapContours(cells,256,lines,1024,&interval) == 2);
+    assert(lines[0].a.y*n == .5f && lines[0].b.x*n == .5f);
+    for (int i = 0; i < 4; ++i) cells[q[i]].elevation += .6f;
+    assert(HomeWorldMapContours(cells,256,lines,1024,&interval) == 2);
+    assert(lines[0].a.y*n == .5f && lines[0].b.x*n == 1.5f);
+    cells[n].shaft = true;
+    assert(!HomeWorldMapContours(cells,256,lines,1024,&interval));
+    cells[n].shaft = false;
+    cells[n].missing = true;
+    assert(!HomeWorldMapContours(cells,256,lines,1024,&interval));
 }
 
 static void TestCoordinateRoundTrip(void)
@@ -353,7 +483,10 @@ static void TestPlanetForestLandmark(void)
 
 int main(void)
 {
+    TestChartLayout();
     TestZoomLevels();
+    TestContinuousZoom();
+    TestContourProfiles();
     TestCoordinateRoundTrip();
     TestSphericalSeamVisibility();
     TestPolarChart();

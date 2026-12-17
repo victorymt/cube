@@ -43,18 +43,27 @@ static bool Deploy(const LandedHull *hull)
     return true;
 }
 
+ShipLanding ShipCheckLanding(const ActorBody *pilot, LandedHull *parked, ActorBody *passenger)
+{
+    if (!pilot || !parked || !passenger || !ShipIsDriving() || !WorldFlightActive())
+        return SHIP_LANDING_OUT_OF_RANGE;
+    if (Vector3LengthSqr(pilot->velocity)>.25f) return SHIP_LANDING_SLOW_DOWN;
+    const ActorCollider walker={.radius=PLAYER_RADIUS,.height=PLAYER_HEIGHT};
+    return WorldFindTouchdown(pilot,&ShipHull,&walker,SHIP_DOCK_DROP,parked,passenger) ?
+        SHIP_LANDING_READY : SHIP_LANDING_BLOCKED;
+}
+
 bool ShipDockSurface(ActorBody *pilot)
 {
-    if (!pilot || !ShipIsDriving() || !WorldFlightActive()) return false;
-    if (Vector3LengthSqr(pilot->velocity)>.25f) {
+    ActorBody passenger;
+    LandedHull parked;
+    ShipLanding landing=ShipCheckLanding(pilot,&parked,&passenger);
+    if (landing==SHIP_LANDING_OUT_OF_RANGE) return false;
+    if (landing==SHIP_LANDING_SLOW_DOWN) {
         GameNoticePost("Brake to a stop before leaving the ship.");
         return false;
     }
-    const ActorCollider walker={.radius=PLAYER_RADIUS,.height=PLAYER_HEIGHT};
-    ActorBody passenger;
-    LandedHull parked;
-    if (!WorldFindTouchdown(pilot,&ShipHull,&walker,1.5f,&parked,&passenger) ||
-        !Deploy(&parked)) {
+    if (landing!=SHIP_LANDING_READY || !Deploy(&parked)) {
         GameNoticePost("Land on level ground with room beside the ship.");
         return false;
     }

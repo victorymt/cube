@@ -26,6 +26,7 @@ const char *GameDebugDslCommandBlocked(
         case DEBUG_CONTROL_COMMAND_PHOTO:
         case DEBUG_CONTROL_COMMAND_STATUS:
         case DEBUG_CONTROL_COMMAND_UI_KEY:
+        case DEBUG_CONTROL_COMMAND_UI_WHEEL:
         case DEBUG_CONTROL_COMMAND_UI_CLICK:
         case DEBUG_CONTROL_COMMAND_SCREENSHOT:
         case DEBUG_CONTROL_COMMAND_INPUT_MODE:
@@ -82,6 +83,7 @@ const char *GameDebugDslCommandBlocked(
     case DEBUG_CONTROL_COMMAND_FLORA_INSPECT:
         return game->screen == SCREEN_PLAYING ? NULL : "not_playing";
     case DEBUG_CONTROL_COMMAND_UI_CLICK:
+    case DEBUG_CONTROL_COMMAND_UI_WHEEL:
     case DEBUG_CONTROL_COMMAND_UI_KEY:
         return game->screen == SCREEN_START || game->screen == SCREEN_PLAYING
             ? NULL : "invalid_ui_screen";

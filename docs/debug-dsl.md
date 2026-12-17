@@ -544,6 +544,10 @@ Runtime values are sampled when an expression is evaluated:
 | `world.surface_topology` | string | `cube-grid` for Homeworld (including after `surface debug home`), `legacy-map` for planets, and `none` outside surface dimensions |
 | `world.surface_topology_version` | number | `2` for `cube-grid`, `1` for `legacy-map`, `0` for no active surface |
 | `world.map_slice` | string | Regional chart selection. One of `closed`, `surface`, `island`, `upper`, `lower` |
+| `world.map_view` | vec3 | Current chart center X, center Z and north-south span, all in map units. Zero vector when closed |
+| `world.map_zooming` | bool | A wheel, keyboard or button zoom is in progress |
+| `world.map_contours` | number | Number of contour segments enabled on the chart. Zero when hidden or closed |
+| `world.map_interval` | number | Contour interval in meters for the selected terrain raster. Zero if there are no isolines |
 | `world.map_point` | vec3 | Survey pin or map center as `(face, u, v)`, or `(-1, -1, -1)` with the map closed |
 | `world.map_present` | bool | The selected chart has terrain at this point. False for a missing layer or a closed map |
 | `world.map_span` | vec3 | Half-open radial interval `(low, waterEnd, high)`, or zeroes for the surface, absent layers and a closed map |
@@ -581,6 +585,12 @@ Runtime values are sampled when an expression is evaluated:
 | `evolution.bootstrap_complete` | bool | Whether regional evolution bootstrap has reached generation 24 |
 | `evolution.herbivore_density`, `evolution.omnivore_density`, `evolution.carnivore_density` | number | Current regional fauna density split by trophic class (0 when unavailable) |
 | `player.position` | vec3 | Player world position |
+| `scope.active`, `scope.hint` | bool | Telescope in use, or an unidentified signal close to the unaided line of sight |
+| `scope.fov` | number | Current render camera's vertical field of view in degrees |
+| `scope.signal`, `scope.locked` | bool | A signal reaches the open scope, and the aim is within 1.5 degrees, respectively |
+| `scope.kind` | string | Kind of the selected signal, or `none` |
+| `scope.key`, `scope.range` | number | Site key and great-circle ground range in metres. Both return zero without a signal |
+| `scope.pins`, `scope.target` | number | Homeworld marker count and selected map marker ID, zero if unselected |
 | `player.yaw`, `player.pitch` | number | Player view angles in radians. On load the heading wraps into the interval from −π to π |
 | `camera.photo` | bool | Detached Homeworld camera active. The simulation clock is held while photographing. |
 | `camera.returning` | bool | Waiting for the player's surface after leaving photography. |
@@ -818,6 +828,14 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.nav.turn`, `ship.nav.distance` | number | Signed degrees to turn from the nose (right positive) and great-circle range in reference-sphere metres |
 | `ship.nav.closing`, `ship.nav.eta` | number | Ground range reduction in m/s and estimated seconds at the current rate. ETA is zero below 0.5 m/s or without a bearing. |
 | `ship.nav.overhead`, `ship.nav.brake` | bool | Within 5 m of the marker on the map, and within projected braking distance plus half a second of travel, respectively |
+| `ship.approach.active` | bool | Piloting a ship on spherical Homeworld |
+| `ship.approach.below`, `ship.approach.path` | string | Swept hull scan down and along current velocity. `solid` means contact, `clear` means clear within range, `pending` means terrain unresolved, `off` means no scan. |
+| `ship.approach.clearance` | number | Free drop in metres within 64 m, including the flight solver's contact margin. Returns -1 without a solid below. |
+| `ship.approach.descent`, `ship.approach.drift` | number | Downward speed (negative when climbing) and horizontal speed in m/s |
+| `ship.approach.range` | number | Current path scan length in metres, zero at rest |
+| `ship.approach.distance`, `ship.approach.seconds` | number | Free travel and time to contact at current velocity, both -1 without a solid on the path |
+| `ship.approach.brake` | bool | A solid on the path lies within the stopping distance plus half a second of travel |
+| `ship.approach.landing` | string | `ready` for a supported landing and clear passenger exit, `slow` if above 0.5 m/s, `blocked` for an unsuitable site, `off` outside docking range or without a measured surface |
 | `ship.braking`, `ship.contact`, `ship.waiting` | bool | Active brake, hull stopped against a solid, or waiting for terrain. A successful move clears contact and waiting. |
 | `ship.contacts`, `ship.waits` | number | Separate solid stops and terrain waits since boarding, including events between screenshots |
 | `ship.fuel`, `ship.input_frames` | number | Fuel remaining and outstanding 60 Hz input frames |
@@ -979,6 +997,22 @@ The queue and synchronous-rebuild budgets are window-shaped like the `sample_*` 
 | `end_drawing` | raylib flush, swap and event handling in `EndDrawing()` |
 | `capture_and_audit` | Screenshot, debug trace and stream audit hooks |
 | `resource_stats` | Streaming statistics and render-resource snapshots, ending at the existing frame boundary |
+
+### Surveying a distant site
+
+On foot or floating on Homeworld, press `T` (`ui key t`) for a 4x scope.
+A radio signal can cross local hills and fog. A site behind the reference
+sphere stays silent. Follow the amber pointer to the deck or the opening of
+a ring. With the diamond inside the reticle, press `H` (`ui key h`) to mark
+the site and select it for navigation. Repeated marks reuse the existing pin
+and preserve its name and color. `T` closes the scope and `M` opens the map.
+The [survey replay](visual/planet-signals.dsl) compares the scope and flight
+ranges and checks that marking off target leaves the pin alone.
+`F2` opens photography at the current magnification. Leaving photography
+returns to the unaided view. The [navigation replay](visual/planet-navigation.dsl)
+checks these transitions, marker editing, field log scrolling and cruise at
+`--resolution 640x480`. While the field log is open the wheel selects entries
+and the map scale stays fixed.
 
 ### Session, rendering, and world
 
@@ -1245,11 +1279,22 @@ surface rebase event.
 file next to the PNG. Debug-controlled sessions start with the help overlay
 hidden so visual captures remain unobstructed. `map` toggles the surface map
 and requires an active surface world. While the map is open, `map zoom LEVEL`
-uses the wheel and Page Up / Down scale. Levels 1 through 10 cover
+jumps directly to a preset centered on the current view. Levels 1 through 10 cover
 `256 * 2^(LEVEL - 1)` chart rows. Opening the map selects level 2. Level 10
 shows 131072 rows, roughly 131.1 km from south to north. East-west width
 shrinks with latitude. The title reports width at the center parallel.
 A closed map returns `map_not_open`. See the [map replay](visual/planet-map.dsl).
+Zoom smoothly over the chart with `ui wheel X Y DELTA`. Positive values zoom
+in and negative values zoom out. Three notches change the scale by a factor of
+two. Fractional notches work too. Each wheel event keeps the terrain beneath
+the pointer in place. `ui key page_up`, `ui key page_down` and the plus and
+minus buttons zoom by a factor of two around the chart center. Wait for
+`!world.map_zooming` after the input frame to sample the new raster.
+`ui key c` toggles contour lines. The small key at the lower left reports the
+interval. Heavy lines mark every fifth level. Contours follow land, the top
+of the selected island, or the cave floor including flooded passages. Gaps,
+shaft cells and surface water interrupt the lines. These are interpolations
+between samples and can miss narrow features. See the [zoom replay](visual/planet-map-zoom.dsl).
 The four chart buttons select surface, islands, upper caves and lower caves.
 `ui key right_bracket` cycles forward and `ui key left_bracket` goes back.
 `ui click X Y` on the chart away from an existing marker places a survey pin.
@@ -1266,6 +1311,18 @@ The island chart shows the highest detached bed at each point. In caves, the
 first dry cell is `world.map_span.y` and the ceiling starts at `world.map_span.z`.
 A completely flooded interval has no air gap. Both cave charts show the same
 interval for a connecting shaft. See the [layer replay](visual/planet-map-layers.dsl).
+Open **Field log** on the chart with `ui key j`. `ui key n` records the pin
+(or chart center) on the current layer. A missing layer adds nothing. Repeating
+an observation with the same position and name selects its existing marker.
+The two cave views share a shaft record. Each name shows the last included
+cell, so a cave ending at 116 reads `to 115`. The log lists all markers on
+this surface, newest first, including manually named points. `ui key up` and
+`ui key down` walk the list. `ui key enter` centers the chart and starts
+navigation to the selected point. `ui key e` opens the marker editor, and
+`ui key escape` dismisses the log. Observations share the 64 markers per
+surface and survive `save` and `load`. Use `marker list` to inspect the
+entries and target as in the [field log replay](visual/planet-field-log.dsl).
+
 `map layer liquids` controls the surface chart's water-cave/lava-cavity overlay. `surface debug home` returns to Homeworld using the installed policy.
 A fresh Homeworld starts on cube-grid. The planet form
 creates a deterministic solid surface for the requested style and seed. These
@@ -1398,6 +1455,7 @@ fly on|off
 mouse left
 mouse right
 ui click X Y
+ui wheel X Y DELTA
 ui key KEY
 ```
 
@@ -1529,6 +1587,9 @@ the file-drop and `I` import shortcuts, then gameplay, in that order. A click
 outside the import dialog is consumed by the modal and does not leak into
 gameplay.
 
+`ui wheel X Y DELTA` injects a pointer move and wheel event together through
+the UI input source. The coordinates have the same limits as `ui click` and
+DELTA is a finite nonzero number of notches. The command does not click.
 `ui key KEY` injects one key-down/key-up pair through that same route. `KEY` uses
 the stable names exposed by the input layer, such as `i`, `escape`, `enter`,
 `tab`, `left_bracket`, `right_bracket`, and `kp_add`. An unknown key reports
@@ -2232,6 +2293,16 @@ On spherical Homeworld select a map marker and press G or issue `ship autopilot 
 Press Tab to release the pointer. G and mouse steering are ignored until Tab recaptures it. Press G again or issue `ship autopilot off` to disengage and brake. Left Shift or `ship brake` also brakes. WASD, Space, left Ctrl, mouse steering and X release control immediately. A new manual cruise replaces the automatic route. Changing or removing the target makes the ship brake. Loading a save taken under automatic control also begins braking. See the [waypoint flight replay](visual/planet-autopilot.dsl).
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
+
+The [shelf approach](visual/planet-approach.dsl) checks the ship's `GAP` against
+the solid beneath the full hull, including elevated shelves and player edits.
+`ALT` remains altitude above sea level. The extra panel appears near the ground,
+when terrain is pending or when an obstacle lies on the current path. The path
+scan covers stopping distance plus 1.5 seconds of travel, capped at 64 m. A
+vertical descent reuses the full 64 m down scan. High speeds can require more
+braking distance than this short-range instrument can see. Use Left Shift to
+brake. The warning never applies thrust. `E` and `ship exit` check the landing
+again before disembarking.
 
 The [waypoint approach](visual/planet-guidance.dsl) selects a map marker, flies
 toward it and tests the braking cue before crossing it. The surface HUD uses

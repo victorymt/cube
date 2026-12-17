@@ -26,6 +26,8 @@ metadata:
 
 `tests/test_camera_motion_e2e.sh` 比较第一和第三人称的瞄准。`docs/visual/planet-autopilot.dsl` 验证自动巡航和接管。游泳与攀爬分别用 `planet-swim.dsl` 和 `planet-climb.dsl` 回放。
 
+`make test-one TEST=test_survey_scope` 核对信号方向，`make test-one TEST=test_field_log` 核对地层记录。地图缩放和日志的回放检查分别在 `tests/test_planet_map_zoom_e2e.py` 和 `tests/test_planet_field_log_e2e.py`。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

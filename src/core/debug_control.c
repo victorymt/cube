@@ -860,6 +860,15 @@ static DebugControlCommand DebugControlParseUi(DebugControl *control,
         control->uiY = y;
         return DEBUG_CONTROL_COMMAND_UI_CLICK;
     }
+    float delta;
+    if (sscanf(line, "ui wheel %f %f %f %c", &x, &y, &delta, &trailing) == 3 &&
+        isfinite(x) && isfinite(y) && x >= 0.0f && y >= 0.0f &&
+        x <= 100000.0f && y <= 100000.0f && isfinite(delta) && delta != 0) {
+        control->uiX = x;
+        control->uiY = y;
+        control->uiWheel = delta;
+        return DEBUG_CONTROL_COMMAND_UI_WHEEL;
+    }
     char key[sizeof(control->uiKey)];
     char keyTrailing = '\0';
     if (sscanf(line, "ui key %23s %c", key, &keyTrailing) == 1) {

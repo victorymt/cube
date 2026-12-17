@@ -52,6 +52,10 @@ float GameBuildShipHud(GameRuntime *game, ShipHudState *shipHud,
         shipHud->climb=game->player.velocity.y;
         shipHud->heading = game->player.yaw * RAD2DEG;
         shipHud->waypoint = GameFlightGuidance(game);
+        if (!game->hideHud) {
+            ActorBody pilot = PlayerActorBody(&game->player);
+            shipHud->approach = ShipScanApproach(&pilot);
+        }
         return shipSpeed;
     }
     Vector3 gravityDir = Vector3Zero();

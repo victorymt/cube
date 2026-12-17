@@ -122,6 +122,7 @@ typedef struct GameFrameView {
 bool GameEnvironmentSheltered(Vector3 position);
 void GameSyncWorldSurfaceSnapshot(uint32_t homeWorldSeed);
 void GameInstallWeatherSurfaceLightProvider(void);
+void GameUpdateFlightInput(GameRuntime *game, bool landingSkipPressed);
 void GameUpdateCamera(GameRuntime *game, float dt);
 void GameUpdatePlayerMotion(GameRuntime *game, float dt, double simulationTime,
                             bool inputBlocked);

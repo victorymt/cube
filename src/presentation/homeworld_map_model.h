@@ -16,6 +16,21 @@ typedef struct HomeWorldMapBounds {
     float span;
 } HomeWorldMapBounds;
 
+// Coordinates within the chart stay fixed while the span changes. An
+// interrupted gesture starts from the displayed view, even across a seam.
+typedef struct HomeWorldMapZoom {
+    HomeWorldMapBounds start;
+    Vector2 offset;
+    float targetSpan;
+    float elapsed;
+    bool active;
+} HomeWorldMapZoom;
+
+typedef struct HomeWorldMapContour {
+    Vector2 a, b; // unit-square positions in the sampled raster
+    int height;
+} HomeWorldMapContour;
+
 typedef enum HomeWorldMapSlice {
     MAP_SLICE_SURFACE,
     MAP_SLICE_ISLAND,
@@ -55,6 +70,15 @@ typedef struct HomeWorldMapLandmark {
 } HomeWorldMapLandmark;
 
 float HomeWorldMapSpanForLevel(int level);
+void HomeWorldMapZoomBegin(HomeWorldMapZoom *zoom, HomeWorldMapBounds view,
+                           Rectangle map, Vector2 anchor, float levels);
+HomeWorldMapBounds HomeWorldMapZoomStep(HomeWorldMapZoom *zoom, float seconds);
+// Exclude uncharted gaps, shafts and surface water. Increase the contour
+// interval on rugged terrain until the entire chart fits the segment budget.
+int HomeWorldMapContours(const HomeWorldMapTerrainCell *cells, float span,
+                         HomeWorldMapContour *out, int capacity, int *interval);
+Rectangle HomeWorldMapRasterRect(HomeWorldMapBounds view, Rectangle map,
+                                 HomeWorldMapBounds raster);
 Vector2 HomeWorldMapHeading(float yaw, double latitude);
 Vector2 HomeWorldMapWorldToScreen(HomeWorldMapBounds bounds, Rectangle map,
                                   float worldX, float worldZ);

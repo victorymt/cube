@@ -23,6 +23,8 @@ static void AssertUiCommandsAllowed(GameRuntime *game)
     assert(GameDebugDslCommandBlocked(
                game, DEBUG_CONTROL_COMMAND_UI_CLICK) == NULL);
     assert(GameDebugDslCommandBlocked(
+               game, DEBUG_CONTROL_COMMAND_UI_WHEEL) == NULL);
+    assert(GameDebugDslCommandBlocked(
                game, DEBUG_CONTROL_COMMAND_UI_KEY) == NULL);
 }
 
