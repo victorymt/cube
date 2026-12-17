@@ -65,8 +65,10 @@ static UiEventResult GameUiRouteStartPage(void *context,
     GameUiRouteContext *route = context;
     if (!route || !route->game || !route->result) return UI_EVENT_IGNORED;
     GameRuntime *game = route->game;
-    StartPageUiLayout layout = StartPageUiLayoutFor(GetScreenWidth(),
-                                                    GetScreenHeight());
+    // Only clicks need hit testing. Key events can come from a windowless run.
+    StartPageUiLayout layout = { 0 };
+    if (event->type == INPUT_EVENT_BUTTON_DOWN)
+        layout = StartPageUiLayoutFor(GetScreenWidth(), GetScreenHeight());
     bool quitGame = false;
     UiEventResult handled = StartPageUiHandleEvent(
         &game->startPageUi, &route->result->startGame, &quitGame,
@@ -92,8 +94,10 @@ static UiEventResult GameUiRoutePlaying(void *context,
     }
 
     if (game->paused) {
-        PauseMenuUiLayout layout = PauseMenuUiLayoutFor(
-            GetScreenWidth(), GetScreenHeight(), game->pauseMenuUi.page);
+        PauseMenuUiLayout layout = { 0 };
+        if (event->type == INPUT_EVENT_BUTTON_DOWN)
+            layout = PauseMenuUiLayoutFor(
+                GetScreenWidth(), GetScreenHeight(), game->pauseMenuUi.page);
         if (!route->result->pauseMenuSettingsValid) {
             route->result->pauseMenuSettings = PauseMenuSettingsSnapshot(game);
             route->result->pauseMenuSettingsValid = true;

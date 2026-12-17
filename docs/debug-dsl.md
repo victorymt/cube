@@ -2027,6 +2027,20 @@ the stable names exposed by the input layer, such as `i`, `escape`, `enter`,
 `invalid_ui_key`; accepting the token in the parser is not enough to dispatch
 it.
 
+In `--debug-simulate`, `ui key enter` starts the selected world. On the
+start screen `tab` focuses or leaves the seed field, `backspace` edits a
+focused seed and `escape` quits. During play `escape` pauses the game.
+While paused either `enter` or `escape` resumes it. During a landing
+transition `escape` and `e` finish the approach without opening the pause
+menu or exiting the ship.
+
+Simulation also routes the hotbar (`0`–`9`), scope (`t`, `h`), pointer
+capture (`tab`) and flight controls (`e`, `x`, `left_shift`, `r`, `f`,
+`q`, `g`, `u`). These keys retain their gameplay conditions. For example,
+`g` requires control of the ship. A recognized key outside the supported
+set for the current screen reports `simulation_key_unavailable` before
+queueing an event. Use `input` and `ship input` for sustained motion.
+
 Compare click results with `ui.pointer_*`, `ui.start_*`, `ui.import_*`,
 `ui.screen_*`, `ui.render_*`, and `ui.scale_*` when diagnosing compositor scale
 or coordinate mismatches. The `status` reply also includes the latest pointer,

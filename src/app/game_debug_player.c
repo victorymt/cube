@@ -140,6 +140,23 @@ void GameDebugApplyInput(GameRuntime *game)
         game->scriptedPlayerInput.sprint ? 1 : 0, game->scriptedInputFrames);
 }
 
+// Only queue keys routed by the windowless menus, scope, hotbar and flight
+// controls. In particular, never open the import dialog or edit audio settings.
+static bool SimulationKeyAvailable(const GameRuntime *game, InputKey key)
+{
+    if (key == INPUT_KEY_ESCAPE) return true;
+    if (game->screen == SCREEN_START)
+        return key == INPUT_KEY_ENTER || key == INPUT_KEY_TAB ||
+               key == INPUT_KEY_BACKSPACE;
+    if (game->paused) return key == INPUT_KEY_ENTER;
+    if (game->landingTransition.active) return key == INPUT_KEY_E;
+    return (key >= INPUT_KEY_0 && key <= INPUT_KEY_9) ||
+           key == INPUT_KEY_TAB || key == INPUT_KEY_T || key == INPUT_KEY_H ||
+           key == INPUT_KEY_E || key == INPUT_KEY_X || key == INPUT_KEY_LEFT_SHIFT ||
+           key == INPUT_KEY_R || key == INPUT_KEY_F || key == INPUT_KEY_Q ||
+           key == INPUT_KEY_G || key == INPUT_KEY_U;
+}
+
 GameDebugDispatchResult GameDebugUiInput(GameRuntime *game, DebugControlCommand command)
 {
     switch (command) {
@@ -172,6 +189,10 @@ GameDebugDispatchResult GameDebugUiInput(GameRuntime *game, DebugControlCommand 
         }
         if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
             GameDebugMarkCommandError(game, "invalid_ui_screen");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        if (game->debugSimulate && !SimulationKeyAvailable(game, key)) {
+            GameDebugMarkCommandError(game, "simulation_key_unavailable");
             return GAME_DEBUG_DISPATCH_HANDLED;
         }
         // World hotbar selection normally polls raylib directly. Honour the

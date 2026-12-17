@@ -109,7 +109,7 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 `GameRun` 的主循环在 `src/app/game.c`。每次迭代先取帧时长与调试命令（`GameDispatchDebugCommand`），再调用 `GameUpdateFrame`。顺序本身就是契约：模拟不能看到本帧还没准备好的区块，渲染不能看到半上传的网格。
 
-[无窗口回放](debug-dsl.md#running-the-simulation-without-a-window)沿用同一游戏循环。`--debug-simulate` 跳过窗口、音频和绘制，用脚本输入驱动每次 1/60 秒的更新。两种模式在地表出生时都要等碰撞数据就绪，性能基准沿用原来的起步方式。无窗口回放在移动中缺少本地碰撞数据时也会等待。`debug.frame` 统计更新帧，`debug.simulation_tick` 只累计已完成的模拟步。追踪中的 `simulation.pause_reason` 区分玩家暂停、地形加载和生态补算。
+[无窗口回放](debug-dsl.md#running-the-simulation-without-a-window)沿用同一游戏循环。`--debug-simulate` 跳过窗口、音频和绘制，用脚本输入驱动每次 1/60 秒的更新。两种模式在地表出生时都要等碰撞数据就绪，性能基准沿用原来的起步方式。无窗口回放在移动中缺少本地碰撞数据时也会等待。`debug.frame` 统计更新帧，`debug.simulation_tick` 只累计已完成的模拟步。追踪中的 `simulation.pause_reason` 区分玩家暂停、地形加载和生态补算。无窗口回放按当前界面筛选 `ui key`，开局、暂停和恢复沿用游戏的键盘事件分发。着陆时按 `Esc` 会完成进场，游戏保持运行。只有鼠标点击需要窗口尺寸来判断命中位置。
 
 常驻调试可在隐藏的 `--debug-stdin` 会话中启用 `--debug-on-demand`。没有脚本和待完成的调试操作时，`GameDebugAwaitWork` 在递增帧号前读完缓冲输入，再阻塞等待指令。工作线程仍可完成已有任务。恢复后每步仍按 1/60 秒推进，空闲期间不补帧。
 

@@ -124,6 +124,43 @@ printf 'wait until render.vsync timeout 3600\n' >read.dsl
 run_simulation read 3 --debug-script read.dsl
 grep -q '^DEBUG_SCRIPT error source=read.dsl line=1 .*code=callback .*renderer_unavailable .*render.vsync' read.log
 
+# Route real key events through the start and pause menus. An Escape that
+# completes a landing must not also open the pause menu in the same frame.
+cat >keys.dsl <<'DSL'
+terrain flat
+ui key enter
+wait until game.screen == "playing" timeout 12
+wait until debug.simulation_tick > 2 timeout 1800
+ui key t
+assert scope.active
+ui key escape
+assert game.paused && !scope.active
+let held = debug.simulation_tick
+wait frames 2
+assert debug.simulation_tick == held
+ui key enter
+assert !game.paused && debug.simulation_tick > held
+ui key escape
+assert game.paused
+ui key escape
+assert !game.paused
+fly on
+teleport 0.5 399999 0.5 0 -1.45
+stream wait 1800
+ship begin
+ship input 0 0 1 120
+wait until world.dimension == "space" timeout 180
+ui key e
+wait frames 8
+assert world.dimension == "space" && ship.driving
+ui key escape
+wait until world.dimension == "home" timeout 12
+assert !game.paused && ship.driving && player.position.y == 396000
+exit 0
+DSL
+run_simulation keys 0 --debug-script keys.dsl
+grep -qx 'DEBUG_SCRIPT exit code=0' keys.log
+
 run_simulation rejected 3 --debug-stdin --debug-on-demand <<'DSL'
 input manual
 render shader export
@@ -136,8 +173,19 @@ assert stream.cube.visual_ready
 assert interaction.mouse_left_mesh_ready
 assert ui.screen_width > 0
 status
+ui key f2
+terrain flat
+start
+ui key i
+ui key m
+pause on
+ui key minus
+assert game.paused
 DSL
 [[ $(grep -c '^DEBUG_SCRIPT error .*code=callback .*renderer_unavailable' rejected.log) == 9 ]]
+[[ $(grep -c '^DEBUG_SCRIPT error .*code=callback .*simulation_key_unavailable' rejected.log) == 4 ]]
+[[ $(grep -c '^DEBUG_SCRIPT error ' rejected.log) == 14 ]]
+[[ $(grep -c '^DEBUG_CONTROL ui key scheduled' rejected.log) == 0 ]]
 grep -q '^DEBUG_SCRIPT error .*physical_input_unavailable' rejected.log
 grep -q '^DEBUG_CONTROL status screen=start .* simulate=1 ' rejected.log
 printf 'assert debug.simulate' | run_simulation eof 0 --debug-stdin --debug-on-demand

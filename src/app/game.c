@@ -187,12 +187,10 @@ static bool GameUpdateStartScreen(GameRuntime *game, float dt,
 {
     if (game->perfMode || game->screen != SCREEN_START) return false;
 
-    bool startGame = debugStartRequested;
+    bool startGame = GameUiInputDispatch(game, false, NULL) || debugStartRequested;
     if (!game->debugSimulate) {
         AudioSetEnvironment(NULL);
         AudioUpdate(dt);
-        GameUiInputResult uiInput = { 0 };
-        startGame = GameUiInputDispatch(game, false, &uiInput) || startGame;
         const InputFrame *input = InputSourceFrame(&game->inputSource);
         StartPageUiLayout layout = StartPageUiLayoutFor(GetScreenWidth(),
                                                         GetScreenHeight());
@@ -1134,11 +1132,6 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float dt)
 {
     bool uiHadFocus = GameWorldSimulationUserPaused(game) || StarMapIsOpen();
-    if (game->debugSimulate) {
-        GameRefreshEcologyReadiness(game);
-        if (!uiHadFocus) GameUpdateFlightInput(game, landingSkipPressed);
-        return GameInputBlocked(game);
-    }
     GameUiInputResult uiInput = { 0 };
     if (!game->perfMode) {
         GameUiInputDispatch(game, landingSkipPressed, &uiInput);
@@ -1148,6 +1141,10 @@ static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float
     /* Landing may have changed surfaces above. Check before opening an edit
      * UI that pauses simulation, or applying shortcuts and dropped images. */
     GameRefreshEcologyReadiness(game);
+    if (game->debugSimulate) {
+        if (!uiHadFocus) GameUpdateFlightInput(game, landingSkipPressed);
+        return GameInputBlocked(game);
+    }
     GameApplyImportDialogResult(game, &uiInput);
     GameUpdatePauseAndBiologyAtlas(game);
     if (game->inventoryOpen) {

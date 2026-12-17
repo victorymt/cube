@@ -166,7 +166,7 @@ The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to
 
 A server started with `--shader-preview` can [reload local fragment shaders](docs/development.md#debug-view) for a single capture. The [panel checks](tests/debug_view_panel.cjs) cover a rejected edit and a later successful retry.
 
-The [windowless simulation](docs/debug-dsl.md#running-the-simulation-without-a-window) uses the same executable and world updates as graphical play. Its [process test](tests/test_debug_simulate.sh) unsets both display variables and checks terrain waits, scripted input, rejected rendering commands, recovery and exit status. Rejected seed changes, invalid monument targets and failed loads stop the current script block. A new stdin block can inspect the world after a failed load.
+The [windowless simulation](docs/debug-dsl.md#running-the-simulation-without-a-window) uses the same executable and world updates as graphical play. Its [process test](tests/test_debug_simulate.sh) unsets both display variables and checks terrain waits, scripted input, rejected rendering commands, recovery and exit status. Rejected seed changes, invalid monument targets and failed loads stop the current script block. A new stdin block can inspect the world after a failed load. The process test also checks keyboard startup, pause, resume and the landing skip.
 
 The [cube scheduler](src/world/chunks_cube.c) temporarily moves distant terrain behind queued collision sections near the player. The [queue test](tests/test_cube_generation.c) checks ordering as the focus moves, returns and runs out of nearby work.
 
