@@ -16,6 +16,8 @@ The [forest departure](docs/visual/planet-deploy.dsl) starts on foot with a ship
 
 The [discovery replay](docs/visual/planet-discovery.dsl) starts in the forest with the starter ship in the inventory. The player records the clearing, locks a radio signal through the scope and flies to the ring. On the return leg the pilot selects the clearing from the field log, steers back to the launch site and descends within range of landing assist. The [route check](tests/test_planet_discovery_e2e.py) compares both stops with the recorded pins and follows the walk back to the starting point.
 
+The scope shows `RADIO LOCK` when the reticle covers a signal. A mountain or a tree can still hide the structure. The [short check](tests/test_planet_discovery_e2e.py) presses `H` off target, centres the signal and checks that the old aiming prompt disappears.
+
 The [waypoint replay](docs/visual/planet-autopilot.dsl) exercises automated ascent, flight and braking. On foot the [climb](docs/visual/planet-climb.dsl) and [swim](docs/visual/planet-swim.dsl) use ordinary movement inputs. The [camera test](tests/test_camera_motion_e2e.sh) checks manual aim through sprint, jump and recovery from obstruction.
 
 The [island landing replay](docs/visual/planet-landassist.dsl) checks that `U` respects pointer capture. The pilot cancels three times, descends vertically and stays aboard until touchdown. The [collision tests](tests/test_player_collision.c) cover gaps under the hull, liquids in the descent path and water at the exit.

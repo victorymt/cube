@@ -1035,11 +1035,13 @@ The queue and synchronous-rebuild budgets are window-shaped like the `sample_*` 
 ### Surveying a distant site
 
 On foot or floating on Homeworld, press `T` (`ui key t`) for a 4x scope.
-A radio signal can cross local hills and fog. A site behind the reference
-sphere stays silent. Follow the amber pointer to the deck or the opening of
-a ring. With the diamond inside the reticle, press `H` (`ui key h`) to mark
-the site and select it for navigation. Repeated marks reuse the existing pin
-and preserve its name and color. `T` closes the scope and `M` opens the map.
+Radio signals can cross trees, local hills and fog. The planet itself blocks
+signals below the horizon. Follow the amber pointer to the deck or the opening
+of a ring. A cyan `RADIO LOCK` identifies the signal even when the structure
+is hidden. Press `H` (`ui key h`) to mark the site and select it for navigation.
+An early press leaves the pin alone and the aiming prompt updates as you turn.
+Repeated marks reuse the existing pin and preserve its name and color.
+`T` closes the scope and `M` opens the map.
 The [survey replay](visual/planet-signals.dsl) compares the scope and flight
 ranges and checks that marking off target leaves the pin alone.
 `F2` opens photography at the current magnification. Leaving photography
@@ -1059,6 +1061,11 @@ Run `python3 tests/test_planet_discovery_e2e.py` or pass a 1280×720 run
 directory to check the scope, both log selections, spherical distances and
 landing against 21 pairs of images and reports. The route uses the initial
 fuel supply and keeps the HUD visible.
+
+For a shorter check, run `python3 tests/test_planet_discovery_e2e.py --scope`.
+It stops at the first `marker list` after six captures. Pass `--scope RUN_DIR`
+to check a saved short run. The two scope views check that the aiming prompt
+changes to a radio lock without leaving a warning above the reticle.
 
 ### Session, rendering, and world
 

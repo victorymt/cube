@@ -40,7 +40,7 @@ void DrawSurveyScope(const SurveyScope *scope, float fov)
 {
     if (!scope->active) {
         if (scope->hint) {
-            const char *hint = "SIGNAL   [T] SURVEY";
+            const char *hint = "RADIO SIGNAL   [T] SURVEY";
             Label(hint, GetScreenWidth()-28-UiMeasureText(hint,15)/2, 24, 15,
                   (Color){255, 201, 114, 255});
         }
@@ -73,12 +73,12 @@ void DrawSurveyScope(const SurveyScope *scope, float fov)
     int font = w < 640 ? 13 : 17;
     Label(TextFormat("SURVEY   %.0fX     [T] CLOSE", SURVEY_MAGNIFICATION),
           w/2, h/2-radius+38, font, pale);
-    const char *readout = "NO SIGNAL   /   SEEK HIGH GROUND";
+    const char *readout = "NO RADIO SIGNAL   /   SEEK HIGH GROUND";
     if (s->present) {
         char distance[24];
         MapFormatDistance(distance, sizeof(distance), s->range);
-        readout = s->locked ? TextFormat("%s    %s    [H] MARK", MonumentName(s->kind), distance)
-                            : TextFormat("SIGNAL    %s    ALIGN", distance);
+        readout = s->locked ? TextFormat("RADIO LOCK   %s   %s   [H] MARK", MonumentName(s->kind), distance)
+                            : TextFormat("RADIO   %s   CENTRE SIGNAL", distance);
     }
     Label(readout, w/2, h/2+radius-38-font, font, ink);
 }

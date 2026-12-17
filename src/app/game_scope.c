@@ -28,10 +28,11 @@ void GameUpdateScope(GameRuntime *game, bool blocked)
     // The manager owns the unmodified, height-dependent FOV. Magnify only
     // the fresh render copy, so the next update cannot compound the zoom.
     game->camera.fovy = SurveyScopeFov(game->camera.fovy);
-    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_H, false)) {
-        if (!scope->signal.locked) GameNoticePost("Centre a signal to mark it.");
-        else if (!SurveyMark(scope)) GameNoticePost("Map full. Remove a pin to mark this site.");
-        else GameNoticePost("Signal marked. Open the map with M.");
+    // Keep aiming guidance in the live readout. A timed notice could remain
+    // on screen after the player has already centred the radio signal.
+    if (scope->signal.locked && InputFrameKeyPressed(input, NULL, INPUT_KEY_H, false)) {
+        if (!SurveyMark(scope)) GameNoticePost("Map full. Remove a pin to mark this site.");
+        else GameNoticePost("Radio signal marked. Open the map with M.");
     }
 }
 
