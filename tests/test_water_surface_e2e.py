@@ -6,6 +6,18 @@ import tempfile
 from PIL import Image, ImageChops, ImageStat
 
 
+def check_shallows(image):
+    # Frame six looks down on the ledge, the shallows below it and deeper
+    # water to the right. Keep clear of the decorative rock and crosshair.
+    shelf = ImageStat.Stat(image.crop((528, 329, 600, 393)))
+    shallow = ImageStat.Stat(image.crop((680, 449, 752, 505))).mean
+    deep = ImageStat.Stat(image.crop((1080, 449, 1152, 505))).mean
+    assert max(shelf.mean) - min(shelf.mean) < 20 and min(shelf.stddev) > 12, 'rock shelf missing'
+    assert shelf.mean[0] > shallow[0] + 40, 'rock shelf indistinct from water'
+    assert deep[2] > deep[1] + 15, 'open water missing beside shelf'
+    assert shallow[1] > shallow[0] + 35 and shallow[1] > deep[1] + 8, 'shallows missing'
+
+
 def verify(root):
     reports = sorted((root / 'screenshots').glob('*.txt'))
     assert len(reports) == 7, root
@@ -17,6 +29,10 @@ def verify(root):
         assert info['weather.name'] == ('Heavy rain' if i == 4 else 'Clear'), path
         assert int(info['render.coverage.main_water_draws']) > 0, path
         assert int(info['render.coastal_rock.previews']) == int(i in (1, 2)), path
+        if i == 5:
+            assert info['camera.inside_solid'] == 'false', path
+            assert info['coverage.cube.visual_ready'] == 'true', path
+            assert int(info['render.coverage.main_target_lod_missing_sections']) == 0, path
         if i == 0:
             camera = info['camera.position']
         elif i <= 4:
@@ -46,6 +62,7 @@ def verify(root):
     assert rain[2] < clear[2] - 20, 'rain did not darken the sea'
     red, _, blue = ImageStat.Stat(frames[6].crop(open_water)).mean
     assert red > blue + 10, 'sunset tint missing'
+    check_shallows(frames[5])
     print('Pine Bay water replay passed', root)
 
 

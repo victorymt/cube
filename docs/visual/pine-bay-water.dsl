@@ -27,13 +27,19 @@ screenshot
 weather force heavy-rain 0.9 36000
 wait frames 130
 screenshot
-# Look back at the shelf in clear weather, then at the sunset over open water.
+# Look down across the natural shelf and shallows from the headland replay.
 weather force clear 0 36000
-teleport 219 81 241 0 -0.12
+surface address 0 152662 130103 4 3.141593 -0.4
+wait until stream.surface_ready && stream.cube.available timeout 1800
+teleport -27245.2188 93 1232.7144 3.141593 -0.56
 wait frames 150
+wait until stream.cube.visual_ready && render.coverage.main_target_lod_missing_sections == 0 timeout 1800
 screenshot
-world time 0.74
+# Return to the original open-water camera before starting the sunset interval.
 teleport 219 82 240 3.141593 -0.07
+wait frames 1
+wait until stream.cube.visual_ready && render.coverage.main_target_lod_missing_sections == 0 timeout 1800
+world time 0.74
 wait frames 120
 screenshot
 exit 0
