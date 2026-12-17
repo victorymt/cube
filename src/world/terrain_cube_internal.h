@@ -25,4 +25,14 @@
 bool TerrainCubeColumnsPrime(const TerrainCubeContext *context, SurfaceCubeChunkKey key);
 void TerrainCubeColumnsDrop(void);
 
+typedef struct RockColumn {
+    int top, liquid;
+    TerrainLayers layers;
+    bool river;
+} RockColumn;
+
+// Mark the sections needed for one local wall and its cross-chunk halo.
+void TerrainCubeExposeSides(bool *sections, const RockColumn *c, const RockColumn *n,
+                            bool shared, bool deep);
+
 #endif

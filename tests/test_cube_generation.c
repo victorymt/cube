@@ -2,6 +2,7 @@
 #include "world/chunks_internal.h"
 #include "world/home_nature.h"
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 #include "world/terrain_cube_flora.h"
 #include "world/chunks_cube.h"
 #include "world/cga_voxel.h"
@@ -338,6 +339,35 @@ static void TestUnobstructedCascade(void)
     TerrainCubeContextRelease(ctx);
 }
 
+static void CheckRim(RockColumn solid, RockColumn air, int y)
+{
+    bool a[SURFACE_SECTION_COUNT] = {0}, b[SURFACE_SECTION_COUNT] = {0};
+    int i = SurfaceSectionYFromBlockY(y)-SURFACE_SECTION_MIN_Y;
+    TerrainCubeExposeSides(a,&solid,&air,true,false);
+    TerrainCubeExposeSides(b,&air,&solid,true,false);
+    assert(a[i] && b[i]);
+}
+
+static void TestLayerBoundaryAir(void)
+{
+    RockColumn shelf = {.top=100,.liquid=80};
+    RockColumn sky = shelf;
+    assert(TerrainLayersAddRock(&shelf.layers,1800,2150));
+    CheckRim(shelf,sky,1950);
+    RockColumn wall = {.top=800,.liquid=80};
+    RockColumn chamber = wall;
+    assert(TerrainLayersAddCavity(&chamber.layers,0,512,0));
+    CheckRim(wall,chamber,192);
+    RockColumn pond = chamber;
+    pond.layers.spans[0].waterEnd = 288;
+    CheckRim(pond,chamber,192);
+    bool sections[SURFACE_SECTION_COUNT] = {0};
+    TerrainCubeExposeSides(sections,&chamber,&chamber,true,false);
+    TerrainCubeExposeSides(sections,&sky,&shelf,false,false);
+    assert(!sections[SurfaceSectionYFromBlockY(192)-SURFACE_SECTION_MIN_Y]);
+    assert(!sections[SurfaceSectionYFromBlockY(1950)-SURFACE_SECTION_MIN_Y]);
+}
+
 static void TestSparseCavernShell(void)
 {
     TerrainCubeContext *ctx = SeededContext(TERRAIN_VARIED,DEFAULT_WORLD_SEED);
@@ -349,8 +379,11 @@ static void TestSparseCavernShell(void)
         assert(SurfaceCubeChunkAt(a,&key) && TerrainCubeSampleColumn(ctx,a,&col));
         Chunk *chunk = calloc(1,sizeof(*chunk));
         assert(chunk && TerrainCubeGenerateChunk(ctx,key,chunk));
-        assert(col.terrain.strata.layers.cavities == 1);
-        TerrainLayer passage = col.terrain.strata.layers.spans[0];
+        TerrainLayers layers = col.terrain.strata.layers;
+        assert(layers.cavities == (i==0 ? 1 : 2));
+        // The original dry passage remains above the new aquifer.
+        TerrainLayer passage = layers.spans[layers.cavities-1];
+        assert(passage.low == passage.waterEnd);
         int lo = passage.low, hi = passage.high;
         int middle = SurfaceSectionYFromBlockY((lo+hi)/2);
         int u = a.u % CHUNK_SIZE, v = a.v % CHUNK_SIZE;
@@ -2750,6 +2783,7 @@ int main(void)
 {
     TestGeneratedSpawnClearance();
     TestCubeUploadPacing();
+    TestLayerBoundaryAir();
     TestSparseCavernShell();
     TestNatureBatch();
     TestGeneratedSeamDungeon();

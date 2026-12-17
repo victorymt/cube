@@ -3,6 +3,7 @@
 #include "world/surface_lod_cache.h"
 #include "presentation/render_horizon.h"
 #include "world/surface_lod.h"
+#include "world/surface_contract.h"
 #include "world/world_environment.h"
 #include <math.h>
 #include <stddef.h>
@@ -28,9 +29,12 @@ LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
     *count = 0;
     // Use clearance rather than sea-level altitude on a high plateau.
     // No column-sized meshes are useful in orbit, except explicit edits.
-    float clearance = camera.y > 11500 ? camera.y - 10240 :
-        camera.y - fmaxf(HOME_SEA_LEVEL,
-            WorldSurfaceHeightAt((int)floorf(camera.x),(int)floorf(camera.z)));
+    float clearance = camera.y - 10240;
+    if (camera.y <= 11500) {
+        SurfaceContractSample sample = {0};
+        WorldSurfaceSampleAt((int)floorf(camera.x),(int)floorf(camera.z),&sample);
+        clearance = SurfaceLiveClearance(camera.y,roundf(sample.elevation),&sample.layers);
+    }
     int radius = SurfaceLiveRadius(clearance);
     if (ShipIsDriving()) {
         float speed = ShipRelativeSpeed();

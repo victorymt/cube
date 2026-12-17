@@ -545,6 +545,43 @@ static void CheckWalls(FarCell cave, FarCell arch)
     }
 }
 
+// Compare complete profiles, including pool water and both sides of a
+// detached rock, to the actual cell generator. No synthetic spans here.
+static void TestKarstProfile(const TerrainCubeContext *ctx, SurfaceAddress a, bool shaft)
+{
+    TerrainCubeColumn column;
+    FarCell far;
+    assert(TerrainCubeSampleColumn(ctx,a,&column) && FarSampleCell(ctx,a,1,&far));
+    const TerrainLayers *t = &column.terrain.strata.layers;
+    assert(t->cavities == (shaft ? 1 : 2) && t->count == t->cavities+1);
+    assert(t->lowerMask == 1 && t->shaftMask == (shaft ? 1 : 0));
+    assert(far.layers.lowerMask == t->lowerMask && far.layers.shaftMask == t->shaftMask);
+    assert(TerrainLayersFit(t,far.bed,far.water));
+    TerrainLayer lake = t->spans[0], island = t->spans[t->cavities];
+    assert(lake.low+40 < lake.waterEnd && lake.waterEnd+150 < lake.high);
+    assert(island.low > far.bed+500 && island.high > island.low+200);
+    if (!shaft) assert(t->spans[1].low > lake.high && t->spans[1].low == t->spans[1].waterEnd);
+    else assert(lake.high-lake.waterEnd > 400);
+    for (int y=lake.low-2; y<=island.high+1; ++y) {
+        BlockType block;
+        assert(TerrainCubeBlock(ctx,&column,y,&block));
+        BlockType remote = FarMaterial(far,y);
+        assert((block == BLOCK_WATER) == (y>=lake.low && y<lake.waterEnd));
+        assert((block == BLOCK_AIR) == (remote == BLOCK_AIR));
+        assert((block == BLOCK_WATER) == (remote == BLOCK_WATER));
+    }
+    for (int step=2; step<=32; step*=2) {
+        FarCell coarse;
+        assert(FarSampleCell(ctx,a,step,&coarse));
+        assert(coarse.layers.count > coarse.layers.cavities && coarse.layers.lowerMask);
+        assert(coarse.layers.spans[0].waterEnd == lake.waterEnd);
+        assert(FarMaterial(coarse,lake.waterEnd) == BLOCK_AIR);
+        assert(FarMaterial(coarse,lake.waterEnd-1) == BLOCK_WATER);
+        CheckWalls(far,coarse);
+        CheckWalls(coarse,far);
+    }
+}
+
 static void TestLayeredColumn(const TerrainCubeContext *context)
 {
     TerrainCubeColumn col;
@@ -569,11 +606,19 @@ static void TestLayeredColumn(const TerrainCubeContext *context)
     invalid = layers;
     invalid.spans[0].waterEnd = 1;
     assert(!TerrainLayersFit(&invalid,400,450));
+    invalid = layers;
+    invalid.lowerMask = 4;
+    assert(!TerrainLayersFit(&invalid,400,450));
+    invalid.lowerMask = 1;
+    invalid.shaftMask = 2;
+    assert(!TerrainLayersFit(&invalid,400,450));
     TerrainLayers erosion = layers;
+    erosion.lowerMask = erosion.shaftMask = 1;
     assert(TerrainLayersErode(&erosion,394)==394 && erosion.cavities==2);
     assert(TerrainLayersErode(&erosion,393)==109 && erosion.cavities==1);
     assert(TerrainLayersErode(&erosion,2)==-1601 && !erosion.cavities);
     assert(erosion.count==1 && erosion.spans[0].low==1800);
+    assert(!erosion.lowerMask && !erosion.shaftMask);
     erosion = layers;
     erosion.spans[1].low = 2;
     assert(TerrainLayersErode(&erosion,391)==-1601 && !erosion.cavities);
@@ -784,6 +829,13 @@ static void TestLargeLandforms(void)
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
     assert(ctx);
     TestLayeredColumn(ctx);
+    TestKarstProfile(ctx,(SurfaceAddress){0,0,253265,224861,0},false);
+    TestKarstProfile(ctx,(SurfaceAddress){0,0,253521,224509,0},true);
+    WorldSurfaceSnapshot other = Snapshot(WORLD_SURFACE_HOME,topology,0,1234u,0,0);
+    TerrainCubeContext *second = TerrainCubeContextCreate(&other,TERRAIN_VARIED,1);
+    assert(second);
+    TestKarstProfile(second,(SurfaceAddress){0,0,43601,24157,0},false);
+    TerrainCubeContextRelease(second);
     TestFlightSky(&snapshot);
     TestFarCoast(ctx);
     // A straight flight 560 m above the datum enters, crosses the

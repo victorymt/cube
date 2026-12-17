@@ -19,6 +19,9 @@ typedef struct TerrainLayer {
 typedef struct TerrainLayers {
     TerrainLayer spans[TERRAIN_LAYER_LIMIT];
     uint8_t count, cavities;
+    // A dry lower gallery still belongs to the aquifer. A shaft is one
+    // open interval that can be reached from both cave levels.
+    uint8_t lowerMask, shaftMask;
 } TerrainLayers;
 
 static inline bool TerrainLayersAppend(TerrainLayers *layers, bool rock,
@@ -49,6 +52,8 @@ static inline bool TerrainLayersAddRock(TerrainLayers *layers, int low, int high
 static inline bool TerrainLayersFit(const TerrainLayers *layers, int bed, int water)
 {
     if (layers->count > TERRAIN_LAYER_LIMIT || layers->cavities > layers->count) return false;
+    if ((layers->lowerMask >> layers->cavities) ||
+        (layers->shaftMask & ~layers->lowerMask)) return false;
     TerrainLayers checked = {0};
     for (int i=0; i<layers->count; ++i) {
         TerrainLayer s = layers->spans[i];
@@ -83,6 +88,8 @@ static inline float TerrainLayersErode(TerrainLayers *layers, float elevation)
         for (int i=layers->cavities; i<layers->count; ++i)
             layers->spans[i-1] = layers->spans[i];
         --layers->cavities;
+        layers->lowerMask &= (1u << layers->cavities) - 1u;
+        layers->shaftMask &= layers->lowerMask;
         layers->spans[--layers->count] = (TerrainLayer){0};
     }
     return elevation;

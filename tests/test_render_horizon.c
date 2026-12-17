@@ -235,8 +235,26 @@ static void TestMovingCut(void)
     generation++;
 }
 
+static void TestDetachedBedClearance(void)
+{
+    TerrainLayers layers = {0};
+    assert(TerrainLayersAddCavity(&layers,-200,100,-50));
+    assert(SurfaceLiveClearance(3516,952,&layers) == 2564);
+    assert(TerrainLayersAddRock(&layers,2896,3515));
+    assert(TerrainLayersAddRock(&layers,6900,7240));
+    assert(SurfaceLiveClearance(3516,952,&layers) == 1);
+    assert(SurfaceLiveClearance(2890,952,&layers) == 6);
+    assert(SurfaceLiveClearance(6911,952,&layers) == 0);
+    assert(SurfaceLiveClearance(6880,952,&layers) == 20);
+    assert(SurfaceLiveClearance(973,952,&layers) == 21);
+    assert(SurfaceLiveClearance(94,-512,&layers) == 94-HOME_SEA_LEVEL);
+    assert(SurfaceLiveRadius(SurfaceLiveClearance(5200,952,&layers)) == 0);
+    assert(SurfaceLiveRadius(SurfaceLiveClearance(0,952,&layers)) == LIVE_LOD_RADIUS);
+}
+
 int main(void)
 {
+    TestDetachedBedClearance();
     TestCoarseFootprints();
     assert(SurfaceLiveRadius(-8000) == LIVE_LOD_RADIUS);
     assert(SurfaceLiveRadius(1350) == 0);

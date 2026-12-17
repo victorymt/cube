@@ -156,12 +156,6 @@ enum { WATER_SURFACE_DEPTH = 6 * SURFACE_SECTION_HEIGHT };
 // A chunk that intersects a hollow ridge can have several disjoint
 // surfaces at one horizontal coordinate. Record sections on both sides
 // of each exposed face, leaving the buried interior and open air sparse.
-typedef struct RockColumn {
-    int top, liquid;
-    TerrainLayers layers;
-    bool river;
-} RockColumn;
-
 static RockColumn Profile(const SurfaceTerrainSample *s)
 {
     int liquid = (int)s->seaLevel;
@@ -223,6 +217,29 @@ static void ExposeSlab(bool *sections, TerrainLayer slab, const RockColumn *n)
     Expose(sections,low,slab.high-1);
 }
 
+static void ExposeSide(bool *sections, const RockColumn *c, const RockColumn *n)
+{
+    int low = n->top+1;
+    if (c->liquid>=0 && low<c->liquid-WATER_SURFACE_DEPTH+1)
+        low = c->liquid-WATER_SURFACE_DEPTH+1;
+    if (low <= c->top) ExposeGround(sections,c,low,c->top,n->liquid+1);
+    for (int i=0; i<n->layers.cavities; ++i) {
+        TerrainLayer s = n->layers.spans[i];
+        ExposeGround(sections,c,s.low,s.high-1,s.waterEnd);
+    }
+    for (int i=c->layers.cavities; i<c->layers.count; ++i)
+        ExposeSlab(sections,c->layers.spans[i],n);
+}
+
+void TerrainCubeExposeSides(bool *sections, const RockColumn *c, const RockColumn *n,
+                            bool shared, bool deep)
+{
+    if (!deep || c->layers.count || n->layers.cavities) ExposeSide(sections,c,n);
+    // At a chunk rim the opposite mesh also needs known air on this side.
+    // Empty sections are resolved without allocating their voxel arrays.
+    if (shared && (c->layers.count || n->layers.count)) ExposeSide(sections,n,c);
+}
+
 static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *staging)
 {
     RockColumn columns[CHUNK_SIZE+2][CHUNK_SIZE+2];
@@ -259,23 +276,15 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
             // Diving requests deep water on demand, but a falling river
             // sheet must be visible all the way to the plunge pool.
             Expose(sections,c.river?c.top+1:c.liquid,c.liquid);
-            if (deep && !c.layers.count) continue;
         }
         if (!deep) Expose(sections,c.top,c.top);
         RockColumn edges[] = {columns[u-1][v],columns[u+1][v],
                               columns[u][v-1],columns[u][v+1]};
         for (int k=0; k<4; ++k) {
             RockColumn n = edges[k];
-            int low = n.top+1;
-            if (c.liquid>=0 && low<c.liquid-WATER_SURFACE_DEPTH+1)
-                low = c.liquid-WATER_SURFACE_DEPTH+1;
-            if (low <= c.top) ExposeGround(sections,&c,low,c.top,n.liquid+1);
-            for (int i=0; i<n.layers.cavities; ++i) {
-                TerrainLayer s = n.layers.spans[i];
-                ExposeGround(sections,&c,s.low,s.high-1,s.waterEnd);
-            }
-            for (int i=c.layers.cavities; i<c.layers.count; ++i)
-                ExposeSlab(sections,c.layers.spans[i],&n);
+            bool edge = (k==0 && u==1) || (k==1 && u==CHUNK_SIZE) ||
+                        (k==2 && v==1) || (k==3 && v==CHUNK_SIZE);
+            TerrainCubeExposeSides(sections,&c,&n,edge,deep);
         }
     }
     for (int i=0; i<SURFACE_SECTION_COUNT; i++)

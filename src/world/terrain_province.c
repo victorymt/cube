@@ -186,6 +186,80 @@ static float Pinnacle(float x, float z, float rank, float rough, float detail)
     return fmaxf(0,foot*(fmaxf(crest,apron)+scar));
 }
 
+// The buried conduit follows the same strike as the upper gallery. Keep
+// the lake level fixed throughout a province, including across cube seams.
+// Fractures widen downstream into a basin with a dry rim. Where the two
+// passages meet, dissolve the intervening rock into a single open shaft.
+static void Aquifer(float axis, float z, float rank, float rough, float detail,
+                    float fade, float crest, TerrainLayers *layers)
+{
+    if (z < 780 || z > 4280 || fade < .2f) return;
+    float run = z-2460;
+    float wall = axis + 128*sinf(.0027f*run) + 112*rough;
+    float bowl = hypotf((wall-140)*1.13f,run*.76f) + 110*rough;
+    float throat = fabsf(wall+245*sinf(.003f*z));
+    float channel = Ease(180,52,throat)*Ease(780,1360,z)*Ease(4280,3630,z);
+    float dome = Ease(920+270*rank,180,bowl);
+    float open = fmaxf(dome,channel*.43f)*Ease(.2f,.78f,fade);
+    if (open <= .01f) return;
+    int water = -95-(int)lroundf(126*rank);
+    float lake = Ease(770,320,bowl-75*rough);
+    float stream = Ease(99,27,throat)*Ease(870,1420,z)*Ease(4020,3680,z);
+    float floor = water + 37 + 47*rough + 10*detail - fmaxf(130*lake,52*stream);
+    int low = (int)lroundf(floor);
+    int high = (int)lroundf(water + 39 + (248+74*rank)*open + 48*rough + 15*detail);
+    int cap = (int)floorf(crest)-12;
+    if (layers->cavities) {
+        TerrainLayer upper = layers->spans[0];
+        float sink = hypotf((axis+92)*.92f,(z-2300)*.85f) + 42*rough;
+        float breach = Ease(236,80,sink);
+        float ceiling = fminf(high,upper.low-38);
+        high = (int)lroundf(ceiling + breach*(upper.low+45-ceiling));
+        if (low >= upper.low) return;
+        if (high >= upper.low) {
+            layers->lowerMask = layers->shaftMask = 1;
+            layers->spans[0] = (TerrainLayer){low,upper.high,low < water ? water : low};
+            return;
+        }
+    }
+    if (high > cap) high = cap;
+    if (high <= low+3) return;
+    TerrainLayers lower = {0};
+    int waterEnd = water < low ? low : water > high ? high : water;
+    if (!TerrainLayersAddCavity(&lower,low,high,waterEnd)) return;
+    if (layers->cavities) {
+        TerrainLayer upper = layers->spans[0];
+        if (!TerrainLayersAddCavity(&lower,upper.low,upper.high,upper.waterEnd)) return;
+    }
+    lower.lowerMask = 1;
+    *layers = lower;
+}
+
+// Broken beds of resistant rock form a high table and two smaller outliers.
+// Use a common datum for each bed so gullies in the landscape below never
+// cut a copy of their shape into the floating shelf. The tapered underside
+// exposes a long keel along the original fracture and several hanging ribs.
+static void HangingBeds(float x, float z, float rank, float rough, float detail,
+                        float fade, float crest, TerrainLayers *layers)
+{
+    if (fade < .36f || fabsf(x)>2600 || z<280 || z>5060) return;
+    float along = z-2470;
+    float cross = x + .27f*along + 120*sinf(.004f*along) + 110*rough;
+    float a = hypotf(cross/(680+300*rank),along/(1210+370*rank));
+    float b = hypotf((cross-1340)/315,(along-960)/570);
+    float c = hypotf((cross+1290)/242,(along+520)/372);
+    float d = fminf(a,fminf(b,c)) + rough*.235f + detail*.058f;
+    float profile = Ease(1,.76f,d)*Ease(.36f,.84f,fade);
+    if (profile < .015f) return;
+    float keel = Ease(1,.11f,d);
+    float spine = Ease(420,28,fabsf(cross+135*sinf(.006f*along)));
+    float rib = Ease(.22f,.86f,cosf(cross*.022f+along*.009f+rough*4));
+    float base = 2760+rank*820+(b<a ? 315 : c<a ? -440 : 0);
+    int high = (int)lroundf(base + (115*keel+134*rough+17*detail)*profile + .023f*along);
+    int low = high - (int)lroundf(profile*(90+keel*(278+277*spine+111*rib)+60*rough));
+    if (low > crest+192 && high > low+2) TerrainLayersAddRock(layers,low,high);
+}
+
 // A soluble seam crosses the raised rib at the foot of an isolated
 // peak. The main arch opens at both flanks. A much lower passage in
 // the same bedding plane leads into a chamber below the long axis.
@@ -212,9 +286,11 @@ static float Karst(float x, float z, float rank, float rough, float detail,
     float low = 24*flanks + 12*detail + 20*rough - 55*chamber;
     int floor = (int)lroundf(base+fade*low);
     int roof = floor + (int)lroundf(fade*high*(1+.10f*rough+.04f*detail));
-    if (roof <= floor+2) return crest;
-    if (crest <= roof+5) return fminf(crest,(float)floor);
-    if (!TerrainLayersAddCavity(&strata->layers,floor+1,roof,floor+1)) return base;
+    if (roof > floor+2) {
+        if (crest <= roof+5) return fminf(crest,(float)floor);
+        TerrainLayersAddCavity(&strata->layers,floor+1,roof,floor+1);
+    }
+    Aquifer(axis,z,rank,rough,detail,fade,crest,&strata->layers);
     return crest;
 }
 
@@ -241,6 +317,7 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
     TerrainStrata strata = {0};
     float headland = Headland(seed,direction,continent);
     float ground = base + headland;
+    TerrainLayers beds = {0};
     if (headland > 14) strata.kind = PROVINCE_HEADLAND;
     for (int i = 0; i < sites->count; ++i) {
         const Province *site = sites->sites+i;
@@ -280,6 +357,7 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
             fade *= inland;
             TerrainStrata karst = {0};
             float rib = Karst(x,z,r,rough,detail,base,fade,&karst);
+            if (out) HangingBeds(x-8400,z,r,rough,detail,fade,rib,&beds);
             if (rib > ground && rib > base+fade*h) {
                 ground = rib;
                 strata = karst;
@@ -291,7 +369,13 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
         ground = peak;
         if (fade*h > 14) strata = (TerrainStrata){.kind=kind, .iceDepth=(uint16_t)lroundf(ice*fade)};
     }
-    if (out) *out = strata;
+    if (out) {
+        for (int i=0; i<beds.count; ++i) {
+            TerrainLayer bed = beds.spans[i];
+            if (bed.low > ground+192) TerrainLayersAddRock(&strata.layers,bed.low,bed.high);
+        }
+        *out = strata;
+    }
     // Compressed summits keep their local gradients above the highest
     // standalone ranges, even where two uplifts coincide.
     if (ground > 8600) ground = 8600 + 430*tanhf((ground-8600)/430);
