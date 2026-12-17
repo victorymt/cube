@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from . import affected, artifacts, batch, cpu_queue, debug_view, dsl, editor, gpu_queue, report, world
+from . import affected, artifacts, batch, cpu_queue, debug_view, dsl, editor, gpu_queue, jobs, report, world
 from .common import ROOT, RUNNER, run_scene
 
 
@@ -61,6 +61,8 @@ def parser():
     debug_view.configure(top, leaf)
     gpu_queue.configure(top, leaf)
     cpu_queue.configure(top, leaf)
+    overview = leaf(top, 'jobs', '查看 CPU 和 GPU 队列、等待原因与当前系统余量', jobs.show)
+    overview.add_argument('--json', action='store_true')
     scene = top.add_parser('scene', help='场景运行与对照').add_subparsers(dest='action', required=True)
     listing = leaf(scene, 'list', '查询内置场景', lambda a: subprocess.call([RUNNER, '--list', a.filter]))
     listing.add_argument('filter', nargs='?', default='')

@@ -91,6 +91,14 @@ Use `./dev artifacts list` to see age, status and file sizes for completed CLI r
 
 Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](debug-dsl.md#offline-checks) to generate a local VS Code extension.
 
+### Queue overview
+
+Run `./dev jobs` to see both queues, task labels and PIDs, CPU assignments, reservations, legacy GPU locks and why each waiting job is blocked. Positions start at 1 among waiting jobs in each queue. `./dev jobs --json` includes the queue paths selected by `CUBE_CPU_QUEUE` and `CUBE_GPU_LOCK`.
+
+The overview samples Linux counters for about 200 ms using the caller's CPU affinity and cgroup limits. Swap traffic includes reads and writes. It reads each queue separately and leaves stale tickets alone. If a queue is busy, a live ticket is incomplete or Linux counters are unavailable, the command prints the other results and exits with code 2.
+
+Legacy lock estimates and GPU readings are optional. If `/proc/locks` is unreadable, legacy lock counts and occupancy are unknown. GPU load and free video memory appear only when a live job has a complete cached admission sample, shown with its age. Missing estimates appear as `null` in JSON and leave the exit code unchanged. The command never queries the GPU. Run `python3 tests/test_jobs.py` for the offline checks.
+
 ### CPU scheduling
 
 For a [multi-seed survey](../tools/survey/README.md), start with `python3 tools/survey/survey.py scan --out build/atlas --dry-run` to inspect the sampling budget. A completed scan saves camera scripts, a terrain map and a geological section for each selected site. Use `verify` to check the published files offline.

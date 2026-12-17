@@ -120,13 +120,17 @@ def _measure(a, b):
                 swap_mib_s=_delta(a.swap, b.swap) / (elapsed * _MIB))
 
 
+def core_budget(capacity):
+    return max(1, min(8, int(capacity * 0.30)))
+
+
 def _reason(sample, request, active):
     # Reserve all active jobs even if they have not allocated their working sets
     # yet. The conservative overlap with live usage is deliberate.
     reserved = sum(j['cores'] for j in active)
     memory = sum(j['ram_mib'] for j in active)
     cap = sample['cpu_capacity']
-    limit = max(1, min(8, int(cap * 0.30)))
+    limit = core_budget(cap)
     sample.update(reserved_cores=reserved, reserved_mib=memory, core_budget=limit)
     if active and reserved + request['cores'] > limit:
         return f'并行额度 {limit} 核，已预留 {reserved} 核'

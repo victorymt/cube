@@ -12,7 +12,7 @@ import sys
 from time import monotonic, sleep
 
 from .gpu_budget import Budget
-from .job_queue import _gate, _jobs, _try, _write, private_folder, summarize, ticket_for
+from .job_queue import _gate, _jobs, _try, _write, peek, private_folder, summarize, ticket_for
 
 
 _MODES = {'exclusive': fcntl.LOCK_EX, 'preview': fcntl.LOCK_SH}
@@ -23,9 +23,9 @@ def lock_path(lock=None):
     return Path(lock or os.environ.get('CUBE_GPU_LOCK') or '/tmp/planet-gpu.lock').resolve()
 
 
-def _paths(lock):
+def _paths(lock, *, create=True):
     path = lock_path(lock)
-    return path, private_folder(path.with_name(path.name + '.queue'))
+    return path, private_folder(path.with_name(path.name + '.queue'), create=create)
 
 
 def check_inherited_lock(path):
@@ -46,26 +46,41 @@ def check_inherited_lock(path):
             continue  # A concurrent thread may have closed its descriptor.
 
 
-def _legacy_waiting(stream, head_pid=None):
+def _legacy_locks(info, head_pid):
     # Exclude the one queue head that can sleep in flock alongside older scripts.
-    info = os.fstat(stream.fileno())
     key = f' {os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x}:{info.st_ino} '
     try:
         with open('/proc/locks') as locks:
-            return sum('-> FLOCK' in line and ' WRITE ' in line and key in line
-                       and line.split()[-4] != str(head_pid) for line in locks)
+            matching = [line for line in locks if ' FLOCK ' in line and key in line]
+            busy = any('-> FLOCK' not in line for line in matching)
+            waiting = sum('-> FLOCK' in line and ' WRITE ' in line and line.split()[-4] != str(head_pid)
+                          for line in matching)
+            return busy, waiting
     except OSError:
-        return None
+        return None, None
 
 
-def snapshot(lock=None):
+def _legacy_waiting(stream, head_pid=None):
+    return _legacy_locks(os.fstat(stream.fileno()), head_pid)[1]
+
+
+def snapshot(lock=None, *, read_only=False):
     """Inspect the live queue without waking the game or querying the GPU."""
-    path, folder = _paths(lock)
-    with _gate(folder), path.open('ab') as gpu:
-        jobs = _jobs(folder)
-        legacy = not any(j['started'] for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
+    path, folder = _paths(lock, create=not read_only)
+    if read_only:
+        jobs = peek(folder, mode=str, sample_fields=('gpu_busy_pct', 'vram_free_mib'))
         head = next((j['pid'] for j in jobs if not j['started']), None)
-        waiting = _legacy_waiting(gpu, head)
+        try:
+            busy, waiting = _legacy_locks(path.stat(), head)
+        except FileNotFoundError:
+            busy, waiting = False, 0
+        legacy = busy and not any(j['started'] for j in jobs)
+    else:
+        with _gate(folder), path.open('ab') as gpu:
+            jobs = _jobs(folder)
+            legacy = not any(j['started'] for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
+            head = next((j['pid'] for j in jobs if not j['started']), None)
+            waiting = _legacy_waiting(gpu, head)
     latest = summarize(jobs)
     return dict(lock=str(path), jobs=jobs, legacy_busy=legacy, legacy_waiting=waiting, sample=latest)
 

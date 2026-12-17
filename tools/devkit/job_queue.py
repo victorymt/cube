@@ -7,9 +7,15 @@ import tempfile
 from time import monotonic
 
 
-def private_folder(folder):
-    folder.mkdir(mode=0o700, exist_ok=True)
-    info = folder.lstat()
+def private_folder(folder, *, create=True):
+    if create:
+        folder.mkdir(mode=0o700, exist_ok=True)
+    try:
+        info = folder.lstat()
+    except FileNotFoundError:
+        if create:
+            raise
+        return folder
     if folder.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError(f'需要当前用户专属的队列目录 {folder}')
     return folder
@@ -32,17 +38,44 @@ def _try(stream, mode):
         return False
 
 
+def peek(folder, *, sample_fields=(), **fields):
+    """Read existing metadata only. Return immediately if a writer holds the gate."""
+    try:
+        gate = (folder / 'gate').open('rb')
+    except FileNotFoundError:
+        return []
+    with gate:
+        if not _try(gate, fcntl.LOCK_SH):
+            raise ValueError('队列正在更新，请重试')
+        rows = _rows(folder, prune=False)
+    fields.update(pid=int, label=str, reason=str, submitted=(int, float), started=(int, float, type(None)))
+    for row in rows:
+        if not isinstance(row, dict) or any(k not in row or not isinstance(row[k], t) for k, t in fields.items()):
+            raise ValueError('活动任务票据不完整')
+        # A missing admission estimate never invalidates a live job.
+        sample = row.get('sample')
+        if not isinstance(sample, dict) or not all(isinstance(sample.get(k), (int, float))
+                                                   for k in ('timestamp', *sample_fields)):
+            row.pop('sample', None)
+    return sorted(rows, key=lambda j: j['submitted'])
+
+
 def _jobs(folder):
+    return sorted(_rows(folder, prune=True), key=lambda j: j['submitted'])
+
+
+def _rows(folder, *, prune):
     # A ticket is live while its file description is locked. PID recycling,
     # concurrent threads and an interrupted exec need no special handling.
     rows = []
     for path in folder.glob('*.job'):
         with path.open('r') as stream:
-            if _try(stream, fcntl.LOCK_EX):
-                path.unlink()
+            if _try(stream, fcntl.LOCK_EX if prune else fcntl.LOCK_SH):
+                if prune:
+                    path.unlink()
             else:
                 rows.append(json.load(stream))
-    return sorted(rows, key=lambda j: j['submitted'])
+    return rows
 
 
 def _write(ticket, row):

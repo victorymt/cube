@@ -9,7 +9,7 @@ from time import monotonic, sleep
 
 from .cpu_budget import CpuBudget
 from .gpu_queue import check_inherited_lock, lock_path
-from .job_queue import _gate, _jobs, _write, private_folder, summarize, ticket_for
+from .job_queue import _gate, _jobs, _write, peek, private_folder, summarize, ticket_for
 
 
 # Short flights and terrain probes peaked around 68 and 24 MiB. Allow for
@@ -17,16 +17,20 @@ from .job_queue import _gate, _jobs, _write, private_folder, summarize, ticket_f
 _PROFILES = {'simulate': (3, 768), 'survey': (1, 128)}
 
 
-def _folder(queue):
+def _folder(queue, *, create=True):
     path = Path(queue or os.environ.get('CUBE_CPU_QUEUE') or f'/tmp/voxelcraft-cpu-{os.getuid()}')
     # A custom directory may contain unrelated .job files or a GPU queue.
-    return private_folder(private_folder(path).resolve() / '.voxelcraft-cpu-tickets')
+    root = private_folder(path, create=create).resolve()
+    return private_folder(root / '.voxelcraft-cpu-tickets', create=create)
 
 
-def snapshot(queue=None):
-    folder = _folder(queue)
-    with _gate(folder):
-        jobs = _jobs(folder)
+def snapshot(queue=None, *, read_only=False):
+    folder = _folder(queue, create=not read_only)
+    if read_only:
+        jobs = peek(folder, profile=str, cores=int, cpus=list, ram_mib=int)
+    else:
+        with _gate(folder):
+            jobs = _jobs(folder)
     return dict(queue=str(folder.parent), jobs=jobs, sample=summarize(jobs))
 
 
