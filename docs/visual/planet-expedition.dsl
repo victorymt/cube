@@ -17,6 +17,7 @@ assert !water.feet_submerged && !water.eyes_submerged
 assert world.monument_kind == "ring" && world.monument_local.z < -17000
 assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0
 assert render.coverage.monument_parts > 0 && render.coverage.monument_missing == 0
+let home = player.position
 let startPoint = world.monument_local
 screenshot
 input 1 0 0 0 120
@@ -47,11 +48,12 @@ wait frames 72
 ship brake
 wait until ship.speed == 0 timeout 500
 screenshot
+let pad = player.position
 view first
 look 0.725232 0.48
-ship cruise 148
+ship cruise 240
 repeat 10 {
-    wait frames 600
+    wait frames 373
     assert ship.waits == 0 && ship.contacts == 0
     assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0 && !camera.inside_solid
     screenshot
@@ -59,7 +61,7 @@ repeat 10 {
 assert world.monument_local.z < -7000 && player.position.y > 6900
 look delta 0 -0.52
 repeat 6 {
-    wait frames 600
+    wait frames 370
     assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0 && !camera.inside_solid
     screenshot
 }
@@ -68,7 +70,7 @@ wait until world.monument_local.z >= 0 timeout 850
 assert world.monument_local.x > -20 && world.monument_local.x < 20
 assert world.monument_local.y > 5200 && world.monument_local.y < 5800
 screenshot
-wait until world.monument_local.z > 3455 timeout 1650
+wait until world.monument_local.z > 3178 timeout 1650
 ship brake
 wait until !ship.braking && ship.speed == 0 timeout 450
 wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 7200
@@ -230,6 +232,84 @@ assert world.monument_key == 1565584381 && world.monument_kind == "ring"
 assert player.position.x == launch.x && player.position.z == launch.z
 assert ship.fuel > 5 && ship.travelled > 590000 && render.coverage.monument_parts > 0
 assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0
+screenshot
+
+# Return on the great-circle heading to the forest clearing. The
+# camera and thrust are transported with the local horizon as we fly.
+let outbound = ship.travelled
+view first
+look -2.430504 -0.118
+ship cruise 280
+repeat 7 {
+    wait frames 600
+    assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+    assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0
+    screenshot
+}
+# Allow terrain streaming to take several debug frames per physics step.
+wait until ship.travelled > outbound + 21030 || ship.contacts > 0 || ship.waits > 0 timeout 7200
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 2400
+screenshot
+assert ship.contacts == 0 && ship.waits == 0 && ship.travelled > outbound + 21000
+
+# Slow approach. In this clearing one unit of longitude spans 0.543 m.
+# Correct the last few metres against the recorded take-off point.
+look at ${player.position.x + (pad.x - player.position.x) * 0.543} ${player.position.y + 1.62} ${pad.z}
+ship cruise 12
+wait until (player.position.x - pad.x)*(player.position.x - pad.x)*0.295 + (player.position.z - pad.z)*(player.position.z - pad.z) < (ship.braking_distance + 0.12)*(ship.braking_distance + 0.12) || ship.contact timeout 1800
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 720
+look 0.725232 -1.4
+screenshot
+assert ship.contacts == 0 && ship.waits == 0
+assert player.position.x > pad.x - 1 && player.position.x < pad.x + 1
+assert player.position.z > pad.z - 1 && player.position.z < pad.z + 1
+ship cruise 0
+ship input 0 0 -1 600
+wait until player.position.y < home.y + 55 + ship.braking_distance || ship.contact timeout 2400
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 2400
+wait until stream.surface_ready && stream.cube.ready > 0 timeout 3600
+wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 3600
+assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+screenshot
+
+# Settle over the clearing, then lower the hull onto the same terrain.
+view third
+look -2.93996 -0.34
+ship cruise 0
+ship input 0 0 -0.1 300
+wait until player.position.y < home.y + 13 + ship.braking_distance || ship.contact timeout 1800
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 1200
+screenshot
+assert ship.contacts == 0 && ship.waits == 0
+ship cruise 0
+ship input 0 0 -0.025 300
+wait until ship.contact || ship.input_frames == 0 timeout 1200
+ship brake
+wait until !ship.braking && ship.speed == 0 timeout 420
+wait frames 10
+screenshot
+assert ship.contacts == 1 && ship.waits == 0
+ship exit
+wait frames 30
+screenshot
+assert ship.docked && !ship.driving && !camera.inside_solid
+view first
+look at ${player.position.x + (home.x - player.position.x) * 0.543} ${home.y + 1.62} ${home.z}
+input 1 0 0 0 180
+wait until (player.position.x - home.x)*(player.position.x - home.x) + (player.position.z - home.z)*(player.position.z - home.z) < 0.50 || player.input_frames == 0 timeout 230
+input scripted
+look 0.725232 0.106848
+wait frames 20
+assert ship.docked && !ship.driving && !camera.inside_solid
+assert !water.feet_submerged && !water.eyes_submerged && player.velocity.y == 0
+assert ship.fuel > 1 && ship.waits == 0 && ship.contacts == 1
+assert player.position.x > home.x - 1 && player.position.x < home.x + 1
+assert player.position.z > home.z - 1 && player.position.z < home.z + 1
+assert player.position.y > home.y - 0.1 && player.position.y < home.y + 0.1
 screenshot
 save
 exit 0

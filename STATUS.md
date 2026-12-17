@@ -20,7 +20,7 @@ The [single-worker departure](tests/test_planet_departure_e2e.py) repeats the fo
 
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
-The [62-view expedition](tests/test_planet_expedition_e2e.py) walks out of the forest, crosses the ring, lands in its pier, lets the pilot walk away and return, then flies to 306 km and back above the same pier. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle and no repositioning commands.
+The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.
 
 The [transfer replay](docs/visual/planet-transfer.dsl) starts at 394 km for a separate boundary test. It enters the solar system twice, checks both timed and skipped alignment and returns under pilot control to the same pier. The [14-view check](tests/test_planet_transfer_e2e.py) compares altitude, distance, fuel, coverage and the original fractional coordinates. The solar system still draws a different Earth surface and lighting at the hand-off.
 

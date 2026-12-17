@@ -6,12 +6,12 @@ import tempfile
 
 def departure():
     route = Path("docs/visual/planet-expedition.dsl").read_text()
-    start, marker, _ = route.partition("ship cruise 148\n")
+    start, marker, _ = route.partition("ship cruise 240\n")
     assert marker, "missing forest departure"
     return start + marker + """wait until ship.waits > 0 || ship.contacts > 0 || player.position.y >= 2600 timeout 2400
 screenshot
 assert ship.contacts == 0 && ship.waits == 0
-assert !camera.inside_solid && ship.speed > 147 && ship.travelled > 4800
+assert !camera.inside_solid && ship.speed > 239 && ship.travelled > 4800
 exit 0
 """
 

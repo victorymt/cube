@@ -1389,9 +1389,12 @@ so a pilot can aim the ship's flight path at a deck. The reply reports the
 current local position, heading and pitch. The usual pitch limits apply.
 An unavailable site or a coincident target leaves the view unchanged.
 The [continuous expedition](visual/planet-expedition.dsl) starts on foot in
-a forest, flies through the opening from both sides, lands on a pylon and
-returns to flight without repositioning the player. Allow at least 900 seconds
-with `scripts/run-scene.sh --timeout 900 docs/visual/planet-expedition.dsl`.
+a forest, crosses the opening from both sides and lands inside a pylon.
+The pilot walks on the deck, boards the same ship, climbs to 304 km and
+returns to the original clearing. Run all 76 checkpoints with
+`scripts/run-scene.sh --timeout 2200 docs/visual/planet-expedition.dsl`.
+Pass the resulting run directory to `python3 tests/test_planet_expedition_e2e.py`
+to check positions, contacts, fuel and coverage at the recorded frames.
 
 `mouse left` and `mouse right` inject one button-press edge through their normal
 interaction paths. For `mouse left`, the `status` reply includes the debug frame
