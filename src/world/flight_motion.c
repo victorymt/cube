@@ -75,7 +75,7 @@ static bool Footprint(const FlightSweep *s, SurfaceAddress cell,
     return true;
 }
 
-static void TestCell(FlightSweep *s, SurfaceAddress cell, int *openSky)
+static void TestCell(FlightSweep *s, SurfaceAddress cell, SurfaceContractSample *profile)
 {
     WorldCell value;
     bool known=SurfaceContractCellRead(s->world,cell,&value);
@@ -93,12 +93,9 @@ static void TestCell(FlightSweep *s, SurfaceAddress cell, int *openSky)
     // this crossed column, once per segment. Always read the actual cell
     // first so an airborne edit wins even before its mesh has arrived.
     if (!known) {
-        if (*openSky == 0) {
-            SurfaceContractSample sample = {0};
-            *openSky = SurfaceContractSampleAt(s->world,cell,&sample) && sample.openSkyRadial > 0
-                ? sample.openSkyRadial : -1;
-        }
-        if (*openSky > 0 && cell.radial >= *openSky) return;
+        if (!profile->openSkyRadial && (!SurfaceContractSampleAt(s->world,cell,profile) ||
+            profile->openSkyRadial <= 0)) profile->openSkyRadial = -1;
+        if (SurfaceContractOpenAir(profile,cell.radial)) return;
     }
     if (enter<s->fraction || s->contact==FLIGHT_CLEAR || known) {
         s->fraction=enter;
@@ -152,9 +149,9 @@ static void SweepCells(FlightSweep *s)
         int x0=(int)fmax(0,floor(minU-.01)), x1=(int)fmin(side-1,floor(maxU+.01));
         int z0=(int)fmax(0,floor(minV-.01)), z1=(int)fmin(side-1,floor(maxV+.01));
         for (int x=x0; x<=x1; ++x) for (int z=z0; z<=z1; ++z) {
-            int openSky = 0;
+            SurfaceContractSample profile = {0};
             for (int y=first; y<=last; ++y) {
-                TestCell(s,(SurfaceAddress){0,face,x,z,y}, &openSky);
+                TestCell(s,(SurfaceAddress){0,face,x,z,y}, &profile);
                 if (s->fraction==0 && s->contact==FLIGHT_SOLID) return;
             }
         }

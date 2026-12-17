@@ -214,8 +214,7 @@ static float Karst(float x, float z, float rank, float rough, float detail,
     int roof = floor + (int)lroundf(fade*high*(1+.10f*rough+.04f*detail));
     if (roof <= floor+2) return crest;
     if (crest <= roof+5) return fminf(crest,(float)floor);
-    strata->voidBottom = floor+1;
-    strata->voidTop = roof;
+    if (!TerrainLayersAddCavity(&strata->layers,floor+1,roof,floor+1)) return base;
     return crest;
 }
 

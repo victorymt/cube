@@ -3,6 +3,7 @@
 
 #include "world/surface_types.h"
 #include "world/terrain_types.h"
+#include "world/terrain_layers.h"
 #include "world/world_cell.h"
 
 #include <stdbool.h>
@@ -50,12 +51,26 @@ typedef struct SurfaceContractSample {
     Biome biome;
     PlanetBiome planetBiome;
     bool hasPlanetBiome;
-    // Conservative first radial above procedural terrain and decorations.
+    // First radial above ground, water and decorations. Detached rock
+    // is checked separately by SurfaceContractOpenAir.
     // Zero means unknown. Edits and separate colliders always take precedence.
     int openSkyRadial;
     bool woodedStand;  // Broad Homeworld tree cover, independent of individual roots.
+    TerrainLayers layers; // Procedural overrides, independent of ground elevation and edits.
     bool riverCorridor;  // Channel, floodplain or river terrace, including dry beds.
 } SurfaceContractSample;
+
+// Only for missing cells. An actual edit, tree or separate collider wins.
+static inline bool SurfaceContractOpenAir(const SurfaceContractSample *sample, int radial)
+{
+    if (sample->openSkyRadial <= 0 || radial < sample->openSkyRadial) return false;
+    const TerrainLayers *layers = &sample->layers;
+    for (int i=layers->cavities; i<layers->count; ++i) {
+        if (radial < layers->spans[i].low) return true;
+        if (radial < layers->spans[i].high) return false;
+    }
+    return true;
+}
 
 typedef struct SurfaceCoverageCandidate {
     SurfaceChunkHandle chunk;

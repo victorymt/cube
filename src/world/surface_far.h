@@ -3,6 +3,7 @@
 
 #include "world/surface_topology.h"
 #include "world/block_type.h"
+#include "world/terrain_layers.h"
 
 // Sampling every coarse square at its centre can turn a river network
 // into an ocean when the stride coincides with the drainage lattice.
@@ -34,12 +35,14 @@ typedef struct FarCell {
     int16_t bed, water;
     BlockType block;
     uint16_t iceDepth;
-    int16_t voidBottom, voidTop;
+    TerrainLayers layers;
     // Bit zero denotes the first block below the bed's top solid block.
     uint32_t air, flooded;
 } FarCell;
 
-enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * FAR_DEPTH + 10 };
+// Per column the two masks share 32 positions, plus the surface, ice,
+// water and three boundaries (floor, waterline, roof) for each override.
+enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * (FAR_DEPTH + 5 + 3 * TERRAIN_LAYER_LIMIT) };
 typedef struct FarWall {
     int low, high;
     BlockType block;

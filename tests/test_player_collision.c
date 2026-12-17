@@ -264,12 +264,13 @@ static void TestPlayerContractRelease(SurfaceContract *contract)
 }
 
 static int flightSky, skyQueries;
+static TerrainLayers flightLayers;
 static bool TestSkySample(const SurfaceContract *contract, SurfaceAddress address,
                           SurfaceContractSample *sample)
 {
     assert(contract && address.bodyId == 0);
     ++skyQueries;
-    *sample = (SurfaceContractSample){.openSkyRadial = flightSky};
+    *sample = (SurfaceContractSample){.openSkyRadial = flightSky, .layers = flightLayers};
     return flightSky != 0;
 }
 
@@ -1288,6 +1289,25 @@ static void TestPlanetaryFlight(void)
     assert(fabs(pilot.position.y-SURFACE_MAX_Y_EXCLUSIVE)<.01);
     ActorBody aerial = {.position={0,6400,0}};
     flightSky = 6000;
+    // Unpublished slabs still have empty air beneath and between them.
+    assert(TerrainLayersAddRock(&flightLayers,6410,6440));
+    assert(TerrainLayersAddRock(&flightLayers,6470,6500));
+    assert(!PlayerCameraPositionInsideSolid((Vector3){0,6409.5f,0}));
+    assert(PlayerCameraPositionInsideSolid((Vector3){0,6410.5f,0}));
+    assert(!PlayerCameraPositionInsideSolid((Vector3){0,6440.5f,0}));
+    assert(PlayerCameraPositionInsideSolid((Vector3){0,6499.5f,0}));
+    assert(!PlayerCameraPositionInsideSolid((Vector3){0,6500.5f,0}));
+    ActorBody crossing = {.position={0,6400,0}};
+    assert(WorldFlightMove(&crossing,&hull,(Vector3){120,0,0})==FLIGHT_CLEAR);
+    assert(WorldFlightMove(&crossing,&hull,(Vector3){0,120,0})==FLIGHT_PENDING);
+    assert(fabsf(crossing.position.y+1.8f-6410)<.01f);
+    crossing = (ActorBody){.position={0,6450,0}};
+    assert(WorldFlightMove(&crossing,&hull,(Vector3){120,0,0})==FLIGHT_CLEAR);
+    assert(WorldFlightMove(&crossing,&hull,(Vector3){0,-90,0})==FLIGHT_PENDING);
+    assert(fabsf(crossing.position.y-6440)<.01f);
+    crossing = (ActorBody){.position={0,6510,0}};
+    assert(WorldFlightMove(&crossing,&hull,(Vector3){0,-120,0})==FLIGHT_PENDING);
+    assert(fabsf(crossing.position.y-6500)<.01f);
     // Camera clearance must agree with the hull while workers lag, yet
     // unresolved cells below the bound and real edits still occlude it.
     Vector3 eye = {0, 6401.5f, 0};
@@ -1313,6 +1333,7 @@ static void TestPlanetaryFlight(void)
     assert(WorldFlightMove(&aerial,&hull,(Vector3){0,-440,0}) == FLIGHT_PENDING);
     assert(fabsf(aerial.position.y-6000)<.01f);
     flightSky = 0;
+    flightLayers = (TerrainLayers){0};
     assert(PlayerCameraPositionInsideSolid(eye));
     assert(WorldFlightMove(&aerial,&hull,(Vector3){10,0,0}) == FLIGHT_PENDING);
 

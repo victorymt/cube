@@ -35,7 +35,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 21 };
+enum { SAMPLE_REVISION = 22 };
 
 static uint32_t Hash(const void *data, size_t n)
 {
@@ -63,6 +63,17 @@ static void OpenCache(void)
         cacheFile = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
 }
 
+static bool ValidCachedCells(const SampleRecord *record, int count)
+{
+    for (int i=0; i<count; ++i) {
+        const FarCell *cell = &record->cells[i];
+        if (cell->bed <= SURFACE_MIN_Y || cell->water < cell->bed ||
+            cell->water > SURFACE_MAX_Y_EXCLUSIVE ||
+            !TerrainLayersFit(&cell->layers,cell->bed,cell->water)) return false;
+    }
+    return true;
+}
+
 static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
 {
     if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
@@ -77,7 +88,8 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
     SampleRecord prior;
     if (fd >= 0 && pread(fd, &prior, sizeof(prior), offset) == sizeof(prior) &&
         !memcmp(record.key, prior.key, sizeof(record.key)) &&
-        prior.checksum == Hash(&prior, offsetof(SampleRecord, checksum))) {
+        prior.checksum == Hash(&prior, offsetof(SampleRecord, checksum)) &&
+        ValidCachedCells(&prior,(p->size/p->step)*(p->size/p->step))) {
         memcpy(p->cells, prior.cells, sizeof(p->cells));
         p->cached = true;
         return true;
@@ -239,6 +251,29 @@ static FarCell At(const FarPatch *p, SurfaceAddress a)
     return p->cells[z*(p->size/p->step)+x];
 }
 
+// Keep the fan subdivision of the surface. Reverse it for ceilings.
+static void Boundary(Buffer *land, Buffer *water, SurfaceAddress a, int step, int side,
+                     int first, int last, FarCell c, int y)
+{
+    BlockType below = FarMaterial(c,y-1), above = FarMaterial(c,y);
+    bool pool = below == BLOCK_WATER && above == BLOCK_AIR;
+    if (pool && y <= HOME_SEA_LEVEL) {
+        // An explicit underground lake can lie below the sea datum. Do
+        // not draw incidental flooded mask cells through the open ocean.
+        pool = false;
+        for (int i=0; i<c.layers.cavities; ++i) {
+            TerrainLayer s = c.layers.spans[i];
+            if (s.waterEnd == y && s.waterEnd > s.low) pool = true;
+        }
+    }
+    if (pool || (below != BLOCK_AIR && below != BLOCK_WATER &&
+        (above == BLOCK_AIR || above == BLOCK_WATER)))
+        Cap(pool ? water : land,a,step,side,first,last,y,below);
+    if (above != BLOCK_AIR && above != BLOCK_WATER &&
+        (below == BLOCK_AIR || below == BLOCK_WATER))
+        Cap(land,a,step,side,last,first,y,above);
+}
+
 static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress a,
                  const FarJob *job)
 {
@@ -270,31 +305,21 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             int last = first == t ? t+width : t;
             Cap(land,a,step,side,first,last,c.bed,c.block);
             if (c.water > c.bed) Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
-            // The same fan subdivision as the surface keeps the two
-            // horizontal rims joined to neighbouring wall segments.
-            if (c.voidBottom < c.voidTop) {
-                Cap(land,a,step,side,first,last,c.voidBottom,FarMaterial(c,c.voidBottom-1));
-                Cap(land,a,step,side,last,first,c.voidTop,FarMaterial(c,c.voidTop));
+            // Test both sides of each rim. The shallow mask owns all
+            // boundaries in its range, including intersections with caves.
+            for (int i=0; i<c.layers.count; ++i) {
+                TerrainLayer span = c.layers.spans[i];
+                int rims[] = {span.low,span.high,span.waterEnd};
+                int count = span.waterEnd > span.low && span.waterEnd < span.high ? 3 : 2;
+                for (int j=0; j<count; ++j) {
+                    int y = rims[j];
+                    if ((c.air || c.flooded) && y < c.bed && y >= c.bed-1-FAR_DEPTH) continue;
+                    Boundary(land,water,a,step,side,first,last,c,y);
+                }
             }
             if (c.air || c.flooded) {
-                BlockType above = c.block;
-                for (int y = c.bed-1; y >= c.bed-1-FAR_DEPTH; y--) {
-                    BlockType below = FarMaterial(c,y-1);
-                    if (c.voidBottom<c.voidTop && (y==c.voidBottom || y==c.voidTop)) {
-                        above = below;
-                        continue;
-                    }
-                    // Reverse the fan for downward-facing ceilings. A flooded
-                    // cave has a water surface only where it borders air.
-                    if (below != BLOCK_AIR && (below != BLOCK_WATER || y > HOME_SEA_LEVEL) &&
-                        (above == BLOCK_AIR ||
-                        (above == BLOCK_WATER && below != BLOCK_WATER)))
-                        Cap(below == BLOCK_WATER ? water : land,a,step,side,first,last,y,below);
-                    if (above != BLOCK_AIR && above != BLOCK_WATER &&
-                        (below == BLOCK_AIR || below == BLOCK_WATER))
-                        Cap(land,a,step,side,last,first,y,above);
-                    above = below;
-                }
+                for (int y=c.bed-1; y>=c.bed-1-FAR_DEPTH; --y)
+                    Boundary(land,water,a,step,side,first,last,c,y);
             }
             FarWall walls[FAR_MAX_WALLS];
             int count = FarWalls(c,n,walls);
@@ -303,7 +328,7 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
                 // Transparent ocean draws do not write depth. A second,
                 // submerged aquifer must not blend over the sea surface.
                 if (wall.block == BLOCK_WATER && wall.high <= HOME_SEA_LEVEL+1 &&
-                    wall.low < c.bed) continue;
+                    wall.low < c.bed && !c.layers.cavities) continue;
                 Wall(wall.block == BLOCK_WATER ? water : land,a,step,side,first,last,
                      wall.high,wall.low,wall.block);
             }

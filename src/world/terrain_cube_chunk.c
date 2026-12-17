@@ -157,7 +157,8 @@ enum { WATER_SURFACE_DEPTH = 6 * SURFACE_SECTION_HEIGHT };
 // surfaces at one horizontal coordinate. Record sections on both sides
 // of each exposed face, leaving the buried interior and open air sparse.
 typedef struct RockColumn {
-    int top, liquid, bottom, ceiling;
+    int top, liquid;
+    TerrainLayers layers;
     bool river;
 } RockColumn;
 
@@ -166,8 +167,8 @@ static RockColumn Profile(const SurfaceTerrainSample *s)
     int liquid = (int)s->seaLevel;
     if (s->landform.hasWater && s->landform.waterLevel > liquid)
         liquid = (int)floorf(s->landform.waterLevel);
-    return (RockColumn){(int)lroundf(s->elevation),liquid,s->strata.voidBottom,
-                        s->strata.voidTop,s->landform.kind == LANDFORM_RIVER};
+    return (RockColumn){(int)lroundf(s->elevation),liquid,s->strata.layers,
+                        s->landform.kind == LANDFORM_RIVER};
 }
 
 static void Expose(bool *sections, int bottom, int top)
@@ -182,16 +183,44 @@ static void Expose(bool *sections, int bottom, int top)
     memset(sections+a,1,(size_t)(b-a+1)*sizeof(*sections));
 }
 
-static void ExposeSolid(bool *sections, RockColumn c, int low, int high)
+// The neighbouring column exposes [low,high] of this ground wall. Skip
+// the empty interiors and include a pool only where it borders dry air.
+static void ExposeGround(bool *sections, const RockColumn *c, int low, int high, int dry)
 {
-    if (high > c.top) high = c.top;
+    if (high > c->top) high = c->top;
     if (high < low) return;
-    if (c.bottom == c.ceiling) {
-        Expose(sections,low,high);
-        return;
+    for (int i=0; i<c->layers.cavities; ++i) {
+        TerrainLayer s = c->layers.spans[i];
+        if (s.high <= low) continue;
+        if (s.low > high) break;
+        Expose(sections,low,s.low-1);
+        int start = low > s.low ? low : s.low;
+        if (start < dry) start = dry;
+        if (start < s.waterEnd) Expose(sections,start,high<s.waterEnd?high:s.waterEnd-1);
+        low = s.high;
     }
-    Expose(sections,low,high<c.bottom?high:c.bottom-1);
-    Expose(sections,low>c.ceiling?low:c.ceiling,high);
+    Expose(sections,low,high);
+}
+
+// A detached slab only needs its exposed sides. Infer solid overlap from
+// the neighbour's ground, cavities and slabs without filling the air gap.
+static void ExposeSlab(bool *sections, TerrainLayer slab, const RockColumn *n)
+{
+    for (int i=0; i<n->layers.cavities; ++i) {
+        TerrainLayer s = n->layers.spans[i];
+        int a = slab.low > s.low ? slab.low : s.low;
+        int b = slab.high < s.high ? slab.high : s.high;
+        if (a < b) Expose(sections,a,b-1);
+    }
+    int low = slab.low > n->top ? slab.low : n->top+1;
+    for (int i=n->layers.cavities; i<n->layers.count; ++i) {
+        TerrainLayer s = n->layers.spans[i];
+        if (s.high <= low) continue;
+        if (s.low >= slab.high) break;
+        Expose(sections,low,s.low-1);
+        low = s.high;
+    }
+    Expose(sections,low,slab.high-1);
 }
 
 static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *staging)
@@ -218,17 +247,21 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
     }
     for (int u=1; u<=CHUNK_SIZE; ++u) for (int v=1; v<=CHUNK_SIZE; ++v) {
         RockColumn c = columns[u][v];
-        if (c.ceiling > c.bottom) {
-            Expose(sections,c.bottom-1,c.bottom);
-            Expose(sections,c.ceiling-1,c.ceiling);
+        for (int i=0; i<c.layers.count; ++i) {
+            TerrainLayer s = c.layers.spans[i];
+            Expose(sections,s.low-1,s.low);
+            Expose(sections,s.high-1,s.high);
+            if (s.waterEnd > s.low && s.waterEnd < s.high)
+                Expose(sections,s.waterEnd-1,s.waterEnd);
         }
+        bool deep = c.liquid >= 0 && !c.river && c.liquid-c.top > WATER_SURFACE_DEPTH;
         if (c.liquid >= 0 && c.liquid > c.top) {
             // Diving requests deep water on demand, but a falling river
             // sheet must be visible all the way to the plunge pool.
             Expose(sections,c.river?c.top+1:c.liquid,c.liquid);
-            if (!c.river && c.liquid-c.top > WATER_SURFACE_DEPTH) continue;
+            if (deep && !c.layers.count) continue;
         }
-        Expose(sections,c.top,c.top);
+        if (!deep) Expose(sections,c.top,c.top);
         RockColumn edges[] = {columns[u-1][v],columns[u+1][v],
                               columns[u][v-1],columns[u][v+1]};
         for (int k=0; k<4; ++k) {
@@ -236,8 +269,13 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
             int low = n.top+1;
             if (c.liquid>=0 && low<c.liquid-WATER_SURFACE_DEPTH+1)
                 low = c.liquid-WATER_SURFACE_DEPTH+1;
-            if (low <= c.top) ExposeSolid(sections,c,low,c.top);
-            if (n.ceiling > n.bottom) ExposeSolid(sections,c,n.bottom,n.ceiling-1);
+            if (low <= c.top) ExposeGround(sections,&c,low,c.top,n.liquid+1);
+            for (int i=0; i<n.layers.cavities; ++i) {
+                TerrainLayer s = n.layers.spans[i];
+                ExposeGround(sections,&c,s.low,s.high-1,s.waterEnd);
+            }
+            for (int i=c.layers.cavities; i<c.layers.count; ++i)
+                ExposeSlab(sections,c.layers.spans[i],&n);
         }
     }
     for (int i=0; i<SURFACE_SECTION_COUNT; i++)

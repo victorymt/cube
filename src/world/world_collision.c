@@ -53,8 +53,8 @@ static bool CubePointInsideSolid(Vector3 position)
         SurfaceContractSample sample;
         const SurfaceContract *world = WorldCurrentSurfaceContract();
         if (context.bodyId != 0 || !SurfaceCellFromPoint(0, pose.position, &cell) ||
-            !SurfaceContractSampleAt(world, cell, &sample) || sample.openSkyRadial <= 0 ||
-            cell.radial < sample.openSkyRadial) return true;
+            !SurfaceContractSampleAt(world, cell, &sample) ||
+            !SurfaceContractOpenAir(&sample,cell.radial)) return true;
         type = BLOCK_AIR;
     }
     if (context.bodyId == 0) {

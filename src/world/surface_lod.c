@@ -287,8 +287,8 @@ bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address,
         if (surface == BLOCK_ICE) { y = water; block = surface; }
     }
     *cell = (FarCell){.bed=y+1, .water=(water > y ? water : y)+1, .block=block};
-    cell->voidBottom = s->strata.voidBottom;
-    cell->voidTop = s->strata.voidTop;
+    cell->layers = s->strata.layers;
+    if (cell->layers.count && !TerrainLayersFit(&cell->layers,cell->bed,cell->water)) return false;
     if (y == lroundf(s->elevation)) {
         cell->iceDepth = s->strata.iceDepth;
         if (cell->iceDepth > FAR_DEPTH || s->strata.kind == PROVINCE_VOLCANO ||
@@ -305,10 +305,11 @@ bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address,
 
 BlockType FarMaterial(FarCell cell, int y)
 {
+    BlockType override;
+    if (cell.layers.count && TerrainLayersBlock(&cell.layers,y,&override)) return override;
     if (y >= cell.water) return BLOCK_AIR;
     if (y >= cell.bed) return BLOCK_WATER;
     if (y == cell.bed-1) return cell.block;
-    if (y >= cell.voidBottom && y < cell.voidTop) return BLOCK_AIR;
     int depth = cell.bed-2-y;
     if (depth < FAR_DEPTH) {
         uint32_t bit = UINT32_C(1) << depth;
@@ -320,15 +321,19 @@ BlockType FarMaterial(FarCell cell, int y)
 
 // Return the next boundary while descending. Only the shallow masks
 // need single-cell probes. Traverse the rest of a cliff in whole layers.
-static int LayerBase(FarCell c, int y)
+static int LayerBase(const FarCell *c, int y)
 {
-    if (y >= c.water) return c.water;
-    if (y >= c.bed) return c.bed;
-    if (c.voidTop > c.voidBottom && y >= c.voidBottom && y < c.voidTop)
-        return c.voidBottom;
-    if (y == c.bed-1 || ((c.air || c.flooded) && y >= c.bed-1-FAR_DEPTH)) return y;
-    int base = y >= c.bed-c.iceDepth ? c.bed-c.iceDepth : TERRAIN_CUBE_MIN_RADIAL;
-    if (c.voidTop > c.voidBottom && y >= c.voidTop && base < c.voidTop) base = c.voidTop;
+    int base = TERRAIN_CUBE_MIN_RADIAL;
+    if (y >= c->water) base = c->water;
+    else if (y >= c->bed) base = c->bed;
+    else if (y == c->bed-1 || ((c->air || c->flooded) && y >= c->bed-1-FAR_DEPTH)) base = y;
+    else if (y >= c->bed-c->iceDepth) base = c->bed-c->iceDepth;
+    for (int i=c->layers.count-1; i>=0; --i) {
+        TerrainLayer s = c->layers.spans[i];
+        if (y < s.low) continue;
+        if (y >= s.high) return base > s.high ? base : s.high;
+        return y >= s.waterEnd ? s.waterEnd : s.low;
+    }
     return base;
 }
 
@@ -336,7 +341,7 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
 {
     int count = 0;
     if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded | cell.iceDepth) &&
-        cell.voidTop == cell.voidBottom && neighbor.voidTop == neighbor.voidBottom) {
+        !cell.layers.count && !neighbor.layers.count) {
         if (cell.bed > neighbor.bed) {
             // Match FarMaterial's single snow cap even when both cave masks are empty.
             int base = neighbor.bed;
@@ -350,23 +355,24 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
         if (cell.water > bottom) walls[count++] = (FarWall){bottom, cell.water, BLOCK_WATER};
         return count;
     }
-    // Below the neighbor's mask everything is solid. Each column can
-    // introduce at most FAR_DEPTH transitions plus its bed and waterline.
+    // Below the lowest neighbouring cavity and shallow mask every cell
+    // is solid. A detached slab may start far above either waterline.
     int bottom = neighbor.bed;
     if (neighbor.air || neighbor.flooded) bottom -= 1 + FAR_DEPTH;
-    if (neighbor.voidTop > neighbor.voidBottom && bottom > neighbor.voidBottom)
-        bottom = neighbor.voidBottom;
+    if (neighbor.layers.cavities && bottom > neighbor.layers.spans[0].low)
+        bottom = neighbor.layers.spans[0].low;
     if (bottom < TERRAIN_CUBE_MIN_RADIAL) bottom = TERRAIN_CUBE_MIN_RADIAL;
-    int waterBase = neighbor.water > cell.bed ? neighbor.water : cell.bed;
-    if (cell.water > waterBase) walls[count++] = (FarWall){waterBase,cell.water,BLOCK_WATER};
-    // Between masks, the entire cliff is solid against either water or
-    // air. Emit the gap in one span even when the relief is kilometres.
-    for (int y = cell.bed-1; y >= bottom;) {
-        int low = LayerBase(cell,y), otherBase = LayerBase(neighbor,y);
+    int top = cell.layers.count > cell.layers.cavities
+        ? cell.layers.spans[cell.layers.count-1].high : cell.water;
+    for (int y = top-1; y >= bottom;) {
+        int low = LayerBase(&cell,y), otherBase = LayerBase(&neighbor,y);
         if (low < otherBase) low = otherBase;
         if (low < bottom) low = bottom;
         BlockType own = FarMaterial(cell,y), other = FarMaterial(neighbor,y);
-        if (own != BLOCK_AIR && (other == BLOCK_AIR ||
+        // Shared ocean coverage already draws the surface over mask holes.
+        // A bounded pool below the bed still owns its exposed shoreline.
+        bool submerged = own == BLOCK_WATER && y >= cell.bed && y < neighbor.water;
+        if (!submerged && own != BLOCK_AIR && (other == BLOCK_AIR ||
             (other == BLOCK_WATER && own != BLOCK_WATER))) {
             if (count && walls[count-1].block == own && walls[count-1].low == y+1)
                 walls[count-1].low = low;

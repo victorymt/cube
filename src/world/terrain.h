@@ -7,6 +7,7 @@
 #include "world/block_type.h"
 #include "world/chunk_types.h"
 #include "world/terrain_types.h"
+#include "world/terrain_layers.h"
 #include "world/landform_model.h"
 
 /* Test-only generation seams are declared in `terrain_test.h`. */
@@ -29,9 +30,7 @@ typedef enum TerrainProvinceKind {
 typedef struct TerrainStrata {
     TerrainProvinceKind kind;
     uint16_t iceDepth;
-    // Empty interval in this column, in absolute radial cells. Both
-    // boundaries are zero if no subterranean passage crosses it.
-    int16_t voidBottom, voidTop;
+    TerrainLayers layers;
 } TerrainStrata;
 
 typedef struct SurfaceTerrainSample {

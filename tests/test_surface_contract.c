@@ -525,6 +525,94 @@ static void TestLodTopology(void)
     }
 }
 
+static void CheckWalls(FarCell cave, FarCell arch)
+{
+    FarWall walls[FAR_MAX_WALLS];
+    int count = FarWalls(cave,arch,walls);
+    assert(count <= FAR_MAX_WALLS);
+    for (int y=SURFACE_MIN_Y; y<SURFACE_MAX_Y_EXCLUSIVE; ++y) {
+        BlockType own = FarMaterial(cave,y), other = FarMaterial(arch,y);
+        bool visible = own != BLOCK_AIR && (other == BLOCK_AIR ||
+                       (own!=BLOCK_WATER && other==BLOCK_WATER));
+        if (own==BLOCK_WATER && y>=cave.bed && y<arch.water) visible=false;
+        int hits = 0;
+        for (int i=0; i<count; ++i)
+            if (y>=walls[i].low && y<walls[i].high) {
+                assert(own == walls[i].block);
+                hits++;
+            }
+        assert(hits == (int)visible);
+    }
+}
+
+static void TestLayeredColumn(const TerrainCubeContext *context)
+{
+    TerrainCubeColumn col;
+    assert(TerrainCubeSampleColumn(context,(SurfaceAddress){0,0,255953,227549,0},&col));
+    TerrainLayers layers = {0};
+    assert(!TerrainLayersAddCavity(&layers,SURFACE_MIN_Y,0,-1));
+    assert(!TerrainLayersAddCavity(&layers,-40,0,1));
+    assert(!TerrainLayersAddCavity(&layers,5,5,5));
+    assert(TerrainLayersAddCavity(&layers,-1600,0,-350));
+    assert(!TerrainLayersAddCavity(&layers,-1,20,1));
+    assert(!TerrainLayersAddCavity(&layers,0,20,1));
+    assert(TerrainLayersAddCavity(&layers,110,391,110));
+    assert(!TerrainLayersAddRock(&layers,500,SURFACE_MAX_Y_EXCLUSIVE+1));
+    assert(TerrainLayersAddRock(&layers,1800,2150));
+    assert(!TerrainLayersAddRock(&layers,2900,3000));
+    assert(TerrainLayersFit(&layers,400,450));
+    assert(!TerrainLayersFit(&layers,391,450));
+    assert(!TerrainLayersFit(&layers,400,1800));
+    TerrainLayers invalid = layers;
+    invalid.count = 255;
+    assert(!TerrainLayersFit(&invalid,400,450));
+    invalid = layers;
+    invalid.spans[0].waterEnd = 1;
+    assert(!TerrainLayersFit(&invalid,400,450));
+    TerrainLayers erosion = layers;
+    assert(TerrainLayersErode(&erosion,394)==394 && erosion.cavities==2);
+    assert(TerrainLayersErode(&erosion,393)==109 && erosion.cavities==1);
+    assert(TerrainLayersErode(&erosion,2)==-1601 && !erosion.cavities);
+    assert(erosion.count==1 && erosion.spans[0].low==1800);
+    erosion = layers;
+    erosion.spans[1].low = 2;
+    assert(TerrainLayersErode(&erosion,391)==-1601 && !erosion.cavities);
+
+    col.terrain = (SurfaceTerrainSample){.elevation=399,.seaLevel=449,
+        .strata={.kind=PROVINCE_KARST,.layers=layers}};
+    FarCell far = {.bed=400,.water=450,.block=BLOCK_STONE,.layers=layers};
+    SurfaceContractSample sample;
+    assert(SurfaceContractSampleFromTerrain(&col.terrain,false,PLANET_BIOME_PLAINS,&sample));
+    assert(sample.elevation==399 && sample.layers.count==3 && sample.layers.cavities==2);
+    for (int y=-1601; y<=2150; ++y) {
+        BlockType actual;
+        assert(TerrainCubeBlock(context,&col,y,&actual));
+        BlockType farBlock = FarMaterial(far,y);
+        bool water = (y>=-1600 && y< -350) || (y>=400 && y<450);
+        bool air = (y>=-350 && y<0) || (y>=110 && y<391) ||
+            (y>=450 && y<1800) || y>=2150;
+        assert((actual==BLOCK_AIR)==air && (farBlock==BLOCK_AIR)==air);
+        assert((actual==BLOCK_WATER)==water && (farBlock==BLOCK_WATER)==water);
+        BlockType ground;
+        bool overridden = TerrainLayersBlock(&sample.layers,y,&ground);
+        assert(overridden == ((y>=-1600 && y<0) || (y>=110 && y<391) || (y>=1800 && y<2150)));
+        if (overridden) assert(ground==actual);
+    }
+    FarCell other = {.bed=407,.water=430,.block=BLOCK_SNOW,.iceDepth=73,
+                     .air=0x55555555u,.flooded=0xaaaaaaaau};
+    assert(TerrainLayersAddCavity(&other.layers,-1900,-40,-40));
+    assert(TerrainLayersAddCavity(&other.layers,288,393,384));
+    assert(TerrainLayersAddRock(&other.layers,1930,2280));
+    far.air = 0x92492492u;
+    far.flooded = 0x24924924u;
+    CheckWalls(far,other);
+    CheckWalls(other,far);
+    CheckWalls(far,far);
+    FarCell coast = {.bed=0,.water=2000,.block=BLOCK_STONE};
+    CheckWalls(far,coast);
+    CheckWalls(coast,far);
+}
+
 // A single-height cliff used to seal every entrance. Compare actual
 // sampled voids with generation and check both directions of a cave seam.
 static void TestFarCaves(const TerrainCubeContext *context)
@@ -558,11 +646,13 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(walls[0].low == 599 && walls[0].block == BLOCK_SNOW);
     assert(walls[1].low == 238 && walls[1].high == 599 && walls[1].block == BLOCK_PACKED_ICE);
     assert(walls[2].low == 90 && walls[2].high == 238 && walls[2].block == BLOCK_STONE);
-    FarCell arch = {.bed=1450,.water=1450,.block=BLOCK_STONE,.voidBottom=320,.voidTop=1088};
+    FarCell arch = {.bed=1450,.water=1450,.block=BLOCK_STONE};
+    assert(TerrainLayersAddCavity(&arch.layers,320,1088,320));
     assert(FarWalls(arch,valley,walls)==2);
     assert(walls[0].low==1088 && walls[0].high==1450);
     assert(walls[1].low==90 && walls[1].high==320);
-    FarCell cave = {.bed=1520,.water=1520,.block=BLOCK_STONE,.voidBottom=260,.voidTop=744};
+    FarCell cave = {.bed=1520,.water=1520,.block=BLOCK_STONE};
+    assert(TerrainLayersAddCavity(&cave.layers,260,744,260));
     assert(FarWalls(cave,arch,walls)==2);
     assert(walls[0].low==1450 && walls[0].high==1520);
     assert(walls[1].low==744 && walls[1].high==1088);
@@ -573,19 +663,8 @@ static void TestFarCaves(const TerrainCubeContext *context)
     arch.air = 0x0313;
     cave.iceDepth = 307;
     cave.water += 25;
-    int count = FarWalls(cave,arch,walls);
-    for (int y=0; y<=cave.water; ++y) {
-        BlockType own = FarMaterial(cave,y), other = FarMaterial(arch,y);
-        bool visible = own != BLOCK_AIR && (other == BLOCK_AIR ||
-                       (own!=BLOCK_WATER && other==BLOCK_WATER));
-        int hits = 0;
-        for (int i=0; i<count; ++i)
-            if (y>=walls[i].low && y<walls[i].high) {
-                assert(own == walls[i].block);
-                hits++;
-            }
-        assert(hits == (int)visible);
-    }
+    CheckWalls(cave,arch);
+    CheckWalls(arch,cave);
     assert(FarWalls(snow,valley,walls) == 2);
     assert(walls[0].low == 90 && walls[0].high == 99 && walls[0].block == BLOCK_STONE);
     assert(walls[1].low == 99 && walls[1].high == 100 && walls[1].block == BLOCK_SNOW);
@@ -704,6 +783,7 @@ static void TestLargeLandforms(void)
     WorldSurfaceSnapshot snapshot = Snapshot(WORLD_SURFACE_HOME,topology,0,DEFAULT_WORLD_SEED,0,0);
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
     assert(ctx);
+    TestLayeredColumn(ctx);
     TestFlightSky(&snapshot);
     TestFarCoast(ctx);
     // A straight flight 560 m above the datum enters, crosses the
@@ -719,18 +799,20 @@ static void TestLargeLandforms(void)
         BlockType block;
         assert(TerrainCubeBlock(ctx,&col,560,&block) && block==BLOCK_AIR);
         assert(FarMaterial(far,560)==BLOCK_AIR);
-        bool inside = far.voidBottom < far.voidTop;
+        bool inside = far.layers.cavities != 0;
         entrances += inside && !under;
         exits += !inside && under;
         covered += inside;
         under = inside;
         if (!inside) continue;
-        assert(far.voidBottom==col.terrain.strata.voidBottom);
-        assert(far.voidTop==col.terrain.strata.voidTop);
-        assert(far.voidTop-far.voidBottom > 450);
-        for (int y=far.voidBottom-1; y<=far.voidTop; ++y) {
+        assert(far.layers.cavities == 1);
+        TerrainLayer span = far.layers.spans[0];
+        assert(span.low==col.terrain.strata.layers.spans[0].low);
+        assert(span.high==col.terrain.strata.layers.spans[0].high);
+        assert(span.high-span.low > 450);
+        for (int y=span.low-1; y<=span.high; ++y) {
             assert(TerrainCubeBlock(ctx,&col,y,&block));
-            assert((block==BLOCK_AIR)==(y>=far.voidBottom && y<far.voidTop));
+            assert((block==BLOCK_AIR)==(y>=span.low && y<span.high));
             assert((block==BLOCK_AIR)==(FarMaterial(far,y)==BLOCK_AIR));
         }
     }
@@ -746,10 +828,11 @@ static void TestLargeLandforms(void)
         assert(b.face==SURFACE_FACE_NEG_Z);
         FarCell left, right;
         assert(FarSampleCell(ctx,a,1,&left) && FarSampleCell(ctx,b,1,&right));
-        assert(left.voidTop-left.voidBottom > 250);
-        assert(right.voidTop-right.voidBottom > 250);
-        int floorStep = abs(left.voidBottom-right.voidBottom);
-        int roofStep = abs(left.voidTop-right.voidTop);
+        assert(left.layers.cavities && right.layers.cavities);
+        assert(left.layers.spans[0].high-left.layers.spans[0].low > 250);
+        assert(right.layers.spans[0].high-right.layers.spans[0].low > 250);
+        int floorStep = abs(left.layers.spans[0].low-right.layers.spans[0].low);
+        int roofStep = abs(left.layers.spans[0].high-right.layers.spans[0].high);
         if (floorStep>worst) worst=floorStep;
         if (roofStep>worst) worst=roofStep;
     }

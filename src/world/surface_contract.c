@@ -22,6 +22,7 @@ bool SurfaceContractSampleFromTerrain(
     }
     *outSample = (SurfaceContractSample){
         .elevation = terrain->elevation,
+        .layers = terrain->strata.layers,
         .seaLevel = terrain->seaLevel,
         .waterSurface = waterSurface,
         .slope = terrain->slope,

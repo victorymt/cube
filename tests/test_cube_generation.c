@@ -349,7 +349,9 @@ static void TestSparseCavernShell(void)
         assert(SurfaceCubeChunkAt(a,&key) && TerrainCubeSampleColumn(ctx,a,&col));
         Chunk *chunk = calloc(1,sizeof(*chunk));
         assert(chunk && TerrainCubeGenerateChunk(ctx,key,chunk));
-        int lo = col.terrain.strata.voidBottom, hi = col.terrain.strata.voidTop;
+        assert(col.terrain.strata.layers.cavities == 1);
+        TerrainLayer passage = col.terrain.strata.layers.spans[0];
+        int lo = passage.low, hi = passage.high;
         int middle = SurfaceSectionYFromBlockY((lo+hi)/2);
         int u = a.u % CHUNK_SIZE, v = a.v % CHUNK_SIZE;
         assert(hi-lo>240);
