@@ -52,6 +52,8 @@ def check_shelf(directory):
     assert all(abs(a - b) < .05 for a, b in zip(position(walked), position(restored)))
     assert reboarded['player.driving'] == climbed['player.driving'] == 'true'
     assert position(climbed)[1] > position(landing)[1] + 35
+    for shot in (exit_ship, walked):
+        assert int(shot['render.coverage.live_local']) > 0, 'surface lost on disembark'
     for shot in (shots[0], restored):
         assert int(shot['render.coverage.live_local']) > 0
         assert shot['render.coverage.target_missing_sections'] == '0'

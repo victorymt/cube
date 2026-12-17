@@ -235,6 +235,30 @@ static void TestMovingCut(void)
     generation++;
 }
 
+// Switching from the ship camera to the cabin exit moves the eye several
+// metres at once. Never replace an exact landing pad by a distant parent,
+// even when the eye begins walking before the new cut is published.
+static void TestDeckTransition(void)
+{
+    ConfigureSurfaceHorizon(160,2);
+    generation++;
+    local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
+    Vector2 start;
+    assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection(local.surfaceAddress),&start));
+    camera=(Camera3D){.position={start.x,3515,start.y}, .target={0,0,1}};
+    owner=(LiveLodColumn){.source=&local,.local=true,.distance=2};
+    Prepare();
+    camera.position.z += 3;
+    for (int i=0; i<60; i++) {
+        if (i>0 && i<24) camera.position.z+=.08f;
+        ChunkRenderCoverageStats stats={0};
+        PrepareView(&stats);
+        assert(stats.liveLocal==1 && stats.livePending==0 && !owner.deferred);
+    }
+    owner=(LiveLodColumn){.source=&local};
+    generation++;
+}
+
 static void TestDetachedBedClearance(void)
 {
     TerrainLayers layers = {0};
@@ -378,6 +402,7 @@ int main(void)
     ChunkRenderCoverageStats cold = Prepare();
     assert(cold.farBuilt == corner.farPatches+1 && cold.farFaces == corner.farFaces);
     TestMovingCut();
+    TestDeckTransition();
     free(covered);
     ResetSurfaceHorizon();
     assert(samples == released);

@@ -457,9 +457,10 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
         cutRange=reach;
         ++frame;
         for (int i=0; i<count; ++i) {
-            // Fast near-field meshes may leave this area before a worker
-            // finishes. Always retain distant edits and stationary columns.
-            if (!stats->farEdited && stride>.4f && stride<24 &&
+            // A camera switch can look like fast flight. Keep the exact
+            // footprint under a resident mesh through the entire handoff.
+            // Only speculative backups can leave before a worker finishes.
+            if (!live[i].local && !stats->farEdited && stride>.4f && stride<24 &&
                 live[i].distance<=96 && range>=32) continue;
             if (!MarkExact(live[i].source->surfaceAddress)) ++stats->farMissing;
         }
