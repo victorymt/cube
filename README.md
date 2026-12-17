@@ -85,6 +85,8 @@ On Homeworld, press `0` to select your starter ship and aim at level ground. A g
 
 For an assisted landing, finish waypoint flight or cancel it with `G`. Hover within 64 m of dry, level ground with room to step out. With the pointer captured, press `U` when the panel shows `PAD CLEAR`. Keep the mouse still during descent. Steering cancels the landing and brakes the ship. Use the movement keys to take over thrust. After touchdown, press `E` to disembark.
 
+During assisted descent, press `X` once to cancel and brake. Press again to start manual cruise. Pausing or opening the surface map preserves the ship’s speed. If you release the pointer with `Tab`, press `Tab` again before using flight shortcuts or `E` to disembark.
+
 On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it grows to 3,200 m/s. In the standard explorer, allow about 234 m to stop at 150 m/s. The approach panel scans up to 64 m ahead, so start braking early. Cruise follows your view. Leave room for the wings when you approach a pier. At 400 km the game switches to star system coordinates and cancels cruise.
 
 ## Saves

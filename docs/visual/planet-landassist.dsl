@@ -35,9 +35,38 @@ ui key u
 wait until ship.speed > 5 timeout 100
 assert ship.land.active && ship.mode == "LANDING" && !ship.autopilot.active
 assert ship.land.phase == "descend" && ship.approach.drift == 0
+# Pausing freezes the trajectory. The map and the DSL pause use the same rule.
+ui key escape
+wait frames 2
+assert game.paused && ship.land.active && player.velocity.y < -4
+let pausedHeight = player.position.y
+let pausedSpeed = player.velocity.y
+wait frames 3
+assert player.position.y == pausedHeight && player.velocity.y == pausedSpeed
+ui key escape
+wait frames 2
+assert !game.paused && ship.land.active && player.velocity.y < -4
+map
+wait frames 2
+let chartHeight = player.position.y
+let chartSpeed = player.velocity.y
+wait frames 3
+assert chartSpeed < -4 && player.position.y == chartHeight && player.velocity.y == chartSpeed
+map
+pause on
+wait frames 2
+assert game.paused && ship.land.active && player.velocity.y < -4
+pause off
+wait frames 2
+assert !game.paused && ship.land.active && player.velocity.y < -4
 ui key u
 wait until !ship.land.active && ship.speed == 0 timeout 150
 assert ship.contacts == 0 && ship.approach.clearance > 10
+ui key u
+wait until ship.speed > 4 timeout 100
+ui key x
+wait until !ship.land.active && ship.speed == 0 timeout 150
+assert ship.mode == "MANEUVER" && ship.contacts == 0
 ship land on
 wait until ship.speed > 4 timeout 100
 ship land off
@@ -60,6 +89,13 @@ assert player.position.x == startPoint.x && player.position.z == startPoint.z
 assert ship.travelled > 17.98 && ship.travelled < 18.01 && !camera.inside_solid
 wait frames 6
 screenshot
+ui key tab
+wait frames 2
+ui key e
+wait frames 2
+assert ship.driving && !ship.docked
+ui key tab
+wait frames 2
 ui key e
 wait frames 8
 assert !ship.driving && ship.docked && !ship.land.active

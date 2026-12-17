@@ -8,6 +8,9 @@
 
 typedef struct GameRuntime GameRuntime;
 
+// Walking stops when the UI takes focus. A piloted ship keeps its velocity.
+void GameHaltOnFootForUi(GameRuntime *game);
+
 typedef struct GameUiInputResult {
     bool startGame;
     bool pauseMenuSettingsValid;

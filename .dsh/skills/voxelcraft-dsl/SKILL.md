@@ -37,6 +37,8 @@ metadata:
 
 打开母星区域图后用 `ui key g` 切换地质侧栏。用 `world.map_sampled` 判断当前岩芯是否有读数。地图选点与玩家同格时，地表层 0 米和 8 米的 `world.map_sample` 应分别等于 `site.ground` 和 `site.below`。
 
+用 `ui key x` 复验取消降落。等速度归零后核对 `ship.mode == "MANEUVER"`。打开地图前后分别记录 `player.velocity`，检查垂直速度是否保持。
+
 检查穿洞时先等 `stream.surface_ready`，再用 `wait until player.input_frames == 0 || camera.inside_solid timeout 660` 监测移动，接着断言 `assert !camera.inside_solid`。字段与截图报告共用碰撞查询。还要检查终点位移，排除被挡在入口外的情况。
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。

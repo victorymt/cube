@@ -1074,13 +1074,6 @@ bool ShipSetDebugExhaust(const ActorBody *player, float demand)
     return true;
 }
 
-typedef struct ShipFrameControl {
-    bool scripted;
-    float forward;
-    float strafe;
-    float vertical;
-} ShipFrameControl;
-
 typedef struct ShipFrameEnvironment {
     bool hasGravity;
     SpaceGravitySample gravity;
@@ -1089,7 +1082,7 @@ typedef struct ShipFrameEnvironment {
 } ShipFrameEnvironment;
 
 typedef struct ShipFrameState {
-    ShipFrameControl control;
+    ShipControlInput control;
     ShipFrameEnvironment environment;
     Vector3 forward;
     Vector3 acceleration;
@@ -1098,10 +1091,10 @@ typedef struct ShipFrameState {
     bool translationInput;
 } ShipFrameState;
 
-static ShipFrameControl ShipReadFrameControl(const ShipControlInput *input)
+static ShipControlInput ShipReadFrameControl(const ShipControlInput *input)
 {
-    ShipFrameControl control = { .scripted = input != NULL };
-    if (control.scripted) {
+    ShipControlInput control;
+    if (input) {
         control.forward = isfinite(input->forward)
             ? Clamp(input->forward, -1.0f, 1.0f) : 0.0f;
         control.strafe = isfinite(input->strafe)
@@ -1119,28 +1112,35 @@ static ShipFrameControl ShipReadFrameControl(const ShipControlInput *input)
     return control;
 }
 
-static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
-                                      bool surfaceActive)
+void ShipApplyFrameCommands(ActorBody *player, const ShipFrameCommands *commands)
 {
-    if (!scripted && IsKeyPressed(KEY_X)) {
+    if (!player || !commands || !shipRuntime.driving) return;
+    bool planetary = WorldFlightActive();
+    if (planetary) {
+        if (commands->toggleNavigation)
+            ShipSetAutopilot(player, !ShipAutopilotActive());
+        else if (commands->toggleLanding)
+            ShipSetLandingAssist(player, !ShipLandingAssistActive());
+    }
+    if (commands->toggleCruise) {
         if (ShipDriveIsGuided()) {
             GameNoticePost("Navigation active. Press G to cancel it.");
-        } else if (surfaceActive && !WorldFlightActive()) {
+        } else if (WorldIsSurfaceActive() && !planetary) {
             GameNoticePost("Launch into space before engaging cruise.");
         } else {
             ShipToggleCruise();
         }
     }
-    if (!scripted && IsKeyPressed(KEY_LEFT_SHIFT)) ShipBrake();
-    if (!scripted && IsKeyPressed(KEY_R)) ShipRefuel();
-    if (!scripted && IsKeyPressed(KEY_F) && !ShipDriveIsGuided()) {
+    if (commands->brake) ShipBrake();
+    if (commands->refuel) ShipRefuel();
+    if (commands->toggleAssist && !ShipDriveIsGuided()) {
         shipRuntime.flightAssist = !shipRuntime.flightAssist;
         GameNoticePost(shipRuntime.flightAssist ?
                          "Flight assist enabled: releasing thrust brakes the ship." :
                          "Flight assist disabled: inertial flight active.");
     }
 
-    Vector2 mouseDelta = scripted ? Vector2Zero() : GetMouseDelta();
+    Vector2 mouseDelta = commands->lookDelta;
     if (mouseDelta.x || mouseDelta.y) {
         if (ShipLandingAssistActive()) ShipBrake();
         else ShipReleaseAutopilot();
@@ -1151,22 +1151,20 @@ static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
     }
     player->pitch = Clamp(player->pitch, -1.45f, 1.45f);
 
-    Vector3 forward = ForwardFromAngles(player->yaw, player->pitch);
-    if (!scripted && IsKeyPressed(KEY_Q)) {
+    if (commands->lockTarget) {
         if (ShipDriveIsWarpTransit()) {
             GameNoticePost("Cancel high-speed navigation before changing target.");
         } else {
-            LockNavigationTarget(player, forward);
+            LockNavigationTarget(player, ForwardFromAngles(player->yaw, player->pitch));
         }
     }
-    if (!scripted && IsKeyPressed(KEY_G) && !WorldFlightActive()) {
+    if (commands->toggleNavigation && !planetary) {
         if (!shipRuntime.navigationTarget.locked && !ShipDriveIsGuided()) {
             GameNoticePost("Lock a navigation target with Q first.");
         } else {
             ShipToggleNavigation(player);
         }
     }
-    return forward;
 }
 
 static ShipFrameEnvironment ShipFrameEnvironmentAt(const ActorBody *player)
@@ -1319,8 +1317,8 @@ static ShipFrameState ShipPrepareFrameState(
     ShipFrameState frame = { 0 };
     frame.control = ShipReadFrameControl(input);
     frame.surfaceActive = WorldIsSurfaceActive();
-    frame.forward = ShipApplyFrameCommands(
-        player, frame.control.scripted, frame.surfaceActive);
+    player->pitch = Clamp(player->pitch, -1.45f, 1.45f);
+    frame.forward = ForwardFromAngles(player->yaw, player->pitch);
     if (frame.control.forward || frame.control.strafe || frame.control.vertical)
         ShipReleaseAutopilot();
     frame.automaticDrive = ShipDriveIsGuided();

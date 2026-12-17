@@ -1,6 +1,6 @@
 #include "app/game_inventory.h"
 #include "app/game_runtime.h"
-#include "gameplay/player_state.h"
+#include "app/game_ui_input.h"
 #include "presentation/starmap.h"
 #include "presentation/homeworld_map.h"
 
@@ -12,7 +12,7 @@ bool GameInventorySetOpen(GameRuntime *game, bool open)
         ShipIsDriving() || StarMapIsOpen() || HomeWorldMapIsOpen())) return false;
     game->inventoryOpen = open;
     game->inventory.drag = -1;
-    PlayerHaltMotion(&game->player);
+    GameHaltOnFootForUi(game);
     game->cursorReleased = open;
     if (open) GameWindowCaptureCursor(game->windowMode, false);
     else GameWindowCaptureCursor(game->windowMode, true);

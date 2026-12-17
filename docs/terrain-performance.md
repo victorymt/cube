@@ -43,6 +43,8 @@ For the [geology replay](visual/planet-map-geology.dsl), separate the first surv
 
 For a cold distant view, create an empty directory and set `XDG_CACHE_HOME` to its absolute path before launching the game. Repeat with the same directory for a warm view. At each capture, `render.coverage.far_cached` counts the currently eligible tiles that came from disk. A tile can appear in several frames, so adding the counts would overstate cache reads.
 
+A single rendered frame can contain several physics steps. Compare input edges with rendered frames and sustained thrust with simulated time. The [landing replay](visual/planet-landassist.dsl) deliberately pauses during descent.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

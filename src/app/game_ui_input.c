@@ -4,6 +4,7 @@
 
 #include "gameplay/interaction.h"
 #include "gameplay/player_state.h"
+#include "gameplay/ship.h"
 #include "presentation/homeworld_map.h"
 #include "presentation/starmap.h"
 #include "raylib.h"
@@ -14,6 +15,11 @@ typedef struct GameUiRouteContext {
     GameUiInputResult *result;
     bool suppressPauseOpen;
 } GameUiRouteContext;
+
+void GameHaltOnFootForUi(GameRuntime *game)
+{
+    if (!ShipIsDriving()) PlayerHaltMotion(&game->player);
+}
 
 static PauseMenuSettings PauseMenuSettingsSnapshot(const GameRuntime *game)
 {
@@ -101,7 +107,7 @@ static UiEventResult GameUiRoutePlaying(void *context,
         event->key == INPUT_KEY_ESCAPE &&
         GameCanOpenPauseMenu(game, route->suppressPauseOpen)) {
         game->paused = true;
-        PlayerHaltMotion(&game->player);
+        GameHaltOnFootForUi(game);
         game->cursorReleased = false;
         GameWindowCaptureCursor(game->windowMode, false);
         route->result->pauseMenuSettings = PauseMenuSettingsSnapshot(game);
@@ -122,7 +128,7 @@ static UiEventResult GameUiRoutePlaying(void *context,
         OpenImportDialog(&game->importDialog);
         if (game->importDialog.open) {
             game->cursorReleased = true;
-            PlayerHaltMotion(&game->player);
+            GameHaltOnFootForUi(game);
             GameWindowCaptureCursor(game->windowMode, false);
         }
         return UI_EVENT_HANDLED;

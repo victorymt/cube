@@ -3,6 +3,7 @@
 #include "raymath.h"
 
 #include "app/game_debug.h"
+#include "app/game_ui_input.h"
 #include "app/game_debug_player.h"
 #include "app/game_scope.h"
 #include "app/game_debug_ship.h"
@@ -108,7 +109,7 @@ static void GameDebugToggleSurfaceMap(GameRuntime *game)
         DayNightFactors(game->dayTime, &daylight, &sunset);
     }
     HomeWorldMapOpen(game->player.position, daylight);
-    PlayerHaltMotion(&game->player);
+    GameHaltOnFootForUi(game);
     game->cursorReleased = true;
     GameWindowCaptureCursor(game->windowMode, false);
     DebugControlReply(&game->debugControl, "DEBUG_CONTROL map open\n");

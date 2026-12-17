@@ -244,7 +244,7 @@ static void GameUpdateAlbum(GameRuntime *game)
         }
         AlbumUiOpen();
         game->albumOpen = true;
-        PlayerHaltMotion(&game->player);
+        GameHaltOnFootForUi(game);
         game->cursorReleased = false;
         GameWindowCaptureCursor(game->windowMode, false);
     }
@@ -323,7 +323,7 @@ static void GameUpdatePauseAndBiologyAtlas(GameRuntime *game)
                IsKeyPressed(KEY_B)) {
         game->biologyAtlasOpen = true;
         game->biologyAtlasSlot = EvolutionCatalogFirstSpeciesSlot();
-        PlayerHaltMotion(&game->player);
+        GameHaltOnFootForUi(game);
         game->cursorReleased = true;
         GameWindowCaptureCursor(game->windowMode, false);
     }
@@ -352,12 +352,15 @@ static float GameSurfaceMapDaylight(const GameRuntime *game)
     return daylight;
 }
 
-static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed, float dt)
+static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed,
+                                bool uiHadFocus, float dt)
 {
     if (game->inventoryOpen) return;
     GameUpdateAlbum(game);
 
-    GameUpdateFlightInput(game, landingSkipPressed);
+    // Closing a menu recaptures the pointer after its motion was sampled.
+    // That frame still belongs to the menu, including any mouse movement.
+    if (!uiHadFocus) GameUpdateFlightInput(game, landingSkipPressed);
 
     bool openedHomeMap = false;
     bool homeMapWasOpen = HomeWorldMapIsOpen();
@@ -369,7 +372,7 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed, floa
         !StarMapIsOpen() && !game->paused && !game->cursorReleased) {
         HomeWorldMapOpen(game->player.position,
                          GameSurfaceMapDaylight(game));
-        if (!ShipAutomaticFlight()) PlayerHaltMotion(&game->player);
+        GameHaltOnFootForUi(game);
         game->cursorReleased = true;
         GameWindowCaptureCursor(game->windowMode, false);
         openedHomeMap = true;
@@ -389,7 +392,7 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed, floa
         IsKeyPressed(KEY_M) && !StarMapIsOpen() && !game->paused &&
         !game->cursorReleased) {
         StarMapOpen();
-        PlayerHaltMotion(&game->player);
+        GameHaltOnFootForUi(game);
         game->cursorReleased = true;
         GameWindowCaptureCursor(game->windowMode, false);
     }
@@ -1127,6 +1130,7 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 }
 static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float dt)
 {
+    bool uiHadFocus = GameWorldSimulationUserPaused(game) || StarMapIsOpen();
     GameUiInputResult uiInput = { 0 };
     if (!game->perfMode) {
         GameUiInputDispatch(game, landingSkipPressed, &uiInput);
@@ -1147,7 +1151,7 @@ static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float
             .hotbarKey = HotbarKeyToIndex()
         });
     }
-    GameUpdateViewModes(game, landingSkipPressed, dt);
+    GameUpdateViewModes(game, landingSkipPressed, uiHadFocus, dt);
     bool inputBlocked = GameInputBlocked(game);
     GameUpdateGameplayShortcuts(game, inputBlocked);
     return inputBlocked;

@@ -1548,6 +1548,8 @@ ui key KEY
 
 `pause on` opens the ordinary pause menu while playing, and `pause off`
 closes it. This is useful for deterministic menu screenshots and assertions.
+While piloting, pausing and opening the surface map freeze the flight and
+preserve `player.velocity`. Tab releases the pointer while flight continues.
 
 Run `tests/test_camera_motion_e2e.sh` to replay a walk,
 sprint, jump and third-person ground obstruction on flat terrain. Compare
@@ -2449,7 +2451,14 @@ The [laden landing replay](visual/planet-landassist-laden.dsl) repeats the islan
 
 On spherical Homeworld select a map marker and press G or issue `ship autopilot on` while piloting. A pin within 5 m, an antipodal pin, missing fuel or no valid target gives `autopilot_unavailable`. The ship brakes any incoming drift, climbs if needed, follows the short great-circle route and stops within 5 m of the pin on the map. It stays aloft until the pilot chooses where to land. Route samples allow 96 m above the sampled sky and detached rock ceilings. Actual hull sweeps still stop at obstacles, and thrust uses cruise fuel. A long route can exhaust the tank.
 
-Press Tab to release the pointer. G and mouse steering are ignored until Tab recaptures it. Press G again or issue `ship autopilot off` to disengage and brake. Left Shift or `ship brake` also brakes. WASD, Space, left Ctrl, mouse steering and X release control immediately. A new manual cruise replaces the automatic route. Changing or removing the target makes the ship brake. Loading a save taken under automatic control also begins braking. See the [waypoint flight replay](visual/planet-autopilot.dsl).
+Press Tab to release the pointer. Pilot shortcuts including E and mouse steering are ignored until Tab recaptures it. Press G again or issue `ship autopilot off` to disengage and brake. Left Shift or `ship brake` also brakes. WASD, Space, left Ctrl, mouse steering and X release control immediately. A new manual cruise replaces the automatic route. Changing or removing the target makes the ship brake. Loading a save taken under automatic control also begins braking. See the [waypoint flight replay](visual/planet-autopilot.dsl).
+
+Use `ui key x` to toggle manual cruise or cancel automatic flight. One press
+during assisted landing cancels the descent and brakes. Starting manual
+cruise takes another press. `ui key f` toggles flight assist and
+`ui key left_shift` requests braking. These shortcuts apply once per rendered
+frame, including frames without a physics step. Use `ship input` for sustained
+thrust during scripted flight.
 
 For [assisted landing on the floating island](visual/planet-landassist.dsl), stop
 waypoint flight and hover within 64 m of the chosen spot. Press U with the

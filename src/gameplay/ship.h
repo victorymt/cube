@@ -33,6 +33,17 @@ typedef struct ShipControlInput {
     float vertical;
 } ShipControlInput;
 
+typedef struct ShipFrameCommands {
+    Vector2 lookDelta;
+    bool toggleCruise;
+    bool brake;
+    bool refuel;
+    bool toggleAssist;
+    bool lockTarget;
+    bool toggleNavigation;
+    bool toggleLanding;
+} ShipFrameCommands;
+
 typedef struct ParkedShip {
     int coreX;
     int coreY;
@@ -113,6 +124,9 @@ float ShipSurfaceDistance(void);
 unsigned ShipSurfaceContacts(void);
 unsigned ShipSurfaceWaits(void);
 void ShipChangeFlightFrame(void);
+// Apply edges and steering once per rendered frame, even without a physics step.
+void ShipApplyFrameCommands(ActorBody *player, const ShipFrameCommands *commands);
+// Fixed steps read only held thrust axes, or take their scripted equivalents.
 void ShipUpdate(ActorBody *player, float dt);
 void ShipUpdateWithInput(ActorBody *player, float dt,
                          const ShipControlInput *input);

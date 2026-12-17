@@ -1,3 +1,6 @@
+#include "app/game_debug_gate.h"
+#include "app/game_internal.h"
+#include "app/game_landing.h"
 #include "gameplay/ship.h"
 #include "gameplay/map_markers.h"
 #include "world/world_surface_snapshot.h"
@@ -197,15 +200,31 @@ void GameNoticePost(const char *message)
     (void)message;
 }
 
-bool IsKeyDown(int key)
+static int heldKey, pressedKey;
+bool IsKeyDown(int key) { return key != KEY_NULL && key == heldKey; }
+bool IsKeyPressed(int key) { return key != KEY_NULL && key == pressedKey; }
+Vector2 GetMousePosition(void) { return (Vector2){0}; }
+bool IsMouseButtonDown(int button) { (void)button; return false; }
+float GetMouseWheelMove(void) { return 0; }
+int GetCharPressed(void) { return 0; }
+bool IsFileDropped(void) { return false; }
+FilePathList LoadDroppedFiles(void) { return (FilePathList){0}; }
+void UnloadDroppedFiles(FilePathList files) { (void)files; }
+bool HomeWorldMapIsOpen(void) { return false; }
+bool StarMapIsOpen(void) { return false; }
+void EnableCursor(void) {}
+void DisableCursor(void) {}
+bool ShipDockSurface(ActorBody *pilot) { (void)pilot; return true; }
+bool DebugControlReply(DebugControl *control, const char *format, ...)
 {
-    (void)key;
-    return false;
+    (void)control;
+    (void)format;
+    return true;
 }
-
-bool IsKeyPressed(int key)
+bool LandingTransitionBegin(LandingTransition *transition, Player *player)
 {
-    (void)key;
+    (void)transition;
+    (void)player;
     return false;
 }
 
@@ -875,6 +894,148 @@ static void SelectWaypoint(float x, float z)
     assert(MapMarkersSetTarget(id));
 }
 
+// The window exposes the same key edges and mouse delta for the whole frame.
+// Only the physics clock decides whether it contains zero, one or more steps.
+static void FlightFrame(GameRuntime *game, int key, Vector2 look, int steps)
+{
+    pressedKey = heldKey == key ? KEY_NULL : key;
+    heldKey = key;
+    mouseDelta = look;
+    InputSourceCaptureFrame(&game->inputSource, ++game->debugFrame);
+    InputEventStateReset(&game->inputEvents);
+    GameUpdateFlightInput(game, false);
+    for (int i = 0; i < steps; ++i) {
+        ActorBody pilot = PlayerActorBody(&game->player);
+        ShipUpdate(&pilot, 1.f/60);
+        PlayerApplyActorBody(&game->player, &pilot);
+    }
+}
+
+static void TestFlightInputFrames(void)
+{
+    ResetTestWorld();
+    surfaceFlight = true;
+    padTop = 3514;
+    padState = FLIGHT_PAD_READY;
+    static GameRuntime game;
+    const Vector2 still = {0};
+    const int steps[] = {2, 0, 1, 3};
+    for (size_t i = 0; i < sizeof(steps) / sizeof(*steps); ++i) {
+        int count = steps[i];
+        ShipReset();
+        memset(&game, 0, sizeof(game));
+        game.windowMode = GAME_WINDOW_HIDDEN;
+        game.player.position = (Vector3){50,3544,33};
+        assert(GameBeginDebugShip(&game));
+        FlightFrame(&game, KEY_NULL, still, 0);
+        FlightFrame(&game, KEY_U, still, 6);
+        assert(ShipLandingAssistActive() && game.player.velocity.y < 0);
+        FlightFrame(&game, KEY_X, still, count);
+        if (count == 0) FlightFrame(&game, KEY_NULL, still, 1);
+        assert(!ShipIsCruising() && !ShipAutomaticFlight() && ShipSurfaceBraking());
+        FlightFrame(&game, KEY_NULL, still, 6);
+        assert(ShipRelativeSpeed() == 0 && !ShipSurfaceBraking());
+
+        bool assisted = ShipFlightAssistEnabled();
+        FlightFrame(&game, KEY_F, (Vector2){12,-4}, count);
+        FlightFrame(&game, KEY_F, still, 1);
+        assert(ShipFlightAssistEnabled() != assisted);
+        assert(fabsf(game.player.yaw + 12*MOUSE_SENSITIVITY) < 1e-6f);
+        assert(fabsf(game.player.pitch - 4*MOUSE_SENSITIVITY) < 1e-6f);
+        FlightFrame(&game, KEY_X, still, count);
+        FlightFrame(&game, KEY_NULL, still, 12);
+        assert(ShipIsCruising() && ShipTargetSpeed() == 150);
+        FlightFrame(&game, KEY_LEFT_SHIFT, still, count);
+        FlightFrame(&game, KEY_NULL, still, 1);
+        assert(!ShipIsCruising() && ShipSurfaceBraking());
+        FlightFrame(&game, KEY_NULL, still, 12);
+        assert(ShipRelativeSpeed() == 0 && !ShipSurfaceBraking());
+        FlightFrame(&game, KEY_W, still, 3);
+        assert(ShipRelativeSpeed() > 1.45f && ShipRelativeSpeed() <= 1.501f);
+
+        MapMarkersReset();
+        SelectWaypoint(50, 1800);
+        testTerrain.openSkyRadial = 220;
+        FlightFrame(&game, KEY_G, still, 3);
+        assert(ShipAutopilotActive());
+        FlightFrame(&game, KEY_X, still, count);
+        FlightFrame(&game, KEY_NULL, still, 1);
+        assert(!ShipAutomaticFlight() && !ShipIsCruising());
+        FlightFrame(&game, KEY_G, still, 3);
+        assert(ShipAutopilotActive());
+        float yaw = game.player.yaw;
+        FlightFrame(&game, KEY_NULL, (Vector2){5,0}, count);
+        FlightFrame(&game, KEY_W, still, 1);
+        assert(!ShipAutomaticFlight() && !ShipIsCruising());
+        assert(fabsf(game.player.yaw - yaw + 5*MOUSE_SENSITIVITY) < 1e-6f);
+    }
+
+    // Neither free cursor motion nor the recapture warp steers the ship.
+    float yaw = game.player.yaw;
+    FlightFrame(&game, KEY_TAB, still, 0);
+    FlightFrame(&game, KEY_E, (Vector2){60,10}, 0);
+    assert(game.cursorReleased && ShipIsDriving());
+    FlightFrame(&game, KEY_TAB, (Vector2){200,20}, 0);
+    assert(!game.cursorReleased && game.player.yaw == yaw);
+    game.biologyAtlasOpen = true;
+    FlightFrame(&game, KEY_E, still, 0);
+    assert(ShipIsDriving());
+    game.biologyAtlasOpen = false;
+    game.debugControlEnabled = true;
+    FlightFrame(&game, KEY_X, (Vector2){10,0}, 0);
+    assert(!ShipIsCruising() && game.player.yaw == yaw);
+    assert(InputSourceInjectKey(&game.inputSource, INPUT_KEY_X, true));
+    assert(InputSourceInjectKey(&game.inputSource, INPUT_KEY_X, false));
+    assert(InputSourceInjectPointer(&game.inputSource, (InputPoint){300,300}));
+    FlightFrame(&game, KEY_NULL, still, 0);
+    assert(ShipIsCruising() && game.player.yaw == yaw);
+    heldKey = pressedKey = KEY_NULL;
+    mouseDelta = still;
+    testTerrain = (SurfaceContractSample){0};
+    MapMarkersReset();
+    padTop = 0;
+    surfaceFlight = false;
+    ShipReset();
+}
+
+static void TestFlightUiMomentum(void)
+{
+    static GameRuntime game;
+    game.windowMode = GAME_WINDOW_HIDDEN;
+    ResetTestWorld();
+    surfaceFlight = true;
+    ShipReset();
+    game.player.position.y = 1800;
+    assert(GameBeginDebugShip(&game));
+    const Vector2 still = {0};
+    FlightFrame(&game, KEY_NULL, still, 0);
+    FlightFrame(&game, KEY_W, still, 10);
+    Vector3 velocity = game.player.velocity;
+    assert(velocity.z > 4);
+    FlightFrame(&game, KEY_TAB, still, 0);
+    assert(game.cursorReleased && Vector3Equals(game.player.velocity, velocity));
+    FlightFrame(&game, KEY_NULL, still, 0);
+    FlightFrame(&game, KEY_TAB, still, 0);
+    assert(!game.cursorReleased && Vector3Equals(game.player.velocity, velocity));
+    assert(ShipBrake());
+    game.debugControl.pauseEnabled = true;
+    GameDebugApplyPauseCommand(&game);
+    assert(game.paused && Vector3Equals(game.player.velocity, velocity));
+    FlightFrame(&game, KEY_X, (Vector2){20,0}, 0);
+    assert(ShipSurfaceBraking() && !ShipIsCruising() && game.player.yaw == 0);
+    game.debugControl.pauseEnabled = false;
+    GameDebugApplyPauseCommand(&game);
+    assert(!game.paused && Vector3Equals(game.player.velocity, velocity));
+    FlightFrame(&game, KEY_NULL, still, 1);
+    assert(ShipSurfaceBraking() && game.player.velocity.z > 3);
+
+    ShipReset();
+    surfaceFlight = false;
+    game.debugControl.pauseEnabled = true;
+    GameDebugApplyPauseCommand(&game);
+    assert(game.paused && Vector3Equals(game.player.velocity, Vector3Zero()));
+}
+
 static void TestFlightLoadouts(void)
 {
     const float dt = 1.f / 60;
@@ -1051,9 +1212,8 @@ static void TestAutopilot(void)
     ShipUpdateWithInput(&pilot,.1f,&(ShipControlInput){.vertical=1});
     assert(!ShipAutopilotActive() && !ShipIsCruising() && pilot.velocity.y>0);
     assert(ShipSetAutopilot(&pilot,true));
-    mouseDelta=(Vector2){10,0};
+    ShipApplyFrameCommands(&pilot, &(ShipFrameCommands){.lookDelta={10,0}});
     ShipUpdate(&pilot,.1f);
-    mouseDelta=(Vector2){0};
     assert(!ShipAutopilotActive() && pilot.yaw!=0);
     assert(ShipSetAutopilot(&pilot,true));
     SelectWaypoint(700,900);
@@ -1167,9 +1327,8 @@ static void TestLandingAssist(void)
     ShipUpdateWithInput(&pilot,.1f,&neutral);
     assert(ShipSetLandingAssist(&pilot,true));
     ShipUpdateWithInput(&pilot,.1f,&neutral);
-    mouseDelta=(Vector2){1,0};
+    ShipApplyFrameCommands(&pilot, &(ShipFrameCommands){.lookDelta={1,0}});
     ShipUpdate(&pilot,.01f);
-    mouseDelta=Vector2Zero();
     assert(!ShipAutomaticFlight() && ShipSurfaceBraking());
     assert(ShipSetLandingAssist(&pilot,true)); // safe incoming descent
     FILE *saved=tmpfile();
@@ -1216,6 +1375,8 @@ static void TestLandingAssist(void)
 
 int main(void)
 {
+    TestFlightInputFrames();
+    TestFlightUiMomentum();
     TestLandingAssist();
     TestFlightLoadouts();
     TestLadenAutopilot();

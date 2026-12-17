@@ -16,6 +16,7 @@
 #include "gameplay/ship_docking.h"
 #include "gameplay/player_actor.h"
 #include "gameplay/player_motion.h"
+#include "app/game_ui_input.h"
 #include "gameplay/player_state.h"
 #include "gameplay/inventory.h"
 #include "presentation/particles.h"
@@ -470,7 +471,7 @@ static void GameOpenAlbumFromWorld(GameRuntime *game)
     }
     AlbumUiOpen();
     game->albumOpen = true;
-    PlayerHaltMotion(&game->player);
+    GameHaltOnFootForUi(game);
     game->cursorReleased = false;
     GameWindowCaptureCursor(game->windowMode, false);
 }
