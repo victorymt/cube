@@ -26,6 +26,8 @@
 
 `world/coastal_rock.c` 和风车共用区块哈希，分别占用不同区块。裂岩只读取海平面所在区段的水量、支撑和净空。`presentation/coastal_landmark.c` 缓存选址和当帧姿态，按需上传两档共享网格。自然裂岩和 `render rock lod final` 预览都参与地形光照、阴影和水体深度计算。共享模型在渲染器关闭时释放。
 
+`render debug clay` 使用正常画面的地平线、实时细节层级、深度范围和阴影。地形、巨构和水面采用灰色几何光照，保留镂空轮廓，跳过天空、云、实体、特效和后期处理。`hud visible off` 隐藏交互提示与界面，便于同机位复拍。
+
 `render debug lod-reference` 单独绘制一帧。`world/surface_lod.c` 借用当前世界的生成上下文，在主线程逐区块生成、回放编辑、提取径向段并释放临时区段。`presentation/render_lod.c` 按固定球面地址生成网格，切换回常规绘制或退出时释放样区。
 
 `render rock` 仅用于调试。`core` 解析参数，`app` 分发命令，`presentation` 在主线程持有网格或三维纹理。样品在不透明地形之后、水体复制深度之前写入命中深度。切换样品时只释放诊断专用资源。

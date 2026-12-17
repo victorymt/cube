@@ -585,6 +585,12 @@ static GameDebugDispatchResult GameDebugDispatchSystemCommand(
     case DEBUG_CONTROL_COMMAND_STATUS:
         GameDebugReplyStatus(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_HUD_HIDE:
+    case DEBUG_CONTROL_COMMAND_HUD_SHOW:
+        game->hideHud = command == DEBUG_CONTROL_COMMAND_HUD_HIDE;
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL hud visible=%d\n",
+                          game->hideHud ? 0 : 1);
+        return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_HUD_DEBUG_ON:
     case DEBUG_CONTROL_COMMAND_HUD_DEBUG_OFF:
         game->showDebug = command == DEBUG_CONTROL_COMMAND_HUD_DEBUG_ON;

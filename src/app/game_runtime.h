@@ -208,6 +208,7 @@ typedef struct GameRuntime {
   bool renderPickHasAddress;
   bool showHelp;
   bool showDebug;
+  bool hideHud;
   bool scannerActive;
   bool shipLocatorEnabled;
   bool showOrbitTrajectories;

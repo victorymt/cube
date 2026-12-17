@@ -23,6 +23,8 @@ metadata:
 
 `surface monuments` 列出母星遗址。用 `surface monument KIND INDEX X Y Z LOOK_X LOOK_Y LOOK_Z` 按遗址甲板中心的米制坐标定位和朝向。同类序号从零开始。只转向时用 `look monument KIND INDEX X Y Z`，回复包含所在位置的遗址局部坐标。最近遗址会随位置改变，跨区读档用 `world.monument_key` 和 `world.monument_local` 复核。参见 `docs/visual/planet-survey.dsl`。
 
+用 `hud visible off` 隐藏界面和交互提示，`render debug clay` 查看实时灰模。等 `render.coverage.target_missing_sections == 0`、`render.coverage.live_pending == 0` 和 `render.coverage.far_pending == 0` 后复拍。用 `render debug final` 和 `hud visible on` 恢复。参见 `docs/visual/planet-clay.dsl`。
+
 近看巨构时检查 `render.coverage.monument_walk > 0` 和 `render.coverage.monument_missing == 0`。关掉浮空后可沿甲板移动并用 `world.monument_local.y` 检查相对甲板的脚部高度。阴影贴图复用帧的 `render.coverage.monument_shadows` 可以为零。
 
 脚本和 stdin 默认隐藏且静音。用 `assert render.window_isolated` 检查原生状态。需要人工接管时显式传 `--debug-visible`，单独的 `input manual` 不会显示窗口。

@@ -194,6 +194,20 @@ static const char *worldVertexShader =
     "    return 1.0-landscapeScale.z*(1.0-visibility)*fade;\n" \
     "}\n"
 
+// Use the same light and depth cue for nearby voxels, distant terrain,
+// monuments and water. The atlas contributes only the cutout silhouette.
+_Static_assert(RENDER_DEBUG_MODE_CLAY == 7, "clay shader mode changed");
+#define CLAY_GLSL \
+    "vec4 clay(vec3 n, float visibility, float contact, float value) {\n" \
+    "    float diffuse = max(0.0, dot(n, normalize(sunDirection)));\n" \
+    "    float fill = 0.29 + 0.09*n.y;\n" \
+    "    float grey = value * (fill + 0.48*diffuse*visibility)*mix(0.68,1.0,contact);\n" \
+    "    float range = length(fragPosition-cameraPosition);\n" \
+    "    float haze = (1.0-exp(-range/18000.0))*0.66*\n" \
+    "                 (1.0-smoothstep(8000.0,38000.0,cameraPosition.y));\n" \
+    "    return vec4(vec3(mix(grey,0.88,haze)),1.0);\n" \
+    "}\n"
+
 static const char *worldFragmentShader =
     "#version 330\n"
     LOD_COVERAGE_GLSL
@@ -240,6 +254,7 @@ static const char *worldFragmentShader =
     LANDSCAPE_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
+    CLAY_GLSL
     "float unpackDepth(vec3 encodedDepth) {\n"
     "    return dot(encodedDepth, vec3(1.0, 1.0/255.0, 1.0/65025.0));\n"
     "}\n"
@@ -308,6 +323,10 @@ static const char *worldFragmentShader =
     "    float nDotL = max(dot(normal, lightDir), 0.0);\n"
     "    float broad = landscapeShadow(geometricNormal);\n"
     "    float shadow = min(sampleShadow(geometricNormal),broad);\n"
+    "    if (debugMode == 7) {\n"
+    "        finalColor = clay(geometricNormal, shadow, ao, 1.0);\n"
+    "        return;\n"
+    "    }\n"
     "    vec3 halfDir = normalize(lightDir + viewDir);\n"
     "    float specPower = mix(8.0, 128.0, 1.0 - roughness);\n"
     "    float specular = pow(max(dot(normal, halfDir), 0.0), specPower)*specularStrength;\n"
@@ -371,6 +390,7 @@ static const char *waterFragmentShader =
     "uniform sampler2D texture2; uniform sampler2D texture3;\n"
     "uniform vec2 depthProjection; uniform mat4 waterViewProjection;\n"
     "uniform float waveStrength; uniform float underwaterAmount;\n"
+    "uniform int debugMode;\n"
     "out vec4 finalColor;\n"
     AIR_COLUMN_GLSL
     CLOUD_FIELD_GLSL
@@ -378,6 +398,7 @@ static const char *waterFragmentShader =
     LANDSCAPE_SHADOW_GLSL
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
+    CLAY_GLSL
     "vec2 hash22(vec2 p) {\n"
     "    vec3 v = fract(p.xyx*vec3(0.1031,0.1030,0.0973));\n"
     "    v += dot(v, v.yzx+33.33);\n"
@@ -455,6 +476,10 @@ static const char *waterFragmentShader =
     "    float water = 1.0 - smoothstep(0.06, 0.16, abs(material.a - 0.25));\n"
     "    vec3 normal = normalize(fragNormal);\n"
     "    if (!gl_FrontFacing) normal = -normal;\n"
+    "    if (debugMode == 7) {\n"
+    "        finalColor = clay(normal, landscapeShadow(normal), 1.0, mix(1.0,0.60,water));\n"
+    "        return;\n"
+    "    }\n"
     "    vec3 viewDir = normalize(cameraPosition - fragPosition);\n"
     "    vec2 sunlightHere = sunlight(fragPosition-cameraPosition);\n"
     "    vec3 lightDir = normalize(sunDirection);\n"
@@ -1127,11 +1152,9 @@ static void SetCommonUniforms(Shader shader, Vector3 mapOffset)
                    &shadowTexel, SHADER_UNIFORM_VEC2);
     SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightMatrix"),
                          resources.lightMatrix);
-    if (shader.id == resources.surfaceShader.id || shader.id == resources.monumentShader.id) {
-        int debugMode = (int)worldRendererDebugMode;
-        SetShaderValue(shader, GetShaderLocation(shader, "debugMode"),
-                       &debugMode, SHADER_UNIFORM_INT);
-    }
+    int debugMode = (int)worldRendererDebugMode;
+    SetShaderValue(shader, GetShaderLocation(shader, "debugMode"),
+                   &debugMode, SHADER_UNIFORM_INT);
 }
 
 void WorldRendererPrepare(const WorldLightingState *state, Vector3 mapOffset)

@@ -724,6 +724,11 @@ static void GameUpdateWorldJobs(GameRuntime *game, float dt)
 
 static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
 {
+    if (WorldRendererDebugMode() == RENDER_DEBUG_MODE_CLAY) {
+        unsigned char level = (unsigned char)Lerp(232.0f, 32.0f, frame->skyFade);
+        ClearBackground((Color){level, level, level, 255});
+        return;
+    }
     ClearBackground(frame->skyTop);
     if (!WorldRendererDrawSky(&game->camera, &frame->worldLighting, frame->skyTop)) {
         DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
@@ -779,6 +784,11 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
         frame->debugWorldSubmitMainCpuMs =
             GameDebugTraceMainCpuNowMs() - stageStarted;
     }
+    if (WorldRendererDebugMode() == RENDER_DEBUG_MODE_CLAY) {
+        EndMode3D();
+        PerfEndGpuFrame();
+        return;
+    }
     if (frame->localWorldActive) {
         float entityAlpha = GameWorldSimulationPaused(game) ? 1.0f :
             (float)SimulationClockInterpolationAlpha(&game->simulationClock);
@@ -817,7 +827,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     if (frame->localWorldActive && !frame->inNether && !frame->underwater) {
         GameGeologyDraw(game, frame);
     }
-    GameRenderInteractionGuides(game, frame);
+    if (!game->hideHud) GameRenderInteractionGuides(game, frame);
     EndMode3D();
     PerfEndGpuFrame();
 }
@@ -838,6 +848,7 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
     DrawEnvironmentPostProcess(&frame->environmentPresentation);
     DrawWarpTunnel(&game->camera, ShipDriveTunnelIntensity(),
                    ShipIsSupercruising());
+    if (game->hideHud) return;
     DrawSolarGuide(&game->camera, frame->spaceFade);
     if (game->scannerActive && PlanetWorldIsActive()) {
         DrawPlanetPoiScanner(&game->camera, game->player.position);
@@ -1085,6 +1096,14 @@ static void GameEndDrawing(GameRuntime *game, GameFrameView *frame)
     }
 }
 
+static void GameRenderPanels(GameRuntime *game)
+{
+    GameRenderBiologyAtlas(game);
+    HomeWorldMapDraw();
+    if (game->inventoryOpen) InventoryUiDraw(&game->inventory, game->hotbar);
+    DrawLandingTransitionOverlay(&game->landingTransition);
+}
+
 static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 {
     BeginDrawing();
@@ -1096,14 +1115,14 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
         ShipHudState shipHud = { 0 };
         float shipSpeed = GameBuildShipHud(
             game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
-        GameRenderEnvironmentOverlays(game, frame, &shipHud);
-        GameRenderHud(game, frame, shipSpeed);
-        GameRenderBiologyAtlas(game);
-        HomeWorldMapDraw();
-        if (game->inventoryOpen) InventoryUiDraw(&game->inventory, game->hotbar);
-        DrawLandingTransitionOverlay(&game->landingTransition);
-        GameRenderPauseOverlay(game);
-        GamePluginsRender(game, frame ? frame->dt : 0.0f);
+        if (WorldRendererDebugMode() != RENDER_DEBUG_MODE_CLAY)
+            GameRenderEnvironmentOverlays(game, frame, &shipHud);
+        if (!game->hideHud) {
+            GameRenderHud(game, frame, shipSpeed);
+            GameRenderPanels(game);
+            GameRenderPauseOverlay(game);
+            GamePluginsRender(game, frame ? frame->dt : 0.0f);
+        }
         PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
     }
     GameEndDrawing(game, frame);

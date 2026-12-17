@@ -910,6 +910,8 @@ static DebugControlCommand DebugControlParseBasic(DebugControl *control,
         return DEBUG_CONTROL_COMMAND_SCREENSHOT;
     }
     if (strcmp(line, "status") == 0) return DEBUG_CONTROL_COMMAND_STATUS;
+    if (strcmp(line, "hud visible off") == 0) return DEBUG_CONTROL_COMMAND_HUD_HIDE;
+    if (strcmp(line, "hud visible on") == 0) return DEBUG_CONTROL_COMMAND_HUD_SHOW;
     if (strcmp(line, "hud debug on") == 0) {
         return DEBUG_CONTROL_COMMAND_HUD_DEBUG_ON;
     }

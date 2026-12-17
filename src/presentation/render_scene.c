@@ -135,7 +135,7 @@ void WorldRenderFramePrepare(const Camera3D *camera,
                                    coverage.sequence, coverage.requested,
                                    coverage.admitted, coverage.saturated);
     RenderDebugMode debug = WorldRendererDebugMode();
-    live = home && (debug == RENDER_DEBUG_MODE_FINAL || debug == RENDER_DEBUG_MODE_SHADOW)
+    live = home && RenderDebugModeUsesHorizon(debug)
         ? PrepareLiveLod(camera->position, effectiveRenderDistance, &worldFrameRenderCoverage, &liveCount)
         : NULL;
     if (live) {

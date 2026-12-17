@@ -431,6 +431,12 @@ static void TestTerrainMapCommands(void)
         assert(DebugControlParseText(&control, invalidWorldSeed[i]) ==
                DEBUG_CONTROL_COMMAND_INVALID);
     }
+    assert(DebugControlParseText(&control, "hud visible off") ==
+           DEBUG_CONTROL_COMMAND_HUD_HIDE);
+    assert(DebugControlParseText(&control, "hud visible on") ==
+           DEBUG_CONTROL_COMMAND_HUD_SHOW);
+    assert(DebugControlParseText(&control, "hud visible off extra") ==
+           DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&control, "hud debug on") ==
            DEBUG_CONTROL_COMMAND_HUD_DEBUG_ON);
     assert(DebugControlParseText(&control, "hud debug off") ==
@@ -881,7 +887,8 @@ int main(void)
         { "render debug lod-adaptive-root", RENDER_DEBUG_MODE_LOD_ADAPTIVE_ROOT },
         { "render debug lod-adaptive-owner", RENDER_DEBUG_MODE_LOD_ADAPTIVE_OWNER },
         { "render debug lod-level", RENDER_DEBUG_MODE_LOD_LEVEL },
-        { "render debug shadow", RENDER_DEBUG_MODE_SHADOW }
+        { "render debug shadow", RENDER_DEBUG_MODE_SHADOW },
+        { "render debug clay", RENDER_DEBUG_MODE_CLAY }
     };
     for (unsigned i = 0; i < sizeof(validDebugModes) / sizeof(validDebugModes[0]); i++) {
         assert(DebugControlParseText(&geology, validDebugModes[i].command) ==

@@ -957,6 +957,7 @@ world seed auto
 status
 pause on|off
 hud debug on|off
+hud visible on|off
 world topology
 screenshot
 save
@@ -983,7 +984,7 @@ render subvoxel on|off
 render subvoxel carve X0 Y0 Z0 X1 Y1 Z1
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
-render debug final|off|albedo|normal|ao|diffuse|specular|shadow
+render debug final|off|albedo|normal|ao|diffuse|specular|shadow|clay
 render debug lod-reference|lod-depth|lod-material|lod-root|lod-owner
 render debug lod-2|lod-4|lod-8|lod-adaptive|lod-level
 render debug lod-adaptive-depth|lod-adaptive-material|lod-adaptive-root|lod-adaptive-owner
@@ -1053,16 +1054,24 @@ frames. `final` restores the normal exposure/fog pipeline and `off` is its alias
 `albedo` shows texture times vertex color, `normal` shows geometric normal
 remapped to RGB, `ao` shows the scalar ambient-occlusion input, `diffuse` and
 `specular` show their final RGB lighting contributions, and `shadow` shows the
-shadow-visibility factor as grayscale. Non-final views bypass exposure, tone
+shadow-visibility factor as grayscale. These inspection modes bypass exposure, tone
 mapping, fog and underwater absorption while preserving textured alpha cutouts.
 The mode is process-local and persists across quality changes and world
-transitions until changed; it is not saved in settings. Only the surface shader
-is affected: water, clouds, sky, planets and entities remain in their normal
-rendering modes. `shadow` keeps the same distant tiles and depth range as
+transitions until changed; it is not saved in settings. In the modes above, water, clouds, sky, planets and entities keep their normal appearance. `shadow` keeps the same distant tiles and depth range as
 `final` above water on varied Homeworld. It displays the stronger of the local
 and landscape shadows. Wait for `render.coverage.landscape_shadows > 0` and
 `render.coverage.landscape_monuments > 0` in the same expression after
 changing the sun angle to observe both submissions during one refresh.
+
+`clay` checks geometry in the live scene. Its distant tiles, depth range,
+alpha cutouts and shadows follow `final`. Terrain, monuments and water use
+neutral shading from geometric normals with a distance cue. Clouds, sky
+objects, actors, the pilot's hull, particles and post-processing are omitted.
+Use `hud visible off` for clean captures. The [paired views](visual/planet-clay.dsl)
+wait for `render.coverage.target_missing_sections == 0` as well as live and
+far readiness before comparing the two views. `render debug final` restores
+normal shading. This inspection mode has a different rendering workload and
+cannot serve as a performance baseline for `final`.
 
 The `lod-` modes replace the entire frame with a frozen Homeworld sample.
 The first such frame synchronously generates a 512×512 area near the camera,
@@ -1341,6 +1350,11 @@ ui key KEY
 
 `pause on` opens the ordinary pause menu while playing, and `pause off`
 closes it. This is useful for deterministic menu screenshots and assertions.
+
+`hud visible off` hides the HUD, interaction guides, crosshair, navigation,
+menus and plugin overlays in gameplay. Input and simulation continue. Restore
+these with `hud visible on` before interacting with a menu. The setting is
+local to the running process and preserves the F3 choice.
 
 `hud debug on` and `hud debug off` toggle the F3 diagnostics overlay while
 playing. Enabling it closes the F1 help panel, matching the keyboard shortcut.
