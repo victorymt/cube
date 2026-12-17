@@ -37,6 +37,140 @@ static void TestApproachIsFrameRateIndependent(void)
     assert(Near(fine.x, coarse.x, 0.0001f));
 }
 
+// Drive bench only. The surface collision solver currently supports small hulls.
+static const ShipSurfaceDrive carrier = {
+    .massKg = 5e8f, .maneuverN = 1.5e9f, .cruiseN = 2e9f,
+    .boostNPerMps = 2.5e6f, .reverseN = 3e9f, .brakeNPerMps = 2.5e7f,
+    .dragNPerMps = 5e6f, .vectoring = .35f
+};
+
+static double BrakeRun(const ShipSurfaceDrive *d, float speed, float dt)
+{
+    ShipSurfaceInput flight = {.mode = SHIP_SURFACE_BRAKE, .velocity = {0,0,speed},
+        .speedLimit = 3200, .dt = dt};
+    ShipBrakeCarry carry = {0};
+    ShipBrakeCarry *state = d == &ShipExplorerDrive ? NULL : &carry;
+    double distance = 0;
+    for (int i = 0; i < 70000 && flight.velocity.z > 0; ++i) {
+        float v = flight.velocity.z;
+        assert(ShipFlightSurfaceStep(d, &flight, state, &flight.velocity));
+        assert(flight.velocity.z >= 0 && flight.velocity.z < v);
+        distance += flight.velocity.z * dt;
+    }
+    assert(Vector3LengthSqr(flight.velocity) == 0 && carry.remainderMps == 0);
+    return distance;
+}
+
+static void TestSurfaceBraking(void)
+{
+    ShipSurfaceDrive fixed = carrier;
+    fixed.brakeNPerMps = 0;
+    assert(ShipFlightStopDistance(&fixed, 150) == 1875);
+    assert(ShipFlightStopDistance(&carrier, 150) == 1800);
+    assert(ShipFlightStopDistance(&ShipExplorerDrive, 150) == 234);
+    const ShipSurfaceDrive *drives[] = {&ShipExplorerDrive, &carrier, &fixed};
+    const float speeds[] = {30, 120, 144, 150, 280, 3200};
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 6; ++j) {
+            float speed = speeds[j];
+            double estimate = ShipFlightStopDistance(drives[i], speed);
+            double coarse = BrakeRun(drives[i], speed, 1.f/60);
+            double fine = BrakeRun(drives[i], speed, 1.f/120);
+            // Travel uses the velocity at the end of each fixed step.
+            assert(coarse <= fine && fine < estimate);
+            assert(estimate - coarse <= speed / 60 + .01);
+            assert(estimate - fine <= speed / 120 + .01);
+        }
+    }
+}
+
+static void TestSurfaceHandling(void)
+{
+    const ShipSurfaceDrive *drives[] = {&ShipExplorerDrive, &carrier};
+    float launch[2], cruise[2], drift[2];
+    for (int i = 0; i < 2; ++i) {
+        ShipSurfaceInput f = {.mode = SHIP_SURFACE_MANEUVER, .command = {0,0,1},
+            .speedLimit = 280, .dt = 1.f/60};
+        for (int t = 0; t < 60; ++t)
+            assert(ShipFlightSurfaceStep(drives[i], &f, NULL, &f.velocity));
+        launch[i] = f.velocity.z;
+        f.mode = SHIP_SURFACE_CRUISE;
+        f.velocity = Vector3Zero();
+        f.command = (Vector3){0,0,150};
+        for (int t = 0; t < 120; ++t)
+            assert(ShipFlightSurfaceStep(drives[i], &f, NULL, &f.velocity));
+        cruise[i] = f.velocity.z;
+        // At equal airspeed rotate the requested track 90 degrees. Measure
+        // displacement along the old course until the ship faces halfway.
+        f.velocity = (Vector3){0,0,150};
+        f.command = (Vector3){150,0,0};
+        drift[i] = 0;
+        for (int t = 0; t < 6000 && f.velocity.x < f.velocity.z; ++t) {
+            assert(ShipFlightSurfaceStep(drives[i], &f, NULL, &f.velocity));
+            drift[i] += f.velocity.z * f.dt;
+        }
+        assert(f.velocity.x >= f.velocity.z && f.velocity.z > 0);
+        printf("drive %.0f kg, launch (1s) %.2f m/s, cruise (2s) %.2f m/s, "
+               "drift to 45 degrees %.1f m, stop from 150 m/s %.1f m\n",
+               drives[i]->massKg, launch[i], cruise[i], drift[i],
+               BrakeRun(drives[i], 150, f.dt));
+    }
+    assert(Near(launch[0], 30, .001f) && Near(launch[1], 3, .001f));
+    assert(cruise[0] > 90 && cruise[1] < 12);
+    assert(drift[0] > 200 && drift[0] < 300 && drift[1] > 10 * drift[0]);
+
+    // Change payload alone, then lateral thruster authority alone.
+    ShipSurfaceDrive loaded = ShipExplorerDrive;
+    loaded.massKg *= 2;
+    ShipSurfaceInput f = {.mode = SHIP_SURFACE_MANEUVER, .command = {1,0,0},
+        .velocity = {0,0,30}, .speedLimit = 280, .dt = .1f};
+    Vector3 next;
+    assert(ShipFlightSurfaceStep(&loaded, &f, NULL, &next));
+    assert(Near(next.x, 1.5f, .001f) && next.z == 30);
+    assert(ShipFlightStopDistance(&loaded, 150) == 468);
+    loaded.vectoring = .25f;
+    assert(ShipFlightSurfaceStep(&loaded, &f, NULL, &next));
+    assert(Near(next.x, .375f, .001f) && next.z == 30);
+    loaded.massKg = 0;
+    assert(!ShipFlightSurfaceStep(&loaded, &f, NULL, &next));
+    assert(Near(next.x, .375f, .001f) && next.z == 30);
+    f.dt = NAN;
+    assert(!ShipFlightSurfaceStep(&carrier, &f, NULL, &next));
+    assert(ShipFlightStopDistance(&carrier, INFINITY) == 0);
+}
+
+static void TestSurfaceMomentumAndDrag(void)
+{
+    ShipSurfaceInput f = {.mode = SHIP_SURFACE_MANEUVER, .velocity = {0,0,150},
+        .speedLimit = 280, .dt = .1f};
+    Vector3 next;
+    assert(ShipFlightSurfaceStep(&ShipExplorerDrive, &f, NULL, &next));
+    assert(Near(next.z, 145, .001f));
+    assert(ShipFlightSurfaceStep(&carrier, &f, NULL, &next));
+    assert(Near(next.z, 149.25f, .001f));
+    f.velocity.z = 30;
+    f.density = 1;
+    assert(ShipFlightSurfaceStep(&ShipExplorerDrive, &f, NULL, &next));
+    assert(next.z > 29 && next.z < 30);
+    f.density = 0;
+    assert(ShipFlightSurfaceStep(&ShipExplorerDrive, &f, NULL, &next));
+    assert(next.z == 30);
+    f.command = (Vector3){2,0,0};
+    assert(!ShipFlightSurfaceStep(&ShipExplorerDrive, &f, NULL, &next));
+    assert(next.x == 0 && next.z == 30);
+    f.mode = SHIP_SURFACE_BRAKE;
+    f.command.x = NAN;
+    assert(ShipFlightSurfaceStep(&ShipExplorerDrive, &f, NULL, &next));
+    assert(next.x == 0 && next.z < 30);
+    ShipBrakeCarry carry = {.remainderMps = 1.e-6};
+    f.dt = 0;
+    assert(ShipFlightSurfaceStep(&carrier, &f, &carry, &next));
+    assert(next.z == 30 && carry.remainderMps == 1.e-6);
+    f = (ShipSurfaceInput){.mode = SHIP_SURFACE_CRUISE, .speedLimit=280, .dt=.01f};
+    assert(ShipFlightSurfaceStep(&carrier, &f, &carry, &next));
+    assert(carry.remainderMps == 0);
+}
+
 static void TestMovingTargetGuidanceAndBraking(void)
 {
     ShipFlightGuidance guidance;
@@ -191,6 +325,9 @@ int main(void)
 {
     TestRelativeSpeedClamp();
     TestApproachIsFrameRateIndependent();
+    TestSurfaceHandling();
+    TestSurfaceBraking();
+    TestSurfaceMomentumAndDrag();
     TestMovingTargetGuidanceAndBraking();
     TestInvalidInputs();
     TestCircularOrbitTracksMovingCenter();
