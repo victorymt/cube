@@ -10,6 +10,7 @@ int UiMeasureText(const char *text, int fontSize);
 void UiDrawText(const char *text, int x, int y, int fontSize, Color color);
 
 float HudHeadingFromYaw(float yawRadians);
+void HudFormatFlightEta(char *text, size_t size, float seconds);
 const char *HudHeadingDirection(float headingDegrees);
 void HudFormatStatusLine(char *buffer, size_t bufferSize,
                          Vector3 playerPosition, float yaw, float pitch,

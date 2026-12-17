@@ -279,11 +279,63 @@ static void DrawShipHeadingTape(Rectangle tape, float heading, Color accent)
                (int)tape.y + 9, 15, accent);
 }
 
+void HudFormatFlightEta(char *text, size_t size, float seconds)
+{
+    if (!text || !size) return;
+    if (!(seconds > 0) || !isfinite(seconds)) {
+        snprintf(text, size, "--:--");
+        return;
+    }
+    // Round up so that a fast final approach never reads as already there.
+    int total = (int)ceilf(fminf(seconds, 999 * 3600));
+    if (total < 3600) snprintf(text, size, "%02d:%02d", total / 60, total % 60);
+    else snprintf(text, size, "%dH %02dM", total / 3600, total / 60 % 60);
+}
+
+static void DrawFlightWaypoint(const MapFlightGuidance *nav, int x, int y, int w)
+{
+    const Color pale = {206,230,234,255}, amber = {255,193,97,255};
+    Color pin = MapMarkerColorValue(nav->target.color);
+    char range[24], name[MAP_MARKER_NAME_SIZE + 4], eta[24];
+    MapFormatDistance(range, sizeof(range), nav->distance);
+    HudFormatFlightEta(eta, sizeof(eta), nav->etaSeconds);
+    int rangeX = x + w - 13 - UiMeasureText(range, 15);
+    snprintf(name, sizeof(name), "%s", nav->target.name);
+    int available = rangeX - x - 40;
+    if (UiMeasureText(name, 15) > available) {
+        available -= UiMeasureText("...", 15);
+        while (name[0] && UiMeasureText(name, 15) > available) MapMarkerNameBackspace(name);
+        strcat(name, "...");
+    }
+    DrawLine(x+12, y, x+w-12, y, Fade(pale, .26f));
+    DrawCircle(x+17, y+17, 4.0f, pin);
+    UiDrawText(name, x+29, y+9, 15, WHITE);
+    UiDrawText(range, rangeX, y+9, 15, pale);
+
+    if (!nav->hasBearing) {
+        UiDrawText(nav->overhead ? "OVER TARGET" : "ANTIPODE", x+13, y+31, 14, pale);
+        return;
+    }
+    float turn = nav->turnRadians * RAD2DEG;
+    // The tape covers +/-45 degrees. Pin the cue to its nearest edge for
+    // targets outside the tape and keep the full angle in the readout.
+    float cue = x + w*.5f + Clamp(turn, -45, 45) * (w-28)/90;
+    DrawTriangle((Vector2){cue,y-14}, (Vector2){cue-5,y-6}, (Vector2){cue+5,y-6}, pin);
+    const char *direction = fabsf(turn) < .5f ? "AHEAD" :
+        TextFormat("%s %.0f", turn > 0 ? "RIGHT" : "LEFT", fabsf(turn));
+    UiDrawText(direction, x+13, y+31, 14, pale);
+    UiDrawText(TextFormat("ETA %s", eta), x+166, y+31, 14, pale);
+    UiDrawText(TextFormat("CLOSE %+.1f M/S", nav->closingSpeed), x+13, y+52, 14, pale);
+    if (nav->brakeNow && !ShipSurfaceBraking()) UiDrawText("BRAKE NOW", x+166, y+52, 14, amber);
+}
+
 static void DrawSurfaceInstruments(const ShipHudState *hud)
 {
     const Color pale={206,230,234,255}, amber={255,193,97,255}, cyan={114,232,222,255};
     int w=310, x=GetScreenWidth()-w-14, y=14;
-    Rectangle panel={x,y,w,183};
+    const MapFlightGuidance *nav = &hud->waypoint;
+    int extra = !nav->target.id ? 0 : nav->hasBearing ? 73 : 52;
+    Rectangle panel={x,y,w,183+extra};
     bool alert=ShipWaitingForTerrain() || ShipHullContact();
     const char *mode=ShipWaitingForTerrain() ? "TERRAIN PENDING" :
                      ShipHullContact() ? "CONTACT" : ShipSurfaceBraking() ? "BRAKING" :
@@ -305,6 +357,7 @@ static void DrawSurfaceInstruments(const ShipHudState *hud)
     UiDrawText(TextFormat("STOP %.0f M",hud->brakingDistance),x+13,y+112,14,amber);
     UiDrawText(TextFormat("TRIP %.2f KM",ShipSurfaceDistance()/1000),x+166,y+112,14,pale);
     DrawShipHeadingTape((Rectangle){x+14,y+133,w-28,43},hud->heading,accent);
+    if (nav->target.id) DrawFlightWaypoint(nav, x, y+183, w);
 }
 
 void DrawShipHud(const ShipHudState *hud)

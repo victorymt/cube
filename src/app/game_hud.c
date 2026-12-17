@@ -15,6 +15,14 @@
 #include <math.h>
 #include <stdio.h>
 
+MapFlightGuidance GameFlightGuidance(const GameRuntime *game)
+{
+    if (!ShipIsDriving() || !WorldFlightActive()) return (MapFlightGuidance){0};
+    ActorBody pilot = PlayerActorBody(&game->player);
+    return MapMarkersFlightGuidance(WorldCurrentSurfaceContext(), &pilot,
+                                    ShipTargetBrakingDistance());
+}
+
 float GameBuildShipHud(GameRuntime *game, ShipHudState *shipHud,
                               char *systemName, size_t systemNameSize)
 {
@@ -42,7 +50,8 @@ float GameBuildShipHud(GameRuntime *game, ShipHudState *shipHud,
         shipHud->nearPlanet=true;
         shipHud->altitude=game->player.position.y-HOME_SEA_LEVEL;
         shipHud->climb=game->player.velocity.y;
-        shipHud->heading=HudHeadingFromYaw(game->player.yaw);
+        shipHud->heading = game->player.yaw * RAD2DEG;
+        shipHud->waypoint = GameFlightGuidance(game);
         return shipSpeed;
     }
     Vector3 gravityDir = Vector3Zero();

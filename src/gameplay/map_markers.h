@@ -2,6 +2,7 @@
 #define VOXELCRAFT_MAP_MARKERS_H
 
 #include "raylib.h"
+#include "world/actor_body.h"
 #include "world/world_environment.h"
 
 #include <stdbool.h>
@@ -37,6 +38,20 @@ typedef struct MapMarker {
     char name[MAP_MARKER_NAME_SIZE];
 } MapMarker;
 
+// Flight guidance uses the reference sphere for both range and range rate.
+// A zero marker ID means no selection on this surface. Positive turns are
+// to the pilot's right. ETA is zero without meaningful forward progress.
+typedef struct MapFlightGuidance {
+    MapMarker target;
+    float distance;
+    float turnRadians;
+    float closingSpeed;
+    float etaSeconds;
+    bool hasBearing;
+    bool overhead;
+    bool brakeNow;
+} MapFlightGuidance;
+
 typedef struct MapMarkerState {
     MapMarker markers[MAP_MARKERS_TOTAL];
     uint32_t count;
@@ -69,6 +84,9 @@ bool MapMarkersSetTarget(uint32_t id);
 bool MapMarkersTarget(MapMarker *out);
 bool MapMarkersTargetOnSurface(MapMarkerSurface surface, MapMarker *out);
 uint32_t MapMarkersTargetId(void);
+MapFlightGuidance MapMarkersFlightGuidance(WorldSurfaceContext surface,
+                                           const ActorBody *pilot,
+                                           float stoppingDistance);
 
 Color MapMarkerColorValue(MapMarkerColor color);
 bool MapMarkerNameIsValid(const char *name);

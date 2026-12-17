@@ -4,6 +4,8 @@
 
 #include "app/game_debug.h"
 #include "app/game_debug_player.h"
+#include "app/game_debug_ship.h"
+#include "app/game_debug_value.h"
 #include "gameplay/camera_world.h"
 #include "app/game_debug_cga.h"
 #include "app/game_geology.h"
@@ -1122,33 +1124,6 @@ static GameDebugDispatchResult GameDispatchDebugCommandValue(
     return result;
 }
 
-static bool GameDebugDslBool(DebugDslValue *outValue, bool value)
-{
-    *outValue = (DebugDslValue){
-        .type = DEBUG_DSL_VALUE_BOOL,
-        .as.boolean = value
-    };
-    return true;
-}
-
-static bool GameDebugDslNumber(DebugDslValue *outValue, double value)
-{
-    *outValue = (DebugDslValue){
-        .type = DEBUG_DSL_VALUE_NUMBER,
-        .as.number = value
-    };
-    return true;
-}
-
-static bool GameDebugDslString(DebugDslValue *outValue, const char *value)
-{
-    *outValue = (DebugDslValue){
-        .type = DEBUG_DSL_VALUE_STRING,
-        .as.string = value ? value : ""
-    };
-    return true;
-}
-
 static bool GameDebugDslVec3(DebugDslValue *outValue, Vector3 value)
 {
     *outValue = (DebugDslValue){
@@ -1657,33 +1632,6 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         }
     }
 
-    if (phase == GAME_DEBUG_DSL_TAIL && strncmp(name,"ship.",5)==0) {
-        const char *field=name+5;
-        if (!strcmp(field,"docked")) return GameDebugDslBool(outValue,WorldLandedHull()!=NULL);
-        if (!strcmp(field,"dock_distance")) {
-            ShipLocatorTarget target;
-            return GameDebugDslNumber(outValue,ShipDockedTarget(game->player.position,&target) ?
-                                      target.distance : -1);
-        }
-        if (!strcmp(field,"speed")) return GameDebugDslNumber(outValue,ShipRelativeSpeed());
-        if (!strcmp(field,"target_speed")) return GameDebugDslNumber(outValue,ShipTargetSpeed());
-        if (!strcmp(field,"braking_distance")) return GameDebugDslNumber(outValue,ShipTargetBrakingDistance());
-        if (!strcmp(field,"travelled")) return GameDebugDslNumber(outValue,ShipSurfaceDistance());
-        if (!strcmp(field,"contact")) return GameDebugDslBool(outValue,ShipHullContact());
-        if (!strcmp(field,"contacts")) return GameDebugDslNumber(outValue,ShipSurfaceContacts());
-        if (!strcmp(field,"waits")) return GameDebugDslNumber(outValue,ShipSurfaceWaits());
-        if (!strcmp(field,"waiting")) return GameDebugDslBool(outValue,ShipWaitingForTerrain());
-        if (!strcmp(field,"braking")) return GameDebugDslBool(outValue,ShipSurfaceBraking());
-        if (!strcmp(field,"fuel")) return GameDebugDslNumber(outValue,ShipGetFuel());
-        if (!strcmp(field,"input_frames")) return GameDebugDslNumber(outValue,game->scriptedShipInputFrames);
-    }
-    if (phase == GAME_DEBUG_DSL_TAIL && strcmp(name, "ship.driving") == 0) {
-        return GameDebugDslBool(outValue, ShipIsDriving());
-    }
-    if (phase == GAME_DEBUG_DSL_TAIL && strcmp(name, "ship.mode") == 0) {
-        return GameDebugDslString(outValue, ShipDriveModeName());
-    }
-
     if (phase == GAME_DEBUG_DSL_TAIL && strncmp(name, "render.", 7u) == 0) {
         WorldWaterRenderDebugInfo water = WorldRenderWaterDebugSnapshot();
         if (strcmp(name, "render.monitor_refresh_hz") == 0) {
@@ -1730,6 +1678,7 @@ static const GameDebugDslResolverFn gameDebugDslResolvers[] = {
     GameDebugDslResolveStream,
     GameDebugDslResolveLod,
     GameDebugRenderDslResolve,
+    GameDebugShipResolve,
     GameDebugDslResolveTail
 };
 

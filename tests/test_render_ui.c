@@ -40,6 +40,21 @@ static void TestHeadingDirections(void)
     assert(strcmp(HudHeadingDirection(-45.0f), "NW") == 0);
 }
 
+static void TestFlightEta(void)
+{
+    char eta[24];
+    HudFormatFlightEta(eta, sizeof(eta), 0);
+    assert(!strcmp(eta, "--:--"));
+    HudFormatFlightEta(eta, sizeof(eta), NAN);
+    assert(!strcmp(eta, "--:--"));
+    HudFormatFlightEta(eta, sizeof(eta), .2f);
+    assert(!strcmp(eta, "00:01"));
+    HudFormatFlightEta(eta, sizeof(eta), 119.2f);
+    assert(!strcmp(eta, "02:00"));
+    HudFormatFlightEta(eta, sizeof(eta), 3659.9f);
+    assert(!strcmp(eta, "1H 01M"));
+}
+
 static void TestStatusLine(void)
 {
     char status[128];
@@ -60,6 +75,7 @@ int main(void)
     TestHeadingFromYaw();
     TestHeadingDirections();
     TestStatusLine();
+    TestFlightEta();
     puts("render UI tests passed");
     return 0;
 }

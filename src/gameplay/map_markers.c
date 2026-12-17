@@ -514,3 +514,46 @@ bool MapMarkerGreatCircle(double fromLongitude, double fromLatitude,
     *outDistance = (float)(atan2(tangent,radial)*SURFACE_MAP_RADIUS);
     return isfinite(*outBearing) && isfinite(*outDistance);
 }
+
+MapFlightGuidance MapMarkersFlightGuidance(WorldSurfaceContext surface,
+                                           const ActorBody *pilot,
+                                           float stoppingDistance)
+{
+    MapFlightGuidance nav = {0};
+    MapMarkerSurface home = {WORLD_DIMENSION_HOME, surface.bodyId};
+    if (!pilot || !surface.active || surface.kind != WORLD_SURFACE_HOME ||
+        !MapMarkersTargetOnSurface(home, &nav.target)) return nav;
+
+    SurfaceMapProjection from = SurfaceProjectMapCoordinates(
+        (double)surface.originX + pilot->position.x + pilot->surfaceRemainder.x,
+        (double)surface.originZ + pilot->position.z + pilot->surfaceRemainder.z);
+    SurfaceMapProjection to = SurfaceProjectMapCoordinates(
+        (double)surface.originX + nav.target.x, (double)surface.originZ + nav.target.z);
+    double radius = (double)SURFACE_RADIUS_BLOCKS + pilot->position.y + pilot->surfaceRemainder.y;
+    Vector3 v = pilot->velocity;
+    double speed = hypot(hypot(v.x, v.z), v.y);
+    float bearing;
+    if (!(radius > 0) || !isfinite(radius) || !isfinite(speed) || !isfinite(pilot->yaw) ||
+        !MapMarkerGreatCircle(from.longitude, from.latitude, to.longitude, to.latitude,
+                              &bearing, &nav.distance)) return (MapFlightGuidance){0};
+
+    // Inside one hull length the target is directly below. At the antipode
+    // there is no unique initial bearing. Avoid inventing north in either case.
+    nav.overhead = nav.distance <= 5.0f;
+    if (nav.overhead || nav.distance >= SURFACE_EQUATOR_BLOCKS * .5f - .05f) return nav;
+    nav.hasBearing = true;
+    // Mouse-right decreases yaw. At yaw zero, camera right is -X, while
+    // travel and spherical bearings use +X for east and +Z for north.
+    nav.turnRadians = (float)remainder((double)pilot->yaw - bearing,
+                                       SURFACE_CIRCUMFERENCE_RADIANS);
+    double along = v.x * sin(bearing) + v.z * cos(bearing);
+    nav.closingSpeed = (float)(along * SURFACE_MAP_RADIUS / radius);
+    if (nav.closingSpeed >= .5f) {
+        nav.etaSeconds = nav.distance / nav.closingSpeed;
+        // Project the controller's full 3D stopping path onto the map. Give
+        // the pilot half a second to react before reaching the braking point.
+        double stop = fmax(0, stoppingDistance) * nav.closingSpeed / speed;
+        nav.brakeNow = nav.distance <= stop + .5 * nav.closingSpeed;
+    }
+    return nav;
+}

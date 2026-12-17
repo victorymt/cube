@@ -806,6 +806,10 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.mode` | string | Current ship drive mode |
 | `ship.speed`, `ship.target_speed` | number | Relative speed and forward cruise setting after the altitude limit, in m/s on spherical Homeworld |
 | `ship.braking_distance`, `ship.travelled` | number | Predicted stop distance and actual surface flight path in metres |
+| `ship.nav.active`, `ship.nav.bearing_valid` | bool | A marker is selected on the piloted Homeworld surface, and its direction is defined, respectively |
+| `ship.nav.turn`, `ship.nav.distance` | number | Signed degrees to turn from the nose (right positive) and great-circle range in reference-sphere metres |
+| `ship.nav.closing`, `ship.nav.eta` | number | Ground range reduction in m/s and estimated seconds at the current rate. ETA is zero below 0.5 m/s or without a bearing. |
+| `ship.nav.overhead`, `ship.nav.brake` | bool | Within 5 m of the marker on the map, and within projected braking distance plus half a second of travel, respectively |
 | `ship.braking`, `ship.contact`, `ship.waiting` | bool | Active brake, hull stopped against a solid, or waiting for terrain. A successful move clears contact and waiting. |
 | `ship.contacts`, `ship.waits` | number | Separate solid stops and terrain waits since boarding, including events between screenshots |
 | `ship.fuel`, `ship.input_frames` | number | Fuel remaining and outstanding 60 Hz input frames |
@@ -2153,6 +2157,13 @@ In the [Homeworld transfer replay](visual/planet-transfer.dsl), `ui key e` uses 
 On the surface, `ship exit` tries the same exit as the E key. It cannot initiate a world transfer. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
+
+The [waypoint approach](visual/planet-guidance.dsl) selects a map marker, flies
+toward it and tests the braking cue before crossing it. The surface HUD uses
+the same `ship.nav.*` values. Its heading is zero facing geographic north.
+Range and closing speed refer to the track on the reference sphere, so a
+vertical climb alone gives no ETA. At the marker or its antipode there is no
+unique bearing. Inactive guidance returns false flags and zero numbers.
 
 Ship input components are in `[-1,1]` for 1-600 frames; exhaust demand is
 0-1. `ship begin` starts a debug flight, while `ship enter` enters a local

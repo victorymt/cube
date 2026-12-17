@@ -59,6 +59,8 @@ In Flat mode, press `I` and enter or paste a local image path. `Tab` switches be
 
 ### Spaceflight
 
+Select a map marker on Homeworld and board your ship. The flight display shows which way to turn and how far the target is along the surface. The arrival estimate follows your current approach speed. When the brake cue appears, check your altitude and the terrain ahead before slowing down.
+
 On Homeworld, press `0` to select your starter ship and aim at level ground. A green outline marks a spot with room to launch. Right-click to deploy, then right-click the hull to board. Brake within 1.5 m of a supported landing area and press `E` to step outside. Climb to 400 km to enter the solar system. Near Earth, press `E` to return to Homeworld orbit, then pilot the descent from 396 km over your departure point. Press `E` or `Esc` during alignment to take control sooner. On other solid planets, `E` starts an assisted landing.
 
 | Input | Action |

@@ -858,7 +858,7 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
         ShipLocatorTargetAt(game->player.position, &shipLocatorTarget)) {
         DrawShipLocator(&game->camera, &shipLocatorTarget);
     }
-    if (!game->paused && !HomeWorldMapIsOpen() && !StarMapIsOpen()) {
+    if (!shipHud->surfaceFlight && !game->paused && !HomeWorldMapIsOpen() && !StarMapIsOpen()) {
         DrawMapNavigation(game->player.position, game->player.yaw);
     }
     if (ShipIsDriving()) DrawShipHud(shipHud);

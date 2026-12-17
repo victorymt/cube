@@ -149,6 +149,79 @@ static void TestFlightNavigation(void)
     assert(!strcmp(label,"21.7 km"));
 }
 
+static void TestFlightGuidance(void)
+{
+    WorldSurfaceContext home = {.active=true, .kind=WORLD_SURFACE_HOME};
+    ActorBody pilot = {0};
+    MapMarkersReset();
+    assert(!MapMarkersFlightGuidance(home, &pilot, 0).target.id);
+    uint32_t id;
+    assert(MapMarkersCreate(Home(), 0, 1000, "North", MAP_MARKER_AMBER, &id));
+    assert(MapMarkersSetTarget(id));
+    MapFlightGuidance nav = MapMarkersFlightGuidance(home, &pilot, 0);
+    assert(nav.target.id == id && nav.hasBearing && !nav.overhead);
+    assert(nav.distance == 1000 && nav.turnRadians == 0);
+    assert(nav.closingSpeed == 0 && nav.etaSeconds == 0 && !nav.brakeNow);
+
+    // A right turn from east faces north, even while drifting diagonally.
+    pilot.yaw = PI / 2;
+    pilot.velocity = (Vector3){100, 50, 100};
+    nav = MapMarkersFlightGuidance(home, &pilot, 100);
+    assert(fabsf(nav.turnRadians - PI/2) < .001f);
+    assert(fabsf(nav.closingSpeed - 100) < .001f && fabsf(nav.etaSeconds - 10) < .001f && !nav.brakeNow);
+    pilot.position.y = SURFACE_RADIUS_BLOCKS;
+    nav = MapMarkersFlightGuidance(home, &pilot, 100);
+    assert(fabsf(nav.closingSpeed - 50) < .001f && fabsf(nav.etaSeconds - 20) < .001f);
+    pilot.velocity.z = -100;
+    nav = MapMarkersFlightGuidance(home, &pilot, 5000);
+    assert(nav.closingSpeed < 0 && nav.etaSeconds == 0 && !nav.brakeNow);
+    pilot.velocity.z = 0;
+    nav = MapMarkersFlightGuidance(home, &pilot, 5000);
+    assert(nav.closingSpeed == 0 && nav.etaSeconds == 0 && !nav.brakeNow);
+
+    // A 144 m/s approach needs 216 m to stop. Allow .5 s to respond.
+    pilot = (ActorBody){.position.z=710, .velocity.z=144};
+    assert(!MapMarkersFlightGuidance(home, &pilot, 216).brakeNow);
+    pilot.position.z += 4;
+    assert(MapMarkersFlightGuidance(home, &pilot, 216).brakeNow);
+    pilot.velocity = (Vector3){0, 120, 60};
+    assert(!MapMarkersFlightGuidance(home, &pilot, 216).brakeNow);
+    pilot.position.z = 1000;
+    nav = MapMarkersFlightGuidance(home, &pilot, 216);
+    assert(nav.overhead && !nav.hasBearing && !nav.brakeNow && nav.etaSeconds == 0);
+    assert(!MapMarkersFlightGuidance((WorldSurfaceContext){0}, &pilot, 0).target.id);
+    assert(MapMarkersCreate(Planet(7), 0, 0, "Moon", MAP_MARKER_GREEN, &id));
+    assert(MapMarkersSetTarget(id));
+    assert(!MapMarkersFlightGuidance(home, &pilot, 0).target.id);
+}
+
+static void TestFlightGuidanceAtSeamAndPole(void)
+{
+    WorldSurfaceContext home = {.active=true, .kind=WORLD_SURFACE_HOME};
+    const int half = SURFACE_EQUATOR_BLOCKS/2;
+    uint32_t id;
+    MapMarkersReset();
+    assert(MapMarkersCreate(Home(), -half+50, 0, "Seam", MAP_MARKER_CYAN, &id));
+    assert(MapMarkersSetTarget(id));
+    ActorBody pilot = {.position.x=half-50, .surfaceRemainder.x=.012f, .velocity.x=20};
+    MapFlightGuidance nav = MapMarkersFlightGuidance(home, &pilot, 5);
+    assert(fabsf(nav.distance - 99.988f) < .001f);
+    assert(fabsf(nav.turnRadians + PI/2) < .001f && fabsf(nav.etaSeconds - 5) < .001f);
+    pilot.position.x = 50;
+    pilot.surfaceRemainder.x = 0;
+    nav = MapMarkersFlightGuidance(home, &pilot, 5);
+    assert(nav.distance == half && !nav.hasBearing && !nav.overhead && nav.etaSeconds == 0);
+
+    // Opposite longitudes close to the pole are connected by going north.
+    float latitude = SURFACE_POLE_TO_POLE_BLOCKS/2 - 100;
+    assert(MapMarkersCreate(Home(), half, latitude, "Polar", MAP_MARKER_RED, &id));
+    assert(MapMarkersSetTarget(id));
+    pilot = (ActorBody){.position.z=latitude, .velocity.z=50};
+    nav = MapMarkersFlightGuidance(home, &pilot, 30);
+    assert(nav.hasBearing && fabsf(nav.turnRadians) < .001f);
+    assert(fabsf(nav.distance - 200) < .001f && fabsf(nav.etaSeconds - 4) < .001f);
+}
+
 static void TestCanonicalMarkerCoordinates(void)
 {
     MapMarkersReset();
@@ -240,6 +313,8 @@ int main(void)
     TestSaveRoundTripAndCorruption();
     TestGreatCircle();
     TestFlightNavigation();
+    TestFlightGuidance();
+    TestFlightGuidanceAtSeamAndPole();
     TestCanonicalMarkerCoordinates();
     TestLegacyCoordinateMigration();
     TestSaveRejectsLegacyCoordinateSchema();

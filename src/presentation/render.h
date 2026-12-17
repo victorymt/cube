@@ -7,6 +7,7 @@
 #include "space/space_types.h"
 #include "space/planet_observation.h"
 #include "gameplay/ship_locator.h"
+#include "gameplay/map_markers.h"
 #include "presentation/weather_visual.h"
 #include "presentation/world_renderer.h"
 #include "presentation/environment_presentation.h"
@@ -61,6 +62,7 @@ typedef WaterRenderDebugInfo WorldWaterRenderDebugInfo;
 
 typedef struct ShipHudState {
     bool surfaceFlight;
+    MapFlightGuidance waypoint;
     float climb;
     float speed;
     float targetSpeed;
