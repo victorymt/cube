@@ -60,6 +60,38 @@ narrow passage. Every sampled column still uses full resolution.
   exclusive end. `A`, `R`, `W`, `I` and `L` represent air, solid, water, ice and
   lava. This cut also records fine caves absent from the large-gallery map.
 
+## Landscape survey grids
+
+The sampler calls the same `@terrain` probe once per grid. For a standalone
+example with a single address and seed, run these commands from the project root
+after `make modules`.
+
+```sh
+mkdir -p build/survey-grid
+printf 'surface address 0 43601 24157 0 0 0\n' > build/survey-grid/anchor.dsl
+sh tools/probe/probe.sh build @terrain
+PROBE_BODY_ID=0 TERRAIN_GRID=build/survey-grid/terrain.csv \
+    sh tools/probe/probe.sh run @terrain --reuse --scene build/survey-grid/anchor.dsl \
+    -- --survey-fine 3 8 1234
+python3 tests/test_survey_sample.py
+```
+
+The arguments after `--survey-fine` are radius, spacing in face cells and one
+unsigned 32-bit seed. Zero selects the default seed. A radius of 1 to 96 and
+spacing of 1 to 65535 are allowed up to a half-face extent in either direction.
+`--survey-coarse` omits the radial section. Each remaining sample still uses
+`TerrainCubeSampleColumn` at full resolution. A sparse grid can miss small
+features, and ranking needs a finer grid before visual review.
+
+Both survey formats append `x,y,z,sea_level,water_level` to the preview CSV.
+The first three are the engine's `SurfaceCellCenter` coordinates at radial
+index zero and preserve the local chord distances between samples. Surface
+water has a `water_level` only where `surface_water` is 1. Use `ocean_depth`
+and `sea_level` for submerged ocean floor. `du,dv` give the offsets on the
+sampling grid. Use each row's resolved `face,u,v` to revisit the sample,
+especially across a cube edge. The location proof checks the actual centre
+column against the DSL and records the seed and generator versions.
+
 ## Why location verification is not optional
 
 Probes in this repo measured the wrong thing repeatedly, and the numbers were
@@ -154,6 +186,7 @@ mistaken for a verified measurement.
 | `new <name>` | write `.probes/<name>.c` from the scaffold |
 | `build <name>` | compile to `.probes/bin/<name>` |
 | `run <name> --scene <f> [--run-dir <d>] [-- args]` | build, then run |
+| `run <name> --reuse --scene <f> [-- args]` | run a probe built at the start of a batch, rejecting newer source, support header, build config or module archives |
 | `list` | list scaffolds |
 | `clean` | remove `.probes/bin` |
 

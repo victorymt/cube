@@ -49,6 +49,7 @@ Choose the smallest check that exercises the change. Add a focused regression te
 | Address and undefined behavior sanitizers | `make test-sanitize` |
 | Coverage | `make test-coverage` with `gcovr` for XML and HTML under `build/coverage/` |
 | Cross-system deterministic replay | `make test-simulation-replay` |
+| [Terrain sampling and previews](../tools/probe/README.md#landscape-survey-grids) | `./dev test survey` |
 | Probe location, DSL parser and performance comparison tools | `make test-probe-tool test-dsl-authority test-perf-compare` |
 
 `make release-check` cleans the build root, runs regular and sanitizer tests, rebuilds the Linux package and validates the archive and checksum. Find the versioned tarball and SHA-256 file under `dist/`. The package includes assets and the player README. Saves stay outside the archive.
@@ -71,6 +72,8 @@ The CLI keeps isolated runs in `.cubetest/runs` and prints each new HTML or ZIP 
 Use `-o PATH` for a new output file. Reports embed screenshots, logs and samples, so large traces need more browser memory. The reproduction ZIP includes the executed scene, manifest, log, trace, performance report and captures when available. Review paths and content before sharing. Saves, settings and assets stay local. A replay that needs an existing save requires that fixture separately.
 
 Run `./dev scene batch volcano_menu cube_selection_alignment --retries 1 -o batch.json` for serial, isolated attempts. The command exits nonzero if any scene still fails. `./dev scene batch --failed-from batch.json` selects the failed names and paths. Supply any desired run flags again. Each summary records its own options, attempt statuses and available run directories.
+
+`./dev test survey` builds the normal modules, then runs the probe location checks, terrain preview tests and survey tests without a display. It uses Python 3.11 or newer and the standard library. For just the location checks, run `make test-probe-tool` after `make modules`.
 
 `./dev test affected` prints suggested checks for changes since HEAD and untracked files in development directories. Use `--since REF` to change the base, or pass repository paths such as `./dev test affected src/world/surface_cube.c`. Make expands the test source lists. The tool ranks names and smaller source sets first, with `--limit 5` per file by default. Review indirect dependencies, cross-module changes and E2E coverage separately.
 

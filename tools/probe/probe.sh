@@ -9,7 +9,7 @@
 #
 #   probe.sh new <name>                       scaffold .probes/<name>.c
 #   probe.sh build <name>                     compile to .probes/bin/<name>
-#   probe.sh run <name> --scene <file.dsl> [--run-dir <dir>] [-- args...]
+#   probe.sh run <name> --scene <file.dsl> [--run-dir <dir>] [--reuse] [-- args...]
 #   probe.sh list                             list scaffolds
 #   probe.sh clean                            remove .probes/bin
 #
@@ -83,12 +83,15 @@ cmd_build() {
 
     # The support header lives beside the driver, so probes include it by name.
     out="$bin_dir/$name"
+    # Publish a complete executable so a second survey can use the driver
+    # without truncating the first one's running probe.
     # shellcheck disable=SC2086
     "$cc" $cppflags -I"$root/tools/probe" $cflags $raylib_cflags $ldflags \
-        -o "$out" "$src" \
+        -o "$out.$$" "$src" \
         -Wl,--start-group "$root"/build/normal/modules/*.a -Wl,--end-group \
         $raylib_libs -lm -pthread $ldlibs ||
         die "compile failed for $src"
+    mv -f "$out.$$" "$out"
     printf 'probe: built %s\n' "$out"
     printf '%s\n' "$out"
 }
@@ -99,19 +102,30 @@ cmd_run() {
     shift
     scene=""
     run_dir=""
-    passthrough=""
+    reuse=false
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --scene) scene=${2:-}; shift 2 || die "--scene needs a path" ;;
             --run-dir) run_dir=${2:-}; shift 2 || die "--run-dir needs a path" ;;
-            --) shift; passthrough=$*; break ;;
+            --reuse) reuse=true; shift ;;
+            --) shift; break ;;
             *) die "unknown argument: $1" ;;
         esac
     done
 
     src=$(probe_source "$name")
     test -r "$src" || die "no such probe: $src (try: probe.sh new $name)"
-    out=$(cmd_build "$name" | tail -1)
+    out="$bin_dir/$name"
+    if "$reuse"; then
+        require_built
+        test -x "$out" || die "run 'probe.sh build $name' before --reuse"
+        for dependency in "$src" "$support" "$config" "$root"/build/normal/modules/*.a; do
+            test -r "$dependency" && ! test "$dependency" -nt "$out" ||
+                die "probe input changed: $dependency; rebuild $name before --reuse"
+        done
+    else
+        cmd_build "$name" >/dev/null
+    fi
 
     # A report is how the probe learns the real camera instead of a copied
     # constant. When a run dir is given, take its first capture report.
@@ -138,8 +152,7 @@ cmd_run() {
     fi
 
     printf 'probe: running %s\n' "$out"
-    # shellcheck disable=SC2086
-    PROBE_SCENE="$scene" PROBE_REPORT="$report" "$out" $passthrough
+    PROBE_SCENE="$scene" PROBE_REPORT="$report" "$out" "$@"
 }
 
 cmd_list() {

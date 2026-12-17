@@ -3,7 +3,7 @@
 Two gates enforce the mechanical subset of these rules. `make check-docs` runs
 `scripts/check-docs.mjs` (the prose gate) and `scripts/check-docs-truth.mjs` (the
 truth gate) over `README.md`, `STATUS.md`, `AGENTS.md`, `docs/`, `todo/`,
-`plugins/`, `assets/` and `.dsh/skills/`. CI runs the same target. `make
+`plugins/`, `assets/`, `tools/probe/`, `tools/survey/` and `.dsh/skills/`. CI runs the same target. `make
 docs-probe` adds the runtime gate for the debug DSL. A rule that no script can
 check lives here as prose and belongs to review.
 

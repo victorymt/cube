@@ -53,6 +53,9 @@ def affected(args):
             suggest('./dev scene run ' + shlex.quote(p))
         if p in ('dev', 'tests/test_dev.py', 'tests/dev_editor.cjs') or p.startswith('tools/devkit/'):
             suggest('python3 tests/test_dev.py')
+        if not p.endswith('.md') and (p.startswith(('tools/survey/', 'tools/probe/', 'tests/test_survey'))
+                                      or p in ('tests/test_probe_tool.sh', 'tests/test_terrain_preview.py')):
+            suggest('./dev test survey')
         if p in ('scripts/run-scene.sh', 'tests/test_run_scene.py'):
             suggest('python3 tests/test_run_scene.py')
         if p.startswith(('src/core/debug_', 'src/app/game_debug', 'tools/devkit/dsl')):

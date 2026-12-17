@@ -22,6 +22,19 @@ def doctor(args):
     return int(not all(checks.values()))
 
 
+def survey_tests(args):
+    # Use the normal module archives for every probe, including a fresh checkout.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET', 'PROBE_ADDRESS_INDEX',
+                'PROBE_BODY_ID', 'PROBE_ALLOW_UNVERIFIED'):
+        env.pop(key, None)
+    for command in (['make', 'modules'], ['make', 'test-probe-tool'],
+                    [sys.executable, '-B', 'tests/test_terrain_preview.py'],
+                    [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests',
+                     '-p', 'test_survey*.py']):
+        subprocess.run(command, cwd=ROOT, env=env, check=True)
+
+
 def leaf(group, name, help_text, fn):
     sub = group.add_parser(name, help=help_text, description=help_text)
     sub.set_defaults(fn=fn)
@@ -94,7 +107,8 @@ def parser():
     diff = leaf(save, 'diff', '按字段、编辑地址和剩余内容摘要比较 V32 存档', world.run)
     diff.add_argument('path', type=Path)
     diff.add_argument('other', type=Path)
-    test = top.add_parser('test', help='测试建议').add_subparsers(dest='action', required=True)
+    test = top.add_parser('test', help='选择和运行测试').add_subparsers(dest='action', required=True)
+    leaf(test, 'survey', '构建模块并在无显示环境中检查探针、地形预览与勘探工具', survey_tests)
     select = leaf(test, 'affected', '根据工作区或仓库相对路径推荐测试，仅打印命令', affected.affected)
     select.add_argument('paths', nargs='*')
     select.add_argument('--since', metavar='REF')

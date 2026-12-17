@@ -9,6 +9,8 @@
     "todo",
     "plugins",
     "assets",
+    "tools/probe",
+    "tools/survey",
     ".dsh/skills"
   ],
   "indexes": [
@@ -67,7 +69,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "7c88581970ce2b8210567b23d062e3982248cc3a",
+        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
         "date": "2026-12-17"
       }
     },
@@ -105,6 +107,25 @@
         "date": "2026-11-13"
       }
     },
+    "tools/probe/README.md": {
+      "tier": "contract",
+      "trackCode": true,
+      "anchors": [
+        "tools/probe/probe.sh",
+        "tools/probe/probe_support.h",
+        "tools/probe/terrain_preview.c",
+        "tools/probe/terrain_preview.py",
+        "tools/survey/sample.py"
+      ],
+      "recipes": [
+        "./dev test survey",
+        "make check-docs"
+      ],
+      "verifiedAt": {
+        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
+        "date": "2026-12-17"
+      }
+    },
     "docs/README.md": {
       "tier": "index",
       "trackCode": false,
@@ -131,7 +152,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "6ac60524906c934e71bc7f52b4f989ed46c2cc77",
+        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
         "date": "2026-12-17"
       }
     },
@@ -277,7 +298,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "25b3e352d06b7ab167a68289b171e08987fa4a20",
+        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
         "date": "2026-12-17"
       }
     },

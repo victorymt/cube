@@ -110,6 +110,17 @@ class Dev(unittest.TestCase):
         self.assertIn('make check-docs', docs)
         self.assertNotIn('make test', docs)
 
+    def test_survey_suggestions(self):
+        paths = ('tools/survey/sample.py', 'tools/probe/terrain_preview.c', 'tests/test_survey_sample.py',
+                 'tests/test_probe_tool.sh', 'tests/test_terrain_preview.py')
+        output = self.dev('test', 'affected', *paths)
+        self.assertEqual(output.count('./dev test survey'), 1)
+        for path in paths:
+            self.assertIn(path, output)
+        self.assertNotIn('未匹配', output)
+        self.assertNotIn('./dev test survey', self.dev('test', 'affected', 'tools/probe/README.md'))
+        self.assertIn('无显示', self.dev('test', 'survey', '--help'))
+
     def test_batch(self):
         # Missing display fails before launch. Check retries and filtering offline.
         path = self.tmp / 'batch.json'

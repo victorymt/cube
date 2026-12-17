@@ -1,5 +1,5 @@
-/* Full-resolution Homeworld columns for terrain_preview.py. The horizontal
- * stride is a sampling distance, never a distant-rendering LOD. */
+/* Full-resolution Homeworld columns for terrain_preview.py and tools/survey.
+ * The horizontal stride is a sampling distance, never a rendering LOD. */
 #include "probe_support.h"
 #include "world/block_types.h"
 #include "world/terrain_cube.h"
@@ -51,6 +51,8 @@ typedef struct Sample {
     SurfaceVector position;
 } Sample;
 
+typedef enum GridMode { PREVIEW, SURVEY_COARSE, SURVEY_FINE } GridMode;
+
 /* Maximum rise/run to a cardinal grid neighbour. Chord lengths at radial
  * zero preserve the local cube metric even at an edge. */
 static double Grade(const Sample *grid, int i, int side)
@@ -67,7 +69,8 @@ static double Grade(const Sample *grid, int i, int side)
     return grade;
 }
 
-static void SampleGrid(FILE *out, const ProbeContext *probe, uint32_t seed, int radius, int step)
+static void SampleGrid(FILE *out, const ProbeContext *probe, uint32_t seed,
+                       int radius, int step, GridMode mode)
 {
     WorldSurfaceSnapshot world = {.context = {.active = true, .kind = WORLD_SURFACE_HOME,
         .bodyId = probe->bodyId, .seed = seed, .topology = SURFACE_TOPOLOGY_CUBE_V2}};
@@ -87,7 +90,7 @@ static void SampleGrid(FILE *out, const ProbeContext *probe, uint32_t seed, int 
             ProbeFail("grid sample failed at offset %d,%d", u*step, v*step);
         const SurfaceTerrainSample *t = &grid[i].column.terrain;
         ProbeRequireFinite("elevation", t->elevation);
-        if (v) continue;
+        if (v || mode == SURVEY_COARSE) continue;
         const TerrainLayers *layers = &t->strata.layers;
         int low = (int)lroundf(t->elevation) - 128;
         if (layers->cavities && layers->spans[0].low - 64 < low) low = layers->spans[0].low - 64;
@@ -123,7 +126,17 @@ static void SampleGrid(FILE *out, const ProbeContext *probe, uint32_t seed, int 
                     s.low, s.waterEnd, s.high);
         }
         fputc(',', out);
-        if (!v) Profile(out, ctx, col, floor);
+        if (!v && mode != SURVEY_COARSE) Profile(out, ctx, col, floor);
+        if (mode != PREVIEW) {
+            SurfaceVector p = grid[i].position;
+            if (!SurfaceVectorIsFinite(p)) ProbeFail("nonfinite grid position");
+            ProbeRequireFinite("sea level", t->seaLevel);
+            fprintf(out, ",%.17g,%.17g,%.17g,%.9g,", p.x, p.y, p.z, t->seaLevel);
+            if (flow->hasWater) {
+                ProbeRequireFinite("water level", flow->waterLevel);
+                fprintf(out, "%.9g", flow->waterLevel);
+            }
+        }
         fputc('\n', out);
     }
     free(grid);
@@ -139,15 +152,26 @@ int main(int argc, char **argv)
     if (probe.bodyId != 0) ProbeFail("terrain preview supports Homeworld only");
     const char *path = getenv("TERRAIN_GRID");
     if (!path || argc < 4) ProbeFail("use terrain_preview.py with a scene and seeds");
-    int radius = Number(argv[1], 96), step = Number(argv[2], 256);
+    GridMode mode = PREVIEW;
+    if (!strcmp(argv[1], "--survey-coarse")) mode = SURVEY_COARSE;
+    if (!strcmp(argv[1], "--survey-fine")) mode = SURVEY_FINE;
+    int first = mode == PREVIEW ? 1 : 2;
+    if (mode != PREVIEW && argc != 5) ProbeFail("survey needs radius, stride and one seed");
+    int radius = Number(argv[first], 96), step = Number(argv[first+1], mode == PREVIEW ? 256 : 65535);
     if (!radius || !step) ProbeFail("radius and stride must be positive");
+    if (radius*step > SURFACE_FACE_BLOCKS/2) ProbeFail("survey extends beyond half a face");
+    if (mode != PREVIEW)
+        ProbeNote("survey: stage=%s face_size=%d", mode == SURVEY_COARSE ? "coarse" : "fine",
+                  SURFACE_FACE_BLOCKS);
     FILE *out = fopen(path, "w");
     if (!out) ProbeFail("cannot open %s", path);
     fprintf(out, "seed,du,dv,face,u,v,elevation,grade,slope,wetness,area,watershed,landform,"
-                 "surface_water,ocean_depth,ice_depth,ground,lower_mask,shaft_mask,layers,section\n");
-    for (int i = 3; i < argc; ++i) {
+                 "surface_water,ocean_depth,ice_depth,ground,lower_mask,shaft_mask,layers,section");
+    if (mode != PREVIEW) fputs(",x,y,z,sea_level,water_level", out);
+    fputc('\n', out);
+    for (int i = first+2; i < argc; ++i) {
         uint32_t seed = Number(argv[i], UINT32_MAX);
-        SampleGrid(out, &probe, seed ? seed : DEFAULT_WORLD_SEED, radius, step);
+        SampleGrid(out, &probe, seed ? seed : DEFAULT_WORLD_SEED, radius, step, mode);
     }
     if (ferror(out) || fclose(out)) ProbeFail("cannot write grid %s", path);
     return ProbeClose(&probe);
