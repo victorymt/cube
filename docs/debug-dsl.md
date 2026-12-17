@@ -525,7 +525,7 @@ Runtime values are sampled when an expression is evaluated:
 | `world.seed` | number | Current world seed (default `1448040515`; override with `world seed SEED` before `start`) |
 | `world.dimension` | string | Current dimension name |
 | `world.surface_topology` | string | `cube-grid` for Homeworld (including after `surface debug home`), `legacy-map` for planets, and `none` outside surface dimensions |
-| `world.surface_topology_version` | number | `1` for both `legacy-map` and `cube-grid`; `0` for no active surface |
+| `world.surface_topology_version` | number | `2` for `cube-grid`, `1` for `legacy-map`, `0` for no active surface |
 | `world.surface_body` | number | Canonical ID of the active solid body |
 | `world.monument_count` | number | Number of surveyed relic sites on the current surface |
 | `world.monument_kind` | string | Kind of the site whose deck centre is closest to the player, or `none` |

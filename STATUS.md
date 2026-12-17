@@ -18,6 +18,8 @@ The [single-worker departure](tests/test_planet_departure_e2e.py) repeats the fo
 
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
+The [62-view expedition](tests/test_planet_expedition_e2e.py) walks out of the forest, crosses the ring, lands in its pier, lets the pilot walk away and return, then flies to 306 km and back above the same pier. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle and no repositioning commands.
+
 The [continuous ascent](docs/visual/planet-ascent.dsl) starts beside a ring, brakes above 285 km and returns to a streamed footprint. A published column can answer queries above the highest generated surface without waiting for workers. Edits and separate monument collisions still apply.
 
 The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice on a lake and the ocean, then observes the ice margin from 3 km and the polar cap from 330 km. The static ice cover follows latitude and seeded temperature variation. River channels remain open. The [coast replay](docs/visual/planet-coast-perf.dsl) also checks the view from 6 km up, where a few metres of rock once filled an entire offshore patch. The [sampling regression](tests/test_surface_contract.c) checks the navigable channel, the rock at full resolution and a distant caldera.

@@ -169,5 +169,67 @@ screenshot
 assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid && ship.speed == 0
 assert world.monument_local.z < -1170
 assert ship.fuel > 52
+
+# Keep the same sky for the round trip. The ship leaves the dock under its own power.
+weather force clear 0 36000
+weather cloud cumulus 0.55 36000
+let launch = player.position
+assert world.monument_key == 1565584381
+look monument ring 0 0 4400 0
+wait frames 6
+screenshot
+ship cruise 0
+repeat 6 {
+    ship input 0 0 1 600
+    wait until ship.input_frames == 0 timeout 680
+    assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+    look monument ring 0 0 4400 0
+    wait frames 2
+    screenshot
+}
+assert player.position.y > 30000 && stream.cube.admitted == 0
+look 0 -1.45
+view first
+repeat 3 {
+    repeat 3 {
+        ship input 0 0 1 600
+        wait until ship.input_frames == 0 timeout 680
+        assert world.dimension == "home" && !camera.inside_solid
+    }
+    screenshot
+}
+ship brake
+wait until !ship.braking timeout 900
+assert ship.speed == 0 && player.position.y > 285000 && player.position.y < 380000
+assert ship.contacts == 0 && ship.waits == 0 && stream.cube.admitted == 0
+assert render.coverage.far_faces == 63 && render.coverage.far_missing == 0
+wait until render.coverage.far_pending == 0 timeout 3600
+screenshot
+ship cruise 0
+repeat 4 {
+    repeat 2 {
+        ship input 0 0 -1 600
+        wait until ship.input_frames == 0 timeout 680
+    }
+    assert player.position.y > 50000 && !camera.inside_solid
+    screenshot
+}
+repeat 11 {
+    ship input 0 0 -1 600
+    wait until ship.input_frames == 0 || player.position.y < 4500 timeout 680
+}
+ship brake
+wait until !ship.braking timeout 900
+assert ship.speed == 0 && player.position.y < 4500 && player.position.y > 3000
+assert ship.contacts == 0 && ship.waits == 0 && !camera.inside_solid
+view third
+look monument ring 0 0 4400 0
+wait until stream.surface_ready && stream.cube.ready > 0 timeout 3600
+wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 3600
+assert world.monument_key == 1565584381 && world.monument_kind == "ring"
+assert player.position.x == launch.x && player.position.z == launch.z
+assert ship.fuel > 5 && ship.travelled > 590000 && render.coverage.monument_parts > 0
+assert render.coverage.far_missing == 0 && render.coverage.live_missing == 0
+screenshot
 save
 exit 0

@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "762cda37b79f77611b2b170af4cbbbc81cca6e5c",
+        "commit": "8ae4a2535666f89cefafcde6a140ec69aad3c203",
         "date": "2026-12-17"
       }
     },
@@ -552,8 +552,8 @@
         ]
       },
       "verifiedAt": {
-        "commit": "9866f0bb258c6c4727e283d5da526def02767ac5",
-        "date": "2026-12-16"
+        "commit": "8ae4a2535666f89cefafcde6a140ec69aad3c203",
+        "date": "2026-12-17"
       }
     },
     "docs/cube-contract.md": {
