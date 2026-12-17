@@ -3,7 +3,7 @@
  * These tests also pin transactional contract installation and ownership. */
 #include "world/chunks.h"
 #include "world/surface_lod.h"
-#include "world/surface_far.h"
+#include "world/surface_far_internal.h"
 #include "world/surface_cube.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
@@ -811,6 +811,67 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(!FarWalls(valley,cliff,walls));
 }
 
+// Check the actual mesh on all six faces, including seams at the cube corners.
+// The atlas doubles as a local coordinate reference for each projected corner.
+static void CheckFarCap(const Mesh *mesh, SurfaceVector anchor, SurfaceAddress a,
+                        int step, int height, BlockType block, bool ceiling, int expected)
+{
+    Vector2 uv[6];
+    AtlasUVs(TextureForBlockFace(block,2),uv);
+    double area = 0;
+    int count = 0;
+    for (int i=0; i<mesh->vertexCount; i+=3) {
+        const float *n = mesh->normals + i*3;
+        SurfaceVector normal = {n[0],n[1],n[2]};
+        double facing = SurfaceVectorDot(normal,SurfaceVectorNormalize(anchor));
+        if (fabs(facing) < .5) continue;
+        const float *v = mesh->vertices+i*3;
+        SurfaceVector corner = SurfaceVectorAdd(anchor,(SurfaceVector){v[0],v[1],v[2]});
+        if (lround(SurfaceVectorLength(corner)-SURFACE_RADIUS_BLOCKS) != height) continue;
+        assert((ceiling ? -facing : facing) > .9999);
+        double u[3], w[3];
+        for (int k=0; k<3; ++k) {
+            const float *t = mesh->texcoords+(i+k)*2;
+            u[k] = (t[0]-uv[0].x)/(uv[2].x-uv[0].x);
+            w[k] = (t[1]-uv[0].y)/(uv[2].y-uv[0].y);
+            SurfaceCoordinates c = {a.face,a.u+round(2*step*u[k])*.5,
+                                     a.v+round(2*step*w[k])*.5,height};
+            SurfaceVector expectedPoint;
+            assert(SurfacePointFromCoordinates(c,&expectedPoint));
+            SurfaceVector point = SurfaceVectorAdd(anchor,(SurfaceVector){v[3*k],v[3*k+1],v[3*k+2]});
+            assert(SurfaceVectorLength(SurfaceVectorSubtract(point,expectedPoint)) < .001);
+        }
+        area += fabs((u[1]-u[0])*(w[2]-w[0])-(u[2]-u[0])*(w[1]-w[0]))*.5;
+        ++count;
+    }
+    assert(count == expected && fabs(area-1) < .0001);
+}
+
+static void TestFarCaps(const TerrainCubeContext *ctx)
+{
+    FarCell cell = {.bed=4320,.water=4321,.block=BLOCK_STONE};
+    assert(TerrainLayersAddCavity(&cell.layers,3800,4040,3800));
+    for (int f=0; f<SURFACE_FACE_COUNT; ++f) {
+        for (int step=1; step<=128; step*=2) {
+            SurfaceAddress a = {0,f,SURFACE_FACE_BLOCKS-step,0,0};
+            for (int split=-1; split<(step==1 ? 0 : 4); ++split) {
+                int edges[4] = {step,step,step,step};
+                if (split >= 0) edges[split] = step/2;
+                int triangles = split >= 0 ? 5 : step <= 64 ? 2 : 4;
+                SurfaceVector anchor;
+                Mesh land, water;
+                FarTestCell(ctx,a,step,cell,edges,&anchor,&land,&water);
+                CheckFarCap(&land,anchor,a,step,4320,BLOCK_STONE,false,triangles);
+                CheckFarCap(&land,anchor,a,step,3800,BLOCK_STONE,false,triangles);
+                CheckFarCap(&land,anchor,a,step,4040,BLOCK_STONE,true,triangles);
+                CheckFarCap(&water,anchor,a,step,4321,BLOCK_WATER,false,triangles);
+                FreeMeshData(&land);
+                FreeMeshData(&water);
+            }
+        }
+    }
+}
+
 // The gorge cuts through a natural chamber that descends out of the
 // shallow mask. A solid neighbour must emit the back wall even if both
 // beds stand hundreds of metres above the line of sight.
@@ -996,6 +1057,7 @@ static void TestLargeLandforms(void)
     TestFlightSky(&snapshot);
     TestFarCoast(ctx);
     TestCliffPassage(ctx);
+    TestFarCaps(ctx);
     // A straight flight 560 m above the datum enters, crosses the
     // gallery and emerges on the opposite side. Include both portals.
     int entrances = 0, exits = 0, covered = 0;

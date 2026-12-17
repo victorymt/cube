@@ -142,17 +142,40 @@ static Vector3 Edge(Buffer *b, SurfaceAddress a, int step, int side, int t, int 
     return Relative(b,a.face,a.u+x,a.v+z,h);
 }
 
-static void Cap(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
-                int h, BlockType type)
+static int EdgeStep(const FarJob *job, int side, int along)
 {
-    Vector3 mid = Relative(b,a.face,a.u+step*.5f,a.v+step*.5f,h);
+    const EdgeRun *run = job->edges + job->first[side];
+    while (along >= run->end) run++;
+    return run->step;
+}
+
+// An unsplit square can follow the fine mesh diagonal. Keep the centre
+// vertex of large spherical footprints and every seam with a finer patch.
+static bool Diagonal(const FarPatch *p, SurfaceAddress a, const FarJob *job)
+{
+    int step = p->step;
+    if (step == 1) return true;
+    if (step > 64) return false;
+    int u = a.u-p->origin.u, v = a.v-p->origin.v;
+    return (u || EdgeStep(job,0,v) >= step) && (u+step < p->size || EdgeStep(job,1,v) >= step) &&
+           (v || EdgeStep(job,2,u) >= step) && (v+step < p->size || EdgeStep(job,3,u) >= step);
+}
+
+static void Cap(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
+                int h, BlockType type, bool diagonal)
+{
+    if (diagonal && side >= 2) return;
+    // Connect each U edge to the opposite corner. This preserves the
+    // min-U/max-V to max-U/min-V diagonal and the original atlas winding.
+    Vector3 tip = diagonal ? Edge(b,a,step,side^1,side ? step : 0,h)
+                           : Relative(b,a.face,a.u+step*.5f,a.v+step*.5f,h);
     Vector2 uv[6];
     AtlasUVs(TextureForBlockFace(type, 2), uv);
     const int corners[4][2] = {{0,5},{1,2},{0,1},{5,2}};
     Vector2 x = uv[corners[side][0]], y = uv[corners[side][1]];
     Vector2 triangle[3] = {Vector2Lerp(x,y,(float)first/step), Vector2Lerp(x,y,(float)last/step),
-                           Vector2Lerp(uv[0],uv[2],.5f)};
-    Triangle(b, Edge(b,a,step,side,first,h), Edge(b,a,step,side,last,h), mid, triangle);
+                           diagonal ? uv[side ? 5 : 1] : Vector2Lerp(uv[0],uv[2],.5f)};
+    Triangle(b, Edge(b,a,step,side,first,h), Edge(b,a,step,side,last,h), tip, triangle);
 }
 
 static void Wall(Buffer *b, SurfaceAddress a, int step, int side, int first, int last,
@@ -170,9 +193,9 @@ static FarCell At(const FarPatch *p, SurfaceAddress a)
     return p->cells[z*(p->size/p->step)+x];
 }
 
-// Keep the fan subdivision of the surface. Reverse it for ceilings.
+// Match the surface subdivision. Reverse it for ceilings.
 static void Boundary(Buffer *land, Buffer *water, SurfaceAddress a, int step, int side,
-                     int first, int last, FarCell c, int y)
+                     int first, int last, FarCell c, int y, bool diagonal)
 {
     BlockType below = FarMaterial(c,y-1), above = FarMaterial(c,y);
     bool pool = below == BLOCK_WATER && above == BLOCK_AIR;
@@ -187,10 +210,10 @@ static void Boundary(Buffer *land, Buffer *water, SurfaceAddress a, int step, in
     }
     if (pool || (below != BLOCK_AIR && below != BLOCK_WATER &&
         (above == BLOCK_AIR || above == BLOCK_WATER)))
-        Cap(pool ? water : land,a,step,side,first,last,y,below);
+        Cap(pool ? water : land,a,step,side,first,last,y,below,diagonal);
     if (above != BLOCK_AIR && above != BLOCK_WATER &&
         (below == BLOCK_AIR || below == BLOCK_WATER))
-        Cap(land,a,step,side,last,first,y,above);
+        Cap(land,a,step,side,last,first,y,above,diagonal);
 }
 
 static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress a,
@@ -198,6 +221,7 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
 {
     FarCell c = At(p,a);
     int step = p->step;
+    bool diagonal = Diagonal(p,a,job);
     for (int side = 0; side < 4; side++) {
         for (int t = 0; t < step;) {
             SurfaceAddress b = a;
@@ -207,12 +231,7 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             bool outside = side == 0 ? b.u == p->origin.u : side == 1 ? b.u == p->origin.u+p->size-1 :
                            side == 2 ? b.v == p->origin.v : b.v == p->origin.v+p->size-1;
             b = FarAcross(b,side);
-            int width = step;
-            if (outside) {
-                const EdgeRun *run = job->edges + job->first[side];
-                while (along >= run->end) run++;
-                width = run->step;
-            }
+            int width = outside ? EdgeStep(job,side,along) : step;
             FarCell n;
             if (!outside) n = At(p,b);
             else if (!FarSampleCell(job->terrain, b, width, &n)) {
@@ -222,8 +241,8 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             if (width > step-t) width = step-t;
             int first = side == 0 || side == 3 ? t : t+width;
             int last = first == t ? t+width : t;
-            Cap(land,a,step,side,first,last,c.bed,c.block);
-            if (c.water > c.bed) Cap(water,a,step,side,first,last,c.water,BLOCK_WATER);
+            Cap(land,a,step,side,first,last,c.bed,c.block,diagonal);
+            if (c.water > c.bed) Cap(water,a,step,side,first,last,c.water,BLOCK_WATER,diagonal);
             // Test both sides of each rim. The shallow mask owns all
             // boundaries in its range, including intersections with caves.
             for (int i=0; i<c.layers.count; ++i) {
@@ -233,12 +252,12 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
                 for (int j=0; j<count; ++j) {
                     int y = rims[j];
                     if ((c.air || c.flooded) && y < c.bed && y >= c.bed-1-FAR_DEPTH) continue;
-                    Boundary(land,water,a,step,side,first,last,c,y);
+                    Boundary(land,water,a,step,side,first,last,c,y,diagonal);
                 }
             }
             if (c.air || c.flooded) {
                 for (int y=c.bed-1; y>=c.bed-1-FAR_DEPTH; --y)
-                    Boundary(land,water,a,step,side,first,last,c,y);
+                    Boundary(land,water,a,step,side,first,last,c,y,diagonal);
             }
             FarWall walls[FAR_MAX_WALLS];
             int count = FarWalls(c,n,walls);
@@ -255,6 +274,30 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
         }
     }
 }
+
+#ifdef CHUNKS_TESTING
+void FarTestCell(const TerrainCubeContext *terrain, SurfaceAddress a, int step,
+                 FarCell cell, const int edges[4], SurfaceVector *anchor, Mesh *land, Mesh *water)
+{
+    EdgeRun runs[4];
+    FarJob job = {.terrain=(TerrainCubeContext *)terrain, .edges=runs,
+                  .patch={.origin=a,.step=step,.size=step,.cells={cell}}};
+    for (int i=0; i<4; ++i) {
+        job.first[i] = i;
+        runs[i] = (EdgeRun){step,edges[i]};
+    }
+    assert(SurfacePointFromCoordinates((SurfaceCoordinates){a.face,a.u+step/2,a.v+step/2,0},anchor));
+    Buffer out[2] = {{.anchor=*anchor},{.anchor=*anchor}};
+    Cell(out,out+1,&job.patch,a,&job);
+    for (int i=0; i<2; ++i) {
+        Payload p = {0};
+        assert(Pack(&out[i],&p));
+        *(i ? water : land) = p.mesh;
+        free(p.upload.data);
+        free(out[i].data);
+    }
+}
+#endif
 
 // Keep the root, crown extent and species of the generated tree. Projection
 // in the root tangent frame lets crowns overhang adjoining faces.

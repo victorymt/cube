@@ -12,4 +12,10 @@
 bool FarSamplePatch(FarPatch *patch, const struct TerrainCubeContext *terrain,
                     const char *sampler);
 
+#ifdef CHUNKS_TESTING
+// Build one projected cell on the CPU with the specified four neighbour strides.
+void FarTestCell(const struct TerrainCubeContext *terrain, SurfaceAddress a, int step,
+                 FarCell cell, const int edges[4], SurfaceVector *anchor, Mesh *land, Mesh *water);
+#endif
+
 #endif
