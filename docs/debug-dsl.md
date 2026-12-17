@@ -1044,6 +1044,18 @@ checks these transitions, marker editing, field log scrolling and cruise at
 `--resolution 640x480`. While the field log is open the wheel selects entries
 and the map scale stays fixed.
 
+The [discovery replay](visual/planet-discovery.dsl) starts on foot in the
+spawn clearing. The player records the clearing with `J`, `N` and `Enter`,
+walks toward the signal and uses `T` and `H` to mark the ring. After deploying
+and boarding the starter ship, `G` flies to the selected site. The field log
+then supplies the return waypoint. The pilot moves from the waypoint to the
+nearby takeoff spot, descends within 64 m and presses `U` to land and `E` to
+leave the ship. The last few metres back to the starting point are on foot.
+Run `python3 tests/test_planet_discovery_e2e.py` or pass a 1280×720 run
+directory to check the scope, both log selections, spherical distances and
+landing against 21 pairs of images and reports. The route uses the initial
+fuel supply and keeps the HUD visible.
+
 ### Session, rendering, and world
 
 ```text
