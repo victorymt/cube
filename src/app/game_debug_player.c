@@ -1,6 +1,8 @@
 #include "app/game_debug_player.h"
 
 #include "app/game_debug_trace.h"
+#include "presentation/homeworld_map.h"
+#include "presentation/starmap.h"
 #include "app/game_runtime.h"
 #include "core/config.h"
 #include "core/debug_control.h"
@@ -134,4 +136,58 @@ void GameDebugApplyInput(GameRuntime *game)
         game->scriptedPlayerInput.forward, game->scriptedPlayerInput.strafe,
         game->scriptedPlayerInput.vertical,
         game->scriptedPlayerInput.sprint ? 1 : 0, game->scriptedInputFrames);
+}
+
+GameDebugDispatchResult GameDebugUiInput(GameRuntime *game, DebugControlCommand command)
+{
+    switch (command) {
+    case DEBUG_CONTROL_COMMAND_UI_CLICK:
+        if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
+            GameDebugMarkCommandError(game, "invalid_ui_screen");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        if (!InputSourceInjectClick(
+                &game->inputSource,
+                (InputPoint){ game->debugControl.uiX,
+                              game->debugControl.uiY },
+                INPUT_BUTTON_LEFT)) {
+            GameDebugMarkCommandError(game, "input_rejected");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        DebugControlReply(&game->debugControl,
+                          "DEBUG_CONTROL ui click scheduled x=%.3f y=%.3f\n",
+                          game->debugControl.uiX, game->debugControl.uiY);
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_UI_KEY: {
+        InputKey key = INPUT_KEY_UNKNOWN;
+        if (!InputKeyFromName(game->debugControl.uiKey, &key)) {
+            GameDebugMarkCommandError(game, "invalid_ui_key");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
+            GameDebugMarkCommandError(game, "invalid_ui_screen");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        // World hotbar selection normally polls raylib directly. Honour the
+        // same 1..9,0 mapping when replaying a key through the UI channel.
+        if (!game->photoActive && !game->photoReturning &&
+            game->screen == SCREEN_PLAYING && !game->inventoryOpen &&
+            !game->paused && !game->cursorReleased && !game->albumOpen &&
+            !game->importDialog.open && !HomeWorldMapIsOpen() && !StarMapIsOpen() &&
+            key>=INPUT_KEY_0 && key<=INPUT_KEY_9) {
+            game->selectedIndex=key==INPUT_KEY_0 ? 9 : (int)key-INPUT_KEY_1;
+        }
+        if (!InputSourceInjectKey(&game->inputSource, key, true) ||
+            !InputSourceInjectKey(&game->inputSource, key, false)) {
+            GameDebugMarkCommandError(game, "input_rejected");
+            return GAME_DEBUG_DISPATCH_HANDLED;
+        }
+        DebugControlReply(&game->debugControl,
+                          "DEBUG_CONTROL ui key scheduled key=%s\n",
+                          InputKeyName(key));
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
+    default:
+        return GAME_DEBUG_DISPATCH_UNHANDLED;
+    }
 }

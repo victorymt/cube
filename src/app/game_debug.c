@@ -6,6 +6,7 @@
 #include "app/game_debug_player.h"
 #include "app/game_debug_ship.h"
 #include "app/game_debug_value.h"
+#include "app/game_photo.h"
 #include "gameplay/camera_world.h"
 #include "app/game_debug_cga.h"
 #include "app/game_geology.h"
@@ -882,50 +883,11 @@ static GameDebugDispatchResult GameDebugDispatchMotionCommand(
         GameInteractionQueueDebugMouse(game, true);
         return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_UI_CLICK:
-        if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
-            GameDebugMarkCommandError(game, "invalid_ui_screen");
-            return GAME_DEBUG_DISPATCH_HANDLED;
-        }
-        if (!InputSourceInjectClick(
-                &game->inputSource,
-                (InputPoint){ game->debugControl.uiX,
-                              game->debugControl.uiY },
-                INPUT_BUTTON_LEFT)) {
-            GameDebugMarkCommandError(game, "input_rejected");
-            return GAME_DEBUG_DISPATCH_HANDLED;
-        }
-        DebugControlReply(&game->debugControl,
-                          "DEBUG_CONTROL ui click scheduled x=%.3f y=%.3f\n",
-                          game->debugControl.uiX, game->debugControl.uiY);
+    case DEBUG_CONTROL_COMMAND_UI_KEY:
+        return GameDebugUiInput(game, command);
+    case DEBUG_CONTROL_COMMAND_PHOTO:
+        GameDebugPhoto(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
-    case DEBUG_CONTROL_COMMAND_UI_KEY: {
-        InputKey key = INPUT_KEY_UNKNOWN;
-        if (!InputKeyFromName(game->debugControl.uiKey, &key)) {
-            GameDebugMarkCommandError(game, "invalid_ui_key");
-            return GAME_DEBUG_DISPATCH_HANDLED;
-        }
-        if (game->screen != SCREEN_START && game->screen != SCREEN_PLAYING) {
-            GameDebugMarkCommandError(game, "invalid_ui_screen");
-            return GAME_DEBUG_DISPATCH_HANDLED;
-        }
-        // World hotbar selection normally polls raylib directly. Honour the
-        // same 1..9,0 mapping when replaying a key through the UI channel.
-        if (game->screen == SCREEN_PLAYING && !game->inventoryOpen &&
-            !game->paused && !game->cursorReleased && !game->albumOpen &&
-            !game->importDialog.open && !HomeWorldMapIsOpen() && !StarMapIsOpen() &&
-            key>=INPUT_KEY_0 && key<=INPUT_KEY_9) {
-            game->selectedIndex=key==INPUT_KEY_0 ? 9 : (int)key-INPUT_KEY_1;
-        }
-        if (!InputSourceInjectKey(&game->inputSource, key, true) ||
-            !InputSourceInjectKey(&game->inputSource, key, false)) {
-            GameDebugMarkCommandError(game, "input_rejected");
-            return GAME_DEBUG_DISPATCH_HANDLED;
-        }
-        DebugControlReply(&game->debugControl,
-                          "DEBUG_CONTROL ui key scheduled key=%s\n",
-                          InputKeyName(key));
-        return GAME_DEBUG_DISPATCH_HANDLED;
-    }
     case DEBUG_CONTROL_COMMAND_VIEW:
         GameDebugSetView(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
@@ -1439,6 +1401,22 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         return GameDebugDslNumber(outValue,game->player.yaw);
     if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "player.pitch"))
         return GameDebugDslNumber(outValue,game->player.pitch);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.photo"))
+        return GameDebugDslBool(outValue, game->photoActive);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.returning"))
+        return GameDebugDslBool(outValue, game->photoReturning);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.position"))
+        return GameDebugDslVec3(outValue, game->camera.position);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.fov"))
+        return GameDebugDslNumber(outValue, game->camera.fovy);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.speed"))
+        return GameDebugDslNumber(outValue, game->photoActive ? game->photo.speed : 0);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.hud_visible"))
+        return GameDebugDslBool(outValue, !game->hideHud);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.surface_ready"))
+        return GameDebugDslBool(outValue, game->screen == SCREEN_PLAYING &&
+            WorldIsSurfaceActive() && (game->camera.position.y >= SURFACE_MAX_Y_EXCLUSIVE ||
+                PlayerMissingSurfaceChunkCount(game->camera.position) == 0));
     if (phase == GAME_DEBUG_DSL_PLAYER && strcmp(name, "camera.inside_solid") == 0) {
         return GameDebugDslBool(outValue, PlayerCameraPositionInsideSolid(game->camera.position));
     }

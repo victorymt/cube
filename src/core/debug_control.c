@@ -1094,9 +1094,39 @@ static DebugControlCommand DebugControlParseBasic(DebugControl *control,
     return DEBUG_CONTROL_COMMAND_NONE;
 }
 
+static DebugControlCommand DebugControlParsePhoto(DebugControl *control,
+                                                  const char *args)
+{
+    double a = 0, b = 0, c = 0;
+    char trailing;
+    if (strcmp(args, "on") == 0) control->photoAction = DEBUG_PHOTO_ON;
+    else if (strcmp(args, "off") == 0) control->photoAction = DEBUG_PHOTO_OFF;
+    else if (strcmp(args, "reset") == 0) control->photoAction = DEBUG_PHOTO_RESET;
+    else if (!strncmp(args, "move ", 5) &&
+             sscanf(args+5, "%lf %lf %lf %c", &a, &b, &c, &trailing) == 3 &&
+             fabs(a) <= 1e6 && fabs(b) <= 1e6 && fabs(c) <= 1e6)
+        control->photoAction = DEBUG_PHOTO_MOVE;
+    else if (!strncmp(args, "look ", 5) &&
+             sscanf(args+5, "%lf %lf %c", &a, &b, &trailing) == 2 &&
+             isfinite(a) && fabs(b) <= 1.570797)
+        control->photoAction = DEBUG_PHOTO_LOOK;
+    else if (!strncmp(args, "fov ", 4) &&
+             sscanf(args+4, "%lf %c", &a, &trailing) == 1 && a >= 5 && a <= 120)
+        control->photoAction = DEBUG_PHOTO_FOV;
+    else if (!strncmp(args, "speed ", 6) &&
+             sscanf(args+6, "%lf %c", &a, &trailing) == 1 && a >= .25 && a <= 2048)
+        control->photoAction = DEBUG_PHOTO_SPEED;
+    else return DEBUG_CONTROL_COMMAND_INVALID;
+    control->photoArgs[0] = a;
+    control->photoArgs[1] = b;
+    control->photoArgs[2] = c;
+    return DEBUG_CONTROL_COMMAND_PHOTO;
+}
+
 static DebugControlCommand DebugControlParseView(DebugControl *control,
                                                  const char *line)
 {
+    if (!strncmp(line, "photo ", 6)) return DebugControlParsePhoto(control, line+6);
     if (!strncmp(line, "view distance", 13)) {
         char number[32], trailing;
         unsigned distance;

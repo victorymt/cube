@@ -582,6 +582,12 @@ Runtime values are sampled when an expression is evaluated:
 | `evolution.herbivore_density`, `evolution.omnivore_density`, `evolution.carnivore_density` | number | Current regional fauna density split by trophic class (0 when unavailable) |
 | `player.position` | vec3 | Player world position |
 | `player.yaw`, `player.pitch` | number | Player view angles in radians. On load the heading wraps into the interval from −π to π |
+| `camera.photo` | bool | Detached Homeworld camera active. The simulation clock is held while photographing. |
+| `camera.returning` | bool | Waiting for the player's surface after leaving photography. |
+| `camera.position` | vec3 | Rendered eye in the player's current map frame, with altitude in metres. |
+| `camera.fov`, `camera.speed` | number | Vertical field of view in degrees and base photo speed in m/s (zero outside photo mode). |
+| `camera.hud_visible` | bool | Whether the normal HUD layer is enabled. |
+| `camera.surface_ready` | bool | No missing local terrain around the rendered eye. Above the voxel ceiling the local check is vacuous. Check far and live coverage separately. |
 | `camera.inside_solid` | bool | Same camera collision query as the screenshot report. Wait for local streaming before checking a new location. |
 | `player.velocity` | vec3 | Player velocity |
 | `player.input_frames` | number | Remaining scripted player-input frames |
@@ -1002,6 +1008,11 @@ water debug on|off
 water debug through
 water debug through on|off
 view first|third
+photo on|off|reset
+photo move RIGHT UP FORWARD
+photo look YAW PITCH
+photo fov DEGREES
+photo speed METRES_PER_SECOND
 view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
 render lod delay FRAMES
@@ -1390,6 +1401,32 @@ ui key KEY
 
 `pause on` opens the ordinary pause menu while playing, and `pause off`
 closes it. This is useful for deterministic menu screenshots and assertions.
+
+Press F2 on Homeworld while walking or piloting to detach the camera.
+WASD moves along the image's right and viewing directions, Space and left Ctrl
+move radially, mouse or arrow keys aim, and the wheel changes the vertical
+field of view. Q halves speed, E doubles it, and left Shift temporarily
+multiplies it by four. Press R to reset, F1 for controls, F10 to capture,
+and F2 or Escape to return. The HUD and player camera return to their prior
+settings. The controls strip stays out of captures. The camera can pass
+through solids. Simulation and gameplay input pause, while streaming follows
+the lens. Menus and transitions prevent entry.
+
+`photo on` takes the current camera as the reset point. `photo move` applies
+metres once along screen right, radial up, and the viewing direction (including
+pitch). Each argument accepts ±1,000,000 m. Radial altitude stays between
+−16,384 m and the 400,000 m launch boundary. `photo look` uses absolute yaw and pitch in radians
+like the player, with pitch limited to ±89.5° near vertical. `photo fov` accepts
+5–120°, and `photo speed` sets the base speed to 0.25–2048 m/s, initially 16.
+`photo reset` restores the entry view and default speed. Scripted sessions use
+these commands without reading mouse movement. `input manual` enables manual
+control. While detached, use screenshot, status, UI input, rendering, time
+and weather presets and photo commands. Other game mutations are rejected.
+
+After moving, wait at least one frame and check `camera.surface_ready`.
+`stream.surface_ready` still describes the player. `photo off` redirects loading
+back to the player. Wait until `!camera.returning` before resuming scripted
+motion. See the [photography replay](visual/planet-photo.dsl).
 
 `hud visible off` hides the HUD, interaction guides, crosshair, navigation,
 menus and plugin overlays in gameplay. Input and simulation continue. Restore

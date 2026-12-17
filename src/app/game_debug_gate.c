@@ -21,6 +21,30 @@ void GameDebugApplyPauseCommand(GameRuntime *game)
 const char *GameDebugDslCommandBlocked(
     const GameRuntime *game, DebugControlCommand command)
 {
+    if (game->photoActive || game->photoReturning) {
+        switch (command) {
+        case DEBUG_CONTROL_COMMAND_PHOTO:
+        case DEBUG_CONTROL_COMMAND_STATUS:
+        case DEBUG_CONTROL_COMMAND_UI_KEY:
+        case DEBUG_CONTROL_COMMAND_UI_CLICK:
+        case DEBUG_CONTROL_COMMAND_SCREENSHOT:
+        case DEBUG_CONTROL_COMMAND_INPUT_MODE:
+        case DEBUG_CONTROL_COMMAND_WORLD_TIME:
+        case DEBUG_CONTROL_COMMAND_WEATHER_FORCE:
+        case DEBUG_CONTROL_COMMAND_WEATHER_CLOUD_FORCE:
+        case DEBUG_CONTROL_COMMAND_VIEW_DISTANCE:
+        case DEBUG_CONTROL_COMMAND_RENDER_DEBUG:
+        case DEBUG_CONTROL_COMMAND_RENDER_FAR:
+        case DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY:
+        case DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL:
+        case DEBUG_CONTROL_COMMAND_RENDER_ROCK:
+        case DEBUG_CONTROL_COMMAND_RENDER_PICK:
+        case DEBUG_CONTROL_COMMAND_QUIT:
+            break;
+        default:
+            return "photo_active";
+        }
+    }
     switch (command) {
     case DEBUG_CONTROL_COMMAND_START:
         return game->screen == SCREEN_START ? NULL : "already_playing";
@@ -42,6 +66,7 @@ const char *GameDebugDslCommandBlocked(
     case DEBUG_CONTROL_COMMAND_MOUSE_LEFT:
     case DEBUG_CONTROL_COMMAND_MOUSE_RIGHT:
     case DEBUG_CONTROL_COMMAND_VIEW:
+    case DEBUG_CONTROL_COMMAND_PHOTO:
     case DEBUG_CONTROL_COMMAND_RENDER_PICK:
     case DEBUG_CONTROL_COMMAND_RENDER_DEBUG:
     case DEBUG_CONTROL_COMMAND_RENDER_FAR:

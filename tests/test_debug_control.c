@@ -804,8 +804,35 @@ static void TestCommandGroups(void)
     assert(DebugControlCommandGroupProbe(count) == NULL);
 }
 
+static void TestPhotoCommands(void)
+{
+    DebugControl control = {0};
+    assert(DebugControlParseText(&control, "PHOTO ON") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_ON);
+    assert(DebugControlParseText(&control, "photo move -5.5 30 1200.5") ==
+           DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_MOVE && control.photoArgs[0] == -5.5 &&
+           control.photoArgs[1] == 30 && control.photoArgs[2] == 1200.5);
+    assert(DebugControlParseText(&control, "photo look -1.3 .125") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_LOOK && control.photoArgs[1] == .125);
+    assert(DebugControlParseText(&control, "photo fov 20") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_FOV && control.photoArgs[0] == 20);
+    assert(DebugControlParseText(&control, "photo speed .25") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_SPEED && control.photoArgs[0] == .25);
+    assert(DebugControlParseText(&control, "photo reset") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_RESET);
+    assert(DebugControlParseText(&control, "photo off") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_OFF);
+    const char *invalid[] = {"photo", "photo fov 4", "photo speed inf", "photo fov 75 extra",
+        "photo move 1 0", "photo move 0 0 nan", "photo look 0 2", "photo look inf 0",
+        "photo speed 0.1", "photo off extra", "photo reset 0", "photo move0 0 0"};
+    for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; i++)
+        assert(DebugControlParseText(&control, invalid[i]) == DEBUG_CONTROL_COMMAND_INVALID);
+}
+
 int main(void)
 {
+    TestPhotoCommands();
     DebugControl geology = { 0 };
     assert(DebugControlParseText(&geology, "input manual") == DEBUG_CONTROL_COMMAND_INPUT_MODE);
     assert(geology.manualInput);

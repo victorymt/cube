@@ -140,8 +140,8 @@ void GameCaptureScreenshot(GameRuntime *game,
                 .position = ScreenshotVector(game->camera.position),
                 .target = ScreenshotVector(game->camera.target),
                 .fovY = game->camera.fovy,
-                .thirdPerson = renderRig
-                    ? renderRig->config.thirdPerson : game->thirdPerson,
+                .thirdPerson = !game->photoActive && (renderRig
+                    ? renderRig->config.thirdPerson : game->thirdPerson),
                 .insideSolid =
                     PlayerCameraPositionInsideSolid(game->camera.position)
             },

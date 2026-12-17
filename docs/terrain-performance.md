@@ -9,6 +9,8 @@ host and one session.
 
 The chunk benchmark samples fixed sections in terrain coordinates. Use `make test-one TEST=test_moving_frame` for a rotating deck or a change of reference frame. Its checks cover relative motion and precision, which the fixed section samples cannot measure.
 
+The [photo replay](visual/planet-photo.dsl) moves the streaming centre while the player stays in place. Exclude the camera relocation and return frames when comparing ordinary flight.
+
 The `lod-` diagnostic views synchronously generate a separate frozen sample. Exclude these frames from gameplay timings. The normal terrain counters do not describe this pass.
 
 The chunk benchmark excludes the rolling backup window and distant terrain drawn by the presentation layer. Check `render.coverage.live_pending` and `render.coverage.far_pending` before measuring a settled view. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.

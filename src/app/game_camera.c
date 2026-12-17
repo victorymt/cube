@@ -36,6 +36,7 @@ static void GameReadCameraTargetView(GameRuntime *game,
 
 void GameUpdateCamera(GameRuntime *game, float dt)
 {
+    if (game->photoActive || game->photoReturning) return;
     CameraRuntimeContext context = {
         .inSpace = WorldIsSpaceActive(),
         .shipDriving = ShipIsDriving(),

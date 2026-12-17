@@ -13,6 +13,7 @@
 #include "world/ash_runtime.h"
 #include "app/game_biology.h"
 #include "app/game_debug.h"
+#include "app/game_photo.h"
 #include "app/game_debug_trace.h"
 #include "app/game_interaction.h"
 #include "app/game_plugins.h"
@@ -719,7 +720,7 @@ static void GameUpdateWorldJobs(GameRuntime *game, float dt)
     GameUpdateDebugLeftMeshReady(game);
     ProcessFinishedChunkJobs();
     EffectDispatchPending();
-    ParticlesUpdate(dt);
+    if (!game->photoActive && !game->photoReturning) ParticlesUpdate(dt);
 }
 
 static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
@@ -795,7 +796,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
         EntityRendererDrawInterpolated(EntitiesView(), MAX_ENTITIES, entityAlpha);
     }
     // The ship model is only useful as an exterior reference.
-    if (ShipIsDriving() && game->thirdPerson) {
+    if (ShipIsDriving() && GamePhotoShowShip(game)) {
         ActorBody ship = PlayerActorBody(&game->player);
         ShipDraw(&ship);
     } else if (!ShipIsDriving()) {
@@ -1123,11 +1124,40 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
             GameRenderPauseOverlay(game);
             GamePluginsRender(game, frame ? frame->dt : 0.0f);
         }
+        GameDrawPhotoHelp(game);
         PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
     }
     GameEndDrawing(game, frame);
     PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }
+static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed)
+{
+    GameUiInputResult uiInput = { 0 };
+    if (!game->perfMode) {
+        GameUiInputDispatch(game, landingSkipPressed, &uiInput);
+        GameApplyPauseMenuResult(game, &uiInput);
+    }
+
+    /* Landing may have changed surfaces above. Check before opening an edit
+     * UI that pauses simulation, or applying shortcuts and dropped images. */
+    GameRefreshEcologyReadiness(game);
+    GameApplyImportDialogResult(game, &uiInput);
+    GameUpdatePauseAndBiologyAtlas(game);
+    if (game->inventoryOpen) {
+        InventoryUiUpdate(&game->inventory, game->hotbar, (InventoryUiInput){
+            .pointer = GetMousePosition(),
+            .pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT),
+            .released = IsMouseButtonReleased(MOUSE_BUTTON_LEFT),
+            .wheel = GetMouseWheelMove(),
+            .hotbarKey = HotbarKeyToIndex()
+        });
+    }
+    GameUpdateViewModes(game, landingSkipPressed);
+    bool inputBlocked = GameInputBlocked(game);
+    GameUpdateGameplayShortcuts(game, inputBlocked);
+    return inputBlocked;
+}
+
 static bool GameUpdateFrame(GameRuntime *game, float dt,
                             bool debugStartRequested)
 {
@@ -1147,31 +1177,13 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
 
     if (GameUpdateStartScreen(game, dt, debugStartRequested)) return false;
 
-    GameUiInputResult uiInput = { 0 };
-    if (!game->perfMode) {
-        GameUiInputDispatch(game, landingSkipPressed, &uiInput);
-        GameApplyPauseMenuResult(game, &uiInput);
-    }
-
     if (!game->perfMode && IsKeyPressed(KEY_F10)) game->screenshotPending = true;
-
-    /* Landing may have changed surfaces above. Check before opening an edit
-     * UI that pauses simulation, or applying shortcuts and dropped images. */
-    GameRefreshEcologyReadiness(game);
-    GameApplyImportDialogResult(game, &uiInput);
-    GameUpdatePauseAndBiologyAtlas(game);
-    if (game->inventoryOpen) {
-        InventoryUiUpdate(&game->inventory, game->hotbar, (InventoryUiInput){
-            .pointer = GetMousePosition(),
-            .pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT),
-            .released = IsMouseButtonReleased(MOUSE_BUTTON_LEFT),
-            .wheel = GetMouseWheelMove(),
-            .hotbarKey = HotbarKeyToIndex()
-        });
+    bool photographing = GameUpdatePhotoControls(game, dt);
+    bool inputBlocked = photographing || GameUpdateControls(game, landingSkipPressed);
+    if (photographing) {
+        game->debugMouseLeftPressed = false;
+        game->debugMouseRightPressed = false;
     }
-    GameUpdateViewModes(game, landingSkipPressed);
-    bool inputBlocked = GameInputBlocked(game);
-    GameUpdateGameplayShortcuts(game, inputBlocked);
     GameNoticeTick(dt);
 
     GameUpdateAutoSave(game, dt);
@@ -1186,7 +1198,9 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     }
     bool localWorldActive = false;
     (void)GameUpdateWorldStreaming(game, &localWorldActive);
-    int effectiveRenderDistance = CameraManagerRenderDistance(&game->cameras);
+    int effectiveRenderDistance = game->photoActive
+        ? CameraRenderDistanceForHeight(game->camera.position.y)
+        : CameraManagerRenderDistance(&game->cameras);
     GameUpdateWorldJobs(game, dt);
     double debugStreamingMainCpuMs = 0.0;
     if (game->debugTraceEnabled) {
@@ -1196,7 +1210,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     }
 
     GameInteractionContext interaction = { 0 };
-    if (!game->ecologyCatchupPending) {
+    if (!photographing && !game->ecologyCatchupPending) {
         effectiveRenderDistance = GameUpdateInteractions(
             game, inputBlocked, &interaction);
     }
@@ -1209,7 +1223,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
                 interaction.meshPriorityZ);
         }
     }
-    RebuildDirtyChunkMeshes(game->player.position);
+    RebuildDirtyChunkMeshes(game->photoActive ? game->camera.position : game->player.position);
     GameUpdateDebugLeftMeshReady(game);
     double debugInteractionMainCpuMs = 0.0;
     if (game->debugTraceEnabled) {

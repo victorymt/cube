@@ -8,6 +8,7 @@
 #include "core/plugin.h"
 #include "core/simulation_clock.h"
 #include "gameplay/camera.h"
+#include "gameplay/photo_camera.h"
 #include "gameplay/camera_world.h"
 #include "presentation/environment_runtime.h"
 #include "app/game_settings.h"
@@ -71,6 +72,11 @@ typedef struct GameRuntime {
   Player player;
   Camera3D camera;
   CameraManager cameras;
+  PhotoCamera photo;
+  bool photoActive;
+  bool photoReturning;
+  bool photoHelp;
+  bool photoPreviousHideHud;
   CameraWorldOps cameraWorldOps;
   EnvironmentPresentationRuntime environment;
   DebugControl debugControl;

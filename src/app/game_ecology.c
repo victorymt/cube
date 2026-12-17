@@ -45,7 +45,8 @@ static bool homeClockRestorePending;
 
 bool GameWorldSimulationUserPaused(const GameRuntime *game)
 {
-    return game && (game->paused || game->albumOpen ||
+    return game && (game->photoActive || game->photoReturning ||
+        game->paused || game->albumOpen ||
         game->importDialog.open || game->landingTransition.active ||
         game->biologyAtlasOpen || game->inventoryOpen || HomeWorldMapIsOpen());
 }

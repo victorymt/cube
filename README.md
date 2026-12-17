@@ -57,6 +57,8 @@ Press `P` to open the photo album. Use `Enter` to add a local image, the arrows 
 
 In Flat mode, press `I` and enter or paste a local image path. `Tab` switches between grayscale relief and flat color. Adjust precision with `[` / `]` or `-` / `+`, then press `Enter`.
 
+On Homeworld press `F2` for a free camera. Move with `WASD`, rise with `Space` and descend with `Left Ctrl`. Aim with the mouse, zoom with the wheel and change speed with `Q` or `E`. Use `R` to reset the view, `F10` to capture it and `F2` or `Esc` to return. Simulation resumes once the terrain around your character is ready.
+
 ### Spaceflight
 
 Select a map marker on Homeworld and board your ship. The flight display shows which way to turn and how far the target is along the surface. The arrival estimate follows your current approach speed. When the brake cue appears, check your altitude and the terrain ahead before slowing down.

@@ -240,11 +240,13 @@ static float GameSampleFrameWater(GameRuntime *game, GameFrameView *frame)
 {
     frame->playerWater = PlayerWaterStateAt(game->player.position);
     frame->underwater = false;
-    if (frame->playerWater.eyesSubmerged && WorldIsSurfaceActive()) {
+    if ((frame->playerWater.eyesSubmerged || game->photoActive) && WorldIsSurfaceActive()) {
         /* A third-person camera can be above the water or in a dry cell. */
         FluidSample cameraWater = FluidSampleAt(game->camera.position);
         frame->underwater = cameraWater.volume > 0u &&
                             game->camera.position.y < cameraWater.surfaceY;
+        if (game->photoActive && frame->underwater)
+            return cameraWater.surfaceY - game->camera.position.y;
     }
     return frame->underwater ? frame->playerWater.eyeDepth : 0.0f;
 }
@@ -256,12 +258,13 @@ static void GameBuildFrameEnvironmentSample(GameRuntime *game,
 {
     EnvironmentScene environmentScene =
         EnvironmentSceneForDimension(frame->cameraDimension);
+    Vector3 focus = game->photoActive ? game->camera.position : game->player.position;
     bool forest = false;
     SurfaceContractSample surface;
     if ((environmentScene == ENVIRONMENT_SCENE_HOME ||
          environmentScene == ENVIRONMENT_SCENE_PLANET) &&
-        WorldSurfaceSampleAt((int)floorf(game->player.position.x),
-                             (int)floorf(game->player.position.z), &surface)) {
+        WorldSurfaceSampleAt((int)floorf(focus.x),
+                             (int)floorf(focus.z), &surface)) {
         forest = environmentScene == ENVIRONMENT_SCENE_HOME
             ? surface.biome == BIOME_FOREST
             : surface.hasPlanetBiome &&
@@ -313,18 +316,18 @@ static void GameBuildFrameEnvironmentSample(GameRuntime *game,
     };
     frame->bathymetry = (BathymetrySample){
         .seaLevel = -1,
-        .seabedY = (int)floorf(game->player.position.y),
+        .seabedY = (int)floorf(focus.y),
         .waterDepth = 0,
         .zone = BATHYMETRY_ZONE_LAND,
         .material = BATHYMETRY_MATERIAL_ROCK
     };
     if ((PlanetWorldIsActive() || HomeWorldSurfaceIsActive()) &&
-        !WorldSurfaceBathymetryAt((int)floorf(game->player.position.x),
-                                  (int)floorf(game->player.position.z),
+        !WorldSurfaceBathymetryAt((int)floorf(focus.x),
+                                  (int)floorf(focus.z),
                                   &frame->bathymetry)) {
         frame->bathymetry = (BathymetrySample){
             .seaLevel = -1,
-            .seabedY = (int)floorf(game->player.position.y),
+            .seabedY = (int)floorf(focus.y),
             .waterDepth = 0,
             .zone = BATHYMETRY_ZONE_LAND,
             .material = BATHYMETRY_MATERIAL_ROCK

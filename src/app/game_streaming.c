@@ -43,8 +43,10 @@ void GameRequestWorldStreaming(Vector3 position, Vector3 velocity,
 
 int GameUpdateWorldStreaming(GameRuntime *game, bool *localWorldActive)
 {
-    int effectiveRenderDistance = CameraStreamingDistanceForHeight(
-        game->player.position.y + EYE_HEIGHT);
+    Vector3 focus = game->photoActive ? game->camera.position : game->player.position;
+    Vector3 velocity = game->photoActive ? (Vector3){0} : game->player.velocity;
+    float eyeHeight = game->photoActive ? focus.y : focus.y + EYE_HEIGHT;
+    int effectiveRenderDistance = CameraStreamingDistanceForHeight(eyeHeight);
     *localWorldActive = WorldIsSurfaceActive();
     uint32_t currentEntityDimension = WorldCurrentSurfaceId();
     if (*localWorldActive != game->entitiesWorldActive ||
@@ -57,12 +59,9 @@ int GameUpdateWorldStreaming(GameRuntime *game, bool *localWorldActive)
         game->entitiesWorldDimension = currentEntityDimension;
     }
     if (*localWorldActive) {
-        GameRequestWorldStreaming(game->player.position, game->player.velocity,
-                                  effectiveRenderDistance, 8u);
-        if (WorldCurrentDimensionAt(game->player.position.y + EYE_HEIGHT) ==
-            WORLD_DIMENSION_NETHER) {
-            UpdateNetherChunks(game->player.position,
-                               effectiveRenderDistance, 4);
+        GameRequestWorldStreaming(focus, velocity, effectiveRenderDistance, 8u);
+        if (WorldCurrentDimensionAt(eyeHeight) == WORLD_DIMENSION_NETHER) {
+            UpdateNetherChunks(focus, effectiveRenderDistance, 4);
         }
         return effectiveRenderDistance;
     }

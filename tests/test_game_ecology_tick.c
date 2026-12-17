@@ -423,6 +423,7 @@ static void TestPauseStopsEverySimulationConsumer(void)
     assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 0u);
     bool *flags[] = { &game.paused, &game.albumOpen, &game.importDialog.open,
                       &game.landingTransition.active, &game.biologyAtlasOpen,
+                      &game.photoActive, &game.photoReturning,
                       &mapOpen };
     for (unsigned i = 0u; i < sizeof(flags) / sizeof(flags[0]); i++) {
         *flags[i] = true;

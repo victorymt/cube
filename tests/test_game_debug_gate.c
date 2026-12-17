@@ -33,7 +33,21 @@ int main(void)
                       &game, DEBUG_CONTROL_COMMAND_PAUSE),
                   "not_playing") == 0);
 
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     game.screen = SCREEN_PLAYING;
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
+    game.photoActive = true;
+    AssertUiCommandsAllowed(&game);
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SCREENSHOT));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_DEBUG));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_LOOK));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_MOUSE_LEFT));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_HUD_SHOW));
+    game.photoActive = false;
+    game.photoReturning = true;
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_TELEPORT));
+    game.photoReturning = false;
     AssertUiCommandsAllowed(&game);
     assert(GameDebugDslCommandBlocked(
                &game, DEBUG_CONTROL_COMMAND_PAUSE) == NULL);

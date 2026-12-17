@@ -115,6 +115,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_SHIP_BRAKE,
     DEBUG_CONTROL_COMMAND_SHIP_EXHAUST,
     DEBUG_CONTROL_COMMAND_SHIP_DUST,
+    DEBUG_CONTROL_COMMAND_PHOTO,
     DEBUG_CONTROL_COMMAND_VIEW,
     DEBUG_CONTROL_COMMAND_VIEW_DISTANCE,
     DEBUG_CONTROL_COMMAND_RENDER_PICK,
@@ -305,6 +306,10 @@ typedef struct DebugControl {
     unsigned historyWorldDepth;
     double historyRepresented, historyQuantizationLoss, historyRejected;
     bool thirdPerson;
+    enum { DEBUG_PHOTO_ON, DEBUG_PHOTO_OFF, DEBUG_PHOTO_RESET,
+           DEBUG_PHOTO_MOVE, DEBUG_PHOTO_LOOK, DEBUG_PHOTO_FOV,
+           DEBUG_PHOTO_SPEED } photoAction;
+    double photoArgs[3];
     unsigned viewDistance;
     float worldTime;
     unsigned cgaRadius;

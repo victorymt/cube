@@ -1085,7 +1085,7 @@ void DrawHelpPanel(bool floating, bool cursorReleased, int viewDistance)
     UiDrawText("N scan organism    B biology atlas", x + 14, y + 148, 17, RAYWHITE);
     UiDrawText("RMB on placed album opens it", x + 14, y + 173, 17, RAYWHITE);
     UiDrawText("Esc pause    F6 day/night    O orbit paths", x + 14, y + 198, 17, RAYWHITE);
-    UiDrawText("F4 view    F5 save    F9 load    F10 shot", x + 14, y + 223, 17, RAYWHITE);
+    UiDrawText("F2 photo  F4 view  F5 save  F9 load  F10 shot", x + 14, y + 223, 17, RAYWHITE);
     UiDrawText(TextFormat("Fly above y=%.0f to reach space", SPACE_ENTER_Y),
              x + 14, y + 248, 17, RAYWHITE);
     UiDrawText("Break collects; place consumes blocks", x + 14, y + 273, 15, RAYWHITE);

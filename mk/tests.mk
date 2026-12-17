@@ -202,6 +202,8 @@ $(eval $(call define_test,TORNADO_TEST_TARGET,test_tornado,src/world/tornado.c s
 $(eval $(call define_test,HOMEWORLD_MAP_MODEL_TEST_TARGET,test_homeworld_map_model,src/presentation/homeworld_map_model.c src/world/surface_topology.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,MAP_MARKERS_TEST_TARGET,test_map_markers,src/gameplay/map_markers.c src/world/surface_topology.c,-DMAP_MARKERS_TESTING,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,WORLD_RULES_TEST_TARGET,test_world_rules,src/world/world_rules.c,,,, -lm,$(RAYLIB_CFLAGS),))
+$(eval $(call define_test,GAME_PHOTO_TEST_TARGET,test_game_photo,src/app/game_photo.c src/app/game_player_input.c src/app/input_source.c src/core/input_event.c src/gameplay/photo_camera.c src/world/surface_pose.c src/world/surface_cube.c src/world/surface_topology.c,,-ffunction-sections -fdata-sections,$(GC_SECTIONS_LDFLAG),-lm,$(RAYLIB_CFLAGS),$(RAYLIB_LIBS)))
+$(eval $(call define_test,PHOTO_CAMERA_TEST_TARGET,test_photo_camera,src/gameplay/photo_camera.c src/world/surface_pose.c src/world/surface_cube.c src/world/surface_topology.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,CAMERA_TEST_TARGET,test_camera,src/gameplay/camera.c src/gameplay/camera_distance.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,PLAYER_STATE_TEST_TARGET,test_player_state,src/gameplay/player_state.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,ACTOR_LOCOMOTION_TEST_TARGET,test_actor_locomotion,src/gameplay/actor_locomotion.c,-DRAYMATH_STATIC_INLINE,,, -lm,$(RAYLIB_CFLAGS),))
