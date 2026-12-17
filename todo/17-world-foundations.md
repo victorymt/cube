@@ -268,3 +268,7 @@
 ## V10.4 洞湖水面的边缘采样
 
 [水面着色器](../src/presentation/world_renderer.c)在三角形覆盖的区域内读取普通图集坐标，保留像素中心的纹理梯度。[洞湖回放](../docs/visual/planet-water-coverage.dsl)移动相机拍四张图。[图像检查](../tests/test_planet_water_coverage_e2e.py)分别核对两处水色、水平相邻像素和相邻画面的亮度变化。阈值只适用于这段航线的固定取景。
+
+## V10.4 斜视地面时的纹理过滤
+
+视线贴近地面时，一个像素在贴图上可能覆盖一条狭长的区域。[世界着色器](../src/presentation/world_renderer.c)根据这块区域的长度和宽窄，逐渐把采样颜色混向图块平均色，保留透明度。[材质视图检查](../tests/test_render_debug_modes_e2e.sh)比较远近两条草地的红色通道均值和标准差，同时核对近处细节与远处条纹。

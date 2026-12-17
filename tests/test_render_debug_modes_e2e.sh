@@ -47,6 +47,7 @@ images=("$runtime"/screenshots/*.png)
 
 python3 - "$runtime" "$repo" <<'PY'
 import pathlib
+import statistics
 import sys
 
 root = pathlib.Path(sys.argv[1])
@@ -62,7 +63,7 @@ for report in sorted((root / "screenshots").glob("*.txt")):
         if "=" in line:
             key, value = line.split("=", 1)
             fields[key] = value
-    if fields.get("format.version") != "19":
+    if fields.get("format.version") != "20":
         raise SystemExit(f"{report}: unexpected format version {fields.get('format.version')!r}")
     mode = fields.get("render.debug_mode")
     found.append(mode)
@@ -94,6 +95,22 @@ if max(diffuse_mean) < 24:
     raise SystemExit(
         "diffuse debug view is black; material/normal sampler binding regressed: "
         f"mean={tuple(round(value, 1) for value in diffuse_mean)}")
+
+# The same grass tile fills both strips to the left of the wall at 1280x720.
+# Its red channel has the strongest tuft contrast. Grazing angles should
+# converge to the tile colour while the nearby pixel art stays distinct.
+_, _, stride, rows = decode_png(by_mode["albedo"].with_suffix(".png"))
+
+def grass_strip(top, bottom):
+    samples = [v for row in rows[top:bottom] for v in row[200*stride:375*stride:stride]]
+    return statistics.mean(samples), statistics.pstdev(samples)
+
+near, detail = grass_strip(480, 580)
+far, ripple = grass_strip(342, 348)
+if detail < 10 or ripple > 0.30*detail or abs(near - far) > 8:
+    raise SystemExit(
+        f"grass atlas filtering regressed: near={near:.2f} ± {detail:.2f}, "
+        f"far={far:.2f} ± {ripple:.2f}")
 
 width, height, bytes_per_pixel, rows = decode_png(
     by_mode["shadow"].with_suffix(".png"))

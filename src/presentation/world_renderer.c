@@ -211,6 +211,11 @@ _Static_assert(RENDER_DEBUG_MODE_CLAY == 7, "clay shader mode changed");
     "    return vec4(vec3(mix(grey,0.88,haze)),1.0);\n" \
     "}\n"
 
+// When one mip texel spans the padding, the four texels around a cell's
+// centre cover exactly the artwork. Coarser levels include replicated edges.
+_Static_assert(ATLAS_TILE_SIZE == 2*ATLAS_TILE_PADDING && ATLAS_TILE_PADDING > 0 &&
+               (ATLAS_TILE_PADDING & (ATLAS_TILE_PADDING - 1)) == 0,
+               "Atlas mip filtering requires a power-of-two half-tile border");
 static const char *worldFragmentShader =
     "#version 330\n"
     LOD_COVERAGE_GLSL
@@ -258,6 +263,23 @@ static const char *worldFragmentShader =
     AERIAL_PERSPECTIVE_GLSL
     GREEDY_ATLAS_COORDINATES_GLSL
     CLAY_GLSL
+    "vec4 blockAlbedo(vec2 uv, vec2 dx, vec2 dy) {\n"
+    "    const float cell = float(" WORLD_RENDER_STRINGIFY(ATLAS_CELL_SIZE) ");\n"
+    "    const float pad = float(" WORLD_RENDER_STRINGIFY(ATLAS_TILE_PADDING) ");\n"
+    "    vec4 texel = textureGrad(texture0, uv, dx, dy);\n"
+    "    vec2 size = vec2(textureSize(texture0, 0));\n"
+    "    vec2 x = dx*size, y = dy*size;\n"
+    "    float span = max(length(x), length(y));\n"
+    "    if (span <= pad*0.5 || size.x != cell*float(" WORLD_RENDER_STRINGIFY(ATLAS_COLUMNS) ")) return texel;\n"
+    // Area divided by the long side squared estimates the footprint's
+    // aspect ratio. Leave ordinary mip filtering and alpha coverage intact.
+    "    float ratio = abs(x.x*y.y-x.y*y.x)/(span*span);\n"
+    "    if (ratio >= 0.25) return texel;\n"
+    "    vec2 center = (floor(uv*size/cell)+0.5)*cell/size;\n"
+    "    vec3 mean = textureLod(texture0, center, log2(pad)).rgb;\n"
+    "    float fade = smoothstep(pad*0.5, pad, span)*(1.0-smoothstep(0.125, 0.25, ratio));\n"
+    "    return vec4(mix(texel.rgb, mean, fade), texel.a);\n"
+    "}\n"
     "float unpackDepth(vec3 encodedDepth) {\n"
     "    return dot(encodedDepth, vec3(1.0, 1.0/255.0, 1.0/65025.0));\n"
     "}\n"
@@ -289,7 +311,7 @@ static const char *worldFragmentShader =
     "void main() {\n"
     "    vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
-    "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
+    "    vec4 texel = blockAlbedo(atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
     "#ifdef MONUMENT\n"
     // Large faces can cross the 512 m join within one triangle. Interpolating
     // logarithmic depth at the corners falsely brings the far end forward.
