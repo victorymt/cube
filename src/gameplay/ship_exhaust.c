@@ -96,6 +96,65 @@ int ShipExhaustEmissionCount(float rate, float dt, float *carry,
     return count;
 }
 
+Vector3 ShipExhaustNozzle(int index)
+{
+    return (Vector3){ index == 0 ? -0.65f : 0.65f, -0.03f, -1.73f };
+}
+
+Vector3 ShipExhaustDirection(int index)
+{
+    return Vector3Normalize((Vector3){ index == 0 ? -0.30f : 0.30f, 0, -1 });
+}
+
+static float ExhaustRandom(ShipExhaustTrail *trail)
+{
+    uint32_t value = trail->random ? trail->random : 0x6d2b79f5u;
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+    trail->random = value;
+    return (float)(value >> 8) * (1.0f / 16777216.0f);
+}
+
+void ShipExhaustAdvance(ShipExhaustTrail *trail, float dt,
+                        const ShipExhaustProfile *profile, float intensity)
+{
+    if (!trail || !isfinite(dt) || dt <= 0) return;
+    // Movement for this tick has already finished. Age the old sparks
+    // before spawning new ones at the current frame's nozzle positions.
+    int live = 0;
+    for (int i = 0; i < trail->count; ++i) {
+        ShipExhaustSpark spark = trail->sparks[i];
+        spark.age += dt;
+        if (spark.age >= spark.lifetime) continue;
+        spark.position = Vector3Add(spark.position, Vector3Scale(spark.velocity, dt));
+        trail->sparks[live++] = spark;
+    }
+    trail->count = live;
+    if (!profile || !isfinite(intensity) || intensity <= 0.01f) return;
+    intensity = fminf(intensity, 1.0f);
+    int born = ShipExhaustEmissionCount(profile->particleRate * intensity,
+                                         dt, &trail->carry, 4);
+    for (int i = 0; i < born && trail->count < SHIP_EXHAUST_CAPACITY; ++i) {
+        int index = (int)(trail->nozzle++ & 1u);
+        Vector3 axis = ShipExhaustDirection(index);
+        float x = (ExhaustRandom(trail) - 0.5f) * 0.12f;
+        float y = (ExhaustRandom(trail) - 0.5f) * 0.12f;
+        Vector3 jitter = { x, y, 0 };
+        ShipExhaustSpark *spark = &trail->sparks[trail->count++];
+        *spark = (ShipExhaustSpark){
+            .position = Vector3Add(ShipExhaustNozzle(index),
+                                   Vector3Add(Vector3Scale(axis, 0.08f), jitter)),
+            .velocity = Vector3Add(Vector3Scale(axis, 2.4f + intensity * 3.2f),
+                                   Vector3Scale(jitter, 1.8f)),
+            .color = profile->outerColor
+        };
+        spark->color.a = (unsigned char)(90.0f + intensity * 70.0f);
+        spark->size = 0.035f + ExhaustRandom(trail) * 0.025f;
+        spark->lifetime = 0.16f + ExhaustRandom(trail) * 0.10f;
+    }
+}
+
 float ShipDustIntensity(float groundDistance, bool haveGround)
 {
     if (!haveGround || !isfinite(groundDistance) ||

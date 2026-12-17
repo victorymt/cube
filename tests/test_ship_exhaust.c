@@ -60,6 +60,43 @@ static void TestFrameRateIndependentEmission(void)
     assert(ShipExhaustEmissionCount(NAN, 1.0f, &carry, 8) == 0);
 }
 
+static void TestLocalPlume(void)
+{
+    ShipExhaustProfile engine = ShipExhaustProfileFor(SHIP_DRIVE_MANEUVER, 1, 0);
+    ShipExhaustTrail trail = {0};
+    ShipExhaustAdvance(&trail, 0.1f, &engine, 1);
+    assert(trail.count == 1);
+    ShipExhaustSpark left = trail.sparks[0];
+    assert(left.age == 0 && left.position.x < -0.55f);
+    assert(left.position.z < -1.73f && left.position.z > -1.82f);
+    assert(left.velocity.z < -5 && left.velocity.x < 0);
+    ShipExhaustAdvance(&trail, 0.1f, &engine, 1);
+    assert(trail.count == 2 && trail.sparks[1].age == 0);
+    assert(trail.sparks[1].position.x > 0.55f && trail.sparks[1].velocity.x > 0);
+    assert(fabsf(trail.sparks[0].position.z - left.position.z - 0.1f*left.velocity.z) < 1e-5f);
+    // Cutting the engine leaves a short afterglow. Expiration compacts
+    // the trail without skipping the next spark, even during long frames.
+    ShipExhaustAdvance(&trail, 0.01f, &engine, 0);
+    assert(trail.count == 2 && trail.sparks[1].age > 0);
+    ShipExhaustAdvance(&trail, 0.27f, &engine, 0);
+    assert(trail.count == 0);
+    ShipExhaustAdvance(&trail, 0.2f, &engine, 0.5f);
+    assert(trail.count == 1 && trail.sparks[0].age == 0);
+    assert(trail.sparks[0].color.a < left.color.a);
+    assert(trail.sparks[0].velocity.z > left.velocity.z);
+
+    ShipExhaustProfile warp = ShipExhaustProfileFor(SHIP_DRIVE_INTERSTELLAR_WARP, 1, 0);
+    for (int frame = 0; frame < 600; ++frame) {
+        ShipExhaustAdvance(&trail, frame % 47 ? 1.0f/60 : 0.23f, &warp, 1);
+        assert(trail.count < SHIP_EXHAUST_CAPACITY);
+        for (int j = 0; j < trail.count; ++j) {
+            ShipExhaustSpark spark = trail.sparks[j];
+            assert(spark.age < spark.lifetime && spark.position.z < -1.73f);
+            assert(spark.position.z > -3.4f);
+        }
+    }
+}
+
 static void TestDustDistance(void)
 {
     assert(ShipDustIntensity(0.5f, true) == 1.0f);
@@ -75,6 +112,7 @@ int main(void)
 {
     TestDriveProfiles();
     TestFrameRateIndependentEmission();
+    TestLocalPlume();
     TestDustDistance();
     puts("ship exhaust tests passed");
     return 0;

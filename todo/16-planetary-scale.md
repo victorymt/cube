@@ -302,3 +302,11 @@ Wayland 隐藏窗口 1280×720、RTX 5060 Laptop 上同一路线复跑，末速 
 scripts/perf-compare.sh docs/performance/planet-coast/first-old docs/performance/planet-coast/first-new
 scripts/perf-compare.sh docs/performance/planet-coast/old docs/performance/planet-coast/new --metric cpu_frame_p95_ms --metric gpu_frame_p95_ms --metric process_peak_rss_bytes
 ```
+
+## P3j 高速爬升时的尾焰
+
+[复现路线](../docs/visual/planet-exhaust.dsl) 以 148 米每秒爬升。第二张图的驾驶舱左侧有 2455 个异常蓝色像素。将推力特效降到近乎怠速后蓝块消失。旧粒子在飞船移动后生成，继承整船速度，当帧又前进了一步，还把米制速度直接加到地图坐标上。
+
+[尾焰](../src/gameplay/ship_exhaust.c) 使用船体局部坐标，先移动已有火星，再由两个喷口交替发射。火焰和火星共用喷口位置、方向和船体变换。停推后火星最多保留 0.26 秒。地面扬尘继续使用世界坐标。[单元测试](../tests/test_ship_exhaust.c) 覆盖喷口、相对位移、长帧、余辉与容量。
+
+Wayland 隐藏窗口 1280×720、RTX 5060 Laptop 上直接读取 [14 张实机图的检查结果](../tests/test_planet_exhaust_e2e.py) 并对照画面。11 张驾驶舱图均未检出蓝色闪块，第三人称巡航、近怠速和满推力时两侧喷口的亮像素数依次为 43/55、0/0 和 88/142。飞行过程中等待和接触均为零。

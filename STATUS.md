@@ -22,6 +22,8 @@ The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice
 
 The [cruise replay](docs/visual/planet-cruise.dsl) flies through a rock arch at 150 m/s, brakes and returns. The speed limit rises from 280 m/s near the surface to 3,200 m/s in orbit. The ship panel reports metres per second, stopping distance, altitude and distance travelled.
 
+The [exhaust replay](docs/visual/planet-exhaust.dsl) checks the cockpit during a 148 m/s climb and both external nozzles at three thrust settings. Sparks move in metres relative to the hull. The [image test](tests/test_planet_exhaust_e2e.py) checks the sky for flashes and each plume for a visible response.
+
 The [convoy replay](docs/visual/planet-convoy.dsl) follows three maintenance ships through the ring. [The image test](tests/test_planet_convoy_e2e.py) tracks the silhouettes relative to the rim. These ships provide a visual scale reference. They have no collision or interaction.
 
 The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views with shadow visibility. The [image test](tests/test_planet_shadows_e2e.py) follows a ring shadow across a lakeshore, a viaduct spanning the valley and the unlit side of a ridge. Medium and high quality cache one 40.96 km projection in addition to local shadows.

@@ -1,7 +1,6 @@
 #include "gameplay/ship_visual_internal.h"
 #include "gameplay/ship_docking.h"
 
-#include "core/game_effects.h"
 #include "gameplay/ship_exhaust.h"
 #include "gameplay/ship_ground_effects.h"
 #include "raymath.h"
@@ -11,7 +10,6 @@
 
 #include <math.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdlib.h>
 
 #define SHIP_VISUAL_MAX_FACES 128
@@ -20,26 +18,13 @@ typedef struct ShipVisualEffectsState {
     ShipExhaustProfile profile;
     float intensity;
     float phase;
-    float exhaustCarry;
-    unsigned nozzleCursor;
-    uint32_t randomState;
+    ShipExhaustTrail trail;
     bool debugExhaustOverride;
     float debugExhaustDemand;
 } ShipVisualEffectsState;
 
 static ShipVisualEffectsState shipVisualEffects = { 0 };
 static Model shipModel = { 0 };
-
-static float ShipVisualRandom(void)
-{
-    uint32_t value = shipVisualEffects.randomState;
-    if (value == 0u) value = 0x9e3779b9u;
-    value ^= value << 13;
-    value ^= value >> 17;
-    value ^= value << 5;
-    shipVisualEffects.randomState = value;
-    return (float)(value >> 8) * (1.0f / 16777216.0f);
-}
 
 static Matrix ShipVisualRotation(const ActorBody *player)
 {
@@ -53,39 +38,9 @@ static Vector3 ShipVisualOrigin(const ActorBody *player)
     return Vector3Add(player->position, (Vector3){ 0, WorldFlightActive() ? .62f : .30f, 0 });
 }
 
-static Vector3 ShipVisualWorldPoint(const ActorBody *player, Vector3 local)
-{
-    return Vector3Add(ShipVisualOrigin(player),
-                      Vector3Transform(local, ShipVisualRotation(player)));
-}
-
-static Vector3 ShipVisualWorldDirection(const ActorBody *player, Vector3 local)
-{
-    return Vector3Normalize(Vector3Transform(
-        local, ShipVisualRotation(player)));
-}
-
-static Vector3 ShipVisualNozzle(const ActorBody *player, int index)
-{
-    float x = index == 0 ? -0.65f : 0.65f;
-    return ShipVisualWorldPoint(player, (Vector3){ x, -0.03f, -1.73f });
-}
-
-static Vector3 ShipVisualPlumeDirection(const ActorBody *player, int index)
-{
-    Vector3 backward = ShipVisualWorldDirection(
-        player, (Vector3){ 0.0f, 0.0f, -1.0f });
-    Vector3 right = ShipVisualWorldDirection(
-        player, (Vector3){ 1.0f, 0.0f, 0.0f });
-    float outward = index == 0 ? -0.30f : 0.30f;
-    return Vector3Normalize(Vector3Add(
-        backward, Vector3Scale(right, outward)));
-}
-
 void ShipResetVisualEffects(void)
 {
     shipVisualEffects = (ShipVisualEffectsState){ 0 };
-    shipVisualEffects.randomState = 0x6d2b79f5u;
     shipVisualEffects.profile = ShipExhaustProfileFor(
         SHIP_DRIVE_MANEUVER, 1.0f, 0.0f);
     ShipGroundEffectsReset();
@@ -105,7 +60,7 @@ void ShipVisualSetDebugExhaust(const ActorBody *player, float demand,
     shipVisualEffects.profile = ShipExhaustProfileFor(
         SHIP_DRIVE_MANEUVER, demand, atmosphereDensity);
     shipVisualEffects.intensity = demand;
-    shipVisualEffects.exhaustCarry = 0.0f;
+    shipVisualEffects.trail.carry = 0.0f;
 }
 
 void ShipVisualUpdateMainExhaust(const ActorBody *player, float dt,
@@ -131,50 +86,8 @@ void ShipVisualUpdateMainExhaust(const ActorBody *player, float dt,
     if (shipVisualEffects.phase > 1000.0f) {
         shipVisualEffects.phase = fmodf(shipVisualEffects.phase, 1000.0f);
     }
-    if (shipVisualEffects.intensity <= 0.01f) return;
-
-    int count = ShipExhaustEmissionCount(
-        shipVisualEffects.profile.particleRate * shipVisualEffects.intensity,
-        dt, &shipVisualEffects.exhaustCarry, 4);
-    Vector3 localRight = ShipVisualWorldDirection(
-        player, (Vector3){ 1.0f, 0.0f, 0.0f });
-    Vector3 localUp = ShipVisualWorldDirection(
-        player, (Vector3){ 0.0f, 1.0f, 0.0f });
-    for (int i = 0; i < count; i++) {
-        int nozzleIndex = (int)(shipVisualEffects.nozzleCursor++ & 1u);
-        float lateral = (ShipVisualRandom() - 0.5f) * 0.12f;
-        float vertical = (ShipVisualRandom() - 0.5f) * 0.12f;
-        Vector3 plumeDirection = ShipVisualPlumeDirection(
-            player, nozzleIndex);
-        Vector3 jitter = Vector3Add(
-            Vector3Scale(localRight, lateral),
-            Vector3Scale(localUp, vertical));
-        Vector3 position = Vector3Add(
-            ShipVisualNozzle(player, nozzleIndex),
-            Vector3Add(Vector3Scale(plumeDirection, 0.08f), jitter));
-        Vector3 velocity = Vector3Add(
-            player->velocity,
-            Vector3Add(Vector3Scale(
-                           plumeDirection,
-                           2.4f + shipVisualEffects.intensity * 3.2f),
-                       Vector3Scale(jitter, 1.8f)));
-        float size = 0.035f + ShipVisualRandom() * 0.025f;
-        Color start = shipVisualEffects.profile.outerColor;
-        start.a = (unsigned char)Clamp(
-            90.0f + shipVisualEffects.intensity * 70.0f, 0.0f, 255.0f);
-        Color end = start;
-        end.a = 0;
-        GameParticleStyle style = {
-            .startSize = { size, size, size },
-            .endSize = { size * 0.28f, size * 0.28f, size * 0.28f },
-            .startColor = start,
-            .endColor = end,
-            .gravity = 0.0f
-        };
-        GameEffectsEmitParticleStyled(
-            position, velocity, &style,
-            0.16f + ShipVisualRandom() * 0.10f);
-    }
+    ShipExhaustAdvance(&shipVisualEffects.trail, dt, &shipVisualEffects.profile,
+                        shipVisualEffects.intensity);
 }
 
 static Color ShipVisualShade(Color color, Vector3 normal)
@@ -460,10 +373,12 @@ void ShipDraw(const ActorBody *player)
     shipModel.transform = ShipVisualRotation(player);
     Vector3 pos = ShipVisualOrigin(player);
     DrawModel(shipModel, pos, 1.0f, WHITE);
-    if (shipVisualEffects.intensity <= 0.01f) return;
+    const ShipExhaustTrail *trail = &shipVisualEffects.trail;
+    bool burning = shipVisualEffects.intensity > 0.01f;
+    if (!burning && !trail->count) return;
 
     BeginBlendMode(BLEND_ADDITIVE);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; burning && i < 2; i++) {
         float flicker = 1.0f + 0.075f * sinf(
             shipVisualEffects.phase * 31.0f + (float)i * 2.17f);
         float intensity = shipVisualEffects.intensity;
@@ -471,8 +386,8 @@ void ShipDraw(const ActorBody *player)
                        sqrtf(intensity) * flicker;
         float radius = shipVisualEffects.profile.outerRadius *
                        (0.55f + 0.45f * intensity);
-        Vector3 nozzle = ShipVisualNozzle(player, i);
-        Vector3 plumeDirection = ShipVisualPlumeDirection(player, i);
+        Vector3 nozzle = Vector3Add(pos, Vector3Transform(ShipExhaustNozzle(i), shipModel.transform));
+        Vector3 plumeDirection = Vector3Transform(ShipExhaustDirection(i), shipModel.transform);
         Vector3 outerEnd = Vector3Add(
             nozzle, Vector3Scale(plumeDirection, length));
         Color outer = shipVisualEffects.profile.outerColor;
@@ -495,6 +410,15 @@ void ShipDraw(const ActorBody *player)
                        8, core);
         DrawSphereEx(glowCenter, radius * 0.35f, 8, 8, core);
         DrawSphereEx(coreEnd, radius * 0.12f, 6, 6, core);
+    }
+    for (int i = 0; i < trail->count; ++i) {
+        const ShipExhaustSpark *spark = &trail->sparks[i];
+        float t = spark->age / spark->lifetime;
+        float size = spark->size * Lerp(1.0f, 0.28f, t);
+        Color color = spark->color;
+        color.a = (unsigned char)(color.a * (1.0f - t));
+        Vector3 center = Vector3Add(pos, Vector3Transform(spark->position, shipModel.transform));
+        DrawCube(center, size, size, size, color);
     }
     EndBlendMode();
 }
