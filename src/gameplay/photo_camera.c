@@ -21,7 +21,8 @@ bool PhotoCameraBegin(PhotoCamera *camera, Camera3D view, uint32_t bodyId,
             atan2(dy, horizontal), &pose)) return false;
     *camera = (PhotoCamera){
         .pose = pose, .entryPosition = pose.position, .entry = view, .view = view,
-        .originX = originX, .originZ = originZ, .speed = 16.0f
+        .originX = originX, .originZ = originZ, .speed = 16.0f,
+        .tuning = PHOTO_NEUTRAL
     };
     return true;
 }

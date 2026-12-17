@@ -53,14 +53,20 @@ static inline void BindCloudField(Shader shader, const WorldLightingState *state
     "    q.y *= 1.0+.56*deckShape[i].w;\n" \
     "    return q*deckShape[i].x;\n" \
     "}\n" \
-    "// Regional patches, several-kilometre cells and smaller lobes. The same\n" \
-    "// support mask is projected along the sun direction for ground lighting.\n" \
-    "float cloudMass(int i, vec3 q) {\n" \
+    "// Project the billow footprint onto a fixed radius. Its crown travels with\n" \
+    "// the wind, stays put during a climb and never exceeds the weather envelope.\n" \
+    "// The volume and its ground shadow share the same mass and local ceiling.\n" \
+    "vec2 cloudProfile(int i, vec3 p, vec3 q) {\n" \
+    "    vec4 deck = deckGeometry[i];\n" \
+    "    float radius = airShell.x + deck.x + .42*deck.y;\n" \
+    "    vec3 column = cloudDomain(i, normalize(p)*radius);\n" \
     "    float front = cellNoise(q/16900.0);\n" \
     "    float body = cellNoise(q/3100.0);\n" \
-    "    float lobe = cellNoise(q/1120.0);\n" \
+    "    float lobe = cellNoise(column/1120.0);\n" \
     "    float field = .5 + .66*(front-.5) + .49*(body-.5) + .26*(lobe-.5);\n" \
-    "    return field + .52*(deckGeometry[i].z-.70)-.039;\n" \
+    "    float rise = deckShape[i].y;\n" \
+    "    float crown = mix(.98, .48+.52*smoothstep(.12,.88,lobe),rise);\n" \
+    "    return vec2(field + .52*(deck.z-.70)-.039, crown);\n" \
     "}\n"
 
 #define CLOUD_SHADOW_GLSL \
@@ -74,12 +80,12 @@ static inline void BindCloudField(Shader shader, const WorldLightingState *state
     "        vec4 deck = deckGeometry[i];\n" \
     "        float base = airShell.x + deck.x;\n" \
     "        if (r >= base + deck.y) continue;\n" \
-    "        float depth = 1.0-smoothstep(base,base+deck.y,r);\n" \
     "        float mid = max(base + deck.y*.42,r);\n" \
     "        float along = sqrt(b*b+(mid-r)*(mid+r))-b;\n" \
-    "        vec3 q = cloudDomain(i,point+along*sunDirection);\n" \
-    "        float field = cloudMass(i,q);\n" \
-    "        optical += smoothstep(.392,.61,field)*depth*deck.w;\n" \
+    "        vec3 samplePoint = point+along*sunDirection;\n" \
+    "        vec2 profile = cloudProfile(i,samplePoint,cloudDomain(i,samplePoint));\n" \
+    "        float depth = profile.y*(1.0-smoothstep(base,base+deck.y*profile.y,r));\n" \
+    "        optical += smoothstep(.392,.61,profile.x)*depth*deck.w;\n" \
     "    }\n" \
     "    return exp(-optical*3.1);\n" \
     "}\n"

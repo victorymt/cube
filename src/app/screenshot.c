@@ -228,7 +228,7 @@ static bool ScreenshotWriteDebugFields(
 {
 #define REPORT_LINE(...) do { if (fprintf(file, __VA_ARGS__) < 0) return false; } while (0)
     REPORT_LINE("format=voxelcraft-screenshot-debug\n");
-    REPORT_LINE("format.version=19\n");
+    REPORT_LINE("format.version=20\n");
     REPORT_LINE("image.path=%s\n", imagePath);
     REPORT_LINE("capture.unix_time=%lld\n", (long long)timestamp);
     REPORT_LINE("capture.local_time=%04d-%02d-%02dT%02d:%02d:%02d\n",
@@ -279,6 +279,10 @@ static bool ScreenshotWriteDebugFields(
                 info->camera.target.x, info->camera.target.y,
                 info->camera.target.z);
     REPORT_LINE("camera.fov_y_degrees=%.6f\n", info->camera.fovY);
+    REPORT_LINE("camera.photo=%s\n", ScreenshotBool(info->camera.photo));
+    REPORT_LINE("camera.light=%.9g\n", info->camera.photo ? info->camera.light : 1.0f);
+    REPORT_LINE("camera.fog=%.9g\n", info->camera.photo ? info->camera.fog : 0.0f);
+    REPORT_LINE("camera.exposure=%.9g\n", info->camera.photo ? info->camera.exposure : 0.0f);
     REPORT_LINE("camera.third_person=%s\n",
                 ScreenshotBool(info->camera.thirdPerson));
     REPORT_LINE("camera.inside_solid=%s\n",
@@ -782,6 +786,13 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.far_quality=%" PRIu64 "\n", info->coverage.render.farQuality);
     REPORT_LINE("render.coverage.far_patches=%" PRIu64 "\n", info->coverage.render.farPatches);
     REPORT_LINE("render.coverage.far_built=%" PRIu64 "\n", info->coverage.render.farBuilt);
+    REPORT_LINE("render.coverage.far_upload_limit=%" PRIu64 "\n", info->coverage.render.farUploadLimit);
+    REPORT_LINE("render.coverage.far_upload_budget_us=%" PRIu64 "\n", info->coverage.render.farUploadBudgetUs);
+    REPORT_LINE("render.coverage.far_upload_bytes=%" PRIu64 "\n", info->coverage.render.farUploadBytes);
+    REPORT_LINE("render.coverage.far_tickets=%" PRIu64 "\n", info->coverage.render.farTickets);
+    REPORT_LINE("render.coverage.far_resident=%" PRIu64 "\n", info->coverage.render.farResident);
+    REPORT_LINE("render.coverage.far_cpu_tile_bytes=%" PRIu64 "\n", info->coverage.render.farCpuTileBytes);
+    REPORT_LINE("render.coverage.far_gpu_vertex_bytes=%" PRIu64 "\n", info->coverage.render.farGpuVertexBytes);
     REPORT_LINE("render.coverage.far_pending=%" PRIu64 "\n", info->coverage.render.farPending);
     REPORT_LINE("render.coverage.far_faces=%" PRIu64 "\n", info->coverage.render.farFaces);
     REPORT_LINE("render.coverage.far_missing=%" PRIu64 "\n", info->coverage.render.farMissing);

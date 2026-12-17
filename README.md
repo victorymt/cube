@@ -62,6 +62,8 @@ In Flat mode, press `I` and enter or paste a local image path. `Tab` switches be
 
 On Homeworld press `F2` for a free camera. Move with `WASD`, rise with `Space` and descend with `Left Ctrl`. Aim with the mouse, zoom with the wheel and change speed with `Q` or `E`. Use `R` to reset the view, `F10` to capture it and `F2` or `Esc` to return. Simulation resumes once the terrain around your character is ready.
 
+In photo mode, press `F1` to see the current settings. Use `1` and `2` to weaken or strengthen sunlight and shadows, `3` and `4` to decrease or increase fog, and `5` and `6` to adjust exposure. Press `0` to clear those changes while keeping your framing. Leaving photo mode also restores the original lighting.
+
 ### Spaceflight
 
 Select a map marker on Homeworld and board your ship. The flight display shows which way to turn and how far the target is along the surface. The arrival estimate follows your current approach speed. When the brake cue appears, check your altitude and the terrain ahead before slowing down.

@@ -1247,7 +1247,7 @@ float CelestialRadiusPixels(const Camera3D *camera, Vector3 center,
 
 #define CELESTIAL_RENDER_NEAREST_SURFACE 0.075f
 
-static float CelestialRenderScale(const Camera3D *camera, Vector3 center,
+float CelestialRenderScale(const Camera3D *camera, Vector3 center,
                                   float radius)
 {
     float distance = Vector3Distance(camera->position, center);

@@ -1,6 +1,7 @@
 /* Exercise fixed face selection and ownership without a GPU. The distant
  * terrain replay covers actual cube neighbor transforms, materials and water. */
 #include "presentation/render_horizon.h"
+#include "presentation/home_orbit.h"
 #include "presentation/world_renderer.h"
 #include "world/surface_far.h"
 #include "world/world_surface_snapshot.h"
@@ -15,16 +16,18 @@ static unsigned samples, released, draws, edges, lookups;
 static Chunk local = {.surfaceAddress = {0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0}};
 static LiveLodColumn owner = {.source = &local};
 static Camera3D camera;
+static float clearance = INFINITY;
 
 static void PrepareView(ChunkRenderCoverageStats *stats)
 {
     SurfaceDrawView view = SurfaceDrawFromCamera(camera, 0, 0, true);
-    PrepareSurfaceHorizon(&view, &owner, 1, stats);
+    PrepareSurfaceHorizon(&view, &owner, 1, clearance, stats);
 }
 
+static WorldSurfaceContext world = {.active=true, .kind=WORLD_SURFACE_HOME, .seed=5};
 WorldSurfaceContext WorldCurrentSurfaceContext(void)
 {
-    return (WorldSurfaceContext){.active=true, .kind=WORLD_SURFACE_HOME};
+    return world;
 }
 uint64_t WorldCurrentGeneration(void) { return generation; }
 
@@ -89,7 +92,8 @@ static bool Covered(int face, unsigned u, unsigned v)
 }
 struct FarJob { int unused; };
 static FarJob job;
-double GetTime(void) { return 0; }
+static double elapsed, uploadDelay;
+double GetTime(void) { return elapsed; }
 FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
 {
     FarNeighbor own = lookup(p->origin), exact = lookup(local.surfaceAddress);
@@ -122,6 +126,9 @@ FarStatus FarPublishPatch(FarPatch *p, FarJob **ticket, bool borderChanged)
     mid.u += p->size/2;
     mid.v += p->size/2;
     p->anchor = SurfaceFrameAt(mid).preciseOrigin;
+    elapsed += uploadDelay;
+    p->gpuVertexBytes = 3072;
+    p->cpuVertexBytes = 132;
     p->solid = p->wet = true;
     p->waterRadius = 2;
     p->radius = 1;
@@ -166,15 +173,104 @@ static ChunkRenderCoverageStats Prepare(void)
     for (int i = 0; i < 500; i++) {
         stats = (ChunkRenderCoverageStats){0};
         PrepareView(&stats);
-        assert(stats.farBuilt <= 96 && !stats.farMissing);
+        assert(stats.farBuilt <= stats.farUploadLimit && !stats.farMissing);
+        assert(stats.farUploadBytes == 3072 * stats.farBuilt);
+        assert(stats.farGpuVertexBytes == 3072 * (samples-released));
+        assert(stats.farTickets <= 256 && stats.farTickets <= stats.farPending);
         total += stats.farBuilt;
         if (!stats.farPending) break;
     }
     assert(!stats.farPending);
+    assert(stats.farResident == stats.farPatches+1);
     stats.farBuilt = total;
     assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches+1);
     return stats;
 }
+static void TestSpaceProjection(void)
+{
+    Vector3 sites[] = {{0}, {336623.0625f,0,183695.8125f}, {-524288,0,-262144},
+                       {524287.96875f,0,262143.96875f}};
+    Vector3 axes[] = {{0,1,0}, {1,0,0}, {0,-1,0}, {0,0,1}, {.33f,.15f,-.68f}};
+    Vector3 sun = {.3f,.92f,.1f}, front = {.3f,-.94f,.18f};
+    for (unsigned i=0; i<sizeof sites/sizeof *sites; ++i) {
+        SurfaceFrame launch=SurfaceFrameAtMapCoordinates(0,sites[i].x,sites[i].z,0);
+        for (unsigned j=0; j<sizeof axes/sizeof *axes; ++j) {
+            Vector3 radial=Vector3Normalize(axes[j]);
+            Vector3 pos=Vector3Scale(radial,1+400000/SURFACE_RADIUS_BLOCKS);
+            Camera3D space={.position=pos, .target=Vector3Add(pos,front),
+                            .up={0,1,0}, .fovy=90, .projection=CAMERA_PERSPECTIVE};
+            HomeOrbitView orbit={.lighting.sunDirection=sun};
+            assert(HomeOrbitProject(&orbit,space,Vector3Zero(),1,sites[i]));
+            Camera3D eye=orbit.view.camera;
+            assert(fabsf(eye.position.y-400000)<.1f && eye.fovy==space.fovy);
+            assert(fabsf(eye.position.x)<=32 && fabsf(eye.position.z)<=32);
+            SurfaceFrame localFrame=SurfaceFrameAtMapCoordinates(0,
+                orbit.view.originX+(double)eye.position.x, orbit.view.originZ+(double)eye.position.z, 0);
+            Vector3 up=SurfaceFrameTransformVector(&localFrame,&launch,(Vector3){0,1,0});
+            Vector3 sunBack=SurfaceFrameTransformVector(&localFrame,&launch,orbit.lighting.sunDirection);
+            Vector3 frontBack=SurfaceFrameTransformVector(&localFrame,&launch,
+                Vector3Normalize(Vector3Subtract(eye.target,eye.position)));
+            assert(Vector3Distance(up,radial)<1e-5f);
+            assert(Vector3Distance(sunBack,sun)<1e-5f);
+            assert(Vector3Distance(frontBack,Vector3Normalize(front))<1e-5f);
+            assert(Vector3Distance(SurfaceFrameTransformVector(&localFrame,&launch,eye.up),space.up)<1e-5f);
+        }
+    }
+}
+
+static ChunkRenderCoverageStats PrepareOrbit(void)
+{
+    SurfaceDrawView view=SurfaceDrawFromCamera(camera,0,0,true);
+    ChunkRenderCoverageStats stats={0};
+    PrepareSurfaceHorizon(&view,NULL,0,INFINITY,&stats);
+    DrawSurfaceHorizon(false,WHITE,&stats);
+    DrawSurfaceHorizon(true,WHITE,&stats);
+    assert(stats.farFaces==63 && !stats.farMissing);
+    return stats;
+}
+
+static void TestOrbitHandoff(void)
+{
+    ResetSurfaceHorizon();
+    held=false;
+    owner.deferred=true;
+    camera.position=(Vector3){0,394000,0};
+    ConfigureSurfaceHorizon(16,2);
+    assert(PrepareOrbit().farPending);
+    ChunkRenderCoverageStats ready=PrepareOrbit();
+    assert(!ready.farPending && ready.farDraws && ready.farWater);
+    unsigned before=samples;
+    generation++;
+    world.kind=WORLD_SURFACE_NONE;
+    world.active=false;
+    camera.position=(Vector3){-524288,10500,0};
+    ChunkRenderCoverageStats space=PrepareOrbit();
+    assert(!space.farPending && space.farDraws && space.farWater && samples==before);
+    // Rounding the chord between antipodes can put it a few centimetres
+    // beyond the diameter. The complete globe still covers both observers.
+    camera.position=(Vector3){88557,10500,16989};
+    assert(!PrepareOrbit().farPending);
+    camera.position=(Vector3){88557-SURFACE_EQUATOR_BLOCKS/2,10500,-16989};
+    assert(!PrepareOrbit().farPending && samples==before);
+    generation++;
+    world.kind=WORLD_SURFACE_HOME;
+    world.active=true;
+    camera.position=(Vector3){0,396000,0};
+    ChunkRenderCoverageStats landed=PrepareOrbit();
+    assert(!landed.farPending && landed.farDraws && landed.farWater && samples==before);
+    ++world.seed;
+    generation++;
+    world.kind=WORLD_SURFACE_NONE;
+    world.active=false;
+    assert(PrepareOrbit().farPending);
+    unsigned inFlight=cancelled;
+    generation++;
+    world.kind=WORLD_SURFACE_HOME;
+    world.active=true;
+    assert(PrepareOrbit().farPending && cancelled>inFlight);
+    assert(!PrepareOrbit().farPending && samples>before);
+}
+
 static void TestCoarseFootprints(void)
 {
     for (int step=1; step <= SURFACE_FACE_BLOCKS/8; step*=2) {
@@ -259,6 +355,42 @@ static void TestDeckTransition(void)
     generation++;
 }
 
+// A pilot crossing a high shelf can outrun local streaming. The exact
+// backup already under the camera must not be displaced by a coarse tile
+// merely because the next horizon was selected during a cruise.
+static void TestShelfBackup(void)
+{
+    ConfigureSurfaceHorizon(160,2);
+    generation++;
+    local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
+    Vector2 start;
+    assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection(local.surfaceAddress),&start));
+    camera=(Camera3D){.position={start.x,3580,start.y}, .target={0,0,1}};
+    owner=(LiveLodColumn){.source=&local};
+    Prepare();
+    for (int tick=0; tick<16; ++tick) {
+        camera.position.z += tick<8 ? 2 : -2;
+        ChunkRenderCoverageStats stats={0};
+        owner.deferred=true;
+        PrepareView(&stats);
+        assert(stats.liveBackup==1 && !stats.livePending && !owner.deferred);
+    }
+    // Live meshes cover at most four chunks at cruise speed. The next
+    // ring must see the same detail as at low altitude, even with a gap
+    // of several kilometres to the ground under the shelf.
+    camera.position.z=start.y;
+    generation++;
+    ChunkRenderCoverageStats high=Prepare();
+    clearance=100;
+    ChunkRenderCoverageStats shelf=Prepare();
+    assert(shelf.farBuilt && shelf.farPatches>high.farPatches);
+    assert(shelf.farRange==high.farRange && shelf.farFaces==high.farFaces);
+    assert(!Prepare().farBuilt);
+    clearance=INFINITY;
+    assert(Prepare().farPatches==high.farPatches);
+    generation++;
+}
+
 static void TestDetachedBedClearance(void)
 {
     TerrainLayers layers = {0};
@@ -274,6 +406,39 @@ static void TestDetachedBedClearance(void)
     assert(SurfaceLiveClearance(94,-512,&layers) == 94-HOME_SEA_LEVEL);
     assert(SurfaceLiveRadius(SurfaceLiveClearance(5200,952,&layers)) == 0);
     assert(SurfaceLiveRadius(SurfaceLiveClearance(0,952,&layers)) == LIVE_LOD_RADIUS);
+}
+
+static void TestUploadBudgets(void)
+{
+    camera = (Camera3D){.target={0,0,1}};
+    local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
+    for (int detail=1; detail<=3; ++detail) {
+        ConfigureSurfaceHorizon(2048,detail);
+        generation++;
+        ChunkRenderCoverageStats stats = {0};
+        PrepareView(&stats);
+        assert(!stats.farBuilt && stats.farTickets == 256);
+        uint64_t bytesPerTile = stats.farCpuTileBytes / stats.farResident;
+        stats = (ChunkRenderCoverageStats){0};
+        PrepareView(&stats);
+        assert(stats.farBuilt == (uint64_t)(detail+1)*32);
+        assert(stats.farUploadBytes == stats.farGpuVertexBytes);
+        assert(stats.farCpuTileBytes == bytesPerTile * stats.farResident + 132 * stats.farBuilt);
+        // At 1.1 ms per tile the three deadlines allow 2, 3 and 4 uploads.
+        uploadDelay = .0011;
+        stats = (ChunkRenderCoverageStats){0};
+        PrepareView(&stats);
+        assert(stats.farUploadBudgetUs == (uint64_t)(detail+1)*1000);
+        assert(stats.farBuilt == (uint64_t)(detail+1));
+        // The first ready tile can take longer than the time budget.
+        uploadDelay = .010;
+        stats = (ChunkRenderCoverageStats){0};
+        PrepareView(&stats);
+        assert(stats.farBuilt == 1 && stats.farUploadBytes == 3072 && stats.farPending);
+        uploadDelay = 0;
+        ResetSurfaceHorizon();
+        assert(samples == released);
+    }
 }
 
 int main(void)
@@ -292,6 +457,8 @@ int main(void)
         PrepareView(&waiting);
         assert(waiting.farPending == waiting.farPatches+1 && waiting.farPending > 256);
         assert(!waiting.farBuilt && !waiting.farMissing);
+        assert(waiting.farTickets == 256 && !waiting.farGpuVertexBytes);
+        assert(waiting.farCpuTileBytes >= waiting.farResident * sizeof(FarPatch));
     }
     // The initial queue must contain both a northern skyline and close
     // replacements even before workers have completed their first job.
@@ -300,6 +467,7 @@ int main(void)
     held = false;
     ChunkRenderCoverageStats a = Prepare();
     assert(cancelled == 256);
+    assert(a.farUploadLimit == 96 && a.farUploadBudgetUs == 3000);
     assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == a.farPatches+1);
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
@@ -330,6 +498,8 @@ int main(void)
     track = false;
     DrawSurfaceHorizon(true, WHITE, &changing);
     assert(changing.farPending && changing.farDraws && changing.farWater == changing.farDraws);
+    assert(changing.farGpuVertexBytes == a.farGpuVertexBytes && !changing.farUploadBytes);
+    assert(changing.farCpuTileBytes > a.farCpuTileBytes && changing.farTickets);
     DrawSurfaceHorizonShadows(&changing);
     assert(changing.landscapeShadows == changing.farDraws);
     qsort(covered, coveredCount, sizeof(*covered), CompareIntervals);
@@ -403,8 +573,12 @@ int main(void)
     assert(cold.farBuilt == corner.farPatches+1 && cold.farFaces == corner.farFaces);
     TestMovingCut();
     TestDeckTransition();
+    TestShelfBackup();
+    TestSpaceProjection();
+    TestOrbitHandoff();
     free(covered);
     ResetSurfaceHorizon();
     assert(samples == released);
+    TestUploadBudgets();
     puts("render horizon tests passed");
 }

@@ -6,6 +6,7 @@
 #include "presentation/micro_rock.h"
 #include "presentation/coastal_landmark.h"
 #include "presentation/render_horizon.h"
+#include "presentation/home_orbit.h"
 #include "presentation/render_monument.h"
 #include "presentation/render_dependencies.h"
 #include "presentation/render_internal.h"
@@ -135,12 +136,14 @@ void WorldRenderFramePrepare(const Camera3D *camera,
                                    coverage.sequence, coverage.requested,
                                    coverage.admitted, coverage.saturated);
     RenderDebugMode debug = WorldRendererDebugMode();
+    float clearance;
     live = home && RenderDebugModeUsesHorizon(debug)
-        ? PrepareLiveLod(camera->position, effectiveRenderDistance, &worldFrameRenderCoverage, &liveCount)
+        ? PrepareLiveLod(camera->position, effectiveRenderDistance,
+                         &worldFrameRenderCoverage, &liveCount, &clearance)
         : NULL;
     if (live) {
         worldFrameShadowChunkRadius = WorldRendererShadowChunkRadius();
-        PrepareSurfaceHorizon(&surfaceView, live, liveCount, &worldFrameRenderCoverage);
+        PrepareSurfaceHorizon(&surfaceView, live, liveCount, clearance, &worldFrameRenderCoverage);
     }
 }
 
@@ -438,7 +441,7 @@ static void CollectNetherRenderItems(
 }
 
 void DrawWorld(Color tint, bool drawNetherChunks,
-               const WorldLightingState *lighting)
+               const WorldLightingState *lighting, const HomeOrbitView *orbit)
 {
     // Draw surface geometry and its depth/reflectance passes in the same
     // small chart. Gameplay, entities and other dimensions retain their camera.
@@ -532,6 +535,10 @@ void DrawWorld(Color tint, bool drawNetherChunks,
     if (shifted) {
         rlDrawRenderBatchActive();
         rlSetMatrixModelview(originalView);
+    }
+    if (orbit && orbit->active) {
+        DrawHomeOrbit(orbit, tint, &worldFrameRenderCoverage);
+        WorldRendererPrepare(lighting, surfaceView.offset);
     }
     ChunksRenderCoverageCommit(&worldFrameRenderCoverage);
 }

@@ -3,6 +3,14 @@
 
 #include "world/surface_pose.h"
 
+typedef struct PhotoTuning {
+    float light;       // Direct sunlight multiplier.
+    float fog;         // Added optical depth per kilometre.
+    float exposure;    // Compensation in stops.
+} PhotoTuning;
+
+#define PHOTO_NEUTRAL ((PhotoTuning){ .light = 1.0f })
+
 // The detached pose stays in planet-centred metres even if map coordinates
 // wrap, or a single frame's displacement is smaller than a map float ULP.
 typedef struct PhotoCamera {
@@ -12,6 +20,7 @@ typedef struct PhotoCamera {
     Camera3D view;
     int originX, originZ;
     float speed;
+    PhotoTuning tuning;
 } PhotoCamera;
 
 bool PhotoCameraBegin(PhotoCamera *camera, Camera3D view, uint32_t bodyId,

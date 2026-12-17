@@ -828,11 +828,22 @@ static void TestPhotoCommands(void)
     assert(control.photoAction == DEBUG_PHOTO_SPEED && control.photoArgs[0] == .25);
     assert(DebugControlParseText(&control, "photo reset") == DEBUG_CONTROL_COMMAND_PHOTO);
     assert(control.photoAction == DEBUG_PHOTO_RESET);
+    assert(DebugControlParseText(&control, "photo neutral") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_NEUTRAL);
+    assert(DebugControlParseText(&control, "photo light 0") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_LIGHT && control.photoArgs[0] == 0);
+    assert(DebugControlParseText(&control, "photo fog 2") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_FOG && control.photoArgs[0] == 2);
+    assert(DebugControlParseText(&control, "photo exposure -1") == DEBUG_CONTROL_COMMAND_PHOTO);
+    assert(control.photoAction == DEBUG_PHOTO_EXPOSURE && control.photoArgs[0] == -1);
     assert(DebugControlParseText(&control, "photo off") == DEBUG_CONTROL_COMMAND_PHOTO);
     assert(control.photoAction == DEBUG_PHOTO_OFF);
     const char *invalid[] = {"photo", "photo fov 4", "photo speed inf", "photo fov 75 extra",
         "photo move 1 0", "photo move 0 0 nan", "photo look 0 2", "photo look inf 0",
-        "photo speed 0.1", "photo off extra", "photo reset 0", "photo move0 0 0"};
+        "photo speed 0.1", "photo off extra", "photo reset 0", "photo move0 0 0",
+        "photo light 2.001", "photo light -1", "photo fog -0.1", "photo fog nan",
+        "photo fog 2.1", "photo exposure inf", "photo exposure 1.01", "photo exposure -1.01",
+        "photo exposure 1 extra", "photo neutral 1"};
     for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; i++)
         assert(DebugControlParseText(&control, invalid[i]) == DEBUG_CONTROL_COMMAND_INVALID);
 }

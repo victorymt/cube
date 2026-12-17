@@ -1,5 +1,6 @@
 #include "app/game_internal.h"
 #include "app/game_debug_trace.h"
+#include "app/game_photo.h"
 
 #include "core/game_effects.h"
 #include "core/perf.h"
@@ -348,6 +349,7 @@ static void GamePresentFrameEnvironment(GameRuntime *game,
     }
     AudioSetEnvironment(&audioEnvironment);
     AudioUpdate(frame->dt);
+    float photoFog = GamePhotoApplyTuning(game, &frame->environmentPresentation);
     frame->worldLighting = WorldLightingForScene(
         &game->camera, game->dayTime, frame->daylight, sunset,
         &frame->planetLight, &frame->weatherVisual, frame->skyHorizon,
@@ -357,7 +359,7 @@ static void GamePresentFrameEnvironment(GameRuntime *game,
         // A thin cloud deck alone should not obscure a mountain range.
         float fog = fmaxf(0, frame->weatherVisual.fogDensity - .025f);
         frame->worldLighting.weatherExtinction = fog*fog*.018f +
-            frame->weatherVisual.precipitationVeil*.0035f;
+            frame->weatherVisual.precipitationVeil*.0035f + photoFog;
     }
     if (frame->environmentPresentation.scene == ENVIRONMENT_SCENE_HOME ||
         frame->environmentPresentation.scene == ENVIRONMENT_SCENE_PLANET) {

@@ -79,7 +79,6 @@ typedef struct WorldRendererResources {
     int frame;
     bool surfaceReady;
     bool waterReady;
-    bool opaqueCaptured;
     bool shadowReady;
     bool shadowPassActive;
 } WorldRendererResources;
@@ -126,6 +125,7 @@ static const char *worldVertexShader =
     "uniform mat4 mvp;\n"
     "uniform mat4 matModel;\n"
     "uniform mat4 lightMatrix;\n"
+    "uniform int planetDepth;\n"
     "out vec2 fragTexCoord;\n"
     "out vec2 fragLighting;\n"
     "out vec4 fragColor;\n"
@@ -147,6 +147,7 @@ static const char *worldVertexShader =
     // The clipper must see a linear homogeneous plane when a triangle
     // extends behind the camera. Relic faces encode depth per fragment.
     "#ifndef MONUMENT\n"
+    "    if (planetDepth != 0)\n"
     WORLD_DEPTH_VERTEX_GLSL
     "#endif\n"
     "}\n";
@@ -1089,6 +1090,8 @@ bool WorldRendererDrawSky(const Camera3D *camera, const WorldLightingState *stat
 static void SetCommonUniforms(Shader shader, Vector3 mapOffset)
 {
     WorldLightingState *state = &resources.state;
+    int planet = rlGetMatrixProjection().m10 == -.5f;
+    SetShaderValue(shader, GetShaderLocation(shader, "planetDepth"), &planet, SHADER_UNIFORM_INT);
     BindAir(shader, state);
     BindCloudField(shader, state);
     SetShaderValue(shader, GetShaderLocation(shader, "mapOffset"),
@@ -1159,7 +1162,6 @@ static void SetCommonUniforms(Shader shader, Vector3 mapOffset)
 
 void WorldRendererPrepare(const WorldLightingState *state, Vector3 mapOffset)
 {
-    resources.opaqueCaptured = false;
     if (!state) return;
     resources.state = WorldLightingStateSanitize(*state);
     resources.state.cameraPosition = Vector3Subtract(resources.state.cameraPosition, mapOffset);
@@ -1362,9 +1364,6 @@ static void DrawModelTransformed(const Model *model, Matrix transform,
 void WorldRendererDrawMonument(const Model *model, Matrix transform, Color tint)
 {
     if (resources.surfaceReady && resources.monumentShader.id) {
-        int planet = rlGetMatrixProjection().m10 == -.5f;
-        SetShaderValue(resources.monumentShader,GetShaderLocation(resources.monumentShader,
-                       "planetDepth"),&planet,SHADER_UNIFORM_INT);
         DrawShadedMeshes(model,transform,resources.monumentShader,false,false);
     } else DrawModelTransformed(model,transform,tint,false,false);
 }
@@ -1388,13 +1387,14 @@ void WorldRendererDrawModelTransformedTwoSided(
     DrawModelTransformed(model, transform, fallbackTint, false, true);
 }
 
-// Resolve colour and depth together before drawing any transparent sections.
+// Water needs colour and depth before transparent draws. Once the water pass
+// finishes, clouds can reuse the same attachment to resolve depth alone.
 // UnloadRenderTexture releases the colour texture, depth attachment and FBO.
-static void CaptureOpaqueScene(void)
+static Texture2D CaptureOpaqueScene(bool includeColor)
 {
     RenderTexture2D *target = &resources.opaqueScene;
     int width = GetRenderWidth(), height = GetRenderHeight();
-    if (width <= 0 || height <= 0 || rlGetActiveFramebuffer() != 0) return;
+    if (width <= 0 || height <= 0 || rlGetActiveFramebuffer() != 0) return (Texture2D){0};
     if (target->depth.width != width || target->depth.height != height) {
         if (target->id) UnloadRenderTexture(*target);
         *target = (RenderTexture2D){ .id = rlLoadFramebuffer(),
@@ -1417,12 +1417,25 @@ static void CaptureOpaqueScene(void)
             }
         }
     }
-    if (!target->id) return;
+    if (!target->id) return (Texture2D){0};
     rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, target->id);
-    const int opaqueMask = 0x00004000 | 0x00000100; // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
+    const int opaqueMask = 0x00000100 | (includeColor ? 0x00004000 : 0); // depth, optional colour
     rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, opaqueMask);
     rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, 0);
-    resources.opaqueCaptured = true;
+    return target->depth;
+}
+
+Texture2D WorldRendererResolveCloudDepth(void)
+{
+    // Ships and entities draw after water. Flush their actual geometry before
+    // clipping cloud rays so fog attenuates only the path in front of them.
+    rlDrawRenderBatchActive();
+    return CaptureOpaqueScene(false);
+}
+
+static void CaptureWaterBackground(void)
+{
+    if (!CaptureOpaqueScene(true).id) return;
     Matrix projection = rlGetMatrixProjection();
     Vector2 depth = { projection.m10, projection.m14 };
     Shader shader = resources.waterShader;
@@ -1430,11 +1443,6 @@ static void CaptureOpaqueScene(void)
                          MatrixMultiply(rlGetMatrixModelview(), projection));
     SetShaderValue(shader, GetShaderLocation(shader, "depthProjection"),
                    &depth, SHADER_UNIFORM_VEC2);
-}
-
-Texture2D WorldRendererOpaqueDepth(void)
-{
-    return resources.opaqueCaptured ? resources.opaqueScene.depth : (Texture2D){0};
 }
 
 void WorldRendererBeginPlanetDepth(void)
@@ -1445,7 +1453,7 @@ void WorldRendererBeginPlanetDepth(void)
 void WorldRendererBeginWaterPass(void)
 {
     rlDrawRenderBatchActive();
-    if (resources.waterReady) CaptureOpaqueScene();
+    if (resources.waterReady) CaptureWaterBackground();
     rlEnableDepthTest();
     rlDisableDepthMask();
 }

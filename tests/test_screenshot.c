@@ -150,6 +150,7 @@ static void TestDebugReport(void)
             .position = { 2.0f, 43.0f, -7.0f },
             .target = { 3.0f, 43.5f, -6.0f },
             .fovY = 70.0f,
+            .photo = true, .light = .5f, .fog = .125f, .exposure = -.75f,
             .thirdPerson = true,
             .insideSolid = false
         },
@@ -377,6 +378,11 @@ static void TestDebugReport(void)
             },
             .render = {
                 .frameSequence = 88u,
+                .farUploadLimit = 64,
+                .farUploadBudgetUs = 2000,
+                .farUploadBytes = 7296,
+                .farCpuTileBytes = 57344,
+                .farGpuVertexBytes = 4294967297ull,
                 .observationSequence = 1234u,
                 .requested = 800u,
                 .admitted = 625u,
@@ -407,7 +413,7 @@ static void TestDebugReport(void)
 
     char contents[65536];
     assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
-    assert(strstr(contents, "format.version=19\n"));
+    assert(strstr(contents, "format.version=20\n"));
     assert(strstr(contents, "ship.travelled=0.000000\n"));
     assert(strstr(contents, "ship.contact=false\n"));
     assert(strstr(contents, "ship.waiting=false\n"));
@@ -418,6 +424,11 @@ static void TestDebugReport(void)
     assert(strstr(contents, "render.coverage.landscape_monuments=0\n"));
     assert(strstr(contents, "render.coverage.live_pending=0\n"));
     assert(strstr(contents, "render.coverage.far_pending=0\n"));
+    assert(strstr(contents, "render.coverage.far_upload_limit=64\n"));
+    assert(strstr(contents, "render.coverage.far_upload_budget_us=2000\n"));
+    assert(strstr(contents, "render.coverage.far_upload_bytes=7296\n"));
+    assert(strstr(contents, "render.coverage.far_cpu_tile_bytes=57344\n"));
+    assert(strstr(contents, "render.coverage.far_gpu_vertex_bytes=4294967297\n"));
     assert(strstr(contents, "render.coastal_rock.visible=0\n"));
     assert(strstr(contents, "render.coastal_rock.site=0,0,0,0\n"));
     assert(strstr(contents, "render.debug_mode=normal\n"));
@@ -450,6 +461,10 @@ static void TestDebugReport(void)
     assert(strstr(contents,
                   "streaming.player_missing_surface_chunks=0\n"));
     assert(strstr(contents, "camera.inside_solid=false\n"));
+    assert(strstr(contents, "camera.photo=true\n"));
+    assert(strstr(contents, "camera.light=0.5\n"));
+    assert(strstr(contents, "camera.fog=0.125\n"));
+    assert(strstr(contents, "camera.exposure=-0.75\n"));
     assert(strstr(contents, "weather.cloud_cover=0.812500\n"));
     assert(strstr(contents, "weather.cloud_reference_y=80.000000\n"));
     assert(strstr(contents, "weather.cloud_thickness=18.000000\n"));

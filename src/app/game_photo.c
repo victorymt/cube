@@ -6,6 +6,7 @@
 #include "app/game_runtime.h"
 #include "gameplay/player_motion.h"
 #include "presentation/render_ui.h"
+#include "presentation/environment_presentation.h"
 #include "presentation/starmap.h"
 #include "space/space_state.h"
 #include "world/world_environment.h"
@@ -31,6 +32,7 @@ static void EndPhoto(GameRuntime *game)
 {
     if (!game->photoActive) return;
     game->photoActive = false;
+    game->photo.tuning = PHOTO_NEUTRAL;
     game->photoReturning = true;
     game->hideHud = game->photoPreviousHideHud;
     game->camera = game->photo.entry;
@@ -44,6 +46,37 @@ bool GamePhotoShowShip(const GameRuntime *game)
     SurfaceVector delta = SurfaceVectorSubtract(game->photo.pose.position,
                                                  game->photo.entryPosition);
     return SurfaceVectorLength(delta) > 3.0;
+}
+
+float GamePhotoApplyTuning(const GameRuntime *game,
+                           EnvironmentPresentationState *presentation)
+{
+    if (!game->photoActive) return 0;
+    PhotoTuning t = game->photo.tuning;
+    float extinction = t.fog * .001f;
+    presentation->directLightScale *= t.light;
+    presentation->fogDensity += extinction;
+    presentation->exposure *= exp2f(t.exposure);
+    return extinction;
+}
+
+static float Adjust(const InputFrame *frame, float value, InputKey less,
+                    InputKey more, float low, float high)
+{
+    int step = (int)InputFrameKeyPressed(frame, NULL, more, false) -
+               (int)InputFrameKeyPressed(frame, NULL, less, false);
+    return fminf(high, fmaxf(low, value + step * .125f));
+}
+
+static void TunePhoto(PhotoTuning *t, const InputFrame *frame)
+{
+    if (InputFrameKeyPressed(frame, NULL, INPUT_KEY_0, false)) {
+        *t = PHOTO_NEUTRAL;
+        return;
+    }
+    t->light = Adjust(frame, t->light, INPUT_KEY_1, INPUT_KEY_2, 0, 2);
+    t->fog = Adjust(frame, t->fog, INPUT_KEY_3, INPUT_KEY_4, 0, 2);
+    t->exposure = Adjust(frame, t->exposure, INPUT_KEY_5, INPUT_KEY_6, -1, 1);
 }
 
 static void FlyCamera(PhotoCamera *camera, const InputFrame *frame, float dt)
@@ -87,6 +120,7 @@ bool GameUpdatePhotoControls(GameRuntime *game, float dt)
     }
     if (InputFrameKeyPressed(frame, NULL, INPUT_KEY_F1, false))
         game->photoHelp = !game->photoHelp;
+    TunePhoto(&game->photo.tuning, frame);
     if (InputFrameKeyPressed(frame, NULL, INPUT_KEY_R, false))
         PhotoCameraReset(&game->photo);
     else if (!game->debugControlEnabled || game->manualInputEnabled)
@@ -103,14 +137,19 @@ void GameDrawPhotoHelp(const GameRuntime *game)
              game->photo.speed, game->camera.fovy, game->camera.position.y);
     const char *keys = "WASD  Space/Ctrl  Shift x4  Q/E speed  Wheel zoom";
     const char *actions = "R reset   F1 hide   F10 capture   F2/Esc return";
+    PhotoTuning t = game->photo.tuning;
+    char tuning[128];
+    snprintf(tuning, sizeof tuning, "1/2 Sun %.3fx   3/4 Fog %.3f/km   5/6 EV %+.3f   0 Clear",
+             t.light, t.fog, t.exposure);
     int size = GetScreenWidth() < 820 ? 14 : 18;
-    int width = UiMeasureText(keys, size);
-    int height = 3 * (size + 7) + 16;
+    int width = UiMeasureText(tuning, size);
+    int height = 4 * (size + 7) + 16;
     int y = GetScreenHeight() - height - 18;
     DrawRectangle(18, y, width + 32, height, (Color){10, 22, 29, 206});
     UiDrawText(status, 34, y + 10, size, (Color){172, 230, 248, 255});
     UiDrawText(keys, 34, y + 17 + size, size, WHITE);
-    UiDrawText(actions, 34, y + 24 + 2 * size, size, WHITE);
+    UiDrawText(tuning, 34, y + 24 + 2 * size, size, (Color){255, 222, 160, 255});
+    UiDrawText(actions, 34, y + 31 + 3 * size, size, WHITE);
 }
 
 void GameDebugPhoto(GameRuntime *game)
@@ -136,6 +175,10 @@ void GameDebugPhoto(GameRuntime *game)
         case DEBUG_PHOTO_MOVE: ok = PhotoCameraMove(camera, arg[0], arg[1], arg[2]); break;
         case DEBUG_PHOTO_SPEED: PhotoCameraSetLens(camera, camera->view.fovy, arg[0]); break;
         case DEBUG_PHOTO_FOV: PhotoCameraSetLens(camera, arg[0], camera->speed); break;
+        case DEBUG_PHOTO_LIGHT: camera->tuning.light = arg[0]; break;
+        case DEBUG_PHOTO_FOG: camera->tuning.fog = arg[0]; break;
+        case DEBUG_PHOTO_EXPOSURE: camera->tuning.exposure = arg[0]; break;
+        case DEBUG_PHOTO_NEUTRAL: camera->tuning = PHOTO_NEUTRAL; break;
         default: ok = false; break;
         }
         if (!ok) {
@@ -144,7 +187,10 @@ void GameDebugPhoto(GameRuntime *game)
         }
         game->camera = camera->view;
     }
-    DebugControlReply(control, "DEBUG_CONTROL photo active=%d fov=%.3f speed=%.3f\n",
+    DebugControlReply(control, "DEBUG_CONTROL photo active=%d fov=%.3f speed=%.3f "
+                      "light=%.6f fog=%.6f exposure=%.6f\n",
                       game->photoActive, game->camera.fovy,
-                      game->photoActive ? camera->speed : 0.0f);
+                      game->photoActive ? camera->speed : 0.0f,
+                      game->photoActive ? camera->tuning.light : 1.0f,
+                      camera->tuning.fog, camera->tuning.exposure);
 }

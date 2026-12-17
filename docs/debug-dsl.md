@@ -609,6 +609,7 @@ Runtime values are sampled when an expression is evaluated:
 | `camera.returning` | bool | Waiting for the player's surface after leaving photography. |
 | `camera.position` | vec3 | Rendered eye in the player's current map frame, with altitude in metres. |
 | `camera.fov`, `camera.speed` | number | Vertical field of view in degrees and base photo speed in m/s (zero outside photo mode). |
+| `camera.light`, `camera.fog`, `camera.exposure` | number | Direct light multiplier, extra optical depth per km and exposure compensation in stops. Neutral values are 1, 0 and 0 outside photo mode. |
 | `camera.hud_visible` | bool | Whether the normal HUD layer is enabled. |
 | `camera.surface_ready` | bool | No missing local terrain around the rendered eye. Above the voxel ceiling the local check is vacuous. Check far and live coverage separately. |
 | `camera.inside_solid` | bool | Same camera collision query as the screenshot report. Wait for local streaming before checking a new location. |
@@ -894,6 +895,12 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.landscape_triangles` | number | Total terrain and monument triangles submitted during a wide shadow refresh |
 | `render.coverage.far_patches` | number | Selected fixed tiles outside exact columns, including offscreen tiles |
 | `render.coverage.far_built` | number | Remote tiles uploaded or rebuilt this frame |
+| `render.coverage.far_upload_limit`, `render.coverage.far_upload_budget_us` | number | Maximum remote tiles per frame and soft publication time budget in microseconds |
+| `render.coverage.far_upload_bytes` | number | Terrain and water vertex bytes successfully published this frame |
+| `render.coverage.far_tickets` | number | Outstanding worker tickets, including completed jobs waiting for upload |
+| `render.coverage.far_resident` | number | Allocated remote tiles, including standby tiles under live columns and both sets during replacement |
+| `render.coverage.far_cpu_tile_bytes` | number | Resident tile structures with inline samples and any retained CPU vertex arrays. Excludes tree nodes, worker buffers and raylib metadata allocations |
+| `render.coverage.far_gpu_vertex_bytes` | number | Resident terrain and water vertex buffer payloads, including offscreen models. Excludes driver overhead, textures and other passes |
 | `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements under exact columns. Wait for zero with `far_patches > 0` before comparing settled views. |
 | `render.coverage.far_faces` | number | Bit mask of selected cube faces in +X, −X, +Y, −Y, +Z, −Z order, starting at bit 0 |
 | `render.coverage.far_missing` | number | Remote allocation, sampling, upload or edit admission failures this frame |
@@ -1062,6 +1069,10 @@ photo move RIGHT UP FORWARD
 photo look YAW PITCH
 photo fov DEGREES
 photo speed METRES_PER_SECOND
+photo light MULTIPLIER
+photo fog OPTICAL_DEPTH_PER_KM
+photo exposure EV
+photo neutral
 view distance CHUNKS
 render pick SCREEN_X SCREEN_Y
 render lod delay FRAMES
@@ -1124,6 +1135,17 @@ during drawing. This process-local command leaves `view distance` unchanged.
 Replay [the remote terrain scene](visual/pine-bay-lod-far.dsl) to inspect
 coverage, a saved edit and a three-face corner.
 
+[Replay the remote budget scene](visual/planet-far-budget.dsl) to compare
+three detail presets at the same position and range. Detail 1 publishes up to
+64 tiles in 2 ms per frame, detail 2 up to 96 in 3 ms, and detail 3 up to 128
+in 4 ms. The renderer checks time between publications and always allows the
+first ready tile to make progress. The time budget covers polling and upload.
+It does not bound total frame time. These presets belong to `render far`
+independently of the graphics menu. Each screenshot report records the
+budget, resident bytes and `far_cached` sample provenance together. Compare
+settled views with zero tickets and zero pending tiles. A retained tile can
+keep its cache provenance across a preset change.
+
 `render lod delay FRAMES` exercises the normal Homeworld `final` pass. A value
 from 1 through 36000 requests a rebuild on one ready exact column beyond 30
 blocks and holds one completed section for that many upload passes. Other
@@ -1158,6 +1180,33 @@ wait for `render.coverage.target_missing_sections == 0` as well as live and
 far readiness before comparing the two views. `render debug final` restores
 normal shading. This inspection mode has a different rendering workload and
 cannot serve as a performance baseline for `final`.
+
+The [shelf cruise](visual/planet-horizon-flight.dsl) records eight consecutive
+clay frames as the live radius shrinks and 24 more at 160 m/s. The start,
+braking endpoint and settled view bring the total to 35.
+Run `python3 tests/test_planet_horizon_flight_e2e.py RUN --csv coverage.csv`
+to check an existing replay and export its moving frames. The checker
+compares the actual render sequence, ownership totals and the visible shelf.
+At cruise speed the horizon may temporarily cover all requested columns.
+For this 1280×720 flight, the CSV retains `wide_fraction`, the fraction
+of dark pixels centered in a dark 5×5 patch. A continuous rock face can
+raise this number even at full detail. To measure steps on both slopes,
+the checker compares each pixel against the majority of its 33×33
+neighborhood, using gray levels below 135 for dark rock. It counts dark
+risers against a bright slope and bright treads against a dark slope.
+The fraction centered in a 5×5 patch of the same kind must have a median
+below 4% for each kind over the 24 cruise frames. Every frame must show
+both kinds, with over 15,000 step pixels and over 15,000 dark pixels.
+
+For a different HUD-free clay burst, add `--burst FIRST COUNT`, with FIRST
+counted from zero, `--sky X Y` for an unobstructed background sample and
+`--ground LEFT TOP RIGHT BOTTOM` for a rectangle that must stay occluded.
+Coordinates use pixels and exclude the right and bottom edges. The checker
+flags uniform 3×3 sky patches and single-frame brightness changes outside
+both adjacent 16-pixel neighborhoods. The brightness test uses the whole
+image for neighboring samples, then scores the 8×8 blocks that intersect
+the rectangle. A peak of 35 or more fails. This mode skips the shelf
+checks. Avoid camera cuts and fast pans. These tests can miss thin seams.
 
 The `lod-` modes replace the entire frame with a frozen Homeworld sample.
 The first such frame synchronously generates a 512×512 area near the camera,
@@ -1502,9 +1551,24 @@ pitch). Each argument accepts ±1,000,000 m. Radial altitude stays between
 −16,384 m and the 400,000 m launch boundary. `photo look` uses absolute yaw and pitch in radians
 like the player, with pitch limited to ±89.5° near vertical. `photo fov` accepts
 5–120°, and `photo speed` sets the base speed to 0.25–2048 m/s, initially 16.
-`photo reset` restores the entry view and default speed. Scripted sessions use
-these commands without reading mouse movement. `input manual` enables manual
-control. While detached, use screenshot, status, UI input, rendering, time
+`photo reset` restores the entry view, default speed and neutral lighting.
+
+To compare the same composition under different lighting, press F1 and use
+1/2 to decrease/increase direct sunlight (0–2×), 3/4 for additional fog
+(0–2 optical depths per kilometre), and 5/6 for exposure (−1 to +1 EV).
+Each press changes the value by 0.125. For example, `photo light 0.5`
+halves the direct lighting scale, `photo fog 0.125` adds haze even in clear
+weather, and `photo exposure -1` halves the exposure. The renderer still
+applies its normal brightness limits and altitude-dependent sunlight.
+These commands set absolute values for the current shot. Use `0` or
+`photo neutral` to clear the adjustments while preserving the lens and pose.
+Leaving photo mode also clears them. The screenshot report records the three
+`camera` fields above so the same settings can be replayed. Cloud transitions
+can still fade between shots even while the simulation clock is paused.
+See the [fixed-camera lighting comparison](visual/planet-photo-tuning.dsl).
+
+Scripted sessions use these commands without reading mouse movement.
+`input manual` enables manual control. While detached, use screenshot, status, UI input, rendering, time
 and weather presets and photo commands. Other game mutations are rejected.
 
 After moving, wait at least one frame and check `camera.surface_ready`.

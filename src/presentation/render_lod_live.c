@@ -23,17 +23,19 @@ void ResetLiveLod(void)
 }
 
 LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
-                                   ChunkRenderCoverageStats *stats, int *count)
+                              ChunkRenderCoverageStats *stats, int *count, float *clearanceOut)
 {
     static LiveLodColumn sources[SURFACE_COVERAGE_MAX_CANDIDATES];
     *count = 0;
     // Use clearance rather than sea-level altitude on a high plateau.
     // No column-sized meshes are useful in orbit, except explicit edits.
     float clearance = camera.y - 10240;
+    *clearanceOut = INFINITY;
     if (camera.y <= 11500) {
         SurfaceContractSample sample = {0};
         WorldSurfaceSampleAt((int)floorf(camera.x),(int)floorf(camera.z),&sample);
         clearance = SurfaceLiveClearance(camera.y,roundf(sample.elevation),&sample.layers);
+        *clearanceOut = clearance;
     }
     int radius = SurfaceLiveRadius(clearance);
     if (ShipIsDriving()) {

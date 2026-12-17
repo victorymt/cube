@@ -38,12 +38,15 @@ static void GameReadCameraTargetView(GameRuntime *game,
 void GameUpdateCamera(GameRuntime *game, float dt)
 {
     if (game->photoActive || game->photoReturning) return;
+    // Landing moves the pilot on frame time while world simulation is paused.
+    // Let the cruise lens ease out during the approach, before the handoff.
+    bool landing = game->landingTransition.active;
     CameraRuntimeContext context = {
         .inSpace = WorldIsSpaceActive(),
         .playerInWater = game->player.wasInWater,
         .shipDriving = ShipIsDriving(),
-        .shipHighSpeed = ShipIsHighSpeedTransit(),
-        .shipCruising = ShipIsCruising()
+        .shipHighSpeed = !landing && ShipIsHighSpeedTransit(),
+        .shipCruising = !landing && ShipIsCruising()
     };
     for (unsigned slot = 0; slot < game->cameras.count; slot++) {
         CameraTargetView view;
@@ -58,7 +61,7 @@ void GameUpdateCamera(GameRuntime *game, float dt)
             &game->cameras, game->cameras.interactionRig, game->thirdPerson);
     }
 
-    float cameraDt = GameWorldSimulationPaused(game) ? 0.0f : dt;
+    float cameraDt = !landing && GameWorldSimulationPaused(game) ? 0.0f : dt;
     CameraManagerUpdate(&game->cameras, &context, &game->cameraWorldOps, cameraDt);
     Camera3D *camera = CameraManagerRenderCamera(&game->cameras);
     if (camera) game->camera = *camera;

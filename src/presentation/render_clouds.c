@@ -14,6 +14,9 @@ _Static_assert(WORLD_CLOUD_LAYER_LIMIT == WEATHER_VISUAL_CLOUD_RENDER_LAYER_CAPA
                "Atmospheric transition capacity mismatch");
 typedef struct PlanetCloudMotion {
     uint64_t generation;
+    uint32_t seed;
+    WorldSurfaceKind kind;
+    WeatherVisualState weather;
     WeatherCloudMotionState wind;
     WeatherCloudTransitionState layers;
 } PlanetCloudMotion;
@@ -130,20 +133,20 @@ static const char *planetCloudShader =
     "    float root = sqrt(delta);\n"
     "    return vec2(-b-root,-b+root);\n"
     "}\n"
-    "float densityAt(int i, vec3 p, float h, float detail) {\n"
+    "float densityAt(int i, vec3 p, float h, float detail, out float crown) {\n"
     "    vec4 shape = deckShape[i];\n"
     "    vec3 q = cloudDomain(i,p);\n"
     "    float rise = shape.y;\n"
     "    float anvil = smoothstep(.68,.91,h)*shape.z;\n"
     "    q += normalize(q)*anvil*210.0;\n"
-    "    float mass = cloudMass(i,q);\n"
+    "    vec2 profile = cloudProfile(i,p,q);\n"
     "    float billows = cellNoise(q*.0023);\n"
     "    float curl = (billows-.5)*.15;\n"
     "    if (detail > .01) curl += (cellNoise(q*.007)-.5)*.072*detail;\n"
     "    float bottom = smoothstep(0.0,.10,h+curl*.36);\n"
-    "    float crown = (h-.39)*(h-.39);\n"
-    "    float field = mass+curl-crown*(.16+.46*rise)+.066*anvil;\n"
-    "    return bottom*(1.0-smoothstep(.83,1.0,h))*smoothstep(.375,.63,field);\n"
+    "    crown = clamp(profile.y + curl*rise + .08*anvil,.46,1.0);\n"
+    "    float field = profile.x+curl-(h-.39)*(h-.39)*(.16+.46*rise)+.066*anvil;\n"
+    "    return bottom*(1.0-smoothstep(crown-.17,crown,h))*smoothstep(.375,.63,field);\n"
     "}\n"
     "vec3 shade(int i, vec3 p, float h, float density, float visibility, vec3 ray) {\n"
     "    float mu = dot(normalize(p),sunDirection);\n"
@@ -155,7 +158,8 @@ static const char *planetCloudShader =
     "    vec3 toSun = p + sunDirection*(.18*deckGeometry[i].y);\n"
     "    float hh = (length(toSun)-airShell.x-deckGeometry[i].x)/deckGeometry[i].y;\n"
     "    if (hh < 1.0 && hh > 0.0 && visibility > .07) {\n"
-    "        sun *= exp(-1.85*densityAt(i,toSun,hh,0.0));\n"
+    "        float cap;\n"
+    "        sun *= exp(-1.85*densityAt(i,toSun,hh,0.0,cap));\n"
     "    }\n"
     "    vec3 shadow = mix(vec3(.052,.077,.137),vec3(.435,.55,.71),day);\n"
     "    vec3 top = mix(vec3(.13,.16,.25),vec3(1.05,1.03,.995),day);\n"
@@ -182,6 +186,9 @@ static const char *planetCloudShader =
     "        vec4 deck = deckGeometry[i];\n"
     "        vec2 outer = chord(deck.x+deck.y,b,r);\n"
     "        vec2 inner = chord(deck.x,b,r);\n"
+    "        // Keep both halves as a ray grazes the base. At a miss, split at\n"
+    "        // closest approach so the near sample grid stays continuous.\n"
+    "        if (inner.x == inner.y) inner = vec2(-b);\n"
     "        outer = clamp(outer,0.0,limit);\n"
     "        inner = clamp(inner,outer.x,outer.y);\n"
     "        if (inner.x > outer.x) intervals[n++] = vec3(outer.x,inner.x,float(i));\n"
@@ -205,26 +212,30 @@ static const char *planetCloudShader =
     "        int i = int(range.z);\n"
     "        vec4 deck = deckGeometry[i];\n"
     "        float span = range.y-range.x;\n"
-    "        int steps = clamp(int(float(raySteps)*mix(.62,1.52,smoothstep(1800.0,9400.0,span))),6,36);\n"
-    "        if (airShell.y > 24000.0) steps = min(steps,10);\n"
+    "        // Keep spacing continuous across grazing rays. Only shorten the final\n"
+    "        // interval when the covered length is a fractional sample count.\n"
+    "        float scale = mix(.62,1.52,smoothstep(1800.0,9400.0,span));\n"
+    "        float steps = clamp(float(raySteps)*scale,6.0,36.0);\n"
+    "        if (airShell.y > 24000.0) steps = min(steps,10.0);\n"
     "        float bias = smoothstep(1500.0,7400.0,span)*.82;\n"
     "        float start = range.x;\n"
     "        vec3 layer = vec3(0);\n"
     "        float before = transmittance;\n"
     "        float weightedDepth = 0.0;\n"
-    "        for (int j=0; j<steps && transmittance>.012; ++j) {\n"
-    "            float fraction = float(j+1)/float(steps);\n"
+    "        for (int j=0; float(j)<steps && transmittance>.012; ++j) {\n"
+    "            float fraction = min(1.0,float(j+1)/steps);\n"
     "            float end = range.x + span*mix(fraction,fraction*fraction,bias);\n"
     "            float dt = end-start;\n"
     "            float t = start+dt*(.13+.74*jitter);\n"
     "            start = end;\n"
     "            vec3 p = eye+t*ray;\n"
     "            float h = (length(p)-airShell.x-deck.x)/deck.y;\n"
-    "            float density = densityAt(i,p,h,1.0-smoothstep(9200.0,38000.0,t));\n"
+    "            float crown;\n"
+    "            float density = densityAt(i,p,h,1.0-smoothstep(9200.0,38000.0,t),crown);\n"
     "            if (density < .002) continue;\n"
     "            float alpha = 1.0-exp(-density*deck.w*dt*.0080);\n"
     "            float contribution = alpha*transmittance;\n"
-    "            layer += contribution*shade(i,p,h,density,transmittance,ray);\n"
+    "            layer += contribution*shade(i,p,h/crown,density,transmittance,ray);\n"
     "            weightedDepth += contribution*t;\n"
     "            transmittance *= 1.0-alpha;\n"
     "        }\n"
@@ -742,6 +753,28 @@ static Color WeatherCloudLayerColor(const WeatherVisualState *visual,
     return color;
 }
 
+// Keep the departure cloud field advecting while the simulated observer
+// is in vacuum. A different world or a cold load must not inherit it.
+static void SyncHomeClouds(void)
+{
+    uint64_t generation = WorldCurrentGeneration();
+    if (planetClouds.generation == generation) return;
+    WorldSurfaceContext world = WorldCurrentSurfaceContext();
+    bool handoff = planetClouds.generation+1 == generation && planetClouds.seed == world.seed &&
+        ((world.kind == WORLD_SURFACE_HOME && planetClouds.kind == WORLD_SURFACE_NONE) ||
+         (world.kind == WORLD_SURFACE_NONE && planetClouds.kind == WORLD_SURFACE_HOME));
+    if (!handoff) planetClouds = (PlanetCloudMotion){0};
+    planetClouds.generation = generation;
+    planetClouds.seed = world.seed;
+    planetClouds.kind = world.kind;
+}
+
+WeatherVisualState HomeOrbitWeather(void)
+{
+    SyncHomeClouds();
+    return planetClouds.weather;
+}
+
 // Stage one snapshot before any receivers are shaded. The world and cloud
 // passes must use the same coverage, transition weights and wind displacement.
 void PreparePlanetClouds(const Camera3D *camera, const WeatherVisualState *weather,
@@ -752,10 +785,8 @@ void PreparePlanetClouds(const Camera3D *camera, const WeatherVisualState *weath
     if (!camera || !weather || !weather->metricClouds || !weather->active ||
         lighting->seaRadius <= 0 || !cloudResources.sphere.id ||
         cloudResources.sphere.id == rlGetShaderIdDefault()) return;
-    uint64_t generation = WorldCurrentGeneration();
-    if (planetClouds.generation != generation) {
-        planetClouds = (PlanetCloudMotion){ .generation = generation };
-    }
+    SyncHomeClouds();
+    planetClouds.weather = *weather;
     WeatherCloudMotionAdvance(&planetClouds.wind, simulationTime, weather->windAngle,
                               4.0f + 26.0f*weather->windDrift);
     WeatherCloudRenderLayers layers;
@@ -786,11 +817,12 @@ void PreparePlanetClouds(const Camera3D *camera, const WeatherVisualState *weath
     }
 }
 
-static void DrawPlanetClouds(const Camera3D *camera, const WorldLightingState *lighting,
-                             int steps, float storm)
+void DrawPlanetClouds(const Camera3D *camera, const WorldLightingState *lighting,
+                      int steps, float storm)
 {
-    Texture2D depth = WorldRendererOpaqueDepth();
-    if (!depth.id || !lighting || lighting->clouds.count < 1) return;
+    if (!lighting || lighting->clouds.count < 1) return;
+    Texture2D depth = WorldRendererResolveCloudDepth();
+    if (!depth.id) return;
     Shader shader = cloudResources.sphere;
     Matrix projection = rlGetMatrixProjection();
     Vector2 depthProjection = { projection.m10, projection.m14 };
@@ -817,7 +849,9 @@ static void DrawPlanetClouds(const Camera3D *camera, const WorldLightingState *l
     rlDisableDepthTest();
     rlDisableBackfaceCulling();
     PerfRecordDrawCall(PERF_DRAW_CLOUD);
-    DrawModel(cloudModel, camera->position, 128, WHITE);
+    // In orbit the near plane is measured in tens of kilometres. Keep the
+    // ray interpolation box beyond it while retaining metric depth decoding.
+    DrawModel(cloudModel, camera->position, fmaxf(128, -projection.m14*2), WHITE);
     rlEnableBackfaceCulling();
     rlEnableDepthTest();
     rlEnableDepthMask();
@@ -893,7 +927,7 @@ void DrawClouds(const Camera3D *camera, Color tint, double simulationTime,
         cloudMotion.directionX, cloudMotion.directionZ
     };
 
-    Texture2D depth = WorldRendererOpaqueDepth();
+    Texture2D depth = WorldRendererResolveCloudDepth();
     Matrix projection = rlGetMatrixProjection();
     Vector2 depthProjection = depth.id ? (Vector2){projection.m10, projection.m14} : (Vector2){0};
     SetMaterialTexture(&cloudModel.materials[0], MATERIAL_MAP_METALNESS, depth);

@@ -1426,6 +1426,12 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
         return GameDebugDslNumber(outValue, game->camera.fovy);
     if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.speed"))
         return GameDebugDslNumber(outValue, game->photoActive ? game->photo.speed : 0);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.light"))
+        return GameDebugDslNumber(outValue, game->photoActive ? game->photo.tuning.light : 1);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.fog"))
+        return GameDebugDslNumber(outValue, game->photoActive ? game->photo.tuning.fog : 0);
+    if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.exposure"))
+        return GameDebugDslNumber(outValue, game->photoActive ? game->photo.tuning.exposure : 0);
     if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.hud_visible"))
         return GameDebugDslBool(outValue, !game->hideHud);
     if (phase == GAME_DEBUG_DSL_PLAYER && !strcmp(name, "camera.surface_ready"))

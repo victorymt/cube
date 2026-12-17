@@ -18,6 +18,7 @@ ship begin
 view first
 look 0 -1.45
 let base = player.position
+let bearing = player.yaw
 wait frames 10
 screenshot
 ship cruise 0
@@ -33,9 +34,15 @@ status
 ui key e
 wait frames 8
 screenshot
+# Sample the last part of the unskipped alignment in the space reference frame.
+wait frames 167
+assert world.dimension == "space" && render.coverage.far_faces == 63
+assert render.coverage.far_draws > 0 && render.coverage.far_pending == 0
+screenshot
 wait until world.dimension == "home" timeout 480
 assert ship.driving && ship.speed == 0 && ship.input_frames == 0
 assert player.position.y == 396000 && player.position.x == base.x && player.position.z == base.z
+assert player.yaw > bearing - 0.0001 && player.yaw < bearing + 0.0001
 screenshot
 wait frames 600
 assert ship.driving && ship.speed == 0 && player.position.y == 396000
@@ -52,6 +59,7 @@ assert world.dimension == "space" && ship.driving
 ui key e
 wait until world.dimension == "home" timeout 12
 assert ship.driving && ship.speed == 0 && player.position.y == 396000
+assert player.yaw > bearing - 0.0001 && player.yaw < bearing + 0.0001
 wait until render.coverage.far_pending == 0 && render.coverage.far_faces == 63 timeout 2400
 screenshot
 ship cruise 0

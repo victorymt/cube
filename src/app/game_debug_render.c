@@ -299,6 +299,13 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         RENDER_COVERAGE_NUMBER("far_quality", coverage.farQuality);
         RENDER_COVERAGE_NUMBER("far_patches", coverage.farPatches);
         RENDER_COVERAGE_NUMBER("far_built", coverage.farBuilt);
+        RENDER_COVERAGE_NUMBER("far_upload_limit", coverage.farUploadLimit);
+        RENDER_COVERAGE_NUMBER("far_upload_budget_us", coverage.farUploadBudgetUs);
+        RENDER_COVERAGE_NUMBER("far_upload_bytes", coverage.farUploadBytes);
+        RENDER_COVERAGE_NUMBER("far_tickets", coverage.farTickets);
+        RENDER_COVERAGE_NUMBER("far_resident", coverage.farResident);
+        RENDER_COVERAGE_NUMBER("far_cpu_tile_bytes", coverage.farCpuTileBytes);
+        RENDER_COVERAGE_NUMBER("far_gpu_vertex_bytes", coverage.farGpuVertexBytes);
         RENDER_COVERAGE_NUMBER("far_pending", coverage.farPending);
         RENDER_COVERAGE_NUMBER("far_faces", coverage.farFaces);
         RENDER_COVERAGE_NUMBER("far_missing", coverage.farMissing);

@@ -30,11 +30,13 @@ static uint64_t generation, frame;
 static Vector3 focus, lastEye;
 static float lookAhead;
 static SurfaceFrame reference;
-enum { MAX_IN_FLIGHT = 256, UPLOAD_LIMIT = 96 };
+enum { MAX_IN_FLIGHT = 256 };
 static int range = 2048, quality = 2;
 static float cutRange, cutHeight;
 static struct {
-    bool valid, building, cold;
+    bool valid, building, cold, orbit;
+    WorldSurfaceKind kind;
+    uint32_t seed;
     uint64_t patches, faces;
 } selection;
 
@@ -164,6 +166,9 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     float spacing=inverse*sqrtf(inverse);
     bool split=distance<size*(2+quality)*spacing || slot->exact==frame;
     if (size>CHUNK_SIZE && distance<80) split=true;
+    // One complete 64 by 64 sample grid per face in both reference frames.
+    // Its footprints and neighbours are independent of orbital camera motion.
+    if (selection.orbit) split=size>SURFACE_FACE_BLOCKS/4;
     if (size > CHUNK_SIZE && split) {
         if (!Split(slot)) { stats->farMissing++; return; }
         for (int i = 0; i < 4; i++) {
@@ -230,6 +235,7 @@ static bool StageEdges(void)
         next->patch.terrain=(Model){0};
         next->patch.water=(Model){0};
         next->patch.solid=next->patch.wet=false;
+        next->patch.gpuVertexBytes=next->patch.cpuVertexBytes=0;
         next->centre=leaf->centre;
         next->border=border;
         next->dirty=true;
@@ -356,6 +362,11 @@ static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageS
 // the next cut on the commit frame, and report only real pending meshes.
 static void Publish(const Camera3D *camera, ChunkRenderCoverageStats *stats)
 {
+    // Detail 2 retains the original 96 tiles / 3 ms. Always allow the first
+    // ready tile so even an expensive upload cannot starve the next cut.
+    unsigned budgetMs = quality == 1 ? 2 : quality == 3 ? 4 : 3;
+    stats->farUploadLimit = 32 * budgetMs;
+    stats->farUploadBudgetUs = 1000 * budgetMs;
     int active=0, pending=0;
     double start = GetTime();
     for (Leaf *leaf = leaves; leaf; leaf = leaf->next) {
@@ -363,12 +374,14 @@ static void Publish(const Camera3D *camera, ChunkRenderCoverageStats *stats)
         if (!leaf->dirty) continue;
         ++pending;
         if (!leaf->ticket) continue;
-        if (stats->farBuilt < UPLOAD_LIMIT && (!stats->farBuilt || GetTime()-start < .003)) {
+        if (stats->farBuilt < stats->farUploadLimit &&
+            (!stats->farBuilt || GetTime()-start < budgetMs * .001)) {
             FarStatus status = FarPublishPatch(&leaf->patch, &leaf->ticket, false);
             if (status == FAR_READY) {
                 leaf->dirty = false;
                 leaf->built = true;
                 stats->farBuilt++;
+                stats->farUploadBytes += leaf->patch.gpuVertexBytes;
                 --pending;
             } else if (status == FAR_FAILED) stats->farMissing++;
         }
@@ -402,22 +415,35 @@ static void DiscardTarget(void)
 }
 
 void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int count,
-                           ChunkRenderCoverageStats *stats)
+                           float clearance, ChunkRenderCoverageStats *stats)
 {
-    if (generation != WorldCurrentGeneration()) {
-        ResetSurfaceHorizon();
-        generation = WorldCurrentGeneration();
-    }
     const Camera3D *camera = &view->camera;
     Vector3 pos = camera->position;
     WorldSurfaceContext world = WorldCurrentSurfaceContext();
+    bool orbit = count == 0 && (world.kind == WORLD_SURFACE_NONE ||
+        (world.kind == WORLD_SURFACE_HOME && pos.y >= 380000));
+    if (generation != WorldCurrentGeneration()) {
+        // Only a completed, unedited whole globe may cross the immediate
+        // home/space handoff. No worker ticket outlives its world generation.
+        bool handoff = orbit && selection.orbit && selection.valid && !selection.building &&
+            !stats->farEdited && selection.kind != world.kind && selection.seed == world.seed &&
+            generation+1 == WorldCurrentGeneration();
+        if (!handoff) ResetSurfaceHorizon();
+        generation = WorldCurrentGeneration();
+    }
+    selection.kind=world.kind;
+    selection.seed=world.seed;
     reference = SurfaceFrameAtMapCoordinates(world.bodyId,
         (double)view->originX + pos.x, (double)view->originZ + pos.z, 0);
     // Quantise only the selection. The camera frame and all culling are
     // updated on every draw. This avoids changing the cut with head motion.
     float height = floorf(fmaxf(pos.y,0)/64)*64;
     float slant = fmaxf(0.0f, fmaxf((height-384)*.22f, height-10240));
-    float reach = SurfaceHorizonRangeAt(pos.y) * CHUNK_SIZE;
+    // A summit or detached shelf extends beyond the live radius. Limit
+    // the slant estimate there while preserving the full horizon range.
+    float gap = floorf(fmaxf(clearance,0)/64)*64;
+    slant = fminf(slant, fmaxf(128,gap));
+    float reach = orbit ? 2*SURFACE_RADIUS_BLOCKS : SurfaceHorizonRangeAt(pos.y) * CHUNK_SIZE;
     // Advance the sampling centre along actual surface motion. This
     // includes strafing and reversals. Never displace the view or shift
     // an edit or the required outer radius behind the observer.
@@ -431,15 +457,16 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
     }
     // Freeze the target while workers build it. The live set is tested
     // independently against the currently published footprints each frame.
-    if ((selection.building || selection.valid) && stride>fmaxf(4096,cutRange)) {
+    if (!selection.orbit && (selection.building || selection.valid) &&
+        stride>fmaxf(4096,cutRange)) {
         // A distant jump cannot reuse the previous cap. Drop it
         // immediately so the visible skyline can fill in progressively.
         ResetSurfaceHorizon();
         lastEye=reference.origin;
     }
     Publish(camera,stats);
-    bool moved = cutHeight != slant || cutRange != reach ||
-                 Vector3DistanceSqr(focus,next) >= 16*16;
+    bool moved = selection.orbit != orbit || (!orbit && (cutHeight != slant ||
+                 cutRange != reach || Vector3DistanceSqr(focus,next) >= 16*16));
     bool refine = false;
     if (!selection.building && selection.valid && !moved && (stride<=.4f || stats->farEdited)) {
         for (int i=0; i<count; ++i) {
@@ -451,17 +478,15 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
     stats->farQuality = quality;
     if (!selection.building && (!selection.valid || moved || refine)) {
         uint64_t failures=stats->farMissing;
+        selection.orbit=orbit;
         focus=next;
         lookAhead=Vector3Distance(next,reference.origin);
         cutHeight=slant;
         cutRange=reach;
         ++frame;
         for (int i=0; i<count; ++i) {
-            // A camera switch can look like fast flight. Keep the exact
-            // footprint under a resident mesh through the entire handoff.
-            // Only speculative backups can leave before a worker finishes.
-            if (!live[i].local && !stats->farEdited && stride>.4f && stride<24 &&
-                live[i].distance<=96 && range>=32) continue;
+            // A ready backup can be the only exact view of a high shelf.
+            // Keep its footprint in the next cut, including during cruise.
             if (!MarkExact(live[i].source->surfaceAddress)) ++stats->farMissing;
         }
         for (int face=0; face<SURFACE_FACE_COUNT; ++face)
@@ -492,6 +517,12 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
         }
     }
     for (Leaf *leaf=leaves; leaf; leaf=leaf->next) {
+        // Include standby and staging tiles. During a handoff both cuts own
+        // memory even though just one of them can be submitted for drawing.
+        stats->farResident++;
+        stats->farTickets += leaf->ticket != NULL;
+        stats->farCpuTileBytes += sizeof(*leaf) + leaf->patch.cpuVertexBytes;
+        stats->farGpuVertexBytes += leaf->patch.gpuVertexBytes;
         bool eligible=leaf->built && (selection.cold || leaf->published) && !leaf->standby;
         stats->farCached+=leaf->patch.cached && eligible;
         Cull(leaf,camera,eligible);

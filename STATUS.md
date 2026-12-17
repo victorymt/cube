@@ -24,7 +24,7 @@ The [moving horizon test](tests/test_render_horizon.c) checks coverage while wor
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.
 
-The [transfer replay](docs/visual/planet-transfer.dsl) starts at 394 km for a separate boundary test. It enters the solar system twice, checks both timed and skipped alignment and returns under pilot control to the same pier. The [14-view check](tests/test_planet_transfer_e2e.py) compares altitude, distance, fuel, coverage and the original fractional coordinates. The solar system still draws a different Earth surface and lighting at the hand-off.
+The [transfer replay](docs/visual/planet-transfer.dsl) starts at 394 km for a separate boundary test. It enters the solar system twice, checks both timed and skipped alignment and returns under pilot control to the same pier. The [15-view check](tests/test_planet_transfer_e2e.py) compares altitude, distance, fuel, coverage and the original fractional coordinates. A direct crossing at 400 km and return at 396 km can reuse all 96 completed terrain tiles. The [cloud crossing](docs/visual/planet-transfer-cloud.dsl) checks that the same cumulus field remains visible from space. A cold load in space rebuilds terrain, water and monuments from the saved seed and return site. It starts with clear skies and the first frame can still be incomplete.
 
 The [continuous ascent](docs/visual/planet-ascent.dsl) starts beside a ring, brakes above 285 km and returns to a streamed footprint. A published column can answer queries above the highest generated surface without waiting for workers. Edits and separate monument collisions still apply.
 
@@ -37,6 +37,8 @@ The [exhaust replay](docs/visual/planet-exhaust.dsl) checks the cockpit during a
 The [convoy replay](docs/visual/planet-convoy.dsl) follows three maintenance ships through the ring. [The image test](tests/test_planet_convoy_e2e.py) tracks the silhouettes relative to the rim. These ships provide a visual scale reference. They have no collision or interaction.
 
 The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views with shadow visibility. The [image test](tests/test_planet_shadows_e2e.py) follows a ring shadow across a lakeshore, a viaduct spanning the valley and the unlit side of a ridge. Medium and high quality cache one 40.96 km projection in addition to local shadows.
+
+The [vertical flight](docs/visual/planet-cloud-flight.dsl) checks the cloud shadow, distant ridges and the ship on both legs. The [island flight](docs/visual/planet-horizon-flight.dsl) samples consecutive frames during acceleration and cruise. Its [image test](tests/test_planet_horizon_flight_e2e.py) checks for holes, flashes and coarse steps as the remote mesh takes over.
 
 The [cloud replay](docs/visual/planet-clouds.dsl) follows a cumulus deck from below to above, then looks down at altocumulus from 26 and 180 km. [The flight test](tests/test_cloud_flight_e2e.py) compares seven views of the forest approach. The coast replay uses a tidal shelf on the new grid.
 

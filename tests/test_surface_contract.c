@@ -1245,6 +1245,32 @@ static void TestMixedPolicyAndTransaction(void)
     SurfaceContractRelease(planetContract);
 }
 
+static void TestColdHomeOrbit(void)
+{
+    // Reuse one real home footprint as a reference for a save reloaded
+    // in space. No active surface or generation change is permitted.
+    const SurfaceContract *home = WorldCurrentSurfaceContract();
+    assert(home && FarSurfaceContract() == home);
+    SurfaceAddress address = {0,SURFACE_FACE_POS_X,16000,73000,0};
+    FarCell land, orbit;
+    assert(FarSampleCell(SurfaceCubeContractTerrain(home), address, 4096, &land));
+    WorldSurfaceSnapshot space = {.context.seed=WorldCurrentSurfaceContext().seed};
+    for (int pass=0; pass<2; ++pass, ++space.context.seed) {
+        assert(WorldInstallSurfaceSnapshot(&space));
+        uint64_t generation = WorldCurrentGeneration();
+        const SurfaceContract *cold = FarSurfaceContract();
+        assert(cold && cold == FarSurfaceContract() && SurfaceContractMonuments(cold));
+        const TerrainCubeContext *cube = SurfaceCubeContractTerrain(cold);
+        assert(cube && TerrainCubeContextGeneration(cube) == generation);
+        assert(TerrainCubeContextSnapshot(cube)->context.seed == space.context.seed);
+        assert(FarSampleCell(cube, address, 4096, &orbit));
+        if (!pass) assert(orbit.bed == land.bed && orbit.water == land.water && orbit.block == land.block);
+        assert(!WorldCurrentSurfaceContract() && !WorldCurrentSurfaceContext().active);
+        assert(WorldCurrentGeneration() == generation);
+    }
+    FarStopWorkers();
+}
+
 static void AssertRiverCorridor(void)
 {
     SurfaceTerrainSample terrain = { .elevation = 95, .seaLevel = 80 };
@@ -1265,6 +1291,7 @@ int main(void)
     TestLegacyContract();
     TestCubeContract();
     TestMixedPolicyAndTransaction();
+    TestColdHomeOrbit();
     ResetWorldMemory();
     puts("topology-neutral surface contract tests passed");
     return 0;

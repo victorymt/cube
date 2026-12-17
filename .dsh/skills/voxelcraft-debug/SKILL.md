@@ -17,6 +17,8 @@ metadata:
 
 自动运行默认隐藏且静音，`--interactive` 用于主动打开可见窗口。查看 `game.log` 的 `GAME_WINDOW` 行核对实际渲染器。
 
+截图报告从第 20 版起记录 `camera.light`、`camera.fog`、`camera.exposure` 和远景上传预算。核对[轨道交接](../../../docs/visual/planet-transfer.dsl)时，先比对交接前后的 `camera.fov_y_degrees`，再对照地貌和 `render.coverage.far_patches`。
+
 穿拱往返用 `docs/visual/planet-cruise.dsl`。同一航次对照 `ship.travelled`、`ship.waits`、`ship.contacts` 和 `camera.inside_solid`。移动中和停稳后的截图都要看，核对洞壁和地面是否连续。
 
 检查巨构时对照同名报告的 `render.coverage.monument_parts`、`render.coverage.monument_walk` 和 `camera.inside_solid`。提交量包含被山体遮挡的构件，需打开截图判断遮挡是否正确。

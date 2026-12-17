@@ -5,7 +5,7 @@
 #include "presentation/surface_draw_view.h"
 
 void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int count,
-                           ChunkRenderCoverageStats *stats);
+                           float clearance, ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizon(bool water, Color tint, ChunkRenderCoverageStats *stats);
 void DrawSurfaceHorizonShadows(ChunkRenderCoverageStats *stats);
 Matrix SurfaceHorizonFrame(void);

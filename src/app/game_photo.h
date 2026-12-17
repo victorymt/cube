@@ -4,6 +4,11 @@
 #include <stdbool.h>
 
 struct GameRuntime;
+struct EnvironmentPresentationState;
+
+// Adjust the frame copy only. Return the extra extinction for spherical air.
+float GamePhotoApplyTuning(const struct GameRuntime *game,
+                           struct EnvironmentPresentationState *presentation);
 
 bool GameUpdatePhotoControls(struct GameRuntime *game, float dt);
 void GameDrawPhotoHelp(const struct GameRuntime *game);

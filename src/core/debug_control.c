@@ -1115,6 +1115,7 @@ static DebugControlCommand DebugControlParsePhoto(DebugControl *control,
     if (strcmp(args, "on") == 0) control->photoAction = DEBUG_PHOTO_ON;
     else if (strcmp(args, "off") == 0) control->photoAction = DEBUG_PHOTO_OFF;
     else if (strcmp(args, "reset") == 0) control->photoAction = DEBUG_PHOTO_RESET;
+    else if (strcmp(args, "neutral") == 0) control->photoAction = DEBUG_PHOTO_NEUTRAL;
     else if (!strncmp(args, "move ", 5) &&
              sscanf(args+5, "%lf %lf %lf %c", &a, &b, &c, &trailing) == 3 &&
              fabs(a) <= 1e6 && fabs(b) <= 1e6 && fabs(c) <= 1e6)
@@ -1129,6 +1130,15 @@ static DebugControlCommand DebugControlParsePhoto(DebugControl *control,
     else if (!strncmp(args, "speed ", 6) &&
              sscanf(args+6, "%lf %c", &a, &trailing) == 1 && a >= .25 && a <= 2048)
         control->photoAction = DEBUG_PHOTO_SPEED;
+    else if (!strncmp(args, "light ", 6) &&
+             sscanf(args+6, "%lf %c", &a, &trailing) == 1 && a >= 0 && a <= 2)
+        control->photoAction = DEBUG_PHOTO_LIGHT;
+    else if (!strncmp(args, "fog ", 4) &&
+             sscanf(args+4, "%lf %c", &a, &trailing) == 1 && a >= 0 && a <= 2)
+        control->photoAction = DEBUG_PHOTO_FOG;
+    else if (!strncmp(args, "exposure ", 9) &&
+             sscanf(args+9, "%lf %c", &a, &trailing) == 1 && fabs(a) <= 1)
+        control->photoAction = DEBUG_PHOTO_EXPOSURE;
     else return DEBUG_CONTROL_COMMAND_INVALID;
     control->photoArgs[0] = a;
     control->photoArgs[1] = b;

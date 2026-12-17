@@ -184,8 +184,9 @@ void WorldRenderSetWaterDebug(bool enabled);
 void WorldRenderSetWaterDebugThrough(bool enabled);
 bool WorldRenderWaterDebugEnabled(void);
 WaterRenderDebugInfo WorldRenderWaterDebugSnapshot(void);
+struct HomeOrbitView;
 void DrawWorld(Color tint, bool drawNetherChunks,
-               const WorldLightingState *lighting);
+               const WorldLightingState *lighting, const struct HomeOrbitView *orbit);
 void DrawWorldShadowMap(bool drawNetherChunks,
                         const WorldLightingState *lighting);
 

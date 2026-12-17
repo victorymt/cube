@@ -33,6 +33,8 @@ Automatic waypoint flight may climb higher when the route passes a shelf. Record
 
 Map zoom rebuilds terrain samples as the scale changes. In [the zoom scene](visual/planet-map-zoom.dsl) let `world.map_zooming` return to false before comparing the same chart. Keep chart and flight frames separate.
 
+The [remote budget replay](visual/planet-far-budget.dsl) holds range and camera position fixed. Compare `render.coverage.far_cpu_tile_bytes` and `render.coverage.far_gpu_vertex_bytes` after both `far_pending` and `far_tickets` reach zero. These counters cover tile storage and vertex buffers. Worker scratch space, textures and driver allocations are outside those totals. The upload time limit is soft and applies only to publication.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

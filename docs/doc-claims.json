@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -477,7 +477,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -514,7 +514,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "1dd3421e1ae5c7f5448a7ebf74bebd69da62d971",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -660,8 +660,8 @@
         "make build/normal/tests/test_weather_model && ./build/normal/tests/test_weather_model"
       ],
       "verifiedAt": {
-        "commit": "eb6d6343cf858f85070cdfde239431fff40dc60e",
-        "date": "2026-11-13"
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
+        "date": "2026-12-17"
       }
     },
     "docs/geographic-landforms-design.md": {
@@ -870,7 +870,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },
@@ -1440,7 +1440,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
         "date": "2026-12-17"
       }
     },

@@ -4,6 +4,7 @@
 #include "core/perf.h"
 #include "world/block_atlas.h"
 #include "world/monument_shape.h"
+#include "world/surface_far.h"
 #include "world/monument_traffic.h"
 #include "space/space_state.h"
 #include "world/world_surface_snapshot.h"
@@ -27,6 +28,8 @@ typedef struct ModelSite {
 
 static struct {
     uint64_t generation;
+    uint32_t seed;
+    MonumentAtlas atlas;
     ModelSite site[MONUMENT_CAPACITY + MONUMENT_SECTORS];
     MonumentShape scratch;
     Layer courier;
@@ -113,6 +116,7 @@ void RenderMonumentsShutdown(void)
     }
     Drop(&cache.courier);
     cache.generation=0;
+    cache.atlas=(MonumentAtlas){0};
 }
 
 static Vector3 Project(const SurfaceFrame *f, SurfaceVector v)
@@ -230,12 +234,21 @@ static void RenderConvoy(const Camera3D *camera, const SurfaceFrame *ref,
 void RenderMonuments(const SurfaceDrawView *view, bool shadow, Color tint,
                       ChunkRenderCoverageStats *stats)
 {
+    WorldSurfaceContext world=WorldCurrentSurfaceContext();
     if (cache.generation!=WorldCurrentGeneration()) {
-        RenderMonumentsShutdown();
+        // The small site table owns its coordinates. Keep it through launch
+        // even after the simulation has released the active home contract.
+        if (world.kind!=WORLD_SURFACE_NONE || cache.seed!=world.seed ||
+            cache.generation+1!=WorldCurrentGeneration() || !cache.atlas.count) {
+            RenderMonumentsShutdown();
+            const MonumentAtlas *sites=SurfaceContractMonuments(FarSurfaceContract());
+            if (!sites) return;
+            cache.atlas=*sites;
+        }
+        cache.seed=world.seed;
         cache.generation=WorldCurrentGeneration();
     }
-    const MonumentAtlas *atlas=SurfaceContractMonuments(WorldCurrentSurfaceContract());
-    if (!atlas) return;
+    const MonumentAtlas *atlas=&cache.atlas;
     const Camera3D *camera = &view->camera;
     Vector3 pos=camera->position;
     SurfaceFrame ref=SurfaceFrameAtMapCoordinates(0,view->originX+(double)pos.x,

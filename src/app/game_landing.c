@@ -131,9 +131,9 @@ bool LandingTransitionBegin(LandingTransition *transition, Player *player)
         .targetDistance = targetDistance,
         .startYaw = player->yaw,
         .startPitch = player->pitch,
-        .targetYaw = fabsf(inward.y) > 0.9999f ? player->yaw :
+        .targetYaw = homeWorldTarget || fabsf(inward.y) > 0.9999f ? player->yaw :
                      atan2f(inward.x, inward.z),
-        .targetPitch = asinf(Clamp(inward.y, -1.0f, 1.0f)),
+        .targetPitch = homeWorldTarget ? -1.45f : asinf(Clamp(inward.y, -1.0f, 1.0f)),
         .atmosphereDensity = homeWorldTarget ? 0.85f : body.profile.atmosphereDensity,
         .atmosphereType = homeWorldTarget ? PLANET_ATMOSPHERE_BREATHABLE :
                                             body.profile.atmosphereType,
@@ -193,13 +193,33 @@ static float LandingLerpAngle(float from, float to, float amount)
     return from + delta * amount;
 }
 
+// The surface return address defines +Y in the space frame. Follow a
+// meridian to it, with a deterministic course even from the opposite pole.
+static Vector3 HomeApproachDirection(const LandingTransition *transition,
+                                     float progress, Vector3 *derivative)
+{
+    Vector3 horizontal = transition->outward;
+    horizontal.y = 0;
+    float length = Vector3Length(horizontal);
+    horizontal = length > 1e-6f ? Vector3Scale(horizontal, 1/length) :
+        (Vector3){-sinf(transition->startYaw), 0, -cosf(transition->startYaw)};
+    float arc = atan2f(length, transition->outward.y);
+    float angle = arc*(1-progress);
+    *derivative = Vector3Scale(horizontal, -arc*cosf(angle));
+    derivative->y = arc*sinf(angle);
+    Vector3 radial = Vector3Scale(horizontal, sinf(angle));
+    radial.y = cosf(angle);
+    return radial;
+}
+
 static bool LandingTransitionCommit(LandingTransition *transition, Player *player)
 {
     if (transition->committed) return true;
 
+    Vector3 radial = transition->homeWorldTarget ? (Vector3){0,1,0} : transition->outward;
     PlayerPlaceAt(player,
         Vector3Add(transition->targetCenter,
-                   Vector3Scale(transition->outward, transition->targetDistance)),
+                   Vector3Scale(radial, transition->targetDistance)),
         Vector3Zero(), player->yaw, player->pitch, false, player->floating);
     Vector3 landingPosition = Vector3Zero();
     bool enteredAtmosphere = GameWorldTransitionBeginDescent(
@@ -306,12 +326,21 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
                          LANDING_TRANSITION_COMMIT_TIME;
         float radialSpeed = (transition->targetDistance - transition->startDistance) *
                             easeRate;
-        Vector3 velocity = Vector3Add(
-            transition->targetVelocity,
-            Vector3Scale(transition->outward, radialSpeed));
+        Vector3 radial = transition->outward, tangent = Vector3Zero();
+        if (transition->homeWorldTarget) {
+            radial = HomeApproachDirection(transition, descent, &tangent);
+            // Far from the departure site, follow the disc first and ease
+            // back to the pilot's heading as the orbit becomes vertical.
+            float incline = atan2f(hypotf(radial.x, radial.z), radial.y);
+            float track = LandingEase(incline/.4f);
+            float course = atan2f(-radial.x, -radial.z);
+            yaw = LandingLerpAngle(transition->startYaw, course, track*look);
+            pitch = Lerp(pitch, incline-PI*.5f, track*look);
+        }
+        Vector3 velocity = Vector3Add(transition->targetVelocity,
+            Vector3Add(Vector3Scale(radial, radialSpeed), Vector3Scale(tangent, distance*easeRate)));
         PlayerPlaceAt(player,
-            Vector3Add(transition->targetCenter,
-                       Vector3Scale(transition->outward, distance)),
+            Vector3Add(transition->targetCenter, Vector3Scale(radial, distance)),
             velocity, yaw, pitch, false, player->floating);
 
         if (transition->elapsed >= LANDING_TRANSITION_COMMIT_TIME) {

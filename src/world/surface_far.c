@@ -4,6 +4,7 @@
 #include "world/home_tree_wood.h"
 #include "world/chunks_internal.h"
 #include "world/surface_cube_contract.h"
+#include "world/surface_contract_factory.h"
 #include "world/terrain_cube_flora.h"
 #include "world/world_surface_snapshot.h"
 #include <fcntl.h>
@@ -205,13 +206,23 @@ static bool Pack(Buffer *b, Payload *payload)
     return true;
 }
 
-static bool Upload(Payload *payload, Model *model, bool *hasModel)
+static bool Upload(Payload *payload, Model *model, bool *hasModel, FarPatch *patch)
 {
-    bool present = payload->mesh.vertexCount > 0;
-    ReplaceChunkModel(model, hasModel, &payload->mesh, present, false, &payload->upload, false);
+    int vertices = payload->mesh.vertexCount;
+    uint8_t stride = ReplaceChunkModel(model, hasModel, &payload->mesh, vertices > 0,
+                                       false, &payload->upload, false);
     payload->mesh = (Mesh){0};
-    return !present || (*hasModel && model->meshCount > 0 && model->meshes[0].vboId &&
-                         model->meshes[0].vboId[0]);
+    if (!vertices) return true;
+    if (!*hasModel || model->meshCount <= 0 || !model->meshes[0].vboId ||
+        !model->meshes[0].vboId[0]) return false;
+    // Pack supplies five vertex arrays. The raylib fallback keeps all five
+    // on the CPU as well. A successful static packed upload frees them.
+    if (!stride) {
+        stride = 2*sizeof(Vector3) + 2*sizeof(Vector2) + sizeof(Color);
+        patch->cpuVertexBytes += (uint64_t)vertices * stride;
+    }
+    patch->gpuVertexBytes += (uint64_t)vertices * stride;
+    return true;
 }
 
 // Outward winding on all six faces. The same edge coordinates are used by
@@ -483,9 +494,33 @@ static void *FarWorker(void *unused)
     }
 }
 
+// A save loaded directly in space has no live surface contract. Build an
+// independent, read-only home snapshot only when far samples are requested.
+static SurfaceContract *orbitContract;
+static uint64_t orbitGeneration;
+
+const SurfaceContract *FarSurfaceContract(void)
+{
+    WorldSurfaceContext context = WorldCurrentSurfaceContext();
+    if (orbitContract && orbitGeneration != WorldCurrentGeneration()) {
+        SurfaceContractRelease(orbitContract);
+        orbitContract = NULL;
+    }
+    if (context.kind != WORLD_SURFACE_NONE) return WorldCurrentSurfaceContract();
+    if (!orbitContract) {
+        WorldSurfaceSnapshot home = {.context = {
+            .active = true, .kind = WORLD_SURFACE_HOME, .seed = context.seed,
+            .topology = WorldTopologyForSurface(WORLD_SURFACE_HOME)
+        }};
+        orbitGeneration = WorldCurrentGeneration();
+        orbitContract = SurfaceContractCreate(&home, TERRAIN_VARIED, orbitGeneration);
+    }
+    return orbitContract;
+}
+
 FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket)
 {
-    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(FarSurfaceContract());
     if (!terrain || !lookup || *ticket || patch->size > SURFACE_FACE_BLOCKS) return FAR_FAILED;
     FarJob *job = calloc(1, sizeof(*job));
     if (!job) return FAR_FAILED;
@@ -563,8 +598,8 @@ FarStatus FarPublishPatch(FarPatch *patch, FarJob **ticket, bool borderChanged)
         Dispose(job);
         return FAR_PENDING;
     }
-    bool ok = valid && Upload(&job->land, &next->terrain, &next->solid) &&
-              Upload(&job->water, &next->water, &next->wet);
+    bool ok = valid && Upload(&job->land, &next->terrain, &next->solid, next) &&
+              Upload(&job->water, &next->water, &next->wet, next);
     if (ok) {
         FarReleasePatch(patch);
         *patch = *next;
@@ -595,4 +630,6 @@ void FarStopWorkers(void)
     for (unsigned i = 0; i < queue.started; i++) pthread_join(queue.workers[i], NULL);
     queue.started = 0;
     queue.stopping = false;
+    SurfaceContractRelease(orbitContract);
+    orbitContract = NULL;
 }

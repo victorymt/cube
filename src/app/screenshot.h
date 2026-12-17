@@ -56,6 +56,8 @@ typedef struct ScreenshotCameraDebugInfo {
     ScreenshotVector3 position;
     ScreenshotVector3 target;
     float fovY;
+    bool photo;
+    float light, fog, exposure;
     bool thirdPerson;
     bool insideSolid;
 } ScreenshotCameraDebugInfo;

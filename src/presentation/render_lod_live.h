@@ -35,8 +35,9 @@ static inline int SurfaceLiveRadius(float clearance)
 }
 
 // Valid until the next prepare. Shadow, solid and sorted water share this list.
+// Clearance is infinite when orbital views skip the terrain sample.
 LiveLodColumn *PrepareLiveLod(Vector3 camera, int distance,
-                                   ChunkRenderCoverageStats *stats, int *count);
+                              ChunkRenderCoverageStats *stats, int *count, float *clearanceOut);
 void ResetLiveLod(void);
 void DelayLiveLod(int frames);
 #endif

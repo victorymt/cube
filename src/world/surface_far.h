@@ -48,6 +48,9 @@ typedef struct FarWall {
     BlockType block;
 } FarWall;
 struct TerrainCubeContext;
+struct SurfaceContract;
+// Main-thread view for far geometry, including a cold start in orbit.
+const struct SurfaceContract *FarSurfaceContract(void);
 // Any address in the dyadic square, including a point across an edge.
 // Sampling chooses both the representative and its filter from the same step.
 bool FarSampleCell(const struct TerrainCubeContext *terrain, SurfaceAddress address,
@@ -65,6 +68,8 @@ typedef struct FarPatch {
     float radius, waterRadius;
     bool solid, wet, cached, sampled;
     Model terrain, water;
+    // Static land and water vertex payloads owned by these models.
+    uint64_t gpuVertexBytes, cpuVertexBytes;
 } FarPatch;
 
 // Only the renderer owns GPU models. A ticket carries private samples,

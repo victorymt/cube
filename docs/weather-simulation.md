@@ -92,36 +92,42 @@ cost tradeoff, not a speedup or a rendered-game frame-time measurement. Actual
 chunk queries, block mutations and mesh rebuilds can cost more; the DSL and
 debug trace remain the tools for measuring those in the live world.
 
+## Clouds seen from orbit
+
+When a ship leaves the spherical Homeworld, its local weather clears in
+vacuum. The renderer retains the departing cloud layers and their wind
+phase for the planet below. This state lasts through a direct return to the
+same world. Loading a save in space starts with a clear view of the planet.
+Run `python3 tests/test_planet_transfer_e2e.py --cloud` to replay the
+[cumulus crossing](visual/planet-transfer-cloud.dsl) and check the visible
+cloud pattern against the first frame back in the atmosphere.
+
 ## Cloud altitude
 
 Cloud layers use the active surface's sea level as a fixed vertical datum.
-Worlds without a sea level, including flat test worlds, use the atmosphere's
-reference Y=12. `WeatherVisualStateAtWorld` supplies this datum in the same
-snapshot as the cloud layers; the renderer no longer queries the four terrain
-columns under the camera to reposition the cloud volume every frame.
+Worlds without a sea level, including flat test worlds, use Y=12.
+`WeatherVisualStateAtWorld` supplies this datum in the same snapshot as the
+cloud layers. A mountain can intersect a low cloud without raising its base.
 
-Weather can still change layer bases and thicknesses. Moving the camera uphill
-does not lift the cloud volume with it, and a mountain can intersect a low cloud
-layer. Using one surface datum also avoids discontinuities at artificial region
-boundaries and recomputes immediately on a world/planet transition.
+On the spherical Homeworld, layer bases and thicknesses are in metres. A
+layer's thickness bounds the tallest billows. Each column has a local crown
+sampled at a fixed radius in the planet's frame. This footprint drifts with
+the wind and also drives the shadow cast on the ground. The renderer samples
+three-dimensional density along the camera ray up to the first opaque surface.
+After the water pass, it refreshes the depth texture to include ships and
+entities. Transparent water leaves the depth of the bed intact.
 
-The renderer maps cloud bases at 0, 2,000, 6,000 and 11,000 metres to offsets
-of 72, 104, 144 and 180 blocks above the datum. Rain and storms can lower the
-lowest deck by up to 20 blocks if it belongs to the low cloud band. Higher
-decks extend farther toward the horizon and fade into the sky at the edge.
+Run `python3 tests/test_planet_cloud_flight_e2e.py` for a [vertical round
+trip](visual/planet-cloud-flight.dsl). The isolated flight begins at a preset
+position. It compares the forest with and without cloud shadow, checks both
+engine housings against the mist, and measures how much contrast the distant
+ridge loses on ascent and descent.
 
-The cloud shader reuses the opaque depth texture captured for water. It stops
-at the first opaque surface and reduces cloud opacity over nearby terrain.
-When the camera enters a cloud, its back face can lie behind a mountain or lake
-bed. Sampling the visible part of each ray prevents a hard cut across the view.
-Transparent water contributes no depth of its own, so the lake bed still affects
-how much mist appears above the water. Without a depth texture the renderer
-uses its regular depth test.
+The compressed atmosphere used on other surfaces maps cloud bases at 0,
+2,000, 6,000 and 11,000 metres to offsets of 72, 104, 144 and 180 blocks.
+Rain and storms can lower a low deck by up to 20 blocks. Cumulus grows upward
+from its base with a thickness multiplier of 1.75 and a cap of 48 blocks.
 
-Cumulus clouds grow upward from the same base. The renderer scales their
-compressed thickness by 1.75 and caps it at 48 blocks. During long views
-through a cloud, the renderer samples more densely near the eye. Fading
-layers can become fully transparent even when viewed almost horizontally.
 Run `python3 tests/test_cloud_flight_e2e.py` for the [flight replay](visual/pine-bay-cloud-flight.dsl)
 and compare [views below, inside and above the cloud](visual/pine-bay-cloud-flight.jpg).
 

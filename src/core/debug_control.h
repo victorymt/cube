@@ -312,7 +312,8 @@ typedef struct DebugControl {
     bool thirdPerson;
     enum { DEBUG_PHOTO_ON, DEBUG_PHOTO_OFF, DEBUG_PHOTO_RESET,
            DEBUG_PHOTO_MOVE, DEBUG_PHOTO_LOOK, DEBUG_PHOTO_FOV,
-           DEBUG_PHOTO_SPEED } photoAction;
+           DEBUG_PHOTO_SPEED, DEBUG_PHOTO_LIGHT, DEBUG_PHOTO_FOG,
+           DEBUG_PHOTO_EXPOSURE, DEBUG_PHOTO_NEUTRAL } photoAction;
     double photoArgs[3];
     unsigned viewDistance;
     float worldTime;

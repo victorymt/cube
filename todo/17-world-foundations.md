@@ -6,7 +6,7 @@
 
 - [林地往返](../docs/visual/planet-expedition.dsl) 从默认出生点步行部署飞船，穿环、调头、进港、落地、离舱步行、重登、升至约 304 公里，降至支柱上空后再飞 22.8 公里，回到出生林地。76 个检查点使用同一艘船。[长航线](../docs/visual/planet-grand-expedition.dsl)另经悬岩、深谷和雪峰，包含 12 组彩色与灰模对照。
 - [双向跨棱](../docs/visual/planet-seam.dsl) 和 [单线程起飞](../tests/test_planet_departure_e2e.py) 分别检查球面边界和未发布列的净空。截图只能说明采样帧，连续运行还要核对累计等待、接触、帧时间和覆盖变化。
-- [星系边界](../docs/visual/planet-transfer.dsl) 独立验证 400 公里交接和 396 公里返航，使用高空定位。星系中的地球仍有不同的光照和海陆图案。星系跨越与母星近轨分开验收。
+- [星系边界](../docs/visual/planet-transfer.dsl) 独立验证 400 公里交接和 396 公里返航，使用高空定位。相同种子下连续进出星系时可复用已完成且未经编辑的 96 片整球地形，并保留离开时的云层与风移。[积云回放](../docs/visual/planet-transfer-cloud.dsl)单独核对海面上方的云。直接从太空读档时按种子和返航点重建地形、水面与巨构，初始为晴空，首帧可能尚未画齐。星系跨越与母星近轨分开验收。
 - [山形](../docs/visual/planet-pinnacle.dsl) 有两侧与山脚机位。大型地层每列可记录三段独立空间，现有石拱、高低洞厅、地下湖与悬岩共用这套地层。浅层细洞仍单独采样。[地图](../docs/visual/planet-map.dsl) 有连续缩放、十个预设倍率、等高线、球面标记和[分层剖面](../docs/visual/planet-map-layers.dsl)。
 
 ## 交付顺序和验收
@@ -150,3 +150,11 @@
 [冰川剖面](../tests/test_terrain_cube.c)检查宽谷、两侧岩壁和冰舌末端。[河道测试](../tests/test_landform.c)检查支流汇合、河床与水位和内弯浅滩。海岬的水道与干燥岩台共用地层边界。植被根据天然坡度、岩土和水系生长。冰川和土壤湿度属于静态地貌模型，尚未模拟逐日消融和地下水流。母星基础生成升到 21，远景缓存修订为 27。
 
 2026-12-17 在 RTX 5060 Laptop、Wayland 隐藏窗口、1280×720 下复拍[天坑往返](../docs/visual/planet-cavern-bank.dsl)。飞船下降约 567 米，在湖边干岸接地一次，离船步行后返回，从原竖井升出。11 张截图中相机均未进入实体，三个洞内机位的[漏光检查](../tests/test_planet_cavern_bank_e2e.py)均未发现天空色亮点。此检查仅覆盖指定晴空机位。[海蚀洞](../docs/visual/planet-littoral.dsl)另行检查水线、砂岩洞顶和白云岩落脚面。[生境回放](../docs/visual/planet-terrain-site.dsl)核对河滩高草和页岩地衣。
+
+## V10.4 穿云、远景预算与摄影调节
+
+[穿云往返](../docs/visual/planet-cloud-flight.dsl)对照云下的山谷、云中的船体和云上的地面。云层用不透明物体的深度截断射线。[悬岩巡航](../docs/visual/planet-horizon-flight.dsl)在加速和匀速阶段分别检查连续 8 帧和 24 帧，核对近远景交替时的漏天、闪烁和粗台阶。主航线与这两项定点回放分开验收。
+
+[远景预算](../docs/visual/planet-far-budget.dsl)的三个档位每帧分别最多发布 64、96 和 128 片，软时间预算为 2、3 和 4 毫秒。默认使用中档。在每次发布之间检查时间，并允许首片完成上传。截图报告单列驻留瓦片的 CPU 存储与地形、水面顶点缓冲的 GPU 占用。整帧耗时和总显存需另测。
+
+[摄影复拍](../docs/visual/planet-photo-tuning.dsl)在同一机位分别改变直射光、附加雾和曝光。按 `0` 恢复光照并保留构图，退出摄影时也会恢复。云层仍可在两张照片之间缓慢变化。

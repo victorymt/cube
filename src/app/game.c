@@ -53,6 +53,7 @@
 #include "gameplay/inventory.h"
 #include "gameplay/map_markers.h"
 #include "presentation/render.h"
+#include "presentation/home_orbit.h"
 #include "presentation/render_ui.h"
 #include "presentation/album_ui.h"
 #include "presentation/scanner_overlay.h"
@@ -705,7 +706,8 @@ static void GameUpdateWorldJobs(GameRuntime *game, float dt)
     if (!game->photoActive && !game->photoReturning) ParticlesUpdate(dt);
 }
 
-static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
+static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame,
+                                 const HomeOrbitView *orbit)
 {
     if (WorldRendererDebugMode() == RENDER_DEBUG_MODE_CLAY) {
         unsigned char level = (unsigned char)Lerp(232.0f, 32.0f, frame->skyFade);
@@ -713,7 +715,9 @@ static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
         return;
     }
     ClearBackground(frame->skyTop);
-    if (!WorldRendererDrawSky(&game->camera, &frame->worldLighting, frame->skyTop)) {
+    if (!WorldRendererDrawSky(orbit->active ? &orbit->view.camera : &game->camera,
+                              orbit->active ? &orbit->lighting : &frame->worldLighting,
+                              frame->skyTop)) {
         DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
                                frame->skyTop, frame->skyHorizon);
     }
@@ -735,7 +739,8 @@ static void GameRenderBackground(GameRuntime *game, const GameFrameView *frame)
     }
 }
 
-static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
+static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame,
+                                const HomeOrbitView *orbit)
 {
     PerfBeginGpuFrame();
     double stageStarted = game->debugTraceEnabled
@@ -760,8 +765,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
     }
     BeginMode3D(game->camera);
     if (frame->environmentSample.distantTerrain) WorldRendererBeginPlanetDepth();
-    DrawWorld(frame->worldTint, frame->inNether,
-              &frame->worldLighting);
+    DrawWorld(frame->worldTint, frame->inNether, &frame->worldLighting, orbit);
     PerfMarkDrawStageComplete(PERF_STAGE_WORLD_MAIN);
     if (game->debugTraceEnabled) {
         frame->debugWorldSubmitMainCpuMs =
@@ -785,7 +789,7 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
         ShipDrawDocked(game->camera.position);
     }
     if (!frame->underwater) {
-        DrawHomePlanet(&game->camera, frame->spaceFade);
+        if (!orbit->active) DrawHomePlanet(&game->camera, frame->spaceFade);
         if (game->showOrbitTrajectories) {
             DrawSolarOrbitTrajectories(&game->camera, frame->spaceFade);
         }
@@ -817,8 +821,10 @@ static void GameRenderWorldPass(GameRuntime *game, GameFrameView *frame)
 
 static void GameRenderEnvironmentOverlays(GameRuntime *game,
                                           const GameFrameView *frame,
-                                          const ShipHudState *shipHud)
+                                          const ShipHudState *shipHud,
+                                          const HomeOrbitView *orbit)
 {
+    if (WorldRendererDebugMode() == RENDER_DEBUG_MODE_CLAY) return;
     if (!frame->underwater) {
         if (!frame->inNether && frame->skyFade < 0.5f) {
             DrawWeatherOverlay(&game->camera, &frame->weatherVisual, &frame->worldLighting);
@@ -828,7 +834,9 @@ static void GameRenderEnvironmentOverlays(GameRuntime *game,
     if (frame->localWorldActive && !frame->inNether && !frame->underwater) {
         DrawWildfireHaze(frame->environmentPresentation.smokeHaze);
     }
-    DrawEnvironmentPostProcess(&frame->environmentPresentation);
+    EnvironmentPresentationState post = frame->environmentPresentation;
+    if (orbit->active) post.skyDarkening *= 1-orbit->skyVisibility;
+    DrawEnvironmentPostProcess(&post);
     DrawWarpTunnel(&game->camera, ShipDriveTunnelIntensity(),
                    ShipIsSupercruising());
     if (game->hideHud || game->scope.active) return;
@@ -1096,15 +1104,15 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 {
     BeginDrawing();
     if (!DrawLodSample(game->camera, WorldRendererDebugMode())) {
-        GameRenderBackground(game, frame);
+        HomeOrbitView orbit = HomeOrbitForCamera(&game->camera, game->dayTime, frame->spaceFade,
+                                                 frame->weatherSimulationTime, frame->dt);
+        GameRenderBackground(game, frame, &orbit);
         PerfMarkDrawStageComplete(PERF_STAGE_BACKGROUND);
-        GameRenderWorldPass(game, frame);
+        GameRenderWorldPass(game, frame, &orbit);
         char shipHudSystem[48] = { 0 };
         ShipHudState shipHud = { 0 };
-        float shipSpeed = GameBuildShipHud(
-            game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
-        if (WorldRendererDebugMode() != RENDER_DEBUG_MODE_CLAY)
-            GameRenderEnvironmentOverlays(game, frame, &shipHud);
+        float shipSpeed = GameBuildShipHud(game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
+        GameRenderEnvironmentOverlays(game, frame, &shipHud, &orbit);
         if (!game->hideHud) {
             GameRenderHud(game, frame, shipSpeed);
             GameRenderPanels(game);
