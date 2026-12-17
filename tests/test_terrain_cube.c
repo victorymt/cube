@@ -323,6 +323,52 @@ static double ArcMetres(SurfaceAddress a, SurfaceAddress b)
     return 2*SURFACE_RADIUS_BLOCKS*asin(chord/(2*SURFACE_RADIUS_BLOCKS+1));
 }
 
+// Follow the geographic heading in planet-rift-flight.dsl. Check the waterway
+// every metre and both walls every 25 m through the braking zone.
+static void TestRiftFlight(const TerrainCubeContext *ctx, SurfaceAddress start)
+{
+    float longitude, latitude;
+    SurfaceAddressLatLon(start,&longitude,&latitude);
+    SurfacePose origin;
+    assert(SurfacePoseFromGeographic(start.bodyId,longitude,latitude,2145,-1.749,0,&origin));
+    for (int metres=0; metres<=2750; ++metres) {
+        SurfacePose pilot;
+        SurfaceAddress centre;
+        assert(SurfacePoseDisplace(&origin,0,metres,0,&pilot));
+        assert(SurfaceCellFromPoint(start.bodyId,pilot.position,&centre));
+        TerrainCubeColumn lake = RegionalColumn(ctx,centre.face,centre.u,centre.v,PROVINCE_RIFT);
+        assert(lake.terrain.landform.hasWater && floorf(lake.terrain.landform.waterLevel)==2037);
+        BlockType block;
+        TerrainCubeColumn distant;
+        assert(TerrainCubeSampleColumnAtStep(ctx,lake.address,32,&distant));
+        assert(TerrainCubeBlock(ctx,&lake,2037,&block) && block == BLOCK_WATER);
+        assert(TerrainCubeBlock(ctx,&distant,2037,&block) && block == BLOCK_WATER);
+        assert(TerrainCubeBlock(ctx,&lake,2038,&block) && block == BLOCK_AIR);
+        assert(TerrainCubeBlock(ctx,&distant,2038,&block) && block == BLOCK_AIR);
+        assert(TerrainCubeBlock(ctx,&lake,2145,&block) && block == BLOCK_AIR);
+        if (metres%25) continue;
+        for (int side=-1; side<=1; side+=2) {
+            SurfacePose shoulder;
+            SurfaceAddress edge;
+            assert(SurfacePoseDisplace(&pilot,side*1750,0,0,&shoulder));
+            assert(SurfaceCellFromPoint(start.bodyId,shoulder.position,&edge));
+            TerrainCubeColumn wall = RegionalColumn(ctx,edge.face,edge.u,edge.v,PROVINCE_RIFT);
+            double distance = ArcMetres(lake.address,wall.address);
+            assert(distance > 1700 && distance < 1770);
+            assert(wall.terrain.elevation > 3350);
+            assert(TerrainCubeSampleColumnAtStep(ctx,wall.address,32,&distant));
+            // Caves may cut the deep interior. Check the exposed rock face.
+            int top = (int)lroundf(wall.terrain.elevation);
+            assert(lroundf(distant.terrain.elevation) == top);
+            BlockType rock;
+            assert(TerrainCubeBlock(ctx,&wall,top,&rock));
+            assert(rock == BLOCK_LIMESTONE || rock == BLOCK_SHALE || rock == BLOCK_GRANITE);
+            assert(TerrainCubeBlock(ctx,&distant,top,&block) && block == rock);
+            assert(TerrainCubeBlock(ctx,&distant,top+1,&block) && block == BLOCK_AIR);
+        }
+    }
+}
+
 static void TestProvinces(void)
 {
     WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
@@ -331,6 +377,7 @@ static void TestProvinces(void)
     TerrainCubeColumn lake = RegionalColumn(ctx,0,75292,130012,PROVINCE_RIFT);
     int level = (int)floorf(lake.terrain.landform.waterLevel);
     assert(level == 2037 && lake.terrain.landform.hasWater);
+    TestRiftFlight(ctx,lake.address);
     for (int sign=-1; sign<=1; sign+=2) {
         TerrainCubeColumn rim = RegionalColumn(ctx,0,75292+sign*2016,130012+sign*2016,PROVINCE_RIFT);
         double reach = ArcMetres(lake.address,rim.address);

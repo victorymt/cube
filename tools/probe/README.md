@@ -16,6 +16,50 @@ driver reads the real compiler and linker flags from `build/normal/.build-config
 rather than restating them, so a hand-written `cc` line cannot drift from the
 project's.
 
+## Offline Homeworld terrain preview
+
+After a normal build, Python 3 and the built-in `@terrain` probe can compare
+seeds without opening a game window. The default run places the same cut
+through the karst site for the default world and seed 1234.
+
+```sh
+make modules
+python3 tools/probe/terrain_preview.py
+python3 tools/probe/terrain_preview.py --index 1 --seed 1234 --out build/other-karst
+python3 tools/probe/terrain_preview.py --scene docs/visual/homeworld-edges.dsl \
+    --index 1 --step 1 --radius 32 --seed 0 --seed 1234 --local-scale --out build/edge
+python3 tests/test_terrain_preview.py
+```
+
+Open `build/terrain-preview/terrain.svg` or use `--out` to choose another
+directory. The image is self-contained. The adjacent `terrain.csv` preserves
+each resolved face, U and V even across a cube seam. The probe verifies the
+centre column against the scene for every seed. The scene supplies **only the
+address**. A custom scene uses its last address unless a zero-based `--index`
+is supplied. The two addresses in `tools/probe/karst.dsl` are a probe fixture.
+The preview always uses varied Homeworld terrain, without saves, edits,
+decorations or weather. Repeat `--seed` for up to six distinct seeds. Zero
+selects the engine default. `--radius` counts samples on each side of centre,
+and `--step` specifies the spacing in face cells. A wide stride can miss a
+narrow passage. Every sampled column still uses full resolution.
+
+- Elevation and section scales are shared across seeds. Use `--local-scale` to
+  give each seed its own elevation ranges if one seed is a deep sea and another
+  is a mountain. `grade` is the largest
+  absolute rise divided by chord distance to a cardinal grid neighbour using
+  engine positions at radial zero. The separate `slope` column is the drainage
+  model's slope. Both are ratios. The colour scale saturates at 100% grade.
+- The third map prioritizes large galleries and islands over surface ice,
+  surface water and dry channels. `Both` means a gallery beneath an island.
+  The `layers` field records `C:low:waterEnd:high` for cavities and
+  `R:low:low:high` for detached rock. All ranges are half-open.
+- The dashed line selects `dv=0`. Hover over a section column for its address.
+  The probe scans every radial metre down to at least 128 m below the lowest
+  sampled ground and 64 m below the deepest large gallery, within world bounds.
+  The `section` field stores `start:kind` runs separated by `|` and a final
+  exclusive end. `A`, `R`, `W`, `I` and `L` represent air, solid, water, ice and
+  lava. This cut also records fine caves absent from the large-gallery map.
+
 ## Why location verification is not optional
 
 Probes in this repo measured the wrong thing repeatedly, and the numbers were

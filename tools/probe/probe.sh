@@ -47,6 +47,7 @@ require_built() {
 probe_source() {
     test -n "${1:-}" || die "a probe name is required"
     case "$1" in
+        @terrain) printf '%s\n' "$root/tools/probe/terrain_preview.c"; return ;;
         */*|*..*) die "probe name must be a bare name, not a path: $1" ;;
     esac
     printf '%s/%s.c' "$probe_dir" "$1"
@@ -55,6 +56,7 @@ probe_source() {
 cmd_new() {
     name=${1:-}
     test -n "$name" || die "usage: probe.sh new <name>"
+    test "$name" != @terrain || die "@terrain is a built-in probe"
     src=$(probe_source "$name")
     test -e "$src" && die "probe already exists: $src"
     mkdir -p "$probe_dir"

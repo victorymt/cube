@@ -62,6 +62,7 @@ int main(void)
     ProbeChunkOf(&probe, &chunk);
     printf("PROBE verified face=%d u=%d v=%d\n", (int)chunk.face,
            chunk.u, chunk.v);
+    printf("face_width=%d\n", SURFACE_FACE_BLOCKS);
     return ProbeClose(&probe);
 }
 EOF
@@ -254,8 +255,9 @@ done
 rejects_file="$scratch/rejects.txt"
 # A line that names the command but does not parse is a broken scene, so it fails
 # rather than being skipped as if the scene had declared no address.
-cat >"$rejects_file" <<'EOF'
-outside 0..|surface address 0 9999 1032 4 0 -1.1
+face_width=$(sed -n 's/^face_width=//p' "$scratch/verified.out")
+cat >"$rejects_file" <<EOF
+outside 0..|surface address 0 $face_width 1032 4 0 -1.1
 non-finite|surface address 0 3 1032 nan 0 0
 non-finite|surface address 0 3 1032 4 nan 0
 non-finite|surface address 0 3 1032 4 0 nan

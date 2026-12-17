@@ -1570,6 +1570,16 @@ entering the ring. It uses the same ship for both legs. Run
 `python3 tests/test_planet_grand_expedition_e2e.py` to capture 76 views and
 12 matching clay views. Supply a run directory to check an existing replay.
 
+The [rift flight](visual/planet-rift-flight.dsl) starts with a single
+`surface address` and `ship begin` above a generated lake. It holds 2145 m
+for 2.73 km, then turns to look back. The same sun angle and clear weather
+let `weather cloud cumulonimbus 1 36000` isolate the cloud over the gorge.
+Run `python3 tests/test_planet_rift_flight_e2e.py` to capture 11 views or pass
+an existing run directory. The check compares the two banks in clay, the
+contrast of the left wall with and without cloud, and the ship's progress,
+contacts and waits. `make test-one TEST=test_terrain_cube` checks the water,
+clearance and flanking rock columns along this route.
+
 `mouse left` and `mouse right` inject one button-press edge through their normal
 interaction paths. For `mouse left`, the `status` reply includes the debug frame
 at which the edge was queued, handled, committed with `SetBlock`, and observed

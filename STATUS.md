@@ -44,6 +44,8 @@ The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable la
 
 The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a flooded rift, an ice front, a high lake, a volcanic island and a sea cliff. The [terrain test](tests/test_terrain_cube.c) checks the two canyon rims, 11.92 km of uninterrupted lake water and the thickness of the ice. These are seed-specific measurements along sampled profiles.
 
+The [terrain preview](tools/probe/README.md) plots sampled elevations and vertical sections at verified surface addresses. The [ring inspection](docs/visual/planet-modules.dsl) pairs the same four views in colour and clay, from the bearings to the interior walkway. The [rift flight](docs/visual/planet-rift-flight.dsl) follows the flooded channel for 2.73 km and looks back under a storm cloud.
+
 The [archipelago replay](docs/visual/planet-archipelago.dsl) shows detached rock from the shore, the cliff, above the island, underneath it and on its upper terrace. [Paired views](tests/test_planet_archipelago_e2e.py) check the same camera in colour and clay. Each island has a tapered bed, a thick central spine and an independent underside. The octaves that cut the perimeter also shape the exposed edge.
 
 The [pinnacle replay](docs/visual/planet-pinnacle.dsl) compares the approach, reverse pass and foot of an isolated peak. A tilted divide links the summit to two uneven shoulders, with branching spurs on each flank. [Cross-sections](tests/test_terrain_cube.c) check the valleys between the ridges on two seeds.
