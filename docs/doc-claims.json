@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
+        "commit": "1fb2a69589ad6bc436ef2cf54c8b1c17fa3b1a41",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "5dadf0c1a11f22fd0ac7f50542c725a169b61683",
+        "commit": "1fb2a69589ad6bc436ef2cf54c8b1c17fa3b1a41",
         "date": "2026-12-17"
       }
     },

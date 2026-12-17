@@ -364,6 +364,23 @@ sections, not all chunks in the distance radius. On Varied Homeworld, the
 renderer extends the horizon beyond the local chunks with a separate terrain
 mesh. This mesh contributes no streamed sections. Other surface modes fade
 the terrain into fog at the configured boundary. Space keeps its own visibility.
+
+With `--debug-trace-frames` each sample has two more objects. `flight` records
+`driving`, `inside_solid`, `travelled` in metres, `contacts` and `waits`. The
+camera test uses the same position and solid query as a screenshot. Travel,
+contacts and waits restart when a pilot boards. `coverage` uses the names and
+values of the corresponding `render.coverage.*` screenshot fields. Match the
+two by `frame_sequence`. The trace's own `frame` counts playing frames.
+
+For each flight frame compare `live_requested` with `live_local` plus
+`live_backup` plus `live_pending`. Track `live_missing`, `live_duplicates`,
+`far_missing` and `monument_missing` separately. A pending tile, or a section
+awaiting the target LOD, can still have a visible replacement.
+`target_missing_sections` covers scheduled sections. The main view has a
+separate `main_target_lod_missing_sections` count. See the
+[continuous island flight](visual/planet-shelf-flight.dsl) and its
+[frame check](../tests/test_planet_flight_trace_e2e.py).
+
 The `ecology_population` object splits the active-region update into key
 preparation, storage admission, working-set construction, environment sampling,
 population/evolution preparation, migration, and commit CPU time. It also

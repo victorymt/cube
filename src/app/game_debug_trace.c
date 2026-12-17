@@ -5,6 +5,8 @@
 #include "app/game_runtime.h"
 #include "core/perf.h"
 #include "ecology/ecology.h"
+#include "gameplay/camera_world.h"
+#include "gameplay/ship.h"
 #include "gameplay/player_motion.h"
 #include "gameplay/player_sensors.h"
 #include "world/chunks.h"
@@ -243,6 +245,53 @@ static bool WriteEvent(GameRuntime *game, const char *reason)
         TraceElapsedCpuMs(game), TraceElapsedMainCpuMs(game),
         (unsigned long long)game->debugTrace.frame);
     return TraceWrite(game, &buffer);
+}
+
+// Read the same published draw counters and collision query as a screenshot.
+// Record them before the next update can move the camera or change the pilot.
+static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
+{
+    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
+    TraceAppendFormat(buffer,
+        ",\"flight\":{\"driving\":%s,\"inside_solid\":%s,"
+        "\"travelled\":%.6f,\"contacts\":%llu,\"waits\":%llu},"
+        "\"coverage\":{"
+        "\"frame_sequence\":%llu,\"target_missing_sections\":%llu,"
+        "\"main_target_lod_missing_sections\":%llu,"
+        "\"live_requested\":%llu,"
+        "\"live_local\":%llu,"
+        "\"live_backup\":%llu,"
+        "\"live_pending\":%llu,"
+        "\"live_held\":%llu,"
+        "\"live_changes\":%llu,"
+        "\"live_missing\":%llu,"
+        "\"live_duplicates\":%llu,"
+        "\"far_patches\":%llu,"
+        "\"far_pending\":%llu,"
+        "\"far_missing\":%llu,"
+        "\"monument_parts\":%llu,"
+        "\"monument_missing\":%llu}",
+        ShipIsDriving() ? "true" : "false",
+        PlayerCameraPositionInsideSolid(game->camera.position) ? "true" : "false",
+        (double)ShipSurfaceDistance(),
+        (unsigned long long)ShipSurfaceContacts(),
+        (unsigned long long)ShipSurfaceWaits(),
+        (unsigned long long)coverage.frameSequence,
+        (unsigned long long)coverage.lod.targetMissingSections,
+        (unsigned long long)coverage.mainTargetLodMissingSections,
+        (unsigned long long)coverage.liveRequested,
+        (unsigned long long)coverage.liveLocal,
+        (unsigned long long)coverage.liveBackup,
+        (unsigned long long)coverage.livePending,
+        (unsigned long long)coverage.liveHeld,
+        (unsigned long long)coverage.liveChanges,
+        (unsigned long long)coverage.liveMissing,
+        (unsigned long long)coverage.liveDuplicates,
+        (unsigned long long)coverage.farPatches,
+        (unsigned long long)coverage.farPending,
+        (unsigned long long)coverage.farMissing,
+        (unsigned long long)coverage.monumentParts,
+        (unsigned long long)coverage.monumentMissing);
 }
 
 static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
@@ -511,7 +560,7 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         "\"instrumented_draw_calls\":%llu,"
         "\"effective_render_distance\":%d,"
         "\"render_width\":%d,\"render_height\":%d,"
-        "\"paused\":%s}}\n",
+        "\"paused\":%s}",
         targetPipeline.stageAgeMs, targetPipeline.snapshotStamp,
         targetPipeline.currentStamp, targetPipeline.solidVertices,
         targetPipeline.waterVertices, targetPipeline.floraVertices,
@@ -524,6 +573,8 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         (unsigned long long)perf.drawCalls,
         frame->effectiveRenderDistance, GetRenderWidth(), GetRenderHeight(),
         GameWorldSimulationPaused(game) ? "true" : "false");
+    if (game->debugTraceFrames) TraceFlight(&buffer, game);
+    TraceAppendFormat(&buffer, "}\n");
     return TraceWrite(game, &buffer);
 }
 
