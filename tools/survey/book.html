@@ -1,0 +1,549 @@
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>宇宙地理图鉴 · 母星</title>
+<style>
+:root{--paper:#f5f2e9;--ink:#16353a;--muted:#496365;--rule:#c0c7bd;--accent:#a33b17;--bright:#d95322;
+  --serif:'Noto Serif CJK SC','Songti SC','STSong',serif;--num:'Iowan Old Style',Georgia,serif;
+  font:16px/1.65 'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,figure,h1,h2,h3,p,dl,dd,ul{margin:0}body:has(dialog[open]){overflow:hidden}
+body{width:min(93%,1660px);margin:auto}h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.35;text-wrap:balance}
+button,a,input,select{color:inherit;font:inherit}button,a,summary,select,input[type=range]{cursor:pointer}
+button{padding:0;border:0;background:none}button:hover,a:hover,summary:hover{color:var(--accent)}
+:focus-visible{outline:2px solid var(--bright);outline-offset:3px}a{display:inline-flex;align-items:center;gap:.5em;text-decoration-thickness:1px;text-underline-offset:.32em}
+small,figcaption,.small,footer{font-size:.82rem;color:var(--muted)}.small,button,code,dd{font-variant-numeric:tabular-nums}
+:where(main,dialog) :where(div,p,dd,h2,code,li){overflow-wrap:anywhere}svg,img,canvas{display:block}img,canvas{width:100%;height:auto}
+.row{display:flex;align-items:center;gap:1em}.spread{display:flex;align-items:center;justify-content:space-between;gap:1em}
+.icon{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.label{font:600 .71rem/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em}
+.masthead{min-height:clamp(78px,10vh,105px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--ink);margin-bottom:clamp(22px,3.4vh,40px)}
+.masthead h1{font-size:clamp(1.35rem,1.85vw,2.05rem);letter-spacing:.1em}.logo{width:52px;height:52px}
+.imprint{color:var(--muted);padding-left:1.5em;border-left:1px solid var(--rule)}.imprint .label{font-size:.65rem;margin-top:.3em}
+nav{display:flex;align-items:center;gap:clamp(16px,2.35vw,44px)}nav button{font-size:.94rem;letter-spacing:.06em;font-weight:500;padding:.6em 0}
+nav button[aria-current]{color:var(--accent);border-bottom:2px solid currentColor}#browse{border:1px solid var(--ink);padding:.48em .95em;gap:.48em}#browse:hover{border-color:var(--accent)}
+#view{display:grid;grid-template-columns:minmax(0,2.56fr) minmax(265px,1fr);gap:clamp(25px,3.4vw,63px);align-items:start}
+#openPhoto{display:block;cursor:zoom-in;line-height:0;width:100%;background:#dfe2d9}#image{width:100%;height:auto}
+#view figcaption{margin-top:10px}#view figcaption button{gap:.42em;font-size:.87rem;color:var(--ink)}#view figcaption button:hover{color:var(--accent)}
+#plate{display:flex;flex-direction:column;gap:clamp(13px,1.8vw,30px);min-width:0}
+.kicker{color:var(--accent);gap:1em;font-size:.84rem;font-weight:600;letter-spacing:.095em}.kicker::before{content:'';width:34px;height:2px;background:var(--bright)}
+#plate h2{font-size:clamp(2.2rem,3.18vw,3.6rem);letter-spacing:.055em;margin:.28em 0 .32em}
+#note{font:500 clamp(1rem,1.18vw,1.24rem)/1.9 var(--serif);text-align:justify}
+.stat{padding:1em 0;display:grid;grid-template-columns:1fr 1fr;gap:.7em;border-block:1px solid var(--rule)}
+.stat b{display:block;font:normal clamp(1.65rem,2.12vw,2.6rem)/1.3 var(--num);color:var(--ink)}.stat b span{font:normal .8rem system-ui,sans-serif}
+#cut{width:100%;text-align:left}.chart{margin-top:7px;width:100%;height:clamp(46px,7vh,90px)}#cut .row{gap:.4em}#cut:hover span{color:var(--accent)}
+.letter{font-family:var(--num);font-size:.95rem;color:var(--ink)}.axis{gap:.7em;color:var(--muted);font-size:.74rem}
+.paging{border-top:1px solid var(--ink);margin-top:clamp(19px,3.3vh,44px);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:17px 0 12px;gap:clamp(10px,2vw,44px)}
+.paging>button{height:48px;width:48px;border:1px solid var(--rule);display:grid;place-items:center}.paging>button:hover{border-color:currentColor}
+.paging>button:disabled{opacity:.4;cursor:default}.paging>button svg{width:27px;height:27px}
+#strip{display:flex;gap:clamp(18px,2.6vw,50px);overflow:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+#strip button{display:flex;align-items:center;gap:.9em;flex:0 0 auto;text-align:left;padding:7px 0;scroll-snap-align:start;border-bottom:2px solid transparent}
+#strip button:focus-visible{outline-offset:-2px}#strip [aria-current]{border-color:var(--bright);color:var(--accent)}
+#strip b{display:block;font:600 1rem var(--serif);white-space:nowrap;max-width:11em;overflow:hidden;text-overflow:ellipsis}
+#strip .label{font-size:.64rem}#strip canvas{width:clamp(82px,7vw,130px);background:#dfe2d9}
+footer{margin:8px 0 24px}.intro{margin-bottom:20px}.intro h2{font-size:clamp(1.5rem,2.25vw,2.5rem);letter-spacing:.06em}
+.figures,.record{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,2.4vw,48px);align-items:start}
+.plot{position:relative;cursor:crosshair;touch-action:pan-y;box-shadow:0 0 0 1px var(--rule)}.plot img{user-select:none}
+.plot i{position:absolute;pointer-events:none;border-left:2px solid var(--bright);box-shadow:-1px 0 var(--paper),1px 0 var(--paper);transform:translateX(-1px)}
+#map i{width:3.2%;aspect-ratio:1;background:var(--paper);border:2px solid var(--accent);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 1px var(--paper)}
+.figures figcaption{gap:.3em;margin:8px 0}.figures figcaption button{color:var(--accent);white-space:nowrap;padding:.4em 0}
+.slider{display:grid;grid-template-columns:auto 1fr auto;gap:1em;align-items:center;margin:.4em 0}input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+#layers{list-style:none;padding:0;display:flex;gap:.35em 1em;flex-wrap:wrap;font-size:.85rem;margin-top:.6em}
+#layers i{width:.76em;height:.76em;display:inline-block;margin-right:.4em;outline:1px solid #16353a26}
+#depth{font:600 1rem/1.6 var(--serif)}.notes{margin-top:1.25em;line-height:1.9}.record{grid-template-columns:minmax(0,1fr) minmax(0,1.28fr)}
+h3{font-size:1.28rem;margin-bottom:.7em}dl{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:1.3em;font-size:.9rem}
+dt,dd{padding:.44em 0;border-top:1px solid var(--rule)}dt{color:var(--muted)}dd{font-weight:500}
+pre{white-space:pre-wrap;overflow:auto;max-height:287px;padding:1em;background:#18373b;color:#f6f6f1;font:.84rem/1.6 ui-monospace,monospace}
+#command{color:var(--ink);background:#e6e7dd}#downloads{display:flex;flex-wrap:wrap;gap:.8em 1.4em;margin:1.5em 0;font-size:.9rem}
+#downloads a{color:var(--accent)}details{margin-top:1.3em}details dl{font: .78rem/1.6 ui-monospace,monospace;margin-top:.7em}
+#catalog{width:min(1080px,95%);max-height:90dvh;background:var(--paper);color:var(--ink);border:0;padding:0;scrollbar-color:var(--muted) var(--paper);scrollbar-width:thin}
+dialog::backdrop{background:#0a2025c4}
+.dialogHeader{position:sticky;top:0;padding:20px 24px;background:var(--paper);border-bottom:1px solid var(--ink);z-index:2}
+#directory{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:30px;padding:24px}
+#filters{display:flex;gap:1em;flex-wrap:wrap}select{background:transparent;border:1px solid var(--rule);padding:.38em .8em;max-width:100%}
+#contents{list-style:none;padding:0}#contents button{display:grid;grid-template-columns:2em 1fr auto;gap:1em;align-items:center;border-bottom:1px solid var(--rule);width:100%;padding:1em 0;text-align:left}
+#contents strong{font:600 1.12rem var(--serif)}#contents [aria-current]{color:var(--accent)}#empty{margin:18px 0}
+#world{position:sticky;top:100px;align-self:start}
+#world h3{font-size:1.1rem;margin:0}
+#net{position:relative;width:min(100%,400px);aspect-ratio:4/3;display:grid;grid-template:repeat(3,1fr)/repeat(4,1fr);margin:16px auto}
+.face{background-color:#e1e7dc;background-image:linear-gradient(#d3ddcf 1px,transparent 1px),linear-gradient(90deg,#d3ddcf 1px,transparent 1px);
+  background-size:25% 25%;outline:1px solid #8da5a0;font:.7rem/1.2 system-ui,sans-serif;color:var(--muted);padding:.4em}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.6px solid var(--muted);background:var(--paper)}
+.dot.chosen{border-color:var(--paper);background:var(--bright);box-shadow:0 0 0 1px var(--accent)}
+#net .dot{position:absolute;transform:translate(-50%,-50%)}
+#net button{z-index:1}#net button::after{position:absolute;content:'';inset:-8px}
+#net button:is(:hover,:focus-visible){box-shadow:0 0 0 4px #e79e73}
+#world figcaption{line-height:2}#world figcaption .dot{margin-right:.5em}
+#lens{margin:0;padding:0;border:none;width:100%;height:100%;max-width:none;max-height:none;color:#f5f2e9;background:#091517}
+#lens[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}#lens header{padding:10px 20px;flex-wrap:wrap}
+#lens button,#lens a{min-height:38px;padding:.25em .45em;font-size:.95rem}#lens button:is(:hover,[aria-pressed=true]),#lens a:hover{color:#ffae82}
+#lens .row{gap:.6em}#lens canvas{display:block;height:100%}#lens img{position:absolute;pointer-events:none}
+#viewport{position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:zoom-in}#viewport.pan{cursor:grab}#viewport.pan:active{cursor:grabbing}
+@media(max-width:1110px){.imprint{display:none}#view{grid-template-columns:minmax(0,2.28fr) minmax(250px,1fr)}#plate{gap:12px}.stat{padding:.6em 0}.figures{grid-template-columns:1fr 1.24fr}
+  #contents button{grid-template-columns:2em 1fr;gap:2px 1em}#contents small{grid-column:2}}
+@media(max-width:750px){#directory{display:flex;flex-direction:column-reverse;padding:18px;gap:24px}#world{position:static;width:100%}#net{width:min(90%,265px)}}
+@media(max-height:560px){.dialogHeader,#world{position:static}}
+@media(max-width:850px){body{width:92%}.masthead{min-height:78px;margin-bottom:18px}.masthead h1{font-size:1.17rem}.masthead .row{gap:.5em}nav{gap:18px}nav button{font-size:.87rem}.logo{width:38px;height:38px}
+  #view,.figures,.record{grid-template-columns:1fr}#plate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1.6em;align-items:center}
+  #plate h2{font-size:2rem}#note{grid-area:2/1}#cut{grid-area:2/2}#charts figure{max-width:650px;margin:auto}.intro{flex-wrap:wrap;gap:.3em}}
+@media(max-width:640px){.masthead{flex-wrap:wrap;padding:12px 0 0;gap:8px}.logo{width:40px;height:40px}.masthead h1{font-size:1.32rem}.imprint{display:block;padding-left:1em;font-size:.7rem}.imprint .label{display:none}
+  nav{width:100%;justify-content:space-between;gap:0}nav button{font-size:.88rem;padding:.8em 0}#browse{padding:.38em .7em}#plate{display:flex;align-items:stretch;gap:14px}#plate h2{font-size:2.05rem}
+  #view{gap:20px}.paging>button{width:36px;height:42px}#strip{gap:9px}#strip button{display:block}#strip .label{display:none}#strip b{font:.76rem/2 var(--serif);max-width:7em}
+  #view figcaption,footer{font-size:.74rem;gap:.5em;flex-wrap:wrap}#view figcaption button{font-size:.82rem}.figures figcaption{font-size:.75rem}
+  #lens header{padding:8px 10px;gap:.45em}#lens .row{gap:.1em}.dialogHeader{padding:18px}
+  #lens button,#lens a{font-size:.85rem}#lens #titleZoom{font-size:.9rem}#filters{gap:8px}#filters select{font-size:.85rem}.notes{font-size:.85rem}dl{font-size:.83rem}}
+@media(max-width:365px){.imprint{display:none}.masthead h1{font-size:1.24rem}#view figcaption small{display:none}#plate h2{font-size:1.8rem}}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="row">
+    <svg class="logo" aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.55">
+      <g transform="rotate(-25 28 28)"><circle cx="28" cy="28" r="21"/><ellipse cx="28" cy="28" rx="11" ry="21"/><ellipse cx="28" cy="28" rx="28" ry="7"/><path d="M28 4v48M10 17q18 8 36 0M10 39q18-8 36 0"/></g>
+      <circle cx="45" cy="14" r="4.6" fill="#d95322" stroke="#f5f2e9"/>
+    </svg>
+    <h1>宇宙地理图鉴</h1>
+    <div class="imprint small">母星考察卷<div class="label">VOXELCRAFT</div></div>
+  </div>
+  <nav aria-label="图鉴视图">
+    <button data-page="view">实景</button><button data-page="charts">地形与剖面</button><button data-page="archive">机位档案</button>
+    <button id="browse" class="row"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h3m4 0h11M3 12h3m4 0h11M3 19h3m4 0h11"/></svg>目录</button>
+  </nav>
+</header>
+<noscript>请启用 JavaScript 查看本地图鉴。照片、图幅和记录均已内嵌。</noscript>
+<main>
+<section id="view" aria-label="实景摄影">
+  <figure>
+    <button id="openPhoto" aria-label="放大实景照片"><canvas id="image" role="img"></canvas></button>
+    <figcaption class="spread"><span id="legend"></span><button id="original" class="row"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg>原始像素</button></figcaption>
+  </figure>
+  <article id="plate">
+    <div><div class="row kicker" id="kicker"></div><h2 id="title" aria-live="polite"></h2><div class="small" id="address"></div></div>
+    <p id="note"></p>
+    <div class="small stat"><div id="relief">测区高差<b></b></div><div id="metric"><span></span><b></b></div></div>
+    <button id="cut" aria-label="查看 A–B 地层剖面">
+      <span class="spread"><span class="small">A–B 地面高度</span><span class="small row">读剖面 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span></span>
+      <svg class="chart" viewBox="0 0 360 76" preserveAspectRatio="none" aria-hidden="true">
+        <path id="skyline" fill="#cad7cb" stroke="none"/><path id="ridge" fill="none" stroke="#31635d" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+        <path stroke="currentColor" stroke-opacity=".36" d="M0 75.5h360M0 38h360M0 1h360" stroke-dasharray="2 5"/><circle id="summit" r="4" fill="#d95322"/>
+      </svg>
+      <span class="axis spread"><span class="letter">A</span><span id="scale"></span><span class="letter">B</span></span>
+    </button>
+  </article>
+</section>
+<section id="charts" hidden aria-label="地形与剖面">
+  <div class="intro spread"><h2></h2><p class="small"></p></div>
+  <div class="figures">
+    <figure>
+      <div class="plot" id="map"><img alt="测区地形及相机朝向" draggable="false"><i></i></div>
+      <figcaption class="spread">橙色箭头标示取景方向，虚线为 A–B 剖面。<button data-zoom="map">放大地形图 ↗</button></figcaption>
+    </figure>
+    <div>
+      <figure>
+        <div class="plot" id="profile"><img alt="地层剖面" draggable="false"><i></i></div>
+        <figcaption class="spread">点击图面或拖动滑块，沿剖面逐列读数。<button data-zoom="profile">放大剖面 ↗</button></figcaption>
+      </figure>
+      <label class="slider"><span class="letter">A</span><input type="range" id="column" min="0" aria-label="剖面采样列"><span class="letter">B</span></label>
+      <p id="depth"></p><p class="small" id="cell"></p><ul id="layers"></ul>
+      <p class="notes small">层段按径向高度从上至下列出，包含下界，不含上界。只沿 A–B 逐列扫描，横纵比例不同。列间的窄洞和薄岩壁可能漏采。</p>
+    </div>
+  </div>
+</section>
+<section id="archive" hidden aria-label="机位档案">
+  <div class="intro spread"><h2></h2><p class="small"></p></div>
+  <div class="record">
+    <div><h3>取景与地形</h3><dl id="facts"></dl>
+      <p class="small notes">地貌分类是选景线索。高差取测区采样点的最大与最小地面高度之差，占比按采样列计。取景范围会延伸至测区之外，地面高度也不含上空独立岩体。</p>
+      <details><summary>这处景观为何入选</summary>
+        <p class="small notes">首轮选景考虑地势、坡度与地貌特征。为覆盖多种地貌和种子，候选次序还考虑前面已经选过的地点。最终入选依据实景审阅，评语见实景页。</p>
+        <dl id="scores"></dl></details>
+      <details><summary>校验值 · SHA-256</summary><dl id="hashes"></dl></details>
+    </div>
+    <div><h3>复现此机位</h3><div id="downloads"></div>
+      <p class="small">把单站脚本放到项目根目录，在已构建游戏的图形会话中运行</p><pre id="command"></pre>
+      <p class="small">脚本保留世界种子、取景位置、光照时刻和加载条件。重拍时，天气、异步任务和显卡差异可能影响成像。</p>
+      <details open><summary>单站摄影脚本</summary><pre id="replay"></pre></details>
+    </div>
+  </div>
+</section>
+<div class="paging">
+  <button id="prev" aria-label="上一站"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7"/></svg></button>
+  <div id="strip" role="group" aria-label="切换考察站"></div>
+  <button id="next" aria-label="下一站"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+</div>
+</main>
+<footer class="spread"><span id="summary"></span><span>← → 换站　1–3 切换视图</span></footer>
+<dialog id="catalog" aria-labelledby="indexTitle">
+  <div class="dialogHeader spread"><h2 id="indexTitle">图鉴目录</h2><button data-close>关闭 ✕</button></div>
+  <div id="directory">
+    <figure id="world">
+      <div class="spread"><h3>行星展开图</h3><span class="small" id="worldSeed"></span></div>
+      <div id="net"></div>
+      <figcaption><i class="dot chosen"></i>入选实景　　<i class="dot"></i>其他候选<br>圆点为该种子的测区中心，向右为 +U，向下为 +V。</figcaption>
+    </figure>
+    <div>
+      <div id="filters"><select id="bySeed" aria-label="按种子筛选"></select><select id="byTheme" aria-label="按地貌筛选"></select></div>
+      <ul id="contents"></ul><p id="empty" hidden>所选种子下没有这一类入选照片。</p>
+    </div>
+  </div>
+</dialog>
+<dialog id="lens" aria-labelledby="titleZoom">
+  <header class="spread"><span id="titleZoom"></span><div class="row">
+    <button data-scale="0">适应</button><button data-scale="1">1∶1</button><button data-scale="2">2×</button>
+    <a id="savePhoto">保存原图</a><button data-close>关闭 ✕</button>
+  </div></header>
+  <div id="viewport"><canvas role="img"></canvas><img alt="放大图" draggable="false" hidden></div>
+</dialog>
+@@ATLAS_ASSETS@@
+<script type="application/json" id="atlas">@@ATLAS_CATALOG@@</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const all = query => document.querySelectorAll(query);
+const atlas = JSON.parse($('atlas').textContent);
+const {plates, stations, sources} = atlas;
+const faces = ['+X','−X','+Y','−Y','+Z','−Z'];
+const suffix = {photo:'png',map:'svg',profile:'svg',grid:'csv.gz',scene:'dsl',dsl:'dsl',report:'txt'};
+const mime = {photo:'image/png',map:'image/svg+xml',profile:'image/svg+xml',grid:'application/gzip'};
+const fmt = x => Number(x).toLocaleString('zh-CN',{maximumFractionDigits:1});
+const fraction = val => val>0 && val<.0005?'<0.05':val<1 && val>.9995?'>99.95':fmt(val*100);
+const percent = val => `${fraction(val)}%`;
+const serial = i => String(i+1).padStart(2,'0');
+const address = pt => `面 ${pt.face} (${faces[pt.face]})　U ${pt.u}　V ${pt.v}`;
+const filename = key => `${current.id}-${key}.${suffix[key]}`;
+const asset = (key,index=active) => `data:${mime[key]||'text/plain;charset=utf-8'};base64,${$(`${key}-${index}`).textContent}`;
+const set = (id,txt) => { $(id).textContent = txt; };
+function element(tag,text='') { const el = document.createElement(tag); el.textContent = text; return el; }
+function highlight(button,on) {
+  if(on) button.setAttribute('aria-current','true');
+  else button.removeAttribute('aria-current');
+}
+let active = -1, current, page, photo;
+const pages = ['view','charts','archive'];
+const linkTo = (index,tab=page) => { location.hash = `${plates[index].id}/${tab}`; };
+const turn = delta => linkTo((active+delta+plates.length)%plates.length);
+$('prev').onclick = () => turn(-1);
+$('next').onclick = () => turn(1);
+$('next').disabled = $('prev').disabled = plates.length === 1;
+$('cut').onclick = () => linkTo(active,'charts');
+for(const button of all('[data-page]')) button.onclick = () => linkTo(active,button.dataset.page);
+for(const button of all('[data-close]')) button.onclick = () => button.closest('dialog').close();
+set('summary',`勘探 ${atlas.seeds.length} 个种子　·　${stations.length} 处候选　·　${plates.length} 幅实景入选`);
+function visit(index){
+  $('catalog').close();
+  linkTo(index);
+}
+// The engine's face axes already line up across these folds. All coordinates
+// are cell centres on the face grid, not distances on a planar terrain map.
+const origins=[[2,1],[0,1],[1,0],[1,2],[1,1],[3,1]];
+const reviewed=new Map(plates.map((p,i)=>[p.id,i]));
+function showWorld(seed){
+  set('worldSeed',`种子 ${seed}`);
+  const net=$('net'), sites=stations.filter(s=>s.seed===seed);
+  net.replaceChildren();
+  origins.forEach(([x,y],face)=>{
+    const panel=element('div',faces[face]);
+    panel.className='face';
+    panel.style.gridArea=`${y+1} / ${x+1}`;
+    if(sites.some(s=>s.face===face && s.u<atlas.face_size*.48 && s.v<atlas.face_size*.4))
+      panel.style.textAlign='right';
+    net.append(panel);
+  });
+  for(const s of sites){
+    const index=reviewed.get(s.id), chosen=index!==undefined;
+    const [x,y]=origins[s.face], marker=element(chosen?'button':'i');
+    marker.className=chosen?'dot chosen':'dot';
+    marker.style.left=(x+(s.u+.5)/atlas.face_size)*25+'%';
+    marker.style.top=(y+(s.v+.5)/atlas.face_size)*100/3+'%';
+    marker.title=`${chosen?plates[index].title:'其他候选'}　${address(s)}`;
+    if(chosen){
+      marker.setAttribute('aria-label',marker.title);
+      marker.onclick=()=>visit(index);
+    }
+    net.append(marker);
+  }
+}
+function options(id,title,values){
+  $(id).add(new Option(title,''));
+  for(const value of new Set(values)) $(id).add(new Option(String(value),String(value)));
+  $(id).onchange = filterIndex;
+}
+options('bySeed','全部入选种子',plates.map(p=>p.seed));
+options('byTheme','全部地貌',plates.map(p=>p.category));
+function filterIndex(){
+  const seed=$('bySeed').value, theme=$('byTheme').value;
+  let first;
+  plates.forEach((p,i)=>{
+    const visible = (!seed || seed === String(p.seed)) && (!theme || theme === p.category);
+    $('contents').children[i].hidden = !visible;
+    if(visible && !first) first=p;
+  });
+  $('empty').hidden = Boolean(first);
+  const fallback=theme && current.category!==theme && first?first:current;
+  showWorld(seed?Number(seed):fallback.seed);
+}
+$('browse').onclick = () => {
+  filterIndex();
+  $('catalog').showModal();
+  $('catalog').scrollTop=0;
+};
+
+// Downsample from the original at device-pixel resolution. Decode visible thumbs in series.
+function paint(canvas,source,width,height){
+  const dpr = window.devicePixelRatio;
+  canvas.width = Math.max(1,Math.round(width*dpr));
+  canvas.height = Math.max(1,Math.round(height*dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source,0,0,canvas.width,canvas.height);
+}
+function fitPhoto(){
+  if(page!=='view' || !photo?.naturalWidth) return;
+  const canvas=$('image'), width=canvas.getBoundingClientRect().width;
+  if(width) paint(canvas,photo,width,width*photo.naturalHeight/photo.naturalWidth);
+}
+let thumbs = Promise.resolve();
+const observer = new IntersectionObserver(entries => {
+  for(const {target, isIntersecting} of entries) if(isIntersecting){
+    observer.unobserve(target);
+    thumbs=thumbs.then(async()=>{
+      const thumb = new Image();
+      thumb.src=asset('photo',target.dataset.index);
+      await thumb.decode();
+      const width=target.getBoundingClientRect().width;
+      paint(target,thumb,width,width*thumb.naturalHeight/thumb.naturalWidth);
+    }).catch(()=>{target.hidden=true;});
+  }
+},{root:$('strip')});
+plates.forEach((p,i)=>{
+  const item=element('button'), thumb=element('canvas'), label=element('span');
+  thumb.dataset.index=i;
+  const [w,h]=p.resolution.split('x');
+  thumb.style.aspectRatio=`${w} / ${h}`;
+  thumb.setAttribute('aria-hidden','true');
+  const number=element('span',`图 ${serial(i)}`);
+  number.className='label';
+  label.append(number,element('b',p.title));
+  item.append(thumb,label);
+  item.onclick=()=>linkTo(i);
+  $('strip').append(item);
+  observer.observe(thumb);
+  const li=element('li'), action=element('button');
+  action.append(element('span',serial(i)),element('strong',p.title),
+    element('small',`种子 ${p.seed}　${p.category}　高差 ${fmt(p.metrics.relief)} m`));
+  action.onclick=()=>visit(i);
+  action.onpointerenter=action.onfocus=()=>showWorld(p.seed);
+  li.append(action);
+  $('contents').append(li);
+});
+
+function showPlate(){
+  const p=current, m=p.metrics;
+  set('title',p.title);
+  set('kicker',`图 ${serial(active)}　/　${p.category}`);
+  set('address',`种子 ${p.seed}　·　测区中心 ${address(p)}`);
+  set('note',p.reason);
+  set('legend',`实机摄影　${p.resolution.replace('x',' × ')}　·　垂直视野 ${fmt(p.camera.fov)}°`);
+  const [label,value] = ({'冰雪':['冰列占比',m.ice_fraction],'悬岩':['悬岩列占比',m.island_fraction],
+    '海岸':['有水列占比',m.water_fraction],'湖盆':['有水列占比',m.water_fraction],
+    '洞厅':['洞厅列占比',m.gallery_fraction]})[p.category] || ['最高地面',null];
+  $('relief').querySelector('b').replaceChildren(fmt(m.relief),element('span',' m'));
+  $('metric').querySelector('span').textContent=label;
+  $('metric').querySelector('b').replaceChildren(value==null?fmt(m.max_elevation):fraction(value),element('span',value==null?' m':' %'));
+  const heights=p.columns.map(c=>c.height), low=Math.min(...heights), high=Math.max(...heights);
+  const points=heights.map((h,i)=>[4+352*i/(heights.length-1),high===low?38:69-62*(h-low)/(high-low)]);
+  const path='M'+points.join('L');
+  $('ridge').setAttribute('d',path);
+  $('skyline').setAttribute('d',path+'V76H4Z');
+  const top=points[heights.indexOf(high)];
+  $('summit').setAttribute('cx',top[0]); $('summit').setAttribute('cy',top[1]);
+  set('scale',`${fmt(low)} 至 ${fmt(high)} m　·　${heights.length} 列`);
+  const [w,h]=p.resolution.split('x');
+  const canvas=$('image');
+  canvas.width=1; canvas.height=1; canvas.style.aspectRatio=`${w} / ${h}`;
+  canvas.setAttribute('aria-label',p.title);
+  photo=new Image(); photo.onload=fitPhoto; photo.src=asset('photo');
+}
+
+function readColumn(){
+  const index=Number($('column').value), c=current.columns[index];
+  for(const key of ['map','profile']){
+    const [l,r,t,b]=current.rects[key], style=$(key).querySelector('i').style;
+    style.left=(l+(r-l)*index/(current.columns.length-1))*100+'%';
+    style.top=t*100+'%';
+    if(t!==b) style.height=(b-t)*100+'%';
+  }
+  const parts=[`第 ${index+1} 列`,`地面 ${fmt(c.height)} m`];
+  if(c.water!=null) parts.push(`水面 ${fmt(c.water)} m`);
+  if(c.ocean_depth) parts.push(`海深 ${fmt(c.ocean_depth)} m`);
+  if(c.ice_depth) parts.push(`冰厚 ${fmt(c.ice_depth)} m`);
+  set('depth',parts.join('　·　'));
+  $('column').setAttribute('aria-valuetext',parts.join('，'));
+  set('cell',`${address(c)}　·　ΔU ${c.du} 格　·　各层高度范围（米）`);
+  const layers=$('layers'), runs=c.section.split('|');
+  layers.replaceChildren();
+  let high=runs.pop();
+  for(const run of runs.reverse()){
+    const [low,kind]=run.split(':'), [label,color]=atlas.layers[kind];
+    const sample=element('li',`${label} ${low} 至 ${high}`), dot=element('i');
+    dot.style.backgroundColor=color; sample.prepend(dot); layers.append(sample); high=low;
+  }
+}
+$('column').oninput=readColumn;
+for(const plot of all('.plot')){
+  function pick(e){
+    const [l,r]=current.rects[plot.id], box=plot.getBoundingClientRect();
+    const frac=((e.clientX-box.left)/box.width-l)/(r-l);
+    $('column').value=Math.round(frac*(current.columns.length-1));
+    readColumn();
+  }
+  plot.onpointerdown=e=>{ if(e.button===0){plot.setPointerCapture(e.pointerId);pick(e);} };
+  plot.onpointermove=e=>{if(plot.hasPointerCapture(e.pointerId)) pick(e);};
+}
+function showCharts(){
+  for(const key of ['map','profile']) $(key).querySelector('img').src=asset(key);
+  $('column').max=current.columns.length-1;
+  $('column').value=(current.columns.length-1)/2;
+  readColumn();
+}
+function list(id,values){
+  $(id).replaceChildren();
+  for(const [term,value] of Object.entries(values)) $(id).append(element('dt',term),element('dd',value));
+}
+function showArchive(){
+  const p=current, c=p.camera, m=p.metrics, n=p.columns.length, source=sources[p.batch];
+  const batch=sources.length>1?`第 ${p.batch+1} 批　·　`:'';
+  list('facts',{
+    '测区中心':address(p),'脚本机位':address(c),'定位高度':`当地地面以上 ${fmt(c.altitude)} 格`,
+    '取景目标':address(c.aim),'目标弧距':`约 ${fmt(c.arc_m)} m　·　视线采样 ${c.ray_samples} 点`,
+    '偏航 / 俯仰':`${c.yaw.toFixed(2)}° / ${c.pitch.toFixed(2)}°`, '垂直视野':`${fmt(c.fov)}°`,
+    '天气与时刻':`${c.weather==='clear'?'晴':c.weather}　·　日周期 ${c.time}`,
+    '测区网格':`${n} × ${n} 点　·　间隔 ${p.step} 格`, '地面高度':`${fmt(m.min_elevation)} 至 ${fmt(m.max_elevation)} m`,
+    '有水 / 冰列':`${percent(m.water_fraction)} / ${percent(m.ice_fraction)}`,
+    '洞厅 / 悬岩列':`${percent(m.gallery_fraction)} / ${percent(m.island_fraction)}`,
+    '选景评分':`${fmt(p.score)}　·　${batch}候选第 ${p.rank} 位`, '实机显卡':p.renderer, '站点编号':p.id
+  });
+  const points=p.points;
+  list('scores',{'可见表面高差':`${points.exposure} / 40`,'中间八成高度跨度':`${points.spread} / 20`,
+    '干地坡度':`${points.grade} / 12`,'两侧壁高差':`${points.wall} / 8`,'主题特征':`${points.feature} / 20`});
+  list('hashes',{'原始照片':p.photo_sha256,'截图报告':p.report_sha256,'实拍脚本':p.dsl_sha256,'单站脚本':p.scene_sha256,
+    '地形 CSV':p.grid_sha256,'游戏程序':p.binary_sha256,'勘探清单':source.manifest_sha256,'选片清单':source.photographs_sha256});
+  const labels={scene:'单站脚本',dsl:'整组实拍脚本',report:'截图报告',photo:'原始 PNG',map:'地形图',profile:'剖面图',grid:'地形 CSV.GZ'};
+  if(p.dsl_sha256===p.scene_sha256) delete labels.dsl;
+  $('downloads').replaceChildren();
+  for(const [key,text] of Object.entries(labels)){
+    const link=element('a',text); link.download=filename(key); link.href=asset(key);
+    $('downloads').append(link);
+  }
+  const [width,height]=p.resolution.split('x').map(Number);
+  const mode=width<=1280 && height<=720?'preview':'exclusive';
+  set('command',`./dev gpu run --mode ${mode} --label atlas -- scripts/run-scene.sh --scene-file ${filename('scene')} --resolution ${p.resolution} --timeout 900 --no-trace`);
+  const raw=atob($(`scene-${active}`).textContent);
+  set('replay',new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
+}
+// The inspection view uses the embedded image itself. Match both physical edges
+// at non-integral DPR, and pan in whole device pixels to avoid resampling.
+const lens=$('lens'), viewport=$('viewport'), enlarged=viewport.querySelector('img');
+const canvas=viewport.querySelector('canvas');
+let zoom, picture, drag;
+function layoutLens(){
+  if(!lens.open || !enlarged.naturalWidth) return;
+  const box=viewport.getBoundingClientRect(), w=enlarged.naturalWidth, h=enlarged.naturalHeight;
+  const dpr=window.devicePixelRatio;
+  const scale=zoom.level?zoom.level/dpr:Math.min(box.width/w,box.height/h);
+  const width=w*scale, height=h*scale;
+  const snap=(start,size,origin,limit)=>{
+    const pos=size<=limit?(limit-size)/2:Math.min(0,Math.max(limit-size,start));
+    return Math.round((origin+pos)*dpr)/dpr-origin;
+  };
+  zoom.x=snap(zoom.x,width,box.left,box.width);
+  zoom.y=snap(zoom.y,height,box.top,box.height);
+  const fit=picture==='photo' && zoom.level===0;
+  canvas.hidden=!fit; enlarged.hidden=fit;
+  viewport.classList.toggle('pan',zoom.level>0);
+  const node=fit?canvas:enlarged;
+  Object.assign(node.style,{position:'absolute',left:zoom.x+'px',top:zoom.y+'px',width:width+'px',height:height+'px'});
+  if(fit) paint(canvas,enlarged,width,height);
+  enlarged.style.imageRendering=picture==='photo'?'pixelated':'auto';
+  for(const b of all('[data-scale]')) b.setAttribute('aria-pressed',Number(b.dataset.scale)===zoom.level);
+}
+function scaleLens(level,fx=.5,fy=.5){
+  const factor=level/window.devicePixelRatio;
+  zoom={level,x:viewport.clientWidth/2-enlarged.naturalWidth*fx*factor,
+              y:viewport.clientHeight/2-enlarged.naturalHeight*fy*factor};
+  layoutLens();
+}
+function inspect(key,level=0){
+  picture=key;
+  const name={map:'地形图',profile:'剖面图',photo:'实景'}[key];
+  set('titleZoom',`${current.title}　·　${name}${key==='photo'?' '+current.resolution:''}`);
+  enlarged.hidden=canvas.hidden=true;
+  enlarged.alt=`${current.title} · ${name}`; canvas.setAttribute('aria-label',enlarged.alt);
+  const link=$('savePhoto'); link.download=filename(key); link.href=asset(key);
+  lens.showModal();
+  enlarged.onload=()=>scaleLens(level);
+  enlarged.src=link.href;
+}
+$('openPhoto').onclick=()=>inspect('photo');
+$('original').onclick=()=>inspect('photo',1);
+for(const b of all('[data-zoom]')) b.onclick=()=>inspect(b.dataset.zoom);
+for(const b of all('[data-scale]')) b.onclick=()=>scaleLens(Number(b.dataset.scale));
+viewport.onpointerdown=e=>{
+  if(e.button!==0 || !zoom || !enlarged.naturalWidth) return;
+  viewport.setPointerCapture(e.pointerId);
+  if(!zoom.level){
+    const box=(canvas.hidden?enlarged:canvas).getBoundingClientRect();
+    scaleLens(1,(e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height);
+  }
+  drag={x:e.clientX-zoom.x,y:e.clientY-zoom.y};
+};
+viewport.onpointermove=e=>{
+  if(!drag || !viewport.hasPointerCapture(e.pointerId)) return;
+  zoom.x=e.clientX-drag.x; zoom.y=e.clientY-drag.y; layoutLens();
+};
+viewport.onlostpointercapture=()=>{drag=null;};
+lens.onclose=()=>{
+  if(lens.open) return;
+  zoom=null; drag=null; enlarged.onload=null; enlarged.removeAttribute('src');
+  canvas.width=1; canvas.height=1;
+};
+function load(){
+  const [id,section]=location.hash.slice(1).split('/');
+  const index=Math.max(0,plates.findIndex(p=>p.id===id));
+  if(lens.open) lens.close();
+  page=pages.includes(section)?section:'view';
+  for(const tab of pages) $(tab).hidden=tab!==page;
+  for(const button of all('[data-page]')) highlight(button,page===button.dataset.page);
+  if(active!==index){
+    active=index; current=plates[index];
+    document.title=`${current.title} · 宇宙地理图鉴`;
+    for(const title of all('.intro h2')) title.textContent=`${serial(index)}　${current.title}`;
+    for(const note of all('.intro p')) note.textContent=`种子 ${current.seed}　·　${current.category}`;
+    for(const query of ['#strip button','#contents button']) all(query).forEach((b,i)=>highlight(b,i===index));
+    const bar=$('strip'), button=bar.children[index];
+    bar.scrollLeft+=button.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-button.offsetWidth)/2;
+    showPlate(); showCharts(); showArchive();
+  }else fitPhoto();
+  window.scrollTo(0,0);
+}
+window.addEventListener('keydown',e=>{
+  if(e.altKey || e.metaKey || e.ctrlKey || e.target.matches('input,select,textarea') || $('catalog').open) return;
+  if(lens.open){
+    if(!zoom) return;
+    const delta={ArrowLeft:[80,0],ArrowRight:[-80,0],ArrowDown:[0,-80],ArrowUp:[0,80]}[e.key];
+    if(delta){e.preventDefault();zoom.x+=delta[0];zoom.y+=delta[1];layoutLens();}
+    if(['0','1','2'].includes(e.key)) scaleLens(Number(e.key));
+    return;
+  }
+  if(e.key==='ArrowLeft' || e.key==='ArrowRight') {e.preventDefault(); turn(e.key==='ArrowLeft'?-1:1);}
+  if(['1','2','3'].includes(e.key)) linkTo(active,pages[Number(e.key)-1]);
+});
+window.addEventListener('resize',()=>{fitPhoto();if(zoom) layoutLens();});
+window.addEventListener('hashchange',load);
+load();
+</script>
+</body>
+</html>

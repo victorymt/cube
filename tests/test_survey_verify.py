@@ -74,6 +74,8 @@ class SurveyAudit(unittest.TestCase):
         before = files()
         with patch('subprocess.Popen', side_effect=AssertionError('verification launched a process')):
             result = verify.verify(self.root)
+            with self.assertRaises(FileNotFoundError):
+                verify.verify(self.root, require_live=True)
         self.assertEqual(result['manifest_sha256'], hashlib.sha256(self.manifest.read_bytes()).hexdigest())
         self.assertEqual((result['candidates'], result['sample_columns'], result['profile_columns'],
                           result['photographs']), (2, 98, 14, 0))
@@ -84,6 +86,8 @@ class SurveyAudit(unittest.TestCase):
         staged = self.manifest.rename(self.root/'.pending'/'manifest.json')
         self.assertEqual(verify.verify(self.root, manifest=staged)['candidates'], 2)
         self.assertFalse(self.manifest.exists())
+        with self.assertRaisesRegex(ValueError, 'published'):
+            verify.verify(self.root, require_live=True, manifest=staged)
         with self.assertRaisesRegex(ValueError, 'root'):
             verify.verify(self.root, manifest=self.base/'manifest.json')
 
@@ -96,11 +100,19 @@ class SurveyAudit(unittest.TestCase):
         with patch.dict(self.doc['parameters'], radius=3.0):
             self.expect_failure('survey plan')
         self.manifest.write_text(json.dumps(self.doc))
-        path = self.root/'plan.json'
-        original = path.rename(self.root.parent/path.name)
-        path.symlink_to(original)
-        with self.assertRaisesRegex(ValueError, 'regular file'):
-            verify.verify(self.root)
+        for name in ('plan.json', 'photographs.json'):
+            with self.subTest(name=name):
+                path = self.root/name
+                original = self.root.parent/name
+                if path.exists():
+                    path.rename(original)
+                else:
+                    original.write_text('not JSON')
+                path.symlink_to(original)
+                with self.assertRaisesRegex(ValueError, 'regular file'):
+                    verify.verify(self.root, require_live=True)
+                path.unlink()
+                original.rename(path)
 
     def test_probe_stage_and_centre(self):
         folder = self.root/'coarse'
@@ -174,6 +186,22 @@ class SurveyAudit(unittest.TestCase):
         self.manifest.write_text('{"version":1,"version":1}')
         with self.assertRaisesRegex(ValueError, 'duplicate key'):
             verify.verify(self.root)
+
+    def test_review_must_agree_and_contain_selected_sites(self):
+        entry = dict(id=self.site['id'], seed=1234, reason='review fixture')
+        path = self.root/'photographs.json'
+        with patch('live.verify_review') as review:
+            for photos in ([], [entry, entry], [dict(entry, seed=123)]):
+                review.return_value = dict(version=1, photographs=photos)
+                path.write_text(json.dumps(review.return_value))
+                with self.assertRaisesRegex(ValueError, 'unmatched'):
+                    verify.verify(self.root, require_live=True)
+            review.return_value = dict(version=1, photographs=[entry])
+            with self.assertRaisesRegex(ValueError, 'selection differs'):
+                verify.verify(self.root, require_live=True)
+            path.write_text(json.dumps(dict(version=1, photographs=[dict(entry, seed=1234.0)])))
+            with self.assertRaisesRegex(ValueError, 'selection differs'):
+                verify.verify(self.root, require_live=True)
 
 
 if __name__ == '__main__':

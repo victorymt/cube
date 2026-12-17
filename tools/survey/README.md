@@ -1,6 +1,6 @@
-# 离线勘探、地形图与机位规划
+# 从 CPU 勘探到《宇宙地理图鉴》
 
-在 Linux 项目根目录运行，使用 Python 3.11 或更高版本和标准库。`scan` 从母星的 `varied` 地形采样，`replan` 可离线重做机位与图版。
+在 Linux 项目根目录运行，使用 Python 3.11 或更高版本和标准库。`scan` 从母星的 `varied` 地形采样，`replan` 可离线重做机位与图版。只有 `live` 会启动游戏、预约 GPU。照片经人工逐张评审后才能收入图鉴。
 
 ## 先看预算，再采样
 
@@ -62,10 +62,43 @@ python3 tools/survey/survey.py verify --out build/atlas
     python3 tools/survey/survey.py replan --source build/atlas --out build/atlas-next --keep 4
 ```
 
+## 实机摄影、选片与出书
+
+```sh
+make voxelcraft
+python3 tools/survey/survey.py live --out build/atlas --resolution 1280x720
+```
+
+直接运行 `live`，不要套用外层 CPU 或 GPU 预约。默认拍摄前六站。可重复传入 `--id` 指定清单中的站点，`--binary` 指定可执行文件，`--timeout` 设置每组实拍的超时秒数，默认 `900`。同种子的机位在同一次游戏启动中拍摄。每组独立预约 GPU，宽高分别不超过 `1280`、`720` 时申请 `preview`，更大尺寸申请 `exclusive`。
+
+摄影脚本通过 [调试 DSL](../../docs/debug-dsl.md) 设定世界、机位、视野、天气和时间，等待地表、远景、主视图与阴影就绪后截图。实拍记录核对硬件渲染、种子、地址、相机、地形高度、加载计数、PNG 和报告。相同请求可以复核已完成的组并续拍。`live.json` 发布后如需改变拍摄方案，请先 `replan` 到新目录。
+
+按 `review.json` 的 `photo` 路径查看每张原图。逐项把 `decision` 从 `pending` 改成 `select` 或 `reject`，填入具体观察理由 `reason`，可选填 `title`。保留 `id`、`photo` 和 `photo_sha256`。可调整 `decisions` 数组顺序决定图鉴顺序。
+
+```sh
+python3 tools/survey/survey.py review --out build/atlas
+python3 tools/survey/survey.py verify --out build/atlas --require-live
+python3 tools/survey/survey.py book --out build/atlas
+```
+
+`review` 更新 `photographs.json`，全部拒绝时保留空选集。实拍复核与出书要求至少一张通过。默认单文件 `build/atlas/atlas.html`，可用 `--html` 指定新路径。图鉴可按种子和主题筛选，六面展开图的实心点可跳转到入选照片，空心点标示其他已核验站。左右键切换站点，数字键 `1`、`2`、`3` 切换「实景」「地形与剖面」「机位档案」。
+
+### 合刊
+
+多批次均已完成选片时，`book --include` 可重复指定附加目录。主批次排在最前，随后按命令行顺序追加各批次的入选照片。每份档案独立执行实拍复核，保留各自的勘探清单、摄影记录和评语。相同种子在展开图中汇合。请使用互不重复的目录和站点 ID，候选站也须唯一。同批旧机位和重拍版本只取其中一份。
+
+```sh
+python3 tools/survey/survey.py book --out build/atlas \
+    --include build/atlas-wide --include build/atlas-caves \
+    --html build/collected-atlas.html
+```
+
+合刊期间主目录独占，附加目录共享只读。其他任务正在写入时命令会报错，可稍后重试。省略 `--html` 时在主目录生成 `atlas.html`，自定义输出不得写入附加目录。
+
 ## 无图形上下文回归
 
 ```sh
 ./dev test survey
 ```
 
-该命令自动执行 `make modules`，移除 `DISPLAY`、`WAYLAND_DISPLAY`、`WAYLAND_SOCKET`，依次测试探针定位守卫、地形预览和 `tests/test_survey*.py`。
+该命令自动执行 `make modules`，移除 `DISPLAY`、`WAYLAND_DISPLAY`、`WAYLAND_SOCKET`，依次测试探针定位守卫、地形预览和 `tests/test_survey*.py`。实拍模块的单元测试模拟调度与截图报告，真实 GPU 与 CPU 的交叉验证由 `live` 完成。

@@ -180,6 +180,8 @@ The [terrain probe](tools/probe/README.md#landscape-survey-grids) reports the en
 
 The [survey tool](tools/survey/README.md) ranks sites across seeds and cube faces, plans cameras, and saves a map and section for each selected site. The [offline audit](tests/test_survey_verify.py) checks probe positions, terrain layers and camera scripts against the sampled columns.
 
+The [atlas workflow](tools/survey/README.md#实机摄影选片与出书) checks hardware captures against the survey, records a decision for each photograph and combines reviewed surveys into one offline HTML file. Its [packaging tests](tests/test_survey_book.py) use simulated inputs. They do not assess image quality.
+
 The [CPU queue](docs/development.md#cpu-scheduling) assigns separate logical CPUs to foreground jobs across checkouts. The [budget tests](tests/test_cpu_budget.py) cover Linux pressure readings and cgroup limits. The [process tests](tests/test_cpu_queue_e2e.py) check CPU affinity, cancellation and independent GPU reservations with simulated resource limits.
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) use real file locks and a simulated resource budget to check queue order, interruption and timeouts. They check that a waiting queue head can join the kernel lock waiters while status stays available.

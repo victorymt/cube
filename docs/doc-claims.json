@@ -69,7 +69,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
+        "commit": "cade95292fb2d1b8788d3fda44c6b8e9b8078298",
         "date": "2026-12-17"
       }
     },
@@ -135,14 +135,17 @@
         "tools/survey/rank.py",
         "tools/survey/maps.py",
         "tools/survey/photography.py",
-        "tools/survey/verify.py"
+        "tools/survey/verify.py",
+        "tools/survey/live.py",
+        "tools/survey/book.py",
+        "tools/survey/book.html"
       ],
       "recipes": [
         "./dev test survey",
         "make check-docs"
       ],
       "verifiedAt": {
-        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
+        "commit": "cade95292fb2d1b8788d3fda44c6b8e9b8078298",
         "date": "2026-12-17"
       }
     },
@@ -172,7 +175,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
+        "commit": "cade95292fb2d1b8788d3fda44c6b8e9b8078298",
         "date": "2026-12-17"
       }
     },

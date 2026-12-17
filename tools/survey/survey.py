@@ -334,7 +334,18 @@ def _parser():
     replay = command('replan', 'recompute cameras and maps from saved probes in a new directory')
     replay.add_argument('--source', type=Path, required=True, help='previous scan directory')
     replay.add_argument('--keep', type=int, help='maximum planned shots, default from source plan')
-    command('verify', 'check an existing survey offline')
+    live = command('live', 'send selected cameras to the GPU queue')
+    live.add_argument('--id', action='append', default=[], help='repeatable site id, default first six')
+    live.add_argument('--resolution', default='1280x720')
+    live.add_argument('--binary', type=Path, default=sample.ROOT/'build/normal/voxelcraft')
+    live.add_argument('--timeout', type=int, default=900)
+    command('review', 'apply the completed review.json to real photographs')
+    check = command('verify', 'check an existing survey offline')
+    check.add_argument('--require-live', action='store_true')
+    book = command('book', 'publish the verified offline atlas')
+    book.add_argument('--html', type=Path, help='default <survey directory>/atlas.html')
+    book.add_argument('--include', type=Path, action='append', default=[], metavar='DIR',
+                      help='append a reviewed survey in order, repeatable')
     return cli
 
 
@@ -351,7 +362,7 @@ def run(args):
     root = args.out.resolve()
     if args.action == 'verify':
         import verify
-        return verify.verify(root)
+        return verify.verify(root, require_live=args.require_live)
     source = None
     if args.action == 'replan':
         source = args.source.resolve(strict=True)
@@ -367,7 +378,27 @@ def run(args):
     # A per-output lock prevents two agents from publishing conflicting results.
     with ExitStack() as locks:
         _lock(locks, root, fcntl.LOCK_EX)
-        return scan(root, spec, source)
+        if args.action in ('scan', 'replan'):
+            return scan(root, spec, source)
+        if args.action == 'book':
+            import book
+            output = args.html or root/'atlas.html'
+            include = tuple(path.resolve(strict=True) for path in args.include)
+            if len({root, *include}) != len(include)+1:
+                raise ValueError('duplicate survey directory')
+            for path in include:
+                if output.resolve().is_relative_to(path):
+                    raise ValueError('cannot publish inside an included survey')
+                _lock(locks, path, fcntl.LOCK_SH)
+            book.build_book(root, output, include=include)
+            print(output)
+        else:
+            import live
+            if args.action == 'live':
+                live.capture(root, binary=args.binary, resolution=args.resolution,
+                             timeout=args.timeout, ids=args.id)
+            else:
+                live.select(root)
 
 
 def main():

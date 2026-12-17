@@ -95,6 +95,8 @@ Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](
 
 For a [multi-seed survey](../tools/survey/README.md), start with `python3 tools/survey/survey.py scan --out build/atlas --dry-run` to inspect the sampling budget. A completed scan saves camera scripts, a terrain map and a geological section for each selected site. Use `verify` to check the published files offline.
 
+Run [survey photography](../tools/survey/README.md#实机摄影选片与出书) directly after `make voxelcraft`. Each group of cameras reserves its own GPU slot. Inspect the resulting images before selecting photographs for the offline atlas.
+
 Run short simulations and offline terrain surveys while another terminal waits for a GPU. The CPU queue works across checkouts on one Linux host and needs no service or display. Build the modules before running the [terrain preview](../tools/probe/README.md#offline-homeworld-terrain-preview).
 
 ```sh

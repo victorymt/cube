@@ -192,8 +192,10 @@ def _artifacts(site, grid, paths):
         _require(paths[key].read_bytes() == text.encode(), f'{key} does not match the grid')
 
 
-def _check(root, manifest):
-    if manifest is None:
+def _check(root, require_live, manifest):
+    if manifest is not None:
+        _require(not require_live, 'only published manifests can be checked against photographs')
+    else:
         manifest = root/'manifest.json'
     _require(manifest.resolve().is_relative_to(root) and not manifest.is_symlink(),
              'manifest must be a file in the survey root')
@@ -235,12 +237,21 @@ def _check(root, manifest):
     summary = dict(version=1, candidates=len(sites), photographs=0, sample_columns=columns,
                    profile_columns=profiles, terrain_cube=cube, terrain_history=history,
                    manifest_sha256=digest)
+    if require_live:
+        import live
+        selected, photo_digest = _load(root/'photographs.json')
+        _require(_same(selected, live.verify_review(root)), 'selection differs from reviewed captures')
+        photos = selected['photographs']
+        _require(photos and len({p['id'] for p in photos}) == len(photos) and
+                 all(p['id'] in sites and sites[p['id']]['seed'] == p['seed'] and p['reason'].strip()
+                     for p in photos), 'empty, duplicate or unmatched photographs')
+        summary.update(photographs=len(photos), photographs_sha256=photo_digest)
     return summary
 
 
-def verify(root: Path, *, manifest: Path | None = None) -> dict:
-    """Audit a staged CPU manifest or the published CPU evidence."""
+def verify(root: Path, require_live: bool = False, *, manifest: Path | None = None) -> dict:
+    """Audit a staged CPU manifest or the published evidence and reviewed GPU captures."""
     try:
-        return _check(root.resolve(), manifest)
+        return _check(root.resolve(), require_live, manifest)
     except (AttributeError, KeyError, IndexError, TypeError, OverflowError) as exc:
         raise ValueError(f'malformed survey evidence: {exc}') from exc

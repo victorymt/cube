@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools/survey'))
@@ -48,7 +48,7 @@ class Commands(unittest.TestCase):
                     run(self.root, 'scan', *args)
         self.assertFalse(self.root.exists())
 
-    def test_exclusive_writers(self):
+    def test_exclusive_writers_and_live_routing(self):
         self.root.mkdir()
         fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -57,6 +57,41 @@ class Commands(unittest.TestCase):
                 run(self.root, 'scan')
         finally:
             os.close(fd)
+        call = Mock()
+        with patch.dict(sys.modules, live=Mock(capture=call)):
+            run(self.root, 'live', '--id', 'a', '--id', 'b', '--resolution', '960x540')
+            call.assert_called_once_with(self.root.resolve(), binary=sample.ROOT/'build/normal/voxelcraft',
+                                         resolution='960x540', timeout=900, ids=['a', 'b'])
+
+    def test_collection_order_locks_and_output(self):
+        self.root.mkdir()
+        first, second = self.root.with_name('first'), self.root.with_name('second')
+        first.mkdir()
+        second.mkdir()
+        alias = self.root.with_name('alias')
+        alias.symlink_to(first, target_is_directory=True)
+        output = self.root.with_name('collected.html')
+        options = ('--include', second, '--include', alias, '--html', output)
+        publish = Mock()
+        with patch.dict(sys.modules, book=Mock(build_book=publish)):
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                run(self.root, 'book', *options, '--include', first)
+            with self.assertRaisesRegex(ValueError, 'included survey'):
+                run(self.root, 'book', '--include', first, '--html', first/'atlas.html')
+            fd = os.open(first, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                with self.assertRaisesRegex(ValueError, 'another survey'):
+                    run(self.root, 'book', *options)
+                publish.assert_not_called()
+                fcntl.flock(fd, fcntl.LOCK_SH)
+                run(self.root, 'book', *options)
+                publish.assert_called_once_with(self.root.resolve(), output,
+                                                include=(second.resolve(), first.resolve()))
+            finally:
+                os.close(fd)
+            run(self.root, 'book')
+            publish.assert_called_with(self.root.resolve(), self.root.resolve()/'atlas.html', include=())
 
 
 class Ranking(unittest.TestCase):
