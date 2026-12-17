@@ -391,14 +391,17 @@ static bool CubeSampleAt(const SurfaceContract *contract,
     if (!SurfaceContractSampleFromTerrain(&column.terrain, planet,
         planet ? column.planet.biome : PLANET_BIOME_PLAINS, outSample)) return false;
     if (snapshot && snapshot->context.kind == WORLD_SURFACE_HOME) {
-        // Tree roots stop at 2050 m. The global floor also covers the
-        // spread of their crowns onto lower terrain. Houses and courts
-        // test their whole footprint (28 m roof + 10 m relief at most).
-        // Keep the unresolved margin well outside the generated envelope.
+        // Houses and courtyards check their whole footprint (28 m roof,
+        // 10 m relief). Only refine the global crown bound if the result
+        // can change clearance at the queried altitude.
         const SurfaceTerrainSample *t = &column.terrain;
         float top = fmaxf(t->elevation, t->seaLevel);
         if (t->landform.hasWater) top = fmaxf(top, t->landform.waterLevel);
-        outSample->openSkyRadial = (int)fmaxf(2304, ceilf(top) + 64);
+        int local = (int)ceilf(top) + 64;
+        int crowns = 2304;
+        if (address.radial >= local && address.radial < crowns)
+            crowns = TerrainCubeTreeCeiling(cube->context, address);
+        outSample->openSkyRadial = local > crowns ? local : crowns;
     }
     outSample->woodedStand = snapshot && snapshot->context.kind == WORLD_SURFACE_HOME &&
         TerrainCubeContextMode(cube->context) == TERRAIN_VARIED && !outSample->waterDepth &&

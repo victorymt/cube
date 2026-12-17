@@ -846,6 +846,10 @@ static void TestCrossFaceCubeTreeGeneration(void)
     assert(context);
     TreeFaceFixture fixture;
     assert(FindCrossFaceCubeTree(context, &fixture));
+    // Both sides of an unfolded edge must keep the overhanging crown
+    // inside their flight bounds, even before either chunk is published.
+    assert(TerrainCubeTreeCeiling(context, fixture.root) > fixture.root.radial);
+    assert(TerrainCubeTreeCeiling(context, fixture.crossCell) > fixture.crossCell.radial);
     SurfaceCubeChunkKey rootKey;
     SurfaceCubeChunkKey crossKey;
     assert(SurfaceCubeChunkAt(fixture.root, &rootKey));

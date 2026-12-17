@@ -46,7 +46,17 @@ static bool CubePointInsideSolid(Vector3 position)
     }
 
     BlockType type = BLOCK_AIR;
-    if (!WorldCubeBlockAtPoint(context.bodyId, pose.position, &type)) return true;
+    if (!WorldCubeBlockAtPoint(context.bodyId, pose.position, &type)) {
+        // Keep the camera outside unpublished terrain unless the same
+        // bounds used by the flight sweep prove that this cell is air.
+        SurfaceAddress cell;
+        SurfaceContractSample sample;
+        const SurfaceContract *world = WorldCurrentSurfaceContract();
+        if (context.bodyId != 0 || !SurfaceCellFromPoint(0, pose.position, &cell) ||
+            !SurfaceContractSampleAt(world, cell, &sample) || sample.openSkyRadial <= 0 ||
+            cell.radial < sample.openSkyRadial) return true;
+        type = BLOCK_AIR;
+    }
     if (context.bodyId == 0) {
         SurfaceAddress a;
         double fraction;

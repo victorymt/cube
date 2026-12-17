@@ -12,7 +12,9 @@
 enum {
     CUBE_TREE_MARGIN_CHUNKS = 2,
     CUBE_TREE_MIN_SPACING = 3,
-    CUBE_TREE_MAX_CROWN_RADIUS = 4
+    CUBE_TREE_MAX_CROWN_RADIUS = 4,
+    CUBE_TREE_MAX_ROOT = 2050,
+    CUBE_TREE_TOP_MARGIN = 32
 };
 
 static uint32_t MixHash(uint32_t value)
@@ -71,6 +73,58 @@ static bool PotentialRoot(SurfaceAddress root, uint32_t seed)
         hash % 149u == 0u || hash % 211u == 0u;
 }
 
+// Only unpublished low-altitude flight cells need this refinement. An 8x8
+// tile plus a four-cell overhang contains every root that could put a
+// branch over the tile. Filter by the same seed test used by generation.
+// The tallest recipe has a 15-cell trunk and up to four more crown cells.
+int TerrainCubeTreeCeiling(const TerrainCubeContext *context, SurfaceAddress address)
+{
+    enum { SIDE = 8, MARGIN = CUBE_TREE_MAX_CROWN_RADIUS,
+           LIMIT = CUBE_TREE_MAX_ROOT + CUBE_TREE_TOP_MARGIN };
+    const WorldSurfaceSnapshot *world = TerrainCubeContextSnapshot(context);
+    if (!world || !SurfaceAddressIsValid(address)) return LIMIT;
+    if (TerrainCubeContextMode(context) == TERRAIN_FLAT) return 0;
+    SurfaceAddress origin = address;
+    origin.radial = 0;
+    origin.u -= origin.u % SIDE;
+    origin.v -= origin.v % SIDE;
+    // At a three-face vertex a single unfolding may omit a root.
+    bool edgeU = origin.u < MARGIN || origin.u + SIDE + MARGIN > SURFACE_FACE_BLOCKS;
+    bool edgeV = origin.v < MARGIN || origin.v + SIDE + MARGIN > SURFACE_FACE_BLOCKS;
+    if (edgeU && edgeV) return LIMIT;
+    typedef struct CrownTile {
+        SurfaceAddress origin;
+        uint64_t generation;
+        uint32_t seed;
+        int ceiling;
+        bool valid;
+    } CrownTile;
+    static _Thread_local CrownTile cache[16];
+    uint32_t seed = world->context.seed;
+    uint64_t generation = TerrainCubeContextGeneration(context);
+    CrownTile *entry = &cache[((origin.u / SIDE) & 3) + 4 * ((origin.v / SIDE) & 3)];
+    if (entry->valid && entry->generation == generation && entry->seed == seed &&
+        SurfaceAddressEqual(entry->origin, origin)) return entry->ceiling;
+    int ceiling = 0;
+    for (int u = -MARGIN; u < SIDE + MARGIN; ++u) {
+        for (int v = -MARGIN; v < SIDE + MARGIN; ++v) {
+            SurfaceAddress root = origin;
+            root.u += u;
+            root.v += v;
+            if (!SurfaceAddressIsValid(root) &&
+                !SurfaceCellOffset(origin, u, v, 0, &root)) return LIMIT;
+            if (!PotentialRoot(root, seed)) continue;
+            TerrainCubeColumn column;
+            if (!TerrainCubeSampleColumn(context, root, &column)) return LIMIT;
+            int ground = (int)lroundf(column.terrain.elevation);
+            if (ground <= CUBE_TREE_MAX_ROOT && ground + CUBE_TREE_TOP_MARGIN > ceiling)
+                ceiling = ground + CUBE_TREE_TOP_MARGIN;
+        }
+    }
+    *entry = (CrownTile){origin, generation, seed, ceiling, true};
+    return ceiling;
+}
+
 static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
                                 SurfaceAddress root, uint32_t seed,
                                 FloraTaxonId *outTaxon)
@@ -86,7 +140,7 @@ static bool CubeTreeCandidateAt(const TerrainCubeContext *context,
     if (!StandRoot(&column, seed, hash)) return false;
     int height = (int)lroundf(surface->elevation);
     if (height <= (int)lroundf(surface->seaLevel) ||
-        height > 2050 - 1320*fabsf(column.direction.y)) return false;
+        height > CUBE_TREE_MAX_ROOT - 1320*fabsf(column.direction.y)) return false;
 
     BlockType substrate = BLOCK_AIR;
     if (!TerrainCubeBlock(context, &column, height, &substrate)) return false;

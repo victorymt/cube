@@ -1288,6 +1288,17 @@ static void TestPlanetaryFlight(void)
     assert(fabs(pilot.position.y-SURFACE_MAX_Y_EXCLUSIVE)<.01);
     ActorBody aerial = {.position={0,6400,0}};
     flightSky = 6000;
+    // Camera clearance must agree with the hull while workers lag, yet
+    // unresolved cells below the bound and real edits still occlude it.
+    Vector3 eye = {0, 6401.5f, 0};
+    assert(!PlayerCameraPositionInsideSolid(eye));
+    assert(PlayerCameraPositionInsideSolid((Vector3){0, 5999.5f, 0}));
+    assert(WorldActorPoseFromLocal(eye, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideBlock = BLOCK_STONE;
+    cubeOverrideEnabled = true;
+    assert(PlayerCameraPositionInsideSolid(eye));
+    cubeOverrideEnabled = false;
     skyQueries = 0;
     assert(WorldFlightMove(&aerial,&hull,(Vector3){120,-50,0}) == FLIGHT_CLEAR);
     assert(skyQueries > 0 && fabsf(aerial.position.y-6350)<.01f);
@@ -1302,6 +1313,7 @@ static void TestPlanetaryFlight(void)
     assert(WorldFlightMove(&aerial,&hull,(Vector3){0,-440,0}) == FLIGHT_PENDING);
     assert(fabsf(aerial.position.y-6000)<.01f);
     flightSky = 0;
+    assert(PlayerCameraPositionInsideSolid(eye));
     assert(WorldFlightMove(&aerial,&hull,(Vector3){10,0,0}) == FLIGHT_PENDING);
 
     cubeTerrainKnown=true;

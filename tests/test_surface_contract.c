@@ -7,6 +7,8 @@
 #include "world/surface_cube.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_flora.h"
+#include "world/surface_pose.h"
 #include "world/terrain_cube_internal.h"
 #include "world/chunks_internal.h"
 #include "world/surface_contract_factory.h"
@@ -649,12 +651,60 @@ static void TestFarCoast(const TerrainCubeContext *ctx)
     assert(coarse.bed > 1600 && coarse.bed == rock.bed && coarse.block == rock.block);
 }
 
+static void TestFlightSky(const WorldSurfaceSnapshot *snapshot)
+{
+    SurfaceContract *contract = SurfaceContractCreate(snapshot, TERRAIN_VARIED, 1);
+    assert(contract);
+    // The forest departure with one worker stalled here at 610.7 m.
+    // None of these columns have to be generated to prove clearance.
+    SurfaceAddress a = SurfaceAddressFromMapCoordinates(0, 310621.9375f, 166577.34375f, 610);
+    for (int du = -4; du <= 4; ++du) for (int dv = -4; dv <= 4; ++dv) {
+        SurfaceAddress air = a;
+        air.u += du;
+        air.v += dv;
+        SurfaceContractSample sample;
+        assert(!SurfaceContractCellIsKnown(contract, air));
+        assert(SurfaceContractSampleAt(contract, air, &sample));
+        assert(sample.elevation + 64 <= sample.openSkyRadial);
+        assert(sample.openSkyRadial <= air.radial);
+        assert(!SurfaceContractCellIsKnown(contract, air));
+    }
+    // Even a crown on an adjacent tile must be below the bound. Compare
+    // real tree recipes with the envelope in every tile they overlap.
+    const TerrainCubeContext *ctx = SurfaceCubeContractTerrain(contract);
+    SurfaceAddress forest = SurfaceAddressFromMapCoordinates(0, 310332.5f, 166402.5f, 0);
+    int crossed = 0;
+    for (int du = -32; du <= 32; ++du) for (int dv = -32; dv <= 32; ++dv) {
+        SurfaceAddress root;
+        TerrainCubeHomeTree tree;
+        assert(SurfaceCellOffset(forest, du, dv, 0, &root));
+        if (!TerrainCubeHomeTreeAt(ctx, root, &tree)) continue;
+        for (int u = tree.bounds.minX; u <= tree.bounds.maxX; ++u)
+            for (int v = tree.bounds.minZ; v <= tree.bounds.maxZ; ++v) {
+                SurfaceAddress canopy;
+                assert(SurfaceCellOffset(root, u - root.u, v - root.v, tree.bounds.maxY, &canopy));
+                assert(TerrainCubeTreeCeiling(ctx, canopy) > tree.bounds.maxY);
+                crossed += u / 8 != root.u / 8 || v / 8 != root.v / 8;
+            }
+    }
+    assert(crossed > 0);
+    for (int f = 0; f < SURFACE_FACE_COUNT; ++f) {
+        SurfaceAddress corner = {0, f, 0, 0, 0};
+        assert(TerrainCubeTreeCeiling(ctx, corner) > 2050);
+        SurfaceAddress edge = {0, f, 0, SURFACE_FACE_BLOCKS / 2, 0};
+        int ceiling = TerrainCubeTreeCeiling(ctx, edge);
+        assert(ceiling >= 0 && ceiling <= 2304);
+    }
+    SurfaceContractRelease(contract);
+}
+
 static void TestLargeLandforms(void)
 {
     SurfaceTopologyVersion topology = SURFACE_TOPOLOGY_CUBE_V2;
     WorldSurfaceSnapshot snapshot = Snapshot(WORLD_SURFACE_HOME,topology,0,DEFAULT_WORLD_SEED,0,0);
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
     assert(ctx);
+    TestFlightSky(&snapshot);
     TestFarCoast(ctx);
     // A straight flight 560 m above the datum enters, crosses the
     // gallery and emerges on the opposite side. Include both portals.
