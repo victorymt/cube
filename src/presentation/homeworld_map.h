@@ -16,6 +16,10 @@ typedef struct HomeWorldMapSelection {
     bool zooming;
     int contours;
     int interval;
+    bool geology, sampled;
+    int depth, sampleY;
+    BlockType sample;
+    float moisture;
 } HomeWorldMapSelection;
 
 HomeWorldMapSelection HomeWorldMapSelectedPoint(void);

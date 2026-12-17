@@ -39,6 +39,8 @@ For [vertical descent](visual/planet-landassist.dsl), compare views at matching 
 
 Record `ship.loadout` and `ship.mass_kg` when comparing flights. The [loadout replay](visual/planet-loadout.dsl) restores the same starting point before changing payload. Compare `ship.travelled` from brake application to rest at the same initial speed. Both starts wait for the terrain queues to drain. To check cold starts, capture before this wait and inspect the image alongside `render.coverage.far_pending` and `render.coverage.far_tickets`. The view can still have gaps while `render.coverage.far_missing` reads zero.
 
+For the [geology replay](visual/planet-map-geology.dsl), separate the first survey of a new point from depth changes on the cached column. When zooming without a pin, wait for `!world.map_zooming` before comparing readings at the new centre. A missing layer leaves `world.map_sampled` false.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

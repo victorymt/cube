@@ -5,6 +5,8 @@
 #include "presentation/homeworld_map_model.h"
 #include "presentation/homeworld_map_layout.h"
 #include "presentation/field_log.h"
+#include "presentation/map_geology.h"
+#include "world/surface_cube_contract.h"
 #include "presentation/surface_globe.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -74,6 +76,9 @@ typedef struct HomeWorldMapState {
     Vector2 surveyPoint;
     MapSection section;
     FieldLog fieldLog;
+    bool showGeology;
+    int coreDepth;
+    MapGeology geology;
     bool overlaysReady;
     MapSurfaceTerrainSample columns[HOMEWORLD_MAP_RASTER_SIZE * HOMEWORLD_MAP_RASTER_SIZE];
     uint32_t mapPressMarkerId;
@@ -189,6 +194,18 @@ static HomeWorldMapTerrainCell MapSliceAt(const MapSurfaceTerrainSample *column)
     return cell;
 }
 
+static const TerrainCubeContext *MapTerrainContext(void)
+{
+    return SurfaceCubeContractTerrain(WorldCurrentSurfaceContract());
+}
+
+static void MapRefreshGeology(void)
+{
+    if (homeMap.showGeology)
+        MapGeologyRefresh(&homeMap.geology, MapTerrainContext(), homeMap.section.address,
+                          homeMap.zoom.active && !homeMap.pointPinned);
+}
+
 // The survey pin keeps a floating-point map position. Flooring before the
 // inverse projection can land on a different cell at a face boundary.
 static void MapRefreshSection(void)
@@ -197,6 +214,7 @@ static void MapRefreshSection(void)
     Vector2 point = homeMap.pointPinned ? homeMap.surveyPoint :
         (Vector2){homeMap.bounds.centerX, homeMap.bounds.centerZ};
     section->address = MapAddress(point);
+    MapRefreshGeology();
     double latitude = SurfaceProjectMapCoordinates(0,
         point.y + (double)WorldSurfaceMapOriginZ()).latitude;
     section->width = (float)(homeMap.bounds.span * cos(latitude));
@@ -232,8 +250,14 @@ HomeWorldMapSelection HomeWorldMapSelectedPoint(void)
     static const char *names[] = {"surface", "island", "upper", "lower"};
     if (!homeMap.open) return (HomeWorldMapSelection){.slice="closed"};
     HomeWorldMapTerrainCell cell = MapSliceAt(&homeMap.section.columns[MAP_SECTION_SIZE / 2]);
+    const MapCore *core = &homeMap.geology.cores[homeMap.slice];
+    int d = homeMap.coreDepth;
+    bool sampled = homeMap.showGeology && homeMap.geology.ready && d < core->count;
     return (HomeWorldMapSelection){.slice=names[homeMap.slice], .address=homeMap.section.address,
         .span=cell.span, .present=!cell.missing, .shaft=cell.shaft,
+        .geology=homeMap.showGeology, .sampled=sampled,
+        .depth=d, .sampleY=core->topY-d, .sample=sampled ? core->blocks[d] : BLOCK_AIR,
+        .moisture=homeMap.geology.site.moisture,
         .view={homeMap.bounds.centerX, homeMap.bounds.centerZ, homeMap.bounds.span},
         .zooming=homeMap.zoom.active, .interval=homeMap.interval,
         .contours=homeMap.showContours && (homeMap.showTerrain || homeMap.slice != MAP_SLICE_SURFACE)
@@ -347,6 +371,9 @@ static void MapRefresh(float daylight)
 void HomeWorldMapOpen(Vector3 playerPosition, float daylight)
 {
     homeMap.open = true;
+    homeMap.showGeology = false;
+    homeMap.coreDepth = 0;
+    homeMap.geology = (MapGeology){0};
     homeMap.fieldLog = (FieldLog){0};
     homeMap.cacheDirty = true;
     homeMap.dragging = false;
@@ -706,6 +733,30 @@ static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout, const InputF
     }
 }
 
+static bool MapUpdateGeology(const HomeWorldMapLayout *layout, const InputFrame *input,
+                             Vector2 mouse, bool pressed)
+{
+    if (MapGeologySupported(MapTerrainContext()) &&
+        (InputFrameKeyPressed(input, NULL, INPUT_KEY_G, false) ||
+         (pressed && MapPointInButton(mouse, MapGeologyButton(layout->map))))) {
+        homeMap.showGeology = !homeMap.showGeology;
+        homeMap.mapPressPending = homeMap.dragging = homeMap.globeDragging = false;
+        homeMap.dragOffset = Vector2Zero();
+        MapRefreshGeology();
+        return true;
+    }
+    if (!homeMap.showGeology) return false;
+    int depth = homeMap.coreDepth;
+    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_LEFT, false)) --depth;
+    if (InputFrameKeyPressed(input, NULL, INPUT_KEY_RIGHT, false)) ++depth;
+    Rectangle track = MapGeologyTrack(layout->sidebar);
+    if (MapPointInButton(mouse, track) && !homeMap.dragging && !homeMap.mapPressPending &&
+        (pressed || input->buttonsDown[INPUT_BUTTON_LEFT]))
+        depth = MapGeologyDepthAt(track, mouse.x);
+    homeMap.coreDepth = (int)MapClamp(depth, 0, MAP_CORE_DEPTH);
+    return false;
+}
+
 void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
                         float daylight, float dt, const InputFrame *input)
 {
@@ -753,6 +804,7 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     if (InputFrameKeyPressed(input,NULL,INPUT_KEY_C,false))
         homeMap.showContours = !homeMap.showContours;
     if (MapChangeSlice(&layout,input,mouse,pressed)) return;
+    if (MapUpdateGeology(&layout, input, mouse, pressed)) return;
     Vector2 center = {layout.map.x+layout.map.width/2, layout.map.y+layout.map.height/2};
     bool right = InputFrameButtonPressed(input, NULL, INPUT_BUTTON_RIGHT, false);
     if ((pressed || right) && homeMap.zoom.active && CheckCollisionPointRec(mouse,layout.map) &&
@@ -779,6 +831,8 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
             pointerHandled = true;
         } else if (MapPointInButton(mouse, layout.recenterButton)) {
             MapRecenter();
+            pointerHandled = true;
+        } else if (homeMap.showGeology && MapPointInButton(mouse, layout.sidebar)) {
             pointerHandled = true;
         } else if (MapPointInButton(mouse, layout.globeResetButton)) {
             homeMap.globeLongitude = playerLongitude;
@@ -1461,6 +1515,11 @@ static void MapDrawSurvey(const HomeWorldMapLayout *layout)
 static void MapDrawSidebar(const HomeWorldMapLayout *layout,
                            const char *hoverTitle, const char *hoverDetail)
 {
+    if (homeMap.showGeology) {
+        MapGeologyDraw(&homeMap.geology, layout->sidebar, homeMap.pointPinned,
+                       homeMap.slice, homeMap.coreDepth);
+        return;
+    }
     MapDrawGlobe(layout);
     if (homeMap.slice != MAP_SLICE_SURFACE) {
         MapDrawSurvey(layout);
@@ -1818,6 +1877,8 @@ void HomeWorldMapDraw(void)
         DrawRectangle(x,y,UiMeasureText(label,14)+20,23,(Color){20,31,34,218});
         UiDrawText(label,x+9,y+4,14,WHITE);
     }
+    if (MapGeologySupported(MapTerrainContext()))
+        MapGeologyDrawButton(layout.map, homeMap.showGeology);
     MapDrawIconButton(layout.closeButton, 3);
 
     if (CheckCollisionPointRec(mouse, layout.zoomOutButton)) {
@@ -1846,7 +1907,7 @@ void HomeWorldMapDraw(void)
                  fabsf(latitudeDegrees), latitudeDegrees < 0.0f ? 'S' : 'N');
     }
 
-    if (surface && CheckCollisionPointRec(mouse, layout.map)) {
+    if (!homeMap.showGeology && surface && CheckCollisionPointRec(mouse, layout.map)) {
         Vector2 world = HomeWorldMapScreenToWorld(
             viewBounds, layout.map, mouse);
         MapSurfaceTerrainSample sample = MapTerrainAt(world);

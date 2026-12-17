@@ -558,6 +558,12 @@ Runtime values are sampled when an expression is evaluated:
 | `world.map_present` | bool | The selected chart has terrain at this point. False for a missing layer or a closed map |
 | `world.map_span` | vec3 | Half-open radial interval `(low, waterEnd, high)`, or zeroes for the surface, absent layers and a closed map |
 | `world.map_shaft` | bool | This cave interval connects the upper and lower passages |
+| `world.map_geology` | bool | The regional chart has its geology sidebar open |
+| `world.map_sampled` | bool | A natural core sample is available at this point, layer and depth. Without a sample, the next four rows report `none` for the block, `0` for its radial cell and `-1` for the remaining numbers |
+| `world.map_depth`, `world.map_sample_y` | number | Depth in metres from the selected bed (0–64) and absolute radial cell of the sample |
+| `world.map_sample` | string | Generated block name at the selected depth, including air or water |
+| `world.map_density`, `world.map_hardness` | number | Selected material's bulk density in kg/m³ and resistance to cutting from 0 to 1 |
+| `world.map_moisture` | number | Long-term near-surface moisture at the survey pin or chart center, from 0 to 1, independent of sample depth |
 | `world.cube_cell` | vec3 | Player cell `(face, u, v)` from the spherical position, or `(-1, -1, -1)` off the cube grid. Use `player.position.y` for radial height. |
 | `world.surface_body` | number | Canonical ID of the active solid body |
 | `world.monument_count` | number | Number of surveyed relic sites on the current surface |
@@ -1377,6 +1383,21 @@ The island chart shows the highest detached bed at each point. In caves, the
 first dry cell is `world.map_span.y` and the ceiling starts at `world.map_span.z`.
 A completely flooded interval has no air gap. Both cave charts show the same
 interval for a connecting shaft. See the [layer replay](visual/planet-map-layers.dsl).
+
+On varied Homeworld terrain, `ui key g` or **Geology** toggles a natural
+survey in the map sidebar. Click the chart to compare sites, then click or
+drag along the core to inspect a depth. `ui key left` and `ui key right`
+move one metre at a time. The color strip shows material and the graph below
+it shows hardness. The depth cursor stays put when you switch layers. At zero
+depth the sample is at the natural ground, the top island block, or the
+supporting rock immediately below a cave floor. The next 64 cells follow the
+same column downward, including any gaps or water. A missing layer has no
+core. On small windows the sidebar condenses the readings. For a moving
+chart center, wait until zooming finishes before reading the new site.
+When the chart point coincides with `world.cube_cell`, the surface readings
+at 0 and 8 metres match `site.ground` and `site.below`. See the
+[geology replay](visual/planet-map-geology.dsl).
+
 Open **Field log** on the chart with `ui key j`. `ui key n` records the pin
 (or chart center) on the current layer. A missing layer adds nothing. Repeating
 an observation with the same position and name selects its existing marker.

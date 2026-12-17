@@ -6,6 +6,7 @@
 #include "gameplay/player_motion.h"
 #include "gameplay/player_state.h"
 #include "world/chunks.h"
+#include "world/block_types.h"
 #include "world/surface_topology.h"
 #include "presentation/homeworld_map.h"
 #include "world/world_state.h"
@@ -182,6 +183,20 @@ static bool MapField(const char *field, DebugDslValue *value)
     if (!strcmp(field,"zooming")) return DslBool(value,point.zooming);
     if (!strcmp(field,"contours")) return DslNumber(value,point.contours);
     if (!strcmp(field,"interval")) return DslNumber(value,point.interval);
+    if (!strcmp(field,"geology")) return DslBool(value,point.geology);
+    if (!strcmp(field,"sampled")) return DslBool(value,point.sampled);
+    if (!strcmp(field,"sample")) {
+        *value = (DebugDslValue){.type=DEBUG_DSL_VALUE_STRING,
+            .as.string=point.sampled ? BlockName(point.sample) : "none"};
+        return true;
+    }
+    if (!strcmp(field,"depth")) return DslNumber(value,point.sampled ? point.depth : -1);
+    if (!strcmp(field,"sample_y")) return DslNumber(value,point.sampled ? point.sampleY : 0);
+    if (!strcmp(field,"moisture")) return DslNumber(value,point.sampled ? point.moisture : -1);
+    if (!strcmp(field,"hardness"))
+        return DslNumber(value,point.sampled ? BlockMaterialFor(point.sample)->hardness : -1);
+    if (!strcmp(field,"density"))
+        return DslNumber(value,point.sampled ? BlockMaterialFor(point.sample)->densityKgM3 : -1);
     if (!strcmp(field,"present")) return DslBool(value,point.present);
     if (!strcmp(field,"shaft")) return DslBool(value,point.shaft);
     if (!strcmp(field,"point")) {

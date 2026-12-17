@@ -33,6 +33,7 @@ Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for 
 | `M` | Open the surface map on Homeworld or a planet, or the star map in space. |
 | Mouse wheel, `Page Up` / `Page Down` on a surface map | Zoom between 256 m and 131.1 km north to south. Drag to pan. Press `R` to return to your position. |
 | Right-click, left-click on a surface map | Create or edit a waypoint, then click its pin on the chart or globe to toggle navigation. |
+| `G` on the Varied Homeworld map | Open or close **Geology**. Click the map to pin a site. Switch layers with `[` and `]`. Drag along the core or press `Left` and `Right` to inspect depths from 0 to 64 m. |
 | `T`, `H` on foot | Look through a 4× scope, then mark the selected monument for navigation. |
 | `C`, `J` on the map | Toggle contours, open the field log. Use `N` to record a site, `Enter` to navigate and `E` to edit. |
 | `N`, `B` | Lock or release an organism for scanning, open or close the Biology Atlas. |
