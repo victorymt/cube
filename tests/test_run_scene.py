@@ -10,6 +10,15 @@ from zipfile import ZipFile
 
 REPO = Path(__file__).resolve().parents[1]
 RUNNER = REPO / 'scripts/run-scene.sh'
+FAKE_TRACE = r'''
+for arg do
+    if [ "$arg" = --debug-trace ]; then
+        echo "DEBUG_TRACE path=$PWD/trace.jsonl"
+        printf '{"version":1,"type":"start","path":"%s"}\n' "$PWD/trace.jsonl" >trace.jsonl
+        echo '{"version":1,"type":"stop","frame":0}' >>trace.jsonl
+    fi
+done
+'''
 
 
 class SceneRunner(unittest.TestCase):
@@ -21,7 +30,7 @@ class SceneRunner(unittest.TestCase):
         self.binary = self.root / 'fake-game'
         self.binary.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > arguments\n'
                                'echo "GAME_WINDOW mode=hidden backend=wayland '
-                               'framebuffer=640x480 renderer=llvmpipe (LLVM 19, 256 bits)"\n')
+                               'framebuffer=640x480 renderer=llvmpipe (LLVM 19, 256 bits)"\n' + FAKE_TRACE)
         self.binary.chmod(0o700)
         self.env = dict(os.environ, CUBE_DEV_HOME=str(self.root / 'dev'), PYTHONDONTWRITEBYTECODE='1')
         for name in ('WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'DISPLAY', 'CUBE_GPU_LEASE',
@@ -92,7 +101,50 @@ class SceneRunner(unittest.TestCase):
 set -eu
 printf '%s\\n' "$@" > arguments
 echo "GAME_WINDOW mode=simulate backend=none framebuffer=0x0 renderer=none"
-''' + tail + '\necho "GAME_SIMULATE stopped frames=3 ticks=1"\n')
+''' + FAKE_TRACE + tail + '\necho "GAME_SIMULATE stopped frames=3 ticks=1"\n')
+
+    def test_incomplete_trace_fails_even_with_successful_exit(self):
+        for index, fault in enumerate((
+                'rm trace.jsonl',
+                'sed -i 1d trace.jsonl',
+                'sed -i 2d trace.jsonl',
+                'truncate -s -1 trace.jsonl',
+                'truncate -s -5 trace.jsonl',
+                'echo "Debug trace write failed for trace.jsonl: File too large"',
+                'echo "Debug trace close failed for trace.jsonl: Input/output error"',
+                'echo "Failed to open debug trace trace.jsonl: Permission denied"')):
+            with self.subTest(fault=fault):
+                self.run_dir = self.root / str(index)
+                self.simulate_binary(fault + '\necho "DEBUG_SCRIPT exit code=0"')
+                self.replay('exit 0', '--simulate', desktop=False, expected=1)
+                fields = (self.run_dir / 'manifest.txt').read_text().splitlines()
+                self.assertTrue({'status=0', 'ok=false'} <= set(fields))
+                self.assertTrue(any(line.startswith('failure=debug trace') for line in fields))
+
+    def test_graphical_trace_requires_start_receipt(self):
+        self.binary.write_text(self.binary.read_text().replace('DEBUG_TRACE path=', 'IGNORED path='))
+        result = self.replay('exit 0', expected=1)
+        self.assertIn('debug trace missing or incomplete', result.stderr)
+
+    def test_force_rejects_stale_trace(self):
+        self.replay('exit 0')
+        os.utime(self.run_dir / 'trace.jsonl', (1, 1))
+        self.binary.write_text(self.binary.read_text().replace(FAKE_TRACE,
+                               '\necho "DEBUG_TRACE path=$PWD/trace.jsonl"\n'))
+        result = self.replay('exit 0', '--force', expected=1)
+        self.assertIn('debug trace missing or incomplete', result.stderr)
+
+    def test_exit_124_requires_shutdown_receipt(self):
+        for stopped, reason in ((False, 'timeout after 5s'), (True, 'game exited with status 124')):
+            with self.subTest(stopped=stopped):
+                self.run_dir = self.root / str(stopped)
+                tail = 'echo "DEBUG_SCRIPT exit code=124"\n'
+                if stopped:
+                    tail += 'echo "DEBUG_CONTROL stopped"\n'
+                self.simulate_binary(tail + 'exit 124')
+                self.replay('exit 124', '--simulate', '--timeout', '5', desktop=False, expected=1)
+                fields = (self.run_dir / 'manifest.txt').read_text().splitlines()
+                self.assertTrue({'status=124', 'ok=false', 'failure=' + reason} <= set(fields))
 
     def test_simulate_without_display(self):
         self.simulate_binary()

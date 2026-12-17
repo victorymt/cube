@@ -423,8 +423,14 @@ DEBUG_CONTROL ready mode=dsl plugins=0 commands=start,terrain,screenshot,status,
 `--debug-trace [PATH]` can be combined with either debug entry point. Omitting
 `PATH` selects the default trace location; an explicitly empty path or a path
 of 512 bytes or longer is a startup error (exit code `2`) before a window is
-created. Its JSONL
-records include monotonic wall time as `elapsed_real_ms` and process CPU time
+created. A trace open, write or close failure turns a successful run into exit
+code `1` in both modes. An existing nonzero script exit code takes precedence.
+Unless `--no-trace` is set, `scripts/run-scene.sh` checks the trace path in
+the startup log and the newline-terminated `start` and `stop` records.
+It distinguishes `exit 124` from a timeout using the script exit and debug
+control shutdown messages.
+
+JSONL records include monotonic wall time as `elapsed_real_ms` and process CPU time
 as `elapsed_cpu_ms`. `elapsed_main_cpu_ms` isolates the main game/render
 thread from background generation and meshing. Comparing their deltas
 distinguishes game work from display waits and frame limiting. Graphical samples

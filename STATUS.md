@@ -170,7 +170,7 @@ The [windowless simulation](docs/debug-dsl.md#running-the-simulation-without-a-w
 
 The [cube scheduler](src/world/chunks_cube.c) temporarily moves distant terrain behind queued collision sections near the player. The [queue test](tests/test_cube_generation.c) checks ordering as the focus moves, returns and runs out of nearby work.
 
-The [scene runner](scripts/run-scene.sh) accepts `--simulate` for logic checks. Its [tests](tests/test_run_scene.py) check CPU worker limits, startup and shutdown records, and rejection of capture requests.
+The [scene runner](scripts/run-scene.sh) accepts `--simulate` for logic checks. Its [tests](tests/test_run_scene.py) check CPU worker limits, startup and shutdown records, and rejection of capture requests. The runner also checks the trace path and its first and last records. A trace I/O failure preserves any nonzero script status and otherwise sets status 1.
 
 The [flight](docs/visual/planet-simulation-flight.dsl) and [ecology](docs/visual/planet-ecology-return.dsl) replays compare [every completed step](tests/test_simulation_parity.py) between windowless simulation and a hidden hardware window. The [negative controls](tests/test_simulation_parity_controls.py) check that the comparison catches damaged runs and divergent state.
 

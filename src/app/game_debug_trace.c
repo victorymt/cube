@@ -148,7 +148,7 @@ static bool TraceWrite(GameRuntime *game, TraceBuffer *buffer)
     }
     if (fwrite(buffer->data, 1u, buffer->length,
                game->debugTrace.file) != buffer->length ||
-        fflush(game->debugTrace.file) != 0) {
+        fflush(game->debugTrace.file) != 0 || ferror(game->debugTrace.file)) {
         TraceFail(game, "write");
         return false;
     }
@@ -752,11 +752,7 @@ void GameDebugTraceStop(GameRuntime *game)
     FILE *file = game->debugTrace.file;
     if (!file) return;
     game->debugTrace.file = NULL;
-    if (fclose(file) != 0 && !game->debugTrace.ioErrorReported) {
-        fprintf(stderr, "Debug trace close failed for %s: %s\n",
-                game->debugTracePath, strerror(errno));
-        game->debugTrace.ioErrorReported = true;
-    }
+    if (fclose(file) != 0) TraceFail(game, "close");
 }
 
 #ifdef GAME_DEBUG_TRACE_TESTING

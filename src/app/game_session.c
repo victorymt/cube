@@ -117,6 +117,8 @@ int GameCloseSession(GameRuntime *game)
     }
     DebugControlReply(&game->debugControl, "DEBUG_CONTROL stopped\n");
     GameCloseDebugInput(game);
-    if (game->processExitRequested) return game->processExitCode;
-    return game->perfMode && !perfPassed ? 2 : 0;
+    int status = game->processExitRequested ? game->processExitCode :
+        (game->perfMode && !perfPassed ? 2 : 0);
+    // A failed trace disables subsequent writes. Keep its error through shutdown.
+    return status == 0 && game->debugTrace.ioErrorReported ? 1 : status;
 }

@@ -34,6 +34,20 @@ run_simulation() {
     grep -qx 'DEBUG_CONTROL stopped' "$label.log"
 }
 
+# Leave enough space for startup and diagnostics, then fail during a frame.
+# Preserve the script result when it already requested a nonzero exit.
+for code in 0 7; do
+    printf 'terrain flat\nstart\nwait until debug.simulation_tick >= 6 timeout 600\nexit %d\n' "$code" >trace.dsl
+    (
+        trap '' XFSZ
+        ulimit -f 8
+        run_simulation "trace-$code" "$((code == 0 ? 1 : code))" \
+            --debug-script trace.dsl --debug-trace "trace-$code.jsonl" --debug-trace-frames
+    )
+    grep -q '^Debug trace write failed for ' "trace-$code.log"
+    grep -qx "DEBUG_SCRIPT exit code=$code" "trace-$code.log"
+done
+
 cat >startup.dsl <<'DSL'
 assert debug.frame == 1 && debug.simulate && debug.simulation_tick == 0
 status

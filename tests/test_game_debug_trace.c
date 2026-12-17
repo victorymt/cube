@@ -1,7 +1,11 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "app/game_debug_trace.h"
 #include "app/game_runtime.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,6 +67,21 @@ static void TestWriteFailureDisablesTrace(void)
     assert(!game.debugTraceEnabled);
     assert(game.debugTrace.ioErrorReported);
     assert(!GameDebugTraceWriteEventForTest(&game, "ignored"));
+    GameDebugTraceStopForTest(&game);
+    assert(game.debugTrace.ioErrorReported);
+}
+
+static void TestFailedStartRecord(void)
+{
+    FILE *file = fopen("/dev/full", "rb");
+    if (!file) return;
+    fclose(file);
+    GameRuntime game = { .debugTraceEnabled = true };
+    snprintf(game.debugTracePath, sizeof(game.debugTracePath), "/dev/full");
+    assert(!GameDebugTraceStart(&game));
+    assert(game.debugTrace.file == NULL);
+    assert(!game.debugTraceEnabled);
+    assert(game.debugTrace.ioErrorReported);
 }
 
 static void TestStopClosesTraceAfterWriteFailure(void)
@@ -85,13 +104,46 @@ static void TestStopClosesTraceAfterWriteFailure(void)
     assert(game.debugTrace.ioErrorReported);
 }
 
+#ifdef __GLIBC__
+static ssize_t AcceptWrite(void *cookie, const char *data, size_t size)
+{
+    (void)cookie;
+    (void)data;
+    return (ssize_t)size;
+}
+
+static int RejectClose(void *cookie)
+{
+    (void)cookie;
+    errno = EIO;
+    return -1;
+}
+
+static void TestCloseFailure(void)
+{
+    cookie_io_functions_t ops = { .write = AcceptWrite, .close = RejectClose };
+    GameRuntime game = { .debugTraceEnabled = true };
+    snprintf(game.debugTracePath, sizeof(game.debugTracePath), "close-error.jsonl");
+    game.debugTrace.file = fopencookie(NULL, "w", ops);
+    assert(game.debugTrace.file);
+    GameDebugTraceStopForTest(&game);
+    assert(game.debugTrace.file == NULL);
+    assert(!game.debugTraceEnabled);
+    assert(game.debugTrace.ioErrorReported);
+}
+#endif
+
 int main(void)
 {
     TestJsonEscaping();
     TestPathValidation();
     TestFixedDeadline();
+    TestFailedStartRecord();
     TestWriteFailureDisablesTrace();
     TestStopClosesTraceAfterWriteFailure();
+#ifdef __GLIBC__
+    TestCloseFailure();
+#endif
     puts("game debug trace tests passed");
     return 0;
 }

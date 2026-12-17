@@ -153,7 +153,7 @@ assert world.seed == 1235
 debug 运行固定 60 FPS 时钟并关闭 autosave。**只有 seed、位置、分辨率、worker 数、帧序都相同，两次运行才可比。**
 
 - `--chunk-workers auto|1-8` 固定 worker 数，比较时记录实际值（`status` 回复末尾的 `chunk_workers=configured,started,active`）。
-- `--debug-trace PATH` 写 JSONL，`--debug-trace-frames` 每帧采样。用 jq 比较 `stream.*`、`timing.*`。
+- `--debug-trace PATH` 写 JSONL，`--debug-trace-frames` 每帧采样。用 jq 比较 `stream.*`、`timing.*`。写入失败时查看 `game.log`，进程以非零状态退出。场景运行器核对追踪路径与首尾记录，逐帧内容还需交给场景校验器。
 - `--perf` 跑性能路线，`--perf-report` / `--perf-baseline` 做 5% 回归门禁；报告 schema 是 v3，旧 baseline 会被拒绝，需要重采。
 - `make benchmark-chunks` 是 CI 的性能门禁；`make test-long-run` 覆盖 20,000 帧天气。
 

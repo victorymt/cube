@@ -369,13 +369,28 @@ if grep -qE '^[[:space:]]*screenshot([[:space:]]|;[[:space:]]*$|$)' "$run_dir/sc
     expects_capture=1
 fi
 
+# Read just the two envelope records, even for multi-gigabyte frame traces.
+# `read` fails on a missing final newline. Reject old files under --force.
+trace_complete() {
+    local path="$run_dir/trace.jsonl" first last
+    [[ -f $path && ! $path -ot $run_dir/scene.dsl ]] &&
+        grep -Fxq "DEBUG_TRACE path=$path" "$run_dir/game.log" &&
+        IFS= read -r first <"$path" &&
+        IFS= read -r last < <(tail -n 1 "$path") &&
+        [[ $first == '{"version":1,"type":"start",'*'}' &&
+           $last == '{"version":1,"type":"stop",'*'}' ]]
+}
+
 failure=""
-if ((status != 0)); then
-    if ((status == 124)); then
-        failure="timeout after ${timeout_seconds}s"
-    else
-        failure="game exited with status $status"
-    fi
+if ((status == 124)) && ! {
+    grep -Fxq 'DEBUG_SCRIPT exit code=124' "$run_dir/game.log" &&
+    grep -Fxq 'DEBUG_CONTROL stopped' "$run_dir/game.log"
+}; then
+    failure="timeout after ${timeout_seconds}s"
+elif ((trace)) && grep -Eq '^(Debug trace .* failed for |Failed to open debug trace |Invalid debug trace path$)' "$run_dir/game.log"; then
+    failure="debug trace failed (game status $status)"
+elif ((status != 0)); then
+    failure="game exited with status $status"
 elif [[ -n "$dsl_errors" ]]; then
     failure="DSL error"
 elif ((simulate)); then
@@ -389,6 +404,9 @@ elif ((simulate)); then
     fi
 elif ((expects_capture == 1 && capture_count == 0)); then
     failure="scene issues screenshot but produced no capture"
+fi
+if ((trace)) && [[ -z $failure ]] && ! trace_complete; then
+    failure="debug trace missing or incomplete"
 fi
 
 cat >"$run_dir/manifest.txt" <<EOF
