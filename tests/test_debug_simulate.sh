@@ -81,6 +81,40 @@ grep -q '^DEBUG_SCRIPT error source=stdin .* code=timeout ' resident.log
 [[ $(grep -c '^DEBUG_SCRIPT error ' resident.log) == 1 ]]
 grep -q '^DEBUG_SCRIPT exit code=7$' resident.log
 
+# Rejected gameplay commands must stop a file before its trailing exit.
+reject_command() {
+    local name=$1 command=$2 reason=$3
+    printf 'terrain flat\nstart\nwait until game.screen == "playing" timeout 1800\n%s\nstatus\nexit 0\n' \
+        "$command" >"$name.dsl"
+    run_simulation "$name" 3 --debug-script "$name.dsl"
+    grep -q "^DEBUG_SCRIPT error source=$name.dsl line=4 .*code=callback .*$reason" "$name.log"
+    if grep -Eq '^DEBUG_CONTROL status |^DEBUG_SCRIPT (complete|exit) ' "$name.log"; then
+        echo "$name continued after a failed command" >&2
+        return 1
+    fi
+}
+reject_command seed 'world seed 1234' already_playing
+reject_command monument 'look monument ring 7 0 0 0' look_monument_unavailable_site
+reject_command missing load load_failed
+grep -q '^DEBUG_CONTROL load result=Load failed: ' missing.log
+
+# A failed interactive load must leave the next stdin block usable.
+run_simulation recovery 0 --debug-stdin --debug-on-demand <<'DSL'
+world seed 1234
+terrain flat
+start
+wait until game.screen == "playing" timeout 1800
+load
+assert world.seed == 1234
+save
+load
+assert world.seed == 1234
+exit 0
+DSL
+[[ $(grep -c '^DEBUG_SCRIPT error ' recovery.log) == 1 ]]
+grep -q '^DEBUG_SCRIPT error source=stdin .*code=callback .*load_failed$' recovery.log
+grep -q '^DEBUG_CONTROL load result=Loaded ' recovery.log
+
 # A failed file aborts even with a trailing exit. Waiting for a render
 # field must fail immediately, without consuming its frame timeout.
 printf 'screenshot\nexit 0\n' >capture.dsl

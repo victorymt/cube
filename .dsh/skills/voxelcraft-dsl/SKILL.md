@@ -15,6 +15,8 @@ metadata:
 
 只检查运动、碰撞和生态时，可用 `--debug-simulate` 搭配 `--debug-script` 或 `--debug-stdin`。地形等待会推进 `debug.frame`，按移动时长编排动作时读取 `debug.simulation_tick`。`stream wait` 在此模式只等地形。截图和视觉字段会返回 `renderer_unavailable`，详见[无窗口模拟](../../../docs/debug-dsl.md#running-the-simulation-without-a-window)。
 
+开局后改 `world seed`、找不到 `look monument` 的目标或 `load` 失败都会中止当前脚本块。通过标准输入测试读档失败时，先等 `DEBUG_CONTROL load result` 和 `DEBUG_SCRIPT error`，再另发一块检查原来的世界状态。
+
 多次调参复拍可用 `--debug-script PATH --debug-stdin --debug-on-demand`。初始脚本省略 `exit`，收到终态回执后再发送下一个块。每张图另查 `DEBUG_CONTROL capture ok` 和对应报告。空闲时主循环休眠，依赖世界推进的步骤显式写 `wait`。冷启动、存档恢复和性能对比用独立进程。
 
 在母星用 `ui key 0` 选择飞船，瞄准平地 `mouse right` 部署，再瞄准船体右键登船。`ship exit` 只有在近地且刹停时才能离舱，检查 `ship.docked` 和 `ship.dock_distance`。参见 `docs/visual/planet-docking.dsl`。

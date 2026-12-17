@@ -50,6 +50,7 @@ static void LookAtMonument(GameRuntime *game)
     const MonumentSite *site = MonumentFind(atlas, c->monumentKind, c->monumentOrdinal);
     SurfacePose observer, view;
     if (!site || !PlayerSurfacePoseFromLocal(game->player.position, &observer)) {
+        GameDebugMarkCommandError(game, "look_monument_unavailable_site");
         DebugControlReply(c, "DEBUG_CONTROL look monument error reason=unavailable_site\n");
         return;
     }
@@ -57,6 +58,7 @@ static void LookAtMonument(GameRuntime *game)
     Vector3 target = {c->lookAtX, c->lookAtY, c->lookAtZ};
     double yaw;
     if (!MonumentView(site, from, target, &view, &yaw)) {
+        GameDebugMarkCommandError(game, "look_monument_invalid_direction");
         DebugControlReply(c, "DEBUG_CONTROL look monument error reason=invalid_direction\n");
         return;
     }

@@ -48,7 +48,7 @@ load_world() {
 reject_load() {
     send_command load
     wait_for_reply "^DEBUG_CONTROL load result=Load failed: $1"
-    wait_for_reply '^DEBUG_SCRIPT complete source=stdin$'
+    wait_for_reply '^DEBUG_SCRIPT error source=stdin .*code=callback .*load_failed$'
 }
 run_command 'start'
 run_command 'pause on'

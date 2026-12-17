@@ -72,6 +72,7 @@ int main(void)
     TestSimulationGate();
     GameRuntime game = { .screen = SCREEN_START };
     AssertUiCommandsAllowed(&game);
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_WORLD_SEED));
     assert(strcmp(GameDebugDslCommandBlocked(
                       &game, DEBUG_CONTROL_COMMAND_PAUSE),
                   "not_playing") == 0);
@@ -79,6 +80,8 @@ int main(void)
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_SHADER));
     game.screen = SCREEN_PLAYING;
+    const char *seed = GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_WORLD_SEED);
+    assert(seed && !strcmp(seed, "already_playing"));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_SHADER));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));

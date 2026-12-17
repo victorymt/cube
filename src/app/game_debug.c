@@ -723,6 +723,8 @@ static GameDebugDispatchResult GameDebugDispatchPersistenceCommand(
                 game->entitiesWorldDimension = WorldCurrentSurfaceId();
                 game->cursorReleased = false;
                 GameWindowCaptureCursor(game->windowMode, true);
+            } else {
+                GameDebugMarkCommandError(game, "load_failed");
             }
             DebugControlReply(&game->debugControl,
                               "DEBUG_CONTROL load result=%s\n",

@@ -1599,7 +1599,8 @@ python3 tests/test_micro_rock_e2e.py
 script; `SEED` is an unsigned decimal in `[0, 4294967295]`, where `0` and
 `world seed auto` both select the default seed
 (`DEFAULT_WORLD_SEED`, `1448040515`). The reply reports the effective selection,
-and `world.seed` reflects it only after `start`. Planet surfaces keep their own
+and `world.seed` reflects it only after `start`. A later `world seed` command
+fails the current block with `already_playing`. Planet surfaces keep their own
 seed: use `surface debug planet STYLE SEED` for those.
 `terrain history on|off` is also start-screen-only. It selects V11 historical
 deposits (default `on`) or the V10 initial terrain (`off`) for the next new world,
@@ -1755,9 +1756,10 @@ edits. V31 and older, missing/invalid topology metadata are rejected before
 applying state. Cube topology is installed from the header during the load
 transaction, so a cube save is loadable in a fresh process. A V32 header that
 records legacy topology for Homeworld is rejected; planets may still record
-legacy topology. Failures report
-through `DEBUG_CONTROL load result=Load failed: ...`; this reply is not a
-successful load. Follow it with state assertions when testing rejection. Late
+legacy topology. A failed `load` reports the cause in
+`DEBUG_CONTROL load result=Load failed: ...` and stops the current block with
+`DEBUG_SCRIPT error ... code=callback ... load_failed`. When testing rejection
+over stdin, wait for both replies and send state assertions in the next block. Late
 payload errors restore the full V32 checkpoint. Neither failed path deletes the
 file or resets caller clocks/input.
 `make test-surface-topology-e2e` runs these checks in a temporary directory.
@@ -1954,7 +1956,8 @@ metres in the same local frame as `surface monument`. It keeps position,
 velocity and thrust inputs. The origin of the sightline is the player's feet
 so a pilot can aim the ship's flight path at a deck. The reply reports the
 current local position, heading and pitch. The usual pitch limits apply.
-An unavailable site or a coincident target leaves the view unchanged.
+An unavailable site or a coincident target leaves the view unchanged and
+stops the block with `look_monument_unavailable_site` or `look_monument_invalid_direction`.
 The [cavern replay](visual/planet-cavern-bank.dsl) descends through a shaft, lands beside the lake and returns to the surface. Run `python3 tests/test_planet_cavern_bank_e2e.py RUN_DIR` with its 16∶9 clear-sky captures to check touchdown, the walk and three views where the rock should hide the sky. Dark gaps may escape this check. The [coast replay](visual/planet-littoral.dsl) checks the inlet waterline and dry ledge. The [habitat replay](visual/planet-terrain-site.dsl) compares `site.*` with generated vegetation using assertions alone.
 
 The [island survey](visual/planet-archipelago.dsl) captures five matching pairs of colour and clay frames. Run `python3 tests/test_planet_archipelago_e2e.py RUN_DIR` to compare the cameras and coverage. The moving replay uses `--trace-frames` with `visual/planet-shelf-flight.dsl`. Run `python3 tests/test_planet_flight_trace_e2e.py --route shelf RUN_DIR` to check the hull, camera and tile counts between its 22 captures.
