@@ -31,7 +31,8 @@ Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for 
 | `Tab` | Release or capture the pointer. |
 | `F4`, `[` / `]` | Switch camera view, decrease or increase local view distance (1–12 chunks). |
 | `M` | Open the surface map on Homeworld or a planet, or the star map in space. |
-| Mouse wheel, `Page Up` / `Page Down` on a surface map | Zoom between 256 m and 131.1 km north to south. Drag to pan. Press `R` to return to your position. |
+| Mouse wheel, `Page Up` / `Page Down` on a surface map | Zoom between 256 m and 131.1 km north to south. Drag the flat map to pan. Press `R` to return to your position. |
+| `V` on the regional map | Switch between flat and 3D views. Drag to orbit or use `Q` and `E` to turn and `Up` and `Down` to tilt. Pan with `WASD`. |
 | Right-click, left-click on a surface map | Create or edit a waypoint, then click its pin on the chart or globe to toggle navigation. |
 | `G` on the Varied Homeworld map | Open or close **Geology**. Click the map to pin a site. Switch layers with `[` and `]`. Drag along the core or press `Left` and `Right` to inspect depths from 0 to 64 m. |
 | `T`, `H` on foot | Look through a 4× scope, then mark the selected monument for navigation. |

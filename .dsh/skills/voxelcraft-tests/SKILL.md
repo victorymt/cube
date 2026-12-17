@@ -40,6 +40,8 @@ metadata:
 
 `make test-one TEST=test_ship_state` 核对每帧零至三个物理步中的单次驾驶按键。`docs/visual/planet-landassist.dsl` 覆盖降落中的菜单暂停、地图、取消与离舱。
 
+`make test-one TEST=test_map_relief` 核对旋转、山脊遮挡和地层拾取。用 `docs/visual/planet-map-relief.dsl` 在 1280×720 和 640×480 各录一次，再运行 `python3 tests/test_planet_map_relief_e2e.py WIDE_DIR SMALL_DIR` 检查两组投影和等高线。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

@@ -45,6 +45,8 @@ For a cold distant view, create an empty directory and set `XDG_CACHE_HOME` to i
 
 A single rendered frame can contain several physics steps. Compare input edges with rendered frames and sustained thrust with simulated time. The [landing replay](visual/planet-landassist.dsl) deliberately pauses during descent.
 
+In the [3D chart replay](visual/planet-map-relief.dsl), `world.map_rasters` counts complete terrain grids and `world.map_projections` counts redraws of the relief texture. Orbiting the map changes only the second count. Wait for `!world.map_zooming` and a drawn frame before comparing counts across zoom levels. Both counters reset when the chart closes.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

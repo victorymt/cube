@@ -13,7 +13,10 @@ typedef struct HomeWorldMapSelection {
     bool present;
     bool shaft;
     Vector3 view; // center X, center Z, north-south span in map units
-    bool zooming;
+    bool zooming, relief;
+    float azimuth, tilt;
+    int rasters, projections;
+    Vector3 focus, target; // screen XY and sampled visibility
     int contours;
     int interval;
     bool geology, sampled;

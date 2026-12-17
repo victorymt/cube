@@ -552,6 +552,10 @@ Runtime values are sampled when an expression is evaluated:
 | `world.map_slice` | string | Regional chart selection. One of `closed`, `surface`, `island`, `upper`, `lower` |
 | `world.map_view` | vec3 | Current chart center X, center Z and north-south span, all in map units. Zero vector when closed |
 | `world.map_zooming` | bool | A wheel, keyboard or button zoom is in progress |
+| `world.map_relief` | bool | The regional chart is in the oblique 3D view |
+| `world.map_azimuth`, `world.map_tilt` | number | Relief camera angles in degrees. Azimuth rotates the map clockwise, tilt measures elevation above the horizon |
+| `world.map_rasters`, `world.map_projections` | number | Since the chart opened, counts of complete 64×64 terrain samples and 3D image rebuilds. Both reset to zero on close |
+| `world.map_focus`, `world.map_target` | vec3 | Screen X and Y of the survey pin or center, and of the active navigation marker. Z is 2 on the flat chart or a visible mesh, 1 behind relief and 0 in a gap. `(-1,-1,-1)` means off chart, no target or closed. Wait for a drawn frame after changing view |
 | `world.map_contours` | number | Number of contour segments enabled on the chart. Zero when hidden or closed |
 | `world.map_interval` | number | Contour interval in meters for the selected terrain raster. Zero if there are no isolines |
 | `world.map_point` | vec3 | Survey pin or map center as `(face, u, v)`, or `(-1, -1, -1)` with the map closed |
@@ -1370,8 +1374,8 @@ shrinks with latitude. The title reports width at the center parallel.
 A closed map returns `map_not_open`. See the [map replay](visual/planet-map.dsl).
 Zoom smoothly over the chart with `ui wheel X Y DELTA`. Positive values zoom
 in and negative values zoom out. Three notches change the scale by a factor of
-two. Fractional notches work too. Each wheel event keeps the terrain beneath
-the pointer in place. `ui key page_up`, `ui key page_down` and the plus and
+two. Fractional notches work too. On the flat chart, each wheel event keeps
+the terrain beneath the pointer in place. `ui key page_up`, `ui key page_down` and the plus and
 minus buttons zoom by a factor of two around the chart center. Wait for
 `!world.map_zooming` after the input frame to sample the new raster.
 `ui key c` toggles contour lines. The small key at the lower left reports the
@@ -1395,6 +1399,31 @@ The island chart shows the highest detached bed at each point. In caves, the
 first dry cell is `world.map_span.y` and the ceiling starts at `world.map_span.z`.
 A completely flooded interval has no air gap. Both cave charts show the same
 interval for a connecting shaft. See the [layer replay](visual/planet-map-layers.dsl).
+
+Use `ui key v` or click **3D** to orbit the regional chart. Drag the terrain,
+use `ui key q` and `ui key e` for 15-degree turns, or use `ui key up` and
+`ui key down` to tilt between 12 and 78 degrees. The compass tracks north.
+The sidebar reports the vertical scale. The east-west axis uses the center
+parallel with a minimum of 2% of the chart height near a pole. Use WASD to
+pan, the wheel to zoom toward a visible point, or Page Up and Page Down to
+zoom around the chart center. The image refits the new vertical range when
+zoom settles. Press V again to return to the flat map with its overlay choices.
+
+The 3D view shows the surface, island tops over shaded terrain or exposed
+cave floors. Blue on a cave floor means water and gold means a shaft. Cut
+sides below the surface and cave floors illustrate the edge of the chart.
+Island sides extend to the sampled base. The cave grid marks the chart
+footprint. Hover over the mesh for an interpolated elevation. The water
+surface is shown on the land chart and submerged floors on the cave charts.
+Click the nearest visible top to survey it. Right-click to name a location.
+Sky and cut sides do not take pins. On the island chart, select the top of
+a suspended bed. Switch to Surface to pin the ground below it. A dashed ring marks a hidden point or a gap in the sampled layer.
+Named markers remain selectable in both cases. Rotation and layer changes
+reuse the same 64×64 columns. A pin and the geology panel query the exact
+site separately, so a narrow passage can appear in the readout even where
+it falls between mesh samples. See the [relief replay](visual/planet-map-relief.dsl).
+Run `python3 tests/test_planet_map_relief_e2e.py` to check the replay at
+1280×720 and 640×480, or supply an existing run directory to check it.
 
 On varied Homeworld terrain, `ui key g` or **Geology** toggles a natural
 survey in the map sidebar. Click the chart to compare sites, then click or

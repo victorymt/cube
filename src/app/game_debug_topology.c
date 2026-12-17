@@ -180,6 +180,13 @@ static bool MapField(const char *field, DebugDslValue *value)
         return true;
     }
     if (!strcmp(field,"view")) return DslVec3(value,point.view);
+    if (!strcmp(field,"relief")) return DslBool(value,point.relief);
+    if (!strcmp(field,"azimuth")) return DslNumber(value,point.azimuth);
+    if (!strcmp(field,"tilt")) return DslNumber(value,point.tilt);
+    if (!strcmp(field,"rasters")) return DslNumber(value,point.rasters);
+    if (!strcmp(field,"projections")) return DslNumber(value,point.projections);
+    if (!strcmp(field,"focus")) return DslVec3(value,point.focus);
+    if (!strcmp(field,"target")) return DslVec3(value,point.target);
     if (!strcmp(field,"zooming")) return DslBool(value,point.zooming);
     if (!strcmp(field,"contours")) return DslNumber(value,point.contours);
     if (!strcmp(field,"interval")) return DslNumber(value,point.interval);
