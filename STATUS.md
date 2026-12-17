@@ -42,7 +42,7 @@ The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable la
 
 The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a flooded rift, an ice front, a high lake, a volcanic island and a sea cliff. The [terrain test](tests/test_terrain_cube.c) checks the two canyon rims, 11.92 km of uninterrupted lake water and the thickness of the ice. These are seed-specific measurements along sampled profiles.
 
-The [pinnacle replay](docs/visual/planet-pinnacle.dsl) compares the approach, reverse pass and foot of an isolated peak. Five branching slopes now meet at the summit. [Cross-sections](tests/test_terrain_cube.c) check the valleys between the ridges on two seeds.
+The [pinnacle replay](docs/visual/planet-pinnacle.dsl) compares the approach, reverse pass and foot of an isolated peak. A tilted divide links the summit to two uneven shoulders, with branching spurs on each flank. [Cross-sections](tests/test_terrain_cube.c) check the valleys between the ridges on two seeds.
 
 The [regional map](docs/visual/planet-map.dsl) has ten zoom levels up to 131.1 km along a meridian. [Nine captures](tests/test_planet_map_e2e.py) check the pier waypoint, globe picks and navigation after a reload. The chart currently surveys the upper surface.
 

@@ -153,37 +153,76 @@ static float Glacier(float x, float z, float rank, float rough, float detail,
     return fmaxf(0,bed+*ice);
 }
 
-// Erosion follows fractures that start at the summit and splay into spurs.
-// The valley floor falls away faster than the ribs on either side. Varying
-// the length and position of their shoulders breaks up the skyline.
+// A tilted divide crosses the summit. The two ends differ in their run,
+// the width of the saddle and the height of the surviving shoulder.
+static float PinnacleDivide(float x, uint32_t shape)
+{
+    uint32_t key = x < 0 ? shape : Scramble(shape+1);
+    float t = fabsf(x)/((x < 0 ? 5560 : 3640) + 430*Signed(key));
+    float spur = .341f + .067f*Signed(key>>10);
+    float saddle = (x<0 ? .092f : .164f)*Ease(.103f,0,fabsf(t-spur*.57f));
+    float shoulder = (x<0 ? .162f : .069f)*Ease(.151f,0,fabsf(t-spur));
+    return (1-t)*(1-.15f*t) + shoulder - saddle;
+}
+
+// Two fans of tributary ridges diverge from different points of the divide.
+// Each follows the dip of its own flank, with a broken ledge above the scree.
+static float PinnacleCrown(float x, float z, float d, float rise, uint32_t shape,
+                           float rough, float detail)
+{
+    float bend = Ease(0,1300,d)*(330*rough + 50*detail);
+    float angle = .94f + .41f*Signed(shape);
+    float u = x*cosf(angle) - z*sinf(angle);
+    float v = z*cosf(angle) + x*sinf(angle) + 275*sinf(.0017f*u) + bend;
+    float side = fabsf(v);
+    float slope = v < 0 ? 1.76f : 2.63f;
+    float crest = rise*PinnacleDivide(u,shape) - slope*side;
+    float split = Ease(0,480,side);
+    for (int i=-1; i<=1; ++i) {
+        uint32_t key = Scramble(shape+(v < 0 ? 5u : 9u)+(uint32_t)i);
+        float origin = i*(i < 0 ? 1730 : 1280) + 360*Signed(key);
+        float t = side/(3720 + 780*Signed(key>>10));
+        if (t>=1) continue;
+        float axis = origin+side*(.47f*i+.31f*Signed(key>>20));
+        float offset = fabsf(u - axis + 168*sinf(6*t)*Signed(key) + bend);
+        float shoulder = .42f+.124f*Signed(key>>20);
+        float ridge = (1-t)*(1-.20f*t) + .123f*Ease(.148f,0,fabsf(t-shoulder));
+        float spur = rise*PinnacleDivide(origin,shape)*ridge - (1.69f+.29f*Signed(key))*offset;
+        crest += split*fmaxf(0,spur-crest);
+    }
+    return crest;
+}
+
+// The outer buttresses merge into a low apron of scree. The same apron
+// fills the bottoms of gullies incised into the steeper upper ridge.
 static float Pinnacle(float x, float z, float rank, float rough, float detail)
 {
     float d = hypotf(x,z);
     if (d >= 6100) return 0;
     float rise = 5410+1960*rank;
-    float foot = Ease(6100,2950,d);
-    float core = fmaxf(0,1-d/(3850+700*rank));
-    float crest = rise*core*core;
-    float bend = d*(.035f*rough + .013f*detail);
     uint32_t shape = Scramble((uint32_t)lroundf(rank*1023));
-    for (int i=0; i<5; ++i) {
+    float apron = (1200+480*rank)*Ease(5950,850,d);
+    float crest = apron;
+    float bend = d*(.035f*rough + .013f*detail);
+    for (int i=0; d>2200 && i<5; ++i) {
         uint32_t key = Scramble(shape+(uint32_t)i);
         float angle = i*(2*PI/5)+.29f*Signed(key);
         float sn = sinf(angle), cs = cosf(angle);
-        float along = x*cs+z*sn;
-        if (along <= 0) continue;
-        float length = 4820+1090*Signed(key>>10);
-        float t = along/length;
-        if (t>=1) continue;
+        float t = (x*cs+z*sn)/(4820+1090*Signed(key>>10));
+        if (t<=0 || t>=1) continue;
         float across = fabsf(z*cs-x*sn + bend + 280*Signed(key>>20)*sinf(7*t));
         float shoulder = .33f+.12f*Signed(key>>20);
         float ridge = (1-t)*(1-.46f*t) + .092f*Ease(.14f,0,fabsf(t-shoulder));
         float fall = (1.55f+.46f*Signed(key>>10))*across;
         crest = fmaxf(crest,rise*ridge-fall);
     }
-    float apron = (1200+480*rank)*Ease(5950,850,d);
-    float scar = Ease(40,820,d)*(390*rough + 85*detail);
-    return fmaxf(0,foot*(fmaxf(crest,apron)+scar));
+    float upper = Ease(3410,2200,d);
+    if (upper>0) {
+        float crown = PinnacleCrown(x,z,d,rise,shape,rough,detail);
+        crest = Lerp(crest,fmaxf(apron,crown),upper);
+    }
+    float scar = Ease(46,810,d)*((390+140*upper)*rough + (85+70*upper)*detail);
+    return fmaxf(0,Ease(6100,2950,d)*(crest+scar));
 }
 
 // The buried conduit follows the same strike as the upper gallery. Keep

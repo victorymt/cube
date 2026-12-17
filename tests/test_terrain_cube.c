@@ -422,7 +422,10 @@ static void TestPinnacleRibs(uint32_t seed, SurfaceFace face, int u, int v)
     assert(high.terrain.elevation > 4000 && high.terrain.elevation < 9100);
     enum { SAMPLES = 72 };
     int fluted = 0;
-    for (int radius=1000; radius<=2500; radius+=500) {
+    // Track the highest visible ridge on successive rings. A radial cut
+    // alone can mistake crossing the side of a spur for a secondary summit.
+    float saddle = high.terrain.elevation, relief = 0, contrast = 0;
+    for (int radius=375; radius<=2625; radius+=125) {
         float y[SAMPLES];
         for (int i=0; i<SAMPLES; ++i) {
             SurfaceAddress q = high.address;
@@ -432,6 +435,14 @@ static void TestPinnacleRibs(uint32_t seed, SurfaceFace face, int u, int v)
             assert(TerrainCubeSampleColumn(ctx,q,&column));
             y[i] = column.terrain.elevation;
         }
+        float crest = y[0];
+        for (int i=0; i<SAMPLES; ++i) {
+            crest = fmaxf(crest,y[i]);
+            contrast = fmaxf(contrast,y[i]-y[(i+SAMPLES/2)%SAMPLES]);
+        }
+        saddle = fminf(saddle,crest);
+        relief = fmaxf(relief,crest-saddle);
+        if (radius < 1000 || radius%500 != 0) continue;
         // Count well-separated ribs that drop on both sides within 30 degrees.
         int ribs = 0;
         for (int i=0; i<SAMPLES; ++i) {
@@ -443,7 +454,10 @@ static void TestPinnacleRibs(uint32_t seed, SurfaceFace face, int u, int v)
                 seed,face,high.address.u,high.address.v,high.terrain.elevation,radius,ribs);
         if (ribs >= 3) ++fluted;
     }
+    fprintf(stderr,"relief=%.0f contrast=%.0f\n",relief,contrast);
     assert(fluted >= 2);
+    assert(relief > .04f*high.terrain.elevation);
+    assert(contrast > .20f*high.terrain.elevation);
     TerrainCubeContextRelease(ctx);
 }
 
