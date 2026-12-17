@@ -99,28 +99,81 @@ static void TestWalkSprintStrafeAndDiagonal(void)
     ActorLocomotionIntent forward = { .forward = 1.0f };
     ActorLocomotionResult result;
     assert(ActorGroundLocomotionStep(
-        &body, &forward, &profile, &environment, &world, 0.1f, &result));
+        &body, &forward, &profile, &environment, &world, 0.3f, &result));
     assert(fabsf(result.body.velocity.x) < 1e-6f);
     assert(fabsf(result.body.velocity.z - 5.0f) < 1e-6f);
 
     ActorLocomotionIntent sprint = { .forward = 1.0f, .sprint = true };
     assert(ActorGroundLocomotionStep(
-        &body, &sprint, &profile, &environment, &world, 0.1f, &result));
+        &body, &sprint, &profile, &environment, &world, 0.3f, &result));
     assert(fabsf(result.body.velocity.z - 8.0f) < 1e-6f);
 
     ActorLocomotionIntent strafe = { .strafe = 1.0f };
     assert(ActorGroundLocomotionStep(
-        &body, &strafe, &profile, &environment, &world, 0.1f, &result));
+        &body, &strafe, &profile, &environment, &world, 0.3f, &result));
     assert(fabsf(result.body.velocity.x + 5.0f) < 1e-6f);
     assert(fabsf(result.body.velocity.z) < 1e-6f);
 
     ActorLocomotionIntent diagonal = { .forward = 1.0f, .strafe = 1.0f };
     assert(ActorGroundLocomotionStep(
-        &body, &diagonal, &profile, &environment, &world, 0.1f, &result));
+        &body, &diagonal, &profile, &environment, &world, 0.3f, &result));
     float speed = sqrtf(result.body.velocity.x * result.body.velocity.x +
                         result.body.velocity.z * result.body.velocity.z);
     assert(fabsf(speed - 5.0f) < 1e-5f);
     assert(fabsf(result.body.velocity.x + result.body.velocity.z) < 1e-5f);
+}
+
+static void TestFootingAndAirControl(void)
+{
+    FakeWorld fake = { 0 };
+    PlayerWorldOps world = { .user = &fake, .move = FakeMove };
+    const ActorLocomotionProfile profile = TestProfile();
+    WorldEnvironmentSample environment = NoGravity();
+    ActorLocomotionResult r = { .body = GroundBody() };
+    const float dt = 1.0f / 60.0f;
+    ActorLocomotionIntent walk = { .forward = 1.0f };
+    ActorLocomotionIntent idle = { 0 };
+    ActorLocomotionIntent back = { .forward = -1.0f };
+    for (int i = 0; i < 120; i++) {
+        float before = r.body.velocity.z;
+        assert(ActorGroundLocomotionStep(
+            &r.body, &walk, &profile, &environment, &world, dt, &r));
+        assert(r.body.velocity.z >= before && r.body.velocity.z <= 5.0f);
+        if (i == 0) assert(r.body.velocity.z > 0 && r.body.velocity.z < 1);
+    }
+    assert(r.body.velocity.z == 5.0f);
+    ActorBody running = r.body;
+    for (int i = 0; i < 8; ++i) {
+        float before = r.body.velocity.z;
+        assert(ActorGroundLocomotionStep(
+            &r.body, &idle, &profile, &environment, &world, dt, &r));
+        assert(r.body.velocity.z >= 0 && r.body.velocity.z <= before);
+    }
+    assert(r.body.velocity.z == 0);
+    float drift = r.body.position.z - running.position.z;
+    assert(drift > .20f && drift < .35f);
+    assert(fabsf(r.body.position.z - 10.0f) < .0001f);
+    assert(ActorGroundLocomotionStep(
+        &running, &back, &profile, &environment, &world, dt, &r));
+    float groundSpeed = r.body.velocity.z;
+    assert(groundSpeed > 0 && groundSpeed < 5);
+    running.onGround = false;
+    assert(ActorGroundLocomotionStep(
+        &running, &idle, &profile, &environment, &world, dt, &r));
+    assert(r.body.velocity.z == 5.0f);
+    assert(ActorGroundLocomotionStep(
+        &running, &back, &profile, &environment, &world, dt, &r));
+    assert(r.body.velocity.z > groundSpeed && r.body.velocity.z < 5);
+
+    ActorLocomotionIntent slow = { .forward = .5f };
+    running = GroundBody();
+    assert(ActorGroundLocomotionStep(
+        &running, &slow, &profile, &environment, &world, .3f, &r));
+    assert(fabsf(r.body.velocity.z - 2.5f) < 1e-5f);
+    ActorLocomotionIntent diagonal = {.forward = 1, .strafe = 1};
+    assert(ActorGroundLocomotionStep(
+        &running, &diagonal, &profile, &environment, &world, dt, &r));
+    assert(fabsf(hypotf(r.body.velocity.x, r.body.velocity.z) - .625f) < 1e-5f);
 }
 
 static void TestJumpEdgeAndFallClamp(void)
@@ -164,7 +217,7 @@ static void TestBlockedMovementAndProfileVariation(void)
     ActorLocomotionResult result;
 
     assert(ActorGroundLocomotionStep(
-        &body, &strafe, &profile, &environment, &world, 0.1f, &result));
+        &body, &strafe, &profile, &environment, &world, 0.3f, &result));
     assert(fabsf(result.body.position.x + 0.2f) < 1e-6f);
     assert(result.body.velocity.x == 0.0f);
 
@@ -240,6 +293,7 @@ int main(void)
 {
     TestIdleAndGravity();
     TestWalkSprintStrafeAndDiagonal();
+    TestFootingAndAirControl();
     TestJumpEdgeAndFallClamp();
     TestBlockedMovementAndProfileVariation();
     TestDeterminism();

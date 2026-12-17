@@ -24,6 +24,29 @@ static bool ActorLocomotionProfileIsValid(
         isfinite(profile->maxFallSpeed) && profile->maxFallSpeed > 0.0f;
 }
 
+/* One acceleration budget for both axes keeps turns and diagonal starts
+ * consistent. Releasing the controls in free fall preserves takeoff speed. */
+static void SteerOnFoot(ActorBody *body, Vector3 wish, float speed, float dt)
+{
+    const float groundAcceleration = 37.5f;  // 0 to 5 m/s in 8 ticks at 60 Hz
+    const float airAcceleration = 7.5f;
+    float amount = Vector3LengthSqr(wish);
+    if (!body->onGround && amount == 0.0f) return;
+    if (amount > 1.0f) wish = Vector3Normalize(wish);
+    Vector3 target = Vector3Scale(wish, speed);
+    float dx = target.x - body->velocity.x;
+    float dz = target.z - body->velocity.z;
+    float difference = hypotf(dx, dz);
+    float limit = dt * (body->onGround ? groundAcceleration : airAcceleration);
+    if (difference <= limit) {
+        body->velocity.x = target.x;
+        body->velocity.z = target.z;
+    } else {
+        body->velocity.x += dx * (limit / difference);
+        body->velocity.z += dz * (limit / difference);
+    }
+}
+
 bool ActorGroundLocomotionCompute(
     const ActorBody *body,
     const ActorLocomotionIntent *intent,
@@ -62,12 +85,10 @@ bool ActorGroundLocomotionCompute(
     };
     Vector3 wish = Vector3Add(Vector3Scale(wishForward, forward),
                               Vector3Scale(wishRight, strafe));
-    if (Vector3LengthSqr(wish) > 0.0f) wish = Vector3Normalize(wish);
 
     ActorBody working = *body;
     float speed = intent->sprint ? profile->sprintSpeed : profile->walkSpeed;
-    working.velocity.x = wish.x * speed;
-    working.velocity.z = wish.z * speed;
+    SteerOnFoot(&working, wish, speed, dt);
 
     float gravityScale = Clamp(environment->gravity.gravityScale,
                                profile->minGravityScale,
@@ -117,6 +138,19 @@ bool ActorGroundLocomotionStep(
     };
     if (!world->move(world->user, &working, &request)) return false;
 
+    /* A resolved uphill step converts part of the stride into height. Keep
+     * enough speed for a slow approach, and ignore skin and deck curvature. */
+    float rise = working.position.y - body->position.y;
+    if (request.canStepUp && working.onGround && rise > 0.02f) {
+        float speed2 = working.velocity.x * working.velocity.x +
+                       working.velocity.z * working.velocity.z;
+        float gravity = fmaxf(0, -environment->gravity.acceleration.y);
+        if (speed2 > 0.0f) {
+            float keep = sqrtf(fmaxf(.25f, 1 - 2 * gravity * rise / speed2));
+            working.velocity.x *= keep;
+            working.velocity.z *= keep;
+        }
+    }
     *out = (ActorLocomotionResult){
         .body = working,
         .moved = Vector3DistanceSqr(body->position, working.position) > 0.0f,

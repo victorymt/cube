@@ -34,6 +34,9 @@ void UpdatePlayerWithWorld(Player *player, float dt, double simulationTime,
             simulationTime, dt, &result)) {
         return;
     }
+    bool landed = !body.onGround && result.body.onGround &&
+                  result.mode == PLAYER_MOTION_GROUND && !result.feetInWater &&
+                  body.velocity.y < -5.0f;
     PlayerApplyActorBody(player, &result.body);
 
     float horizontalSpeed = sqrtf(player->velocity.x * player->velocity.x +
@@ -59,7 +62,11 @@ void UpdatePlayerWithWorld(Player *player, float dt, double simulationTime,
     if (!isfinite(player->stepTimer)) player->stepTimer = 0.0f;
     player->stepTimer -= dt;
     if (!isfinite(player->stepTimer)) player->stepTimer = 0.0f;
-    if (player->stepTimer <= 0.0f && horizontalSpeed > 0.5f &&
+    if (landed) {
+        // A landing consumes the next footfall even when the player is running.
+        GameEffectsPlayAudio(GAME_AUDIO_STEP);
+        player->stepTimer = 0.24f;
+    } else if (player->stepTimer <= 0.0f && horizontalSpeed > 0.5f &&
         result.mode != PLAYER_MOTION_SPACE &&
         result.mode != PLAYER_MOTION_FLOATING) {
         if (feetInWater) {
@@ -67,7 +74,7 @@ void UpdatePlayerWithWorld(Player *player, float dt, double simulationTime,
             player->stepTimer = 0.35f;
         } else if (player->onGround) {
             GameEffectsPlayAudio(GAME_AUDIO_STEP);
-            player->stepTimer = 0.38f;
+            player->stepTimer = fmaxf(0.24f, fminf(0.48f, 1.9f / horizontalSpeed));
         }
     }
 }

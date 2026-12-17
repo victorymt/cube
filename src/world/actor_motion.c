@@ -10,6 +10,7 @@
 #include "world/block_types.h"
 #include "world/chunks.h"
 #include "world/surface_contract.h"
+#include "world/surface_cube.h"
 #include "world/world_environment.h"
 #include "world/world_location.h"
 #include "world/world_surface_snapshot.h"
@@ -218,23 +219,53 @@ static bool TryActorStepUp(const ActorCollider *collider, ActorBody *body,
     return true;
 }
 
-/* Cube-world overlap test. On a cube surface the body is a physical box around
- * a body-centred pose, so it cannot share the legacy map-cell bounds. The
- * actor's feet are `position`; the box is centred half a body above that. */
-static bool ActorCubeSolid(const WorldBlockBoxQuery *box, void *user)
+/* Stair treads rise along the owning face's +V axis. Project the leading
+ * edge of the footprint on that face, including across a cube seam. */
+static double ActorStairHeight(const SurfacePose *feet, float radius,
+                              SurfaceAddress address)
 {
-    (void)user;
+    Vector3 n, u, v;
+    SurfaceBasis basis;
+    if (!SurfacePoseBasis(feet, &basis) ||
+        !SurfaceCubeFaceAxes(address.face, &n, &u, &v)) return 1.0;
+    double highV = 0;
+    for (int ix = -1; ix <= 1; ix += 2) {
+        for (int iz = -1; iz <= 1; iz += 2) {
+            SurfaceVector point = SurfacePointFromLocal(&basis,
+                (Vector3){ix * radius, 0, iz * radius});
+            double major = point.x * n.x + point.y * n.y + point.z * n.z;
+            if (major <= 0) return 1.0;
+            double axis = point.x * v.x + point.y * v.y + point.z * v.z;
+            double local = (axis / major + 1) * .5 * SURFACE_FACE_BLOCKS - address.v;
+            highV = fmax(highV, local);
+        }
+    }
+    return highV < 1.0/3 ? 1.0/3 : highV < 2.0/3 ? 2.0/3 : 1.0;
+}
+
+/* The broad phase collects whole cells. A half slab and the three treads
+ * of a stair only obstruct feet below their rendered top. */
+static double ActorCubeObstacleTop(const WorldBlockBoxQuery *box,
+                                   const ActorCollider *collider,
+                                   const SurfacePose *feet)
+{
     const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    double top = -INFINITY;
     for (unsigned i = 0; i < box->count; i++) {
         WorldCell cell;
-        if (!SurfaceContractCellRead(contract, box->cells[i].at.surface,
-                                     &cell)) continue;
-        if (cell.block >= BLOCK_COLOR_START && cell.block <= BLOCK_COLOR_END)
-            return true;
-        if (BlockCatalogGet(cell.block)->collisionHeight > 0.0f &&
-            !HomeTreeOwnsLog(box->cells[i].at.surface, cell.block)) return true;
+        SurfaceAddress address = box->cells[i].at.surface;
+        if (!SurfaceContractCellRead(contract, address, &cell)) continue;
+        double height = cell.block >= BLOCK_COLOR_START && cell.block <= BLOCK_COLOR_END
+            ? 1.0 : BlockCatalogGet(cell.block)->collisionHeight;
+        if (height <= 0 || HomeTreeOwnsLog(address, cell.block)) continue;
+        if (address.radial + 1.0 <= top) continue;
+        if (IsStairsBlock(cell.block)) {
+            height = ActorStairHeight(feet, collider->radius - ACTOR_CUBE_COLLISION_SKIN,
+                                      address);
+        }
+        top = fmax(top, address.radial + height);
     }
-    return false;
+    return top;
 }
 
 static bool ActorCubeKnown(const WorldBlockBoxQuery *box, void *user)
@@ -283,6 +314,7 @@ static bool ActorPose(Vector3 high, Vector3 low, SurfacePose *out)
                                       (double)high.y + low.y, 0, 0, out);
 }
 
+/* The actor's pose is at the feet. The query is centred halfway up the body. */
 static bool ActorCubeBox(const ActorCollider *collider, const SurfacePose *feet,
                          WorldBlockBoxQuery *outBody)
 {
@@ -321,7 +353,8 @@ static bool ActorOverlapsCubePose(const ActorCollider *collider, const SurfacePo
         if (WorldActorFineSweep(collider, feet, (Vector3){0}, &fraction)) return true;
     }
     if (!allowUnready && !ActorCubeKnown(&body, NULL)) return true;
-    return ActorCubeSolid(&body, NULL);
+    return ActorCubeObstacleTop(&body, collider, feet) >
+           SurfacePoseAltitude(feet) + ACTOR_CUBE_COLLISION_SKIN;
 }
 
 static bool ActorCubeBodyQuery(const ActorCollider *collider, Vector3 position,
@@ -449,29 +482,57 @@ static bool ActorCubeTryAxis(const ActorCollider *collider, ActorBody *body,
     return !stopped;
 }
 
-/* A straight deck gains radial height towards either end. If the level
- * sweep catches the floor, try the same step a little higher, then settle
- * onto a real contact. All three legs use the regular clearance checks.
- * A failed retry preserves the partial movement up to a wall. */
+/* Find the first support in a short downward sweep. Require a real solid
+ * contact. Unknown cells and the open edge of a cliff are never footholds. */
+static bool ActorCubeSettle(const ActorCollider *collider, ActorBody *body,
+                            float drop, bool allowUnready)
+{
+    SurfacePose feet, lower;
+    if (drop <= 0 || !ActorPose(body->position, body->surfaceRemainder, &feet) ||
+        !SurfacePoseDisplace(&feet, 0, 0, -drop, &lower)) return false;
+    WorldBlockBoxQuery box;
+    ActorCollider sole = *collider;
+    sole.height = drop + 2 * ACTOR_CUBE_COLLISION_SKIN;
+    if (!ActorCubeBox(&sole, &lower, &box)) return false;
+    double altitude = SurfacePoseAltitude(&feet);
+    double top = ActorCubeObstacleTop(&box, collider, &lower);
+    double fraction;
+    if (WorldActorFineSweep(collider, &feet, (Vector3){0,-drop,0}, &fraction)) {
+        top = fmax(top, altitude - drop * fraction);
+    }
+    if (top < altitude - drop || top > altitude + ACTOR_CUBE_COLLISION_SKIN)
+        return false;
+    Vector3 down = {0, fminf(0, (float)(top - altitude) + ACTOR_CUBE_COLLISION_SKIN), 0};
+    ActorBody trial = *body;
+    if (!ActorCubeTryAxis(collider, &trial, down, allowUnready)) return false;
+    trial.onGround = true;
+    trial.velocity.y = 0;
+    *body = trial;
+    return true;
+}
+
+/* Sweep up, across, and back to support. The low retry handles curved decks
+ * with little headroom. An unsuccessful retry preserves the partial slide. */
 static bool ActorCubeWalkAxis(const ActorCollider *collider, ActorBody *body,
                               Vector3 delta, bool allowUnready, bool canStepUp)
 {
-    ActorBody trial = *body;
+    ActorBody start = *body;
     if (ActorCubeTryAxis(collider, body, delta, allowUnready)) return true;
-    if (!canStepUp || !trial.onGround || !collider->stepHeight) return false;
-    float lift = fminf(.125f, collider->stepHeight);
-    if (!ActorCubeTryAxis(collider, &trial, (Vector3){0,lift,0}, allowUnready) ||
-        !ActorCubeTryAxis(collider, &trial, delta, allowUnready)) return false;
-    SurfacePose pose;
-    double fraction;
-    Vector3 lower = {0,-lift,0};
-    if (!ActorPose(trial.position, trial.surfaceRemainder, &pose) ||
-        !WorldActorFineSweep(collider, &pose, lower, &fraction)) return false;
-    lower.y *= (float)fraction;
-    lower.y = fminf(0, lower.y + ACTOR_CUBE_COLLISION_SKIN);
-    if (!ActorCubeTryAxis(collider, &trial, lower, allowUnready)) return false;
-    *body = trial;
-    return true;
+    if (!canStepUp || !start.onGround || !collider->stepHeight) return false;
+    const float lifts[] = {0.125f, 1.0f / 3.0f, collider->stepHeight};
+    for (unsigned i = 0; i < sizeof lifts / sizeof lifts[0]; ++i) {
+        float lift = fminf(lifts[i], collider->stepHeight);
+        ActorBody trial = start;
+        if (!ActorCubeTryAxis(collider, &trial, (Vector3){0, lift, 0}, allowUnready))
+            return false;
+        if (ActorCubeTryAxis(collider, &trial, delta, allowUnready) &&
+            ActorCubeSettle(collider, &trial, lift + .003f, allowUnready)) {
+            *body = trial;
+            return true;
+        }
+        if (lift == collider->stepHeight) break;
+    }
+    return false;
 }
 
 static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
@@ -489,14 +550,20 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
         bool verticalOk = ActorCubeTryAxis(
             collider, body, (Vector3){0.0f, step.y, 0.0f}, allowUnready);
         if (!verticalOk) {
-            if (step.y <= 0.0f) {
+            if (step.y < 0) {
+                // A stopped voxel substep may still leave a large gap to the
+                // floor. Resolve the last fraction once, on actual descent.
+                if (body->velocity.y < -0.5f)
+                    ActorCubeSettle(collider, body, -step.y, allowUnready);
                 body->onGround = true;
-                body->velocity.y = 0.0f;
-            } else {
-                body->velocity.y = 0.0f;
             }
+            body->velocity.y = 0.0f;
         } else if (step.y > 0.0f) {
             body->onGround = false;
+        } else if (step.y < 0 && canStepUp && collider->stepHeight > 0) {
+            body->onGround = false;
+            ActorCubeSettle(collider, body, collider->stepHeight + step.y + .003f,
+                            allowUnready);
         }
         if (!ActorCubeWalkAxis(
                 collider, body, (Vector3){step.x, 0.0f, 0.0f}, allowUnready, canStepUp)) {
@@ -518,18 +585,16 @@ static void MoveActorStep(const ActorCollider *collider, ActorBody *body,
     next.x += delta.x;
     if (!WorldActorOverlaps(collider, next, allowUnready)) {
         body->position.x = next.x;
-    } else {
+    } else if (!canStepUp || !TryActorStepUp(collider, body, next, allowUnready)) {
         body->velocity.x = 0.0f;
-        if (canStepUp) TryActorStepUp(collider, body, next, allowUnready);
     }
 
     next = body->position;
     next.z += delta.z;
     if (!WorldActorOverlaps(collider, next, allowUnready)) {
         body->position.z = next.z;
-    } else {
+    } else if (!canStepUp || !TryActorStepUp(collider, body, next, allowUnready)) {
         body->velocity.z = 0.0f;
-        if (canStepUp) TryActorStepUp(collider, body, next, allowUnready);
     }
 
     next = body->position;

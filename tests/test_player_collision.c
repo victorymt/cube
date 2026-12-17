@@ -1,4 +1,5 @@
 #include "gameplay/player.h"
+#include "core/game_effects.h"
 #include "gameplay/camera.h"
 #include "gameplay/camera_world.h"
 #include "gameplay/player_input.h"
@@ -190,6 +191,10 @@ bool WorldCubeBlockAt(WorldBlockAddress address, BlockType *outType)
 {
     if (!outType) return false;
     if (address.at.surface.radial >= SURFACE_MAX_Y_EXCLUSIVE) return false;
+    if (ceilingEnabled && address.at.surface.radial == 3) {
+        *outType = BLOCK_STONE;
+        return true;
+    }
     if (cubeOverrideEnabled &&
         SurfaceAddressEqual(address.at.surface, cubeOverrideAddress)) {
         *outType = cubeOverrideBlock;
@@ -925,7 +930,18 @@ static void TestGroundLocomotionProfileIntegration(void)
     PlayerInput forward = { .forward = 1.0f };
     UpdatePlayerWithWorld(&walking, 1.0f / 60.0f, 30.0,
                           &forward, &testPlayerWorldOps);
+    assert(walking.velocity.z > 0 && walking.velocity.z < WALK_SPEED);
+    for (int i = 1; i < 120; ++i) {
+        UpdatePlayerWithWorld(&walking, 1.0f / 60.0f, 30.0 + i / 60.0,
+                              &forward, &testPlayerWorldOps);
+    }
     assert(fabsf(walking.velocity.z - WALK_SPEED) < 1e-5f);
+    for (int i = 0; i < 8; ++i) {
+        UpdatePlayerWithWorld(&walking, 1.0f / 60.0f, 32.0 + i / 60.0,
+                              &(PlayerInput){0}, &testPlayerWorldOps);
+    }
+    assert(walking.velocity.z == 0 && walking.onGround);
+    assert(fabsf(walking.position.z - 10.5f) < .0001f);
     assert(fabsf(walking.velocity.x) < 1e-6f);
 
     Player sprinting = {
@@ -935,6 +951,11 @@ static void TestGroundLocomotionProfileIntegration(void)
     PlayerInput sprint = { .forward = 1.0f, .sprint = true };
     UpdatePlayerWithWorld(&sprinting, 1.0f / 60.0f, 30.1,
                           &sprint, &testPlayerWorldOps);
+    assert(sprinting.velocity.z > 0 && sprinting.velocity.z < SPRINT_SPEED);
+    for (int i = 1; i < 16; ++i) {
+        UpdatePlayerWithWorld(&sprinting, 1.0f / 60.0f, 30.1 + i / 60.0,
+                              &sprint, &testPlayerWorldOps);
+    }
     assert(fabsf(sprinting.velocity.z - SPRINT_SPEED) < 1e-5f);
 
     Player jumping = {
@@ -954,6 +975,29 @@ static void TestGroundLocomotionProfileIntegration(void)
     ResetCollisionWorld();
 }
 
+
+static void TestLandingFeedback(void)
+{
+    ResetCollisionWorld();
+    groundEnabled = true;
+    Player player = { .position = { .5f, 2.5f, .5f } };
+    GameEffectsReset();
+    for (int i = 0; i < 90; ++i) {
+        UpdatePlayerWithWorld(&player, 1.0f / 60.0f, i / 60.0,
+                              &(PlayerInput){0}, &testPlayerWorldOps);
+    }
+    assert(player.onGround);
+    GameEffect effect;
+    assert(GameEffectsPoll(&effect));
+    assert(effect.type == GAME_EFFECT_AUDIO && effect.data.audio.cue == GAME_AUDIO_STEP);
+    assert(!GameEffectsPoll(&effect));
+    player = (Player){ .position = { .5f, 1.3f, .5f } };
+    for (int i = 0; i < 30; ++i) {
+        UpdatePlayerWithWorld(&player, 1.0f / 60.0f, i / 60.0,
+                              &(PlayerInput){0}, &testPlayerWorldOps);
+    }
+    assert(player.onGround && !GameEffectsPoll(&effect));
+}
 
 static void TestSwimmingSpeedAndAscent(void)
 {
@@ -1129,6 +1173,103 @@ static void TestCubeGroundedPlayerWalks(void)
     for (int i = 0; i < 20; i++)
         MovePlayer(&player, (Vector3){0.0f, -0.01f, 0.15f});
     assert(fabsf(player.position.z - startZ) > 0.5f);
+    cubeSurface = false;
+}
+
+/* At the equator the +X face's V coordinate grows toward local -Z. */
+static void TestCubeSteps(void)
+{
+    cubeSurface = true;
+    cubeTerrainKnown = true;
+    cubeGroundRadial = 0;
+    cubeOverrideEnabled = true;
+    cubeOverrideAddress = (SurfaceAddress){0, SURFACE_FACE_POS_X,
+        SURFACE_FACE_BLOCKS/2, SURFACE_FACE_BLOCKS/2, 1};
+    cubeOverrideBlock = BLOCK_SLAB;
+    assert(PlayerOverlapsWorld((Vector3){-.6f, 1.47f, -.6f}));
+    assert(!PlayerOverlapsWorld((Vector3){-.6f, 1.51f, -.6f}));
+    Player start = { .position = {-.6f, 1, .4f}, .onGround = true };
+    Player walker = start;
+    for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,-.1f});
+    assert(walker.position.z < -.55f && walker.onGround);
+    assert(fabsf(walker.position.y - 1.5f) < .003f);
+    for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,.1f});
+    assert(walker.position.z > .35f && walker.onGround);
+    assert(fabsf(walker.position.y - 1) < .003f);
+
+    // A half-metre step with only 25 cm of headroom must stay impassable.
+    ceilingEnabled = true;
+    walker = start;
+    for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,-.1f});
+    assert(walker.position.z > .26f && walker.position.y < 1.01f);
+    ceilingEnabled = false;
+    walker = start;
+    walker.velocity.z = -WALK_SPEED;
+    PlayerInput backward = {.forward = -1};
+    for (int i=0; i<2; ++i) {
+        UpdatePlayerWithWorld(&walker, 1.0f / 60, i / 60.0,
+                              &backward, &testPlayerWorldOps);
+    }
+    assert(walker.onGround && fabsf(walker.position.y - 1.5f) < .003f);
+    assert(walker.velocity.z < 0 && walker.velocity.z > -WALK_SPEED);
+
+    cubeOverrideBlock = BLOCK_STONE_STAIRS;
+    walker = start;
+    bool tread[3] = {false};
+    for (int i=0; i<17; ++i) {
+        MovePlayer(&walker, (Vector3){0,-.006f,-.08f});
+        assert(walker.onGround);
+        for (int j=0; j<3; ++j) {
+            if (fabsf(walker.position.y - (1 + (j + 1) / 3.0f)) < .003f)
+                tread[j] = true;
+        }
+    }
+    assert(tread[0] && tread[1] && tread[2]);
+    for (int i=0; i<17; ++i) {
+        MovePlayer(&walker, (Vector3){0,-.006f,.08f});
+        assert(walker.onGround);
+    }
+    assert(walker.position.z > .35f && fabsf(walker.position.y - 1) < .003f);
+    cubeOverrideBlock = BLOCK_STONE;
+    walker = start;
+    for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,-.1f});
+    assert(walker.position.z > .26f && walker.position.y < 1.01f);
+    // A full block is too tall for step-down. Step off and fall freely.
+    walker = (Player){ .position = {-.6f, 2, .2f}, .onGround = true };
+    for (int i=0; i<3; ++i) MovePlayer(&walker, (Vector3){0,-.006f,.1f});
+    assert(!walker.onGround && walker.position.y > 1.95f && walker.position.y < 2);
+    // A hard landing must end on the floor, not one old substep above it.
+    walker = (Player){ .position = {-.6f, 2.19f, -.6f}, .velocity = {0,-25,0} };
+    MovePlayer(&walker, (Vector3){0,-.22f,0});
+    assert(walker.onGround && walker.velocity.y == 0);
+    assert(fabsf(walker.position.y - 2) < .003f);
+    cubeOverrideEnabled = false;
+    cubeSurface = false;
+}
+
+/* Replay the forest walk away from the map origin. The same held duration
+ * plus braking must preserve the final 10 metre displacement. */
+static void TestCubeWalkingDistance(void)
+{
+    cubeSurface = true;
+    cubeTerrainKnown = true;
+    cubeGroundRadial = 155;
+    Player walker = {.position = {310332.5f, 156.00444f, 166402.5f},
+                     .onGround = true, .yaw = .725232f};
+    PlayerInput walk = {.forward = 1};
+    SurfacePose start, stop;
+    assert(PlayerSurfacePoseFromLocal(walker.position, &start));
+    for (int i = 0; i < 128; ++i) {
+        if (i == 120) walk.forward = 0;
+        UpdatePlayerWithWorld(&walker, 1.0f / 60, i / 60.0,
+                              &walk, &testPlayerWorldOps);
+    }
+    assert(walker.onGround && walker.velocity.x == 0 && walker.velocity.z == 0);
+    assert(PlayerSurfacePoseFromLocal(walker.position, &stop));
+    double distance = SurfaceVectorLength(SurfaceVectorSubtract(stop.position, start.position));
+    assert(fabs(distance - 10) < .025);
+    assert(fabsf(walker.position.x - 310344.71875f) < .04f);
+    assert(fabsf(walker.position.z - 166409.96875f) < .04f);
     cubeSurface = false;
 }
 
@@ -1468,6 +1609,8 @@ int main(void)
     TestCubeDecorationBlocksArePassable();
     TestCubeReadinessUsesPhysicalBodyCells();
     TestCubeGroundedPlayerWalks();
+    TestCubeSteps();
+    TestCubeWalkingDistance();
     TestWalkingOnMonument();
     TestCubeHeightSurvivesMovement();
     TestCubeMoveIsPhysical();
@@ -1479,6 +1622,7 @@ int main(void)
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();
     TestGroundLocomotionProfileIntegration();
+    TestLandingFeedback();
     TestSwimmingSpeedAndAscent();
     puts("player collision tests passed");
     return 0;

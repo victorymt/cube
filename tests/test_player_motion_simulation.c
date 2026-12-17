@@ -160,7 +160,7 @@ static void TestGroundUsesCommonPipeline(void)
     assert(PlayerMotionStep(
         &body, &intent, &profile, &world, 10.0, 0.1f, &result));
     assert(result.mode == PLAYER_MOTION_GROUND);
-    assert(fabsf(result.body.velocity.z - 5.0f) < 1e-6f);
+    assert(fabsf(result.body.velocity.z - 3.75f) < 1e-6f);
     assert(fabsf(result.body.velocity.x) < 1e-6f);
     assert(result.moved);
     assert(fake.moveCalls == 1);

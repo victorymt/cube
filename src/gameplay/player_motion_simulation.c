@@ -215,27 +215,28 @@ bool PlayerMotionStep(
             .sprint = intent->sprint,
             .jump = intent->jump
         };
-        if (!ActorGroundLocomotionCompute(
-                &working, &groundIntent, &profile->ground, &environment, dt,
-                &working, &jumped)) {
-            return false;
-        }
-    } else if (mode == PLAYER_MOTION_WATER) {
-        if (!PlayerMotionSimulateWater(
-                &working, intent, &profile->water, &environment, dt)) {
-            return false;
-        }
-    } else if (mode == PLAYER_MOTION_SPACE) {
-        PlayerMotionSimulateSpace(&working, intent, profile, &environment, dt);
+        ActorLocomotionResult ground;
+        if (!ActorGroundLocomotionStep(&working, &groundIntent, &profile->ground,
+                                       &environment, world, dt, &ground)) return false;
+        working = ground.body;
+        jumped = ground.jumped;
     } else {
-        PlayerMotionSimulateFloating(&working, intent, profile);
+        if (mode == PLAYER_MOTION_WATER) {
+            if (!PlayerMotionSimulateWater(
+                    &working, intent, &profile->water, &environment, dt)) {
+                return false;
+            }
+        } else if (mode == PLAYER_MOTION_SPACE) {
+            PlayerMotionSimulateSpace(&working, intent, profile, &environment, dt);
+        } else {
+            PlayerMotionSimulateFloating(&working, intent, profile);
+        }
+        const ActorMotionRequest request = {
+            .delta = Vector3Scale(working.velocity, dt),
+            .canStepUp = working.onGround && !working.floating
+        };
+        if (!world->move(world->user, &working, &request)) return false;
     }
-
-    const ActorMotionRequest request = {
-        .delta = Vector3Scale(working.velocity, dt),
-        .canStepUp = working.onGround && !working.floating
-    };
-    if (!world->move(world->user, &working, &request)) return false;
 
     WorldEnvironmentSample movedEnvironment = environment;
     (void)world->sampleEnvironment(
