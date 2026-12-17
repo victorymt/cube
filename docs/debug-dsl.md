@@ -1465,6 +1465,8 @@ velocity and thrust inputs. The origin of the sightline is the player's feet
 so a pilot can aim the ship's flight path at a deck. The reply reports the
 current local position, heading and pitch. The usual pitch limits apply.
 An unavailable site or a coincident target leaves the view unchanged.
+The [island survey](visual/planet-archipelago.dsl) captures five matching pairs of colour and clay frames. Run `python3 tests/test_planet_archipelago_e2e.py RUN_DIR` to compare the cameras and coverage. The moving replay uses `--trace-frames` with `visual/planet-shelf-flight.dsl`. Run `python3 tests/test_planet_flight_trace_e2e.py RUN_DIR` to check the hull, camera and tile counts between its 22 captures.
+
 The [continuous expedition](visual/planet-expedition.dsl) starts on foot in
 a forest, crosses the opening from both sides and lands inside a pylon.
 The pilot walks on the deck, boards the same ship, climbs to 304 km and

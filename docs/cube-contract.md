@@ -11,12 +11,12 @@
 | 序列 | 当前值 | 定义位置 | 语义 | 推进条件 |
 |---|---|---|---|---|
 | 地形生成 | **11** | [`TERRAIN_GENERATION_CURRENT`](../src/world/terrain_generation.h) | 第 11 版在基底上叠加历史火山地形层 | 算法或默认参数改变即递增 |
-| cube 基础生成 | **19** | [`TERRAIN_GENERATION_CUBE`](../src/world/terrain_cube.h) | cube 专用采样原语的版本 | cube 采样语义改变即递增 |
+| cube 基础生成 | **20** | [`TERRAIN_GENERATION_CUBE`](../src/world/terrain_cube.h) | cube 专用采样原语的版本 | cube 采样语义改变即递增 |
 | 世界存档 | **V32** | [`WORLD_SAVE_FORMAT_V32`](../src/world/save_format.h) | 保存 `WorldCell` 编辑、`SurfacePose`、展台差量和飞船状态 | 拓扑或字段布局改变时递增版本 |
 | 表面拓扑 | 母星 `cube-grid/2`、行星 `legacy-map/1` | [`WORLD_SURFACE_TOPOLOGY_DEFAULT`](../src/world/surface_topology_version.h) | V32 记录实际策略。读取时拒绝使用旧地图的母星存档 | 行星迁移或母星拓扑版本变化时更新 |
 | CGA 语法 | 5 / 2 / 3 / 4 / 7 | [cga_voxel.h](../src/world/cga_voxel.h) | 依次为房屋、矿井、地牢、沙漠神庙和中式庭院 | 单类语法改变只递增该类 |
 
-新母星同时使用地形生成 v11 和 cube 基础生成 v19。每面 262144 格，赤道长 1048576 米。V32 中 `TOPOL002` 的母星版本必须为 2，旧母星存档需要重新建档。行星使用地形生成 v11，默认沿用旧地图。V32 的地形版本字段取值从 2 到 `TERRAIN_GENERATION_CURRENT`。
+新母星同时使用地形生成 v11 和 cube 基础生成 v20。每面 262144 格，赤道长 1048576 米。V32 中 `TOPOL002` 的母星版本必须为 2，旧母星存档需要重新建档。行星使用地形生成 v11，默认沿用旧地图。V32 的地形版本字段取值从 2 到 `TERRAIN_GENERATION_CURRENT`。
 
 V32 的 `FLIGHT01` 记录驾驶、巡航、制动与母星飞船停靠姿态。`CUBADDR2` 编辑块按 `WorldBlockAddress` 保存完整的 `WorldCell`。`SUBVOX01` 保存母星展台的配方编号、位置、朝向和已删除的细格序号。地表玩家姿态使用 `SurfacePose`。太空和下界使用局部笛卡尔坐标。文件布局见 [V32 存档契约](surface-cube.md#topology-and-save-contract-v32)。
 
@@ -68,7 +68,7 @@ V32 的 `FLIGHT01` 记录驾驶、巡航、制动与母星飞船停靠姿态。`
 
 [大型地层](../src/world/terrain_layers.h)以有符号径向格为单位。`[low, high)` 包含下界，`waterEnd` 为洞内水面上界，等于 `low` 时洞内干燥。洞厅从低到高排列，之后才是分离岩体。相邻区间至少隔一格，最底层保留基岩。地表侵蚀穿顶后从最高的洞厅向下逐层剥离。`elevation` 仍指地面，`SurfaceContractSample.layers` 携带额外空间。地形与装饰的净空高度只对地面有效。飞船与相机读取未发布列时用 `SurfaceContractOpenAir` 排除悬岩，已知编辑优先。
 
-近景只预取露出的面、水面、临近空腔的侧壁及其相邻区段。远景保留 32 格浅层掩码，跨越较厚地层时直接走到下一道边界。每列最多三段，远景缓存修订 24 在读取时验证数量、顺序、范围、水位和洞层标志。跨区块交界的两侧分别解析暴露区段，空侧只登记已知空气。岩溶脊内的上下两个洞厅在竖井处合成一段。`lowerMask` 逐位标出下层，`shaftMask` 标出其中与上层相通的竖井。即使湖水退到干岸，标志也不依赖水深。地表侵蚀每移除一段洞顶就清除相应标志。悬岩的岛顶和底面使用同一地点的独立高度，避开地表与河床。
+近景只预取露出的面、水面、临近空腔的侧壁及其相邻区段。远景保留 32 格浅层掩码，跨越较厚地层时直接走到下一道边界。每列最多三段，远景缓存修订 26 在读取时验证数量、顺序、范围、水位和洞层标志。跨区块交界的两侧分别解析暴露区段，空侧只登记已知空气。岩溶脊内的上下两个洞厅在竖井处合成一段。`lowerMask` 逐位标出下层，`shaftMask` 标出其中与上层相通的竖井。即使湖水退到干岸，标志也不依赖水深。地表侵蚀每移除一段洞顶就清除相应标志。悬岩的岛顶和底面使用同一地点的独立高度，避开地表与河床。
 
 ## 4. 容量契约（C 表）
 

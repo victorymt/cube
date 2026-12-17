@@ -274,29 +274,84 @@ static void Aquifer(float axis, float z, float rank, float rough, float detail,
     *layers = lower;
 }
 
-// Broken beds of resistant rock form a high table and two smaller outliers.
-// Use a common datum for each bed so gullies in the landscape below never
-// cut a copy of their shape into the floating shelf. The tapered underside
-// exposes a long keel along the original fracture and several hanging ribs.
+// An oblique fault separates the resistant cap from the lower outcrops.
+// Each remnant has a long windward shoulder, an eroded bay on its other
+// side and two intersecting sets of hanging ribs. Work in strike metres so
+// the ledges and the ribs stay aligned when the province bends.
 static void HangingBeds(float x, float z, float rank, float rough, float detail,
                         float fade, float crest, TerrainLayers *layers)
 {
-    if (fade < .36f || fabsf(x)>2600 || z<280 || z>5060) return;
+    if (fade < .05f || fabsf(x)>3400 || z<250 || z>4800) return;
     float along = z-2470;
     float cross = x + .27f*along + 120*sinf(.004f*along) + 110*rough;
-    float a = hypotf(cross/(680+300*rank),along/(1210+370*rank));
-    float b = hypotf((cross-1340)/315,(along-960)/570);
-    float c = hypotf((cross+1290)/242,(along+520)/372);
-    float d = fminf(a,fminf(b,c)) + rough*.235f + detail*.058f;
-    float profile = Ease(1,.76f,d)*Ease(.36f,.84f,fade);
-    if (profile < .015f) return;
-    float keel = Ease(1,.11f,d);
-    float spine = Ease(420,28,fabsf(cross+135*sinf(.006f*along)));
+    uint32_t shape = Scramble((uint32_t)lroundf(rank*1023) + 415u);
+    // Cut an open fracture through the cap before rotating the outliers.
+    // Its walls share a folded trace, with a wider gap near the mouths.
+    float fracture = fabsf(cross)-1050-68*sinf(.007f*along+Signed(shape))-97*rough;
+    float gap = 45+28*Ease(200,1200,fabsf(along));
+    if (fabsf(fracture)<gap) return;
+    int side = fracture < 0 ? 0 : cross>0 ? 1 : -1;
+    float width = 680+300*rank, run = 1210+370*rank;
+    if (side) {
+        shape = Scramble(shape+(side>0 ? 71u : 17u));
+        along -= side>0 ? 960 : -520;
+        cross -= side>0 ? 1480 : -1360;
+        cross += (.09f+.14f*Signed(shape))*along;
+        width = (side>0 ? 349 : 244) + 38*Signed(shape>>10);
+        run = (side>0 ? 620 : 418) + 72*Signed(shape>>20);
+    }
+    float u = cross/width, v = along/run;
+    float strike = Signed(shape);
+    float joint = u + .27f*v + .12f*sinf(4*v+strike) + .29f*rough;
+    float bay = Ease(.33f,0,fabsf(v-.36f*strike))*Ease(.22f,.88f,u);
+    float fault = Ease(.18f,0,fabsf(joint+.26f))*Ease(.24f,.94f,-v);
+    float edge = fmaxf(fabsf(u+.14f*v)-.04f, fabsf(v-.13f*u));
+    float radius = hypotf(u,v);
+    float d = fmaxf(edge, radius+.12f*u*v+.11f*sinf(5*v+strike)*u) +
+              .36f*bay + .30f*fault + rough*.27f + detail*.046f;
+    // Cross joints open into coves where the strike bends. Resistant
+    // stretches leave short broken bluffs instead of a continuous wall.
+    if (d>=1.2f) return;
+    float jointWave = sinf(10*v-5*u+strike+rough*4);
     float rib = Ease(.22f,.86f,cosf(cross*.022f+along*.009f+rough*4));
-    float base = 2760+rank*820+(b<a ? 315 : c<a ? -440 : 0);
-    int high = (int)lroundf(base + (115*keel+134*rough+17*detail)*profile + .023f*along);
-    int low = high - (int)lroundf(profile*(90+keel*(278+277*spine+111*rib)+60*rough));
-    if (low > crest+192 && high > low+2) TerrainLayersAddRock(layers,low,high);
+    float bluff = Ease(.10f,.94f,-jointWave);
+    float channel = Ease(.22f,.92f,jointWave)*(1-.64f*rib);
+    d += Ease(.41f,.94f,d)*(.20f*channel-.085f*bluff+.07f*detail);
+    d += .19f*Ease(gap+154,gap,fabsf(fracture));
+    if (d>=1) return;
+    d = fmaxf(d,Ease(gap+220,gap,fabsf(fracture)));
+    d = fmaxf(d,Ease(.38f,.05f,fade));
+
+    // The central bench remains accessible. A raised rim and its spur
+    // descend towards the broken flank through two resistant strata.
+    float weather = radius + rough*.235f + detail*.058f;
+    float keel = Ease(1,.11f,weather);
+    float spine = Ease(420,28,fabsf(cross+135*sinf(.006f*along)));
+    float datum = 2760+rank*820+(side>0 ? 315 : side<0 ? -440 : 0);
+    float cap = 115*keel+134*rough+17*detail;
+    float root = 90+keel*(278+277*spine+111*rib)+60*rough;
+    float exposed = side ? 1 : Ease(.32f,.60f,radius);
+    float taper = Ease(1,.54f,d);
+    float wear = Ease(.64f,1,d)*(1-.17f*bluff);
+    float rim = fmaxf(0,1-1.55f*fabsf(joint+.53f)-.86f*fabsf(v-.34f));
+    float spur = fmaxf(0,1-2.15f*fabsf(joint-.46f)-1.25f*fabsf(v+.46f));
+    float tilt = .67f*v-.36f*u+.24f*rough;
+    float step = 56*Ease(-.15f,-.07f,tilt) + 83*Ease(.25f,.36f,tilt);
+    float scale = side ? .48f+.15f*Signed(shape>>10) : 1;
+    float peak = fmaxf((486+66*strike)*rim,292*spur);
+    float gouge = Ease(.39f,.84f,d)*(148*channel - 70*bluff - 32*rib);
+    float high = datum + .023f*along + cap + exposed*scale*
+                 (peak+step-92-120*(1-taper)+52*rough+31*detail-gouge-wear*(97+.41f*peak));
+    // The hanging ribs retreat under the exposed shoulder, leaving only
+    // the resistant bed at its lip. Keep a walkable central bench.
+    float tooth = Ease(.41f,.02f,fabsf(joint-.11f-.29f*sinf(5*v+strike)));
+    float spurRoot = Ease(.26f,0,fabsf(joint+.43f-.2f*v));
+    float under = 123+89*taper+383*tooth+246*spurRoot+126*rim+112*rib+82*rough;
+    float depth = fmaxf(86,under+peak*.71f)*scale+46;
+    float thickness = Lerp(root,Lerp(depth,68+23*rib,wear),exposed);
+    int top = (int)lroundf(high);
+    int low = top-(int)lroundf(thickness);
+    if (low > crest+192) TerrainLayersAddRock(layers,low,top);
 }
 
 // A soluble seam crosses the raised rib at the foot of an isolated

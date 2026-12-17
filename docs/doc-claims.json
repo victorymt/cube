@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "22db52d62e8a79ea6c4ea4bb0946a9f080f1e91c",
+        "commit": "2ad90246d00985d4837402a0e442765363ba3e60",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "22db52d62e8a79ea6c4ea4bb0946a9f080f1e91c",
+        "commit": "2ad90246d00985d4837402a0e442765363ba3e60",
         "date": "2026-12-17"
       }
     },
@@ -592,7 +592,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+19u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+20u"
         },
         {
           "file": "src/world/save_format.h",
@@ -612,7 +612,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
+        "commit": "2ad90246d00985d4837402a0e442765363ba3e60",
         "date": "2026-12-17"
       }
     },

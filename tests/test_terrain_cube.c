@@ -461,6 +461,92 @@ static void TestPinnacleRibs(uint32_t seed, SurfaceFace face, int u, int v)
     TerrainCubeContextRelease(ctx);
 }
 
+// Sample a tilted group of outcrops in map space. Relief belongs to each
+// connected island, so stacking three flat plates at different heights fails.
+static void TestHangingBeds(uint32_t seed, SurfaceFace face, int u, int v)
+{
+    WorldSurfaceSnapshot world = Snapshot(true,seed);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&world,TERRAIN_VARIED,1);
+    assert(ctx);
+    enum { SIDE = 65, STRIDE = SIDE+2, CELLS = STRIDE*STRIDE };
+    TerrainLayer rock[CELLS] = {0};
+    bool seen[CELLS] = {false};
+    int queue[CELLS];
+    for (int i=1; i<=SIDE; ++i) for (int j=1; j<=SIDE; ++j) {
+        SurfaceAddress a = {0,face,u+(i-STRIDE/2)*96,v+(j-STRIDE/2)*96,0};
+        TerrainCubeColumn c;
+        assert(TerrainCubeSampleColumn(ctx,a,&c));
+        TerrainLayers *layers = &c.terrain.strata.layers;
+        if (layers->cavities == layers->count) continue;
+        TerrainLayer bed = layers->spans[layers->cavities];
+        assert(bed.low > c.terrain.elevation+180);
+        assert(bed.high-bed.low >= 64);
+        rock[i*STRIDE+j] = bed;
+    }
+    bool mainFound = false, opposite = false;
+    int firstU = 0, firstV = 0;
+    for (int start=0; start<CELLS; ++start) {
+        if (seen[start] || !rock[start].high) continue;
+        queue[0] = start;
+        seen[start] = true;
+        int size = 1, du = 0, dv = 0;
+        int rim = 0, rimDepth = 0, coreDepth = 0;
+        bool central = false;
+        int top = INT_MIN, foot = INT_MAX, root = INT_MAX, lip = INT_MIN;
+        for (int k=0; k<size; ++k) {
+            int index = queue[k];
+            if (index == CELLS/2) central = true;
+            TerrainLayer b = rock[index];
+            if (top < b.high) top = b.high;
+            if (foot > b.high) foot = b.high;
+            if (lip < b.low) lip = b.low;
+            if (root > b.low) root = b.low;
+            du += index/STRIDE-STRIDE/2;
+            dv += index%STRIDE-STRIDE/2;
+            bool edge = false;
+            const int adjacent[] = {index-1,index+1,index-STRIDE,index+STRIDE};
+            for (int n=0; n<4; ++n) {
+                int next = adjacent[n];
+                if (!rock[next].high) { edge = true; continue; }
+                if (seen[next]) continue;
+                queue[size++] = next;
+                seen[next] = true;
+            }
+            if (edge) {
+                ++rim;
+                rimDepth += b.high-b.low;
+            } else coreDepth += b.high-b.low;
+        }
+        if (size<12) continue; // A coarse grid can miss narrow connecting ridges.
+        // Require thick interiors but let the hanging ribs recede at the
+        // first row of cells along each margin, including the outliers.
+        assert(rim>0 && rim<size);
+        float core = (float)coreDepth/(size-rim);
+        assert(core > (central ? 320 : 150));
+        assert((float)rimDepth/rim < core*(central ? .5f : .67f));
+        // Centroid directions from the landing pad must straddle it.
+        if (central) mainFound = true;
+        else if (!firstU && !firstV) { firstU = du; firstV = dv; }
+        else if ((int64_t)firstU*du+(int64_t)firstV*dv < 0) opposite = true;
+        assert(top-foot > (central ? 500 : 180));
+        assert(lip-root > (central ? 450 : 150));
+    }
+    assert(mainFound && opposite);
+    // At the centre there must be room to set down a small ship and walk.
+    int minHeight = INT_MAX, maxHeight = INT_MIN;
+    for (int i=-5; i<=5; ++i) for (int j=-5; j<=5; ++j) {
+        TerrainCubeColumn c;
+        assert(TerrainCubeSampleColumn(ctx,(SurfaceAddress){0,face,u+i,v+j,0},&c));
+        TerrainLayers *layers = &c.terrain.strata.layers;
+        assert(layers->cavities < layers->count);
+        int high = layers->spans[layers->cavities].high;
+        if (high>maxHeight) maxHeight = high;
+        if (high<minHeight) minHeight = high;
+    }
+    assert(maxHeight-minHeight <= 2);
+    TerrainCubeContextRelease(ctx);
+}
+
 static void TestMountainSurface(void)
 {
     WorldSurfaceSnapshot snapshot = Snapshot(true, 1448040515u);
@@ -656,6 +742,9 @@ int main(void)
     TestProvinces();
     TestPinnacleRibs(DEFAULT_WORLD_SEED,2,100876,195673);
     TestPinnacleRibs(1234,0,49664,14336);
+    TestHangingBeds(DEFAULT_WORLD_SEED,0,253291,224888);
+    TestHangingBeds(1234,0,43601,24157);
+    TestHangingBeds(DEFAULT_WORLD_SEED,2,106581,200803);
     TestMountainSurface();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();
