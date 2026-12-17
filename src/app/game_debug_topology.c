@@ -181,6 +181,21 @@ bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
         return false;
     }
     if (!strncmp(name,"world.monument_",15)) return MonumentField(game,name+15,outValue);
+    if (!strcmp(name, "world.cube_cell")) {
+        // Resolve the actor before any projection onto the map. The two
+        // sides of an edge may map to neighbouring float coordinates.
+        Vector3 cell = {-1, -1, -1};
+        SurfacePose pose;
+        SurfaceAddress address;
+        WorldSurfaceContext context = WorldCurrentSurfaceContext();
+        if (WorldIsSurfaceDimension(WorldCurrentDimension()) &&
+            context.topology.kind == SURFACE_TOPOLOGY_CUBE_GRID &&
+            PlayerSurfacePoseFromLocal(game->player.position, &pose) &&
+            SurfaceCellFromPoint(context.bodyId, pose.position, &address)) {
+            cell = (Vector3){(float)address.face, (float)address.u, (float)address.v};
+        }
+        return DslVec3(outValue, cell);
+    }
     if (strcmp(name, "world.surface_topology") == 0 ||
         strcmp(name, "world.surface_topology_version") == 0) {
         SurfaceTopologyVersion topology = WorldCurrentSurfaceContext().topology;
