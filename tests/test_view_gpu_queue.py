@@ -1,0 +1,149 @@
+"""Exercise the Debug View queue with real local locks and a simulated game."""
+from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import fcntl
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.devkit import cli, debug_view as view
+
+
+class ViewQueue(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.lock = self.root / 'gpu'
+        environment = patch.dict(os.environ, CUBE_GPU_LEASE='', CUBE_GPU_LOCK=str(self.lock))
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.game = Mock(pid=123, alive=True)
+        self.session = view.Session(self.root, self.game, 42, '1280x720', None, gpu_mode='preview')
+        self.parse = cli.parser().parse_args
+
+    def test_modes_and_nested_commands(self):
+        serve = ['debug-view', 'serve']
+        self.assertFalse(self.parse(serve).gpu_queue)
+        self.assertTrue(self.parse(serve + ['--gpu-queue']).gpu_queue)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.parse(serve + ['--gpu-lock', str(self.lock), '--gpu-queue'])
+        for size in ('1280x720', '720x1280', '800x480'):
+            self.assertEqual(view.queue_mode(size), 'preview')
+        for size in ('1280x721', '1920x1080', '3840x2160'):
+            self.assertEqual(view.queue_mode(size), 'exclusive')
+        with self.assertRaises(ValueError):
+            view.queue_mode('720p')
+        view.publish(self.root / 'session.json', dict(gpu_scheduled=True))
+        with patch.dict(os.environ, CUBE_GPU_LEASE='exclusive'):
+            with self.assertRaisesRegex(ValueError, '外层队列'):
+                view.serve(self.parse(serve))
+            with self.assertRaisesRegex(ValueError, '面板已负责'):
+                view.client(self.parse(['debug-view', 'capture', 'ring', '--run-dir', str(self.root)]))
+
+    @patch.object(view, 'signal')
+    @patch.object(view, 'ThreadingHTTPServer')
+    @patch.object(view, 'Engine')
+    def test_startup_releases_before_serving(self, engine, server, signal):
+        def start(*args):
+            job, = view.gpu_queue.snapshot()['jobs']
+            self.assertEqual((job['label'], job['mode']), ('debug-view-start', 'exclusive'))
+            return self.game
+
+        def serve():
+            self.assertEqual(view.gpu_queue.snapshot()['jobs'], [])
+            self.assertTrue(json.loads((folder / 'session.json').read_text())['gpu_scheduled'])
+
+        folder = self.root / 'run'
+        engine.side_effect = start
+        listener = server.return_value.__enter__.return_value
+        listener.serve_forever.side_effect = serve
+        listener.server_port = 8000
+        args = self.parse(['debug-view', 'serve', '--run-dir', str(folder), '--gpu-queue',
+                           '--binary', sys.executable, '--resolution', '3840x2160'])
+        with contextlib.redirect_stdout(io.StringIO()):
+            view.serve(args)
+        engine.assert_called_once()
+        listener.serve_forever.assert_called_once()
+        self.game.close.assert_called_once()
+
+    @patch.object(view.scenes, 'verify')
+    def test_one_ticket_for_shader_and_capture(self, verify):
+        def assert_running(*args):
+            self.assertEqual(self.session.status()['gpu']['state'], 'running')
+
+        image, report = self.root / 'a.png', self.root / 'a.txt'
+        image.write_bytes(b'frame')
+        report.write_text('capture.frame_id=1\n')
+        self.session.info['shader_preview'] = True
+        self.game.shader.side_effect = assert_running
+        self.game.capture.side_effect = lambda block: (assert_running() or (image, report))
+        verify.side_effect = lambda *args: self.assertEqual(self.session.status()['gpu']['state'], 'idle')
+        hold = 'import sys; print("locked", flush=True); sys.stdin.readline()'
+        with ThreadPoolExecutor(1) as pool, subprocess.Popen(
+                ['flock', self.lock, sys.executable, '-c', hold], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, text=True) as owner:
+            self.assertEqual(owner.stdout.readline().strip(), 'locked')
+            future = pool.submit(self.session.capture, {'scene': 'ring'})
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                gpu = self.session.status()['gpu']
+                if gpu['state'] == 'waiting' and gpu['reason']:
+                    break
+                time.sleep(.01)
+            else:
+                self.fail('waiting ticket missing')
+            self.assertTrue(gpu['legacy_busy'])
+            self.assertEqual(gpu['waiting'], 1)
+            self.game.shader.assert_not_called()
+            owner.stdin.close()
+            owner.wait(timeout=3)
+            record = future.result(timeout=4)
+        with self.lock.open('ab') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.assertAlmostEqual(record['local_queue_ms'] + record['gpu_wait_ms'], record['queue_ms'])
+        self.assertGreater(record['gpu_wait_ms'], 0)
+        self.assertEqual(json.loads((self.root / 'history.jsonl').read_text()), record)
+        verify.assert_called_once()
+
+    def test_snapshot_is_private_and_lightweight(self):
+        jobs = [dict(pid=os.getpid(), label='private', state='waiting', wait_ms=10, reason='可用内存不足'),
+                dict(pid=9999999, label='private', state='running', wait_ms=0, reason='private')]
+        sample = dict(age_ms=100, gpu_busy_pct=26, vram_free_mib=1024, mem_available_mib=3000,
+                      detail='private')
+        state = dict(lock='private', legacy_busy=False, jobs=jobs, sample=sample)
+        with patch.object(view.gpu_queue, 'snapshot', return_value=state):
+            gpu = self.session.status()['gpu']
+        self.assertEqual((gpu['running'], gpu['waiting'], gpu['reason']), (1, 1, '可用内存不足'))
+        self.assertEqual(gpu['sample']['gpu_busy_pct'], 26)
+        self.assertNotIn('private', json.dumps(gpu))
+        self.assertNotIn('9999999', json.dumps(gpu))
+        self.game.capture.assert_not_called()
+
+    def test_queue_errors_keep_resident_process(self):
+        with patch.object(view.gpu_queue, 'snapshot', side_effect=OSError('private')):
+            self.assertTrue(self.session.status()['gpu']['unavailable'])
+        with patch.object(view.gpu_queue, 'lease', side_effect=OSError('private')):
+            with self.assertRaisesRegex(RuntimeError, 'GPU 排队失败'):
+                self.session.capture(dict(scene='ring'))
+        self.assertFalse(self.session.status()['busy'])
+        self.game.close.assert_not_called()
+        self.game.capture.assert_not_called()
+        self.session.info['shader_preview'] = True
+        self.game.shader.side_effect = view.ShaderRejected('shader_compile')
+        with self.assertRaises(view.ShaderRejected):
+            self.session.capture(dict(scene='canyon', shader='reload'))
+        self.assertEqual(self.session.status()['gpu']['state'], 'idle')
+        self.game.close.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

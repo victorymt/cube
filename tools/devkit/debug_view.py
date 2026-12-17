@@ -6,6 +6,7 @@ import hashlib
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -14,7 +15,7 @@ import tempfile
 from threading import Condition
 from time import monotonic
 
-from . import view_scenes as scenes
+from . import gpu_queue, view_scenes as scenes
 from .common import HOME, ROOT, fields
 from .view_engine import Engine, ShaderRejected
 
@@ -31,7 +32,10 @@ def configure(top, leaf):
     start.add_argument('--binary', type=Path, default=ROOT / 'build/normal/voxelcraft')
     start.add_argument('--resolution', default='1280x720')
     start.add_argument('--port', type=int, default=0, help='默认选择空闲本机端口')
-    start.add_argument('--gpu-lock', type=Path, help='仅启动和拍摄时与其他渲染进程共享的锁文件')
+    scheduling = start.add_mutually_exclusive_group()
+    scheduling.add_argument('--gpu-lock', type=Path, help='仅启动和拍摄时独占指定的锁文件')
+    scheduling.add_argument('--gpu-queue', action='store_true',
+                            help='启动和拍摄时加入 ./dev gpu 队列，超过 1280×720 像素时独占')
     start.add_argument('--timeout', type=int, default=420, help='每个调试块的超时秒数')
     start.add_argument('--shader-preview', action='store_true', help='导出地表与水面着色器，在本地编辑后重载')
     status = leaf(sub, 'status', '查看队列和历史，不唤醒游戏', client)
@@ -49,19 +53,48 @@ def elapsed(start):
     return round((monotonic() - start) * 1000, 3)
 
 
+def queue_mode(resolution):
+    match = re.fullmatch(r'([0-9]+)x([0-9]+)', resolution)
+    if not match:
+        raise ValueError('分辨率格式应为宽x高，例如 1280x720')
+    return 'preview' if int(match[1]) * int(match[2]) <= 1280 * 720 else 'exclusive'
+
+
 @contextmanager
-def gpu(lock):
-    if lock is None:
+def gpu(lock, mode, task):
+    if mode:
+        with gpu_queue.lease(mode=mode, label='debug-view-' + task):
+            yield
+    elif lock is not None:
+        with lock.open('ab') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            yield
+    else:
         yield
-        return
-    with lock.open('ab') as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
+
+
+def gpu_status(mode):
+    # No sampling on browser polls. Never publish other sessions' labels, paths or PIDs.
+    try:
+        state = gpu_queue.snapshot()
+    except (OSError, ValueError):
+        return dict(mode=mode, unavailable=True)
+    jobs = state['jobs']
+    own = next((job for job in jobs if job['pid'] == os.getpid()), None)
+    sample = state.get('sample')
+    if sample:
+        sample = {key: sample.get(key) for key in ('gpu_busy_pct', 'vram_free_mib', 'mem_available_mib', 'age_ms')}
+    return dict(mode=mode, running=sum(job['state'] == 'running' for job in jobs),
+                waiting=sum(job['state'] == 'waiting' for job in jobs),
+                legacy_busy=state['legacy_busy'], legacy_waiting=state.get('legacy_waiting'),
+                state=own['state'] if own else 'idle', reason=own['reason'] if own else '',
+                wait_ms=own['wait_ms'] if own else 0, sample=sample)
 
 
 class Session:
-    def __init__(self, directory, engine, startup_ms, resolution, gpu_lock, shader_preview=False):
+    def __init__(self, directory, engine, startup_ms, resolution, gpu_lock, shader_preview=False, gpu_mode=None):
         self.root, self.engine, self.gpu_lock = directory, engine, gpu_lock
+        self.gpu_mode = gpu_mode
         self.info = dict(pid=engine.pid, startup_ms=startup_ms, resolution=resolution,
                          shader_preview=shader_preview)
         self.pending = deque()
@@ -70,9 +103,10 @@ class Session:
         (directory / 'shots').mkdir()
 
     def status(self):
+        gpu = gpu_status(self.gpu_mode) if self.gpu_mode else None
         with self.changed:
             return dict(self.info, alive=self.engine.alive, busy=bool(self.pending),
-                        queued=max(0, len(self.pending)-1), history=list(self.history),
+                        queued=max(0, len(self.pending)-1), history=list(self.history), gpu=gpu,
                         scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS)
 
     def capture(self, payload):
@@ -87,13 +121,16 @@ class Session:
                 raise RuntimeError('队列已满，请稍后重试')
             self.pending.append(ticket)
             self.changed.wait_for(lambda: self.pending[0] is ticket)
+        started = False
         try:
             if not self.engine.alive:
                 raise RuntimeError('游戏已退出，请查看 game.log 后重启服务')
             previous = self.history[-1] if self.history else None
             scene = previous['settings']['scene'] if previous else None
             block = scenes.script(settings, scene)
-            with gpu(self.gpu_lock):
+            local_ms = elapsed(received)
+            with gpu(self.gpu_lock, self.gpu_mode, settings['scene']):
+                started = True
                 queue_ms, start = elapsed(received), monotonic()
                 # Changing programs and capturing the scene share the same queue
                 # ticket and GPU lease. A rejection cannot move the camera.
@@ -111,6 +148,8 @@ class Session:
                           image=f'shots/{index}.png', report=f'shots/{index}.txt',
                           fields={k: v for k, v in values.items()
                                   if k.startswith(('camera.', 'capture.', 'render.coverage.'))})
+            if self.gpu_mode:
+                record.update(local_queue_ms=local_ms, gpu_wait_ms=round(queue_ms - local_ms, 3))
             if shader:
                 record['shader'] = shader
             # Keep the game's originals in place. Names there are allocated by
@@ -125,6 +164,8 @@ class Session:
         except ShaderRejected:
             raise
         except (OSError, RuntimeError, ValueError):
+            if self.gpu_mode and not started and self.engine.alive:
+                raise RuntimeError('GPU 排队失败，请检查 ./dev gpu status 后重试') from None
             # After an incomplete block the camera and the published state may differ.
             self.engine.close()
             raise
@@ -206,6 +247,9 @@ def publish(path, value):
 def serve(args):
     if not 0 <= args.port <= 65535 or args.timeout < 1:
         raise ValueError('需要有效端口号与正的超时秒数')
+    if os.environ.get('CUBE_GPU_LEASE'):
+        raise ValueError('常驻面板会长期占用外层队列，请直接运行 ./dev debug-view serve --gpu-queue')
+    mode = queue_mode(args.resolution) if args.gpu_queue else None
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     home = (args.run_dir or DEFAULT).resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -223,7 +267,7 @@ def serve(args):
             url = f'http://127.0.0.1:{server.server_port}{server.prefix}'
             submitted = monotonic()
             try:
-                with gpu(args.gpu_lock):
+                with gpu(args.gpu_lock, mode, 'start'):
                     startup_queue_ms = elapsed(submitted)
                     digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
                     start = monotonic()
@@ -235,8 +279,9 @@ def serve(args):
                 raise ValueError(error) from error
             with closing(engine):
                 server.view = Session(directory, engine, startup_ms, args.resolution, args.gpu_lock,
-                                      args.shader_preview)
-                server.view.info.update(binary_sha256=digest, startup_queue_ms=startup_queue_ms)
+                                      args.shader_preview, mode)
+                server.view.info.update(binary_sha256=digest, startup_queue_ms=startup_queue_ms,
+                                        gpu_scheduled=bool(mode or args.gpu_lock))
                 info = dict(server.view.info, url=url, directory=str(directory), binary=str(args.binary.resolve()))
                 publish(directory / 'session.json', info)
                 if not args.run_dir:
@@ -250,6 +295,8 @@ def client(args):
     if not path.is_file():
         raise ValueError('请先运行 ./dev debug-view serve 或指定已有 --run-dir')
     info = json.loads(path.read_text())
+    if args.action != 'status' and info.get('gpu_scheduled') and os.environ.get('CUBE_GPU_LEASE'):
+        raise ValueError('面板已负责 GPU 排队，请直接提交采集请求')
     endpoint = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})(/[a-f0-9]{32}/)', info['url'])
     if not endpoint or int(endpoint[1]) > 65535:
         raise ValueError('无效会话地址')

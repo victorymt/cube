@@ -166,6 +166,8 @@ A server started with `--shader-preview` can [reload local fragment shaders](doc
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) check real file locks, a waiting exclusive job, interruption and timeout using a simulated resource budget.
 
+The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each capture take separate GPU reservations. Status polling leaves the game idle and hides other jobs’ labels and paths.
+
 The [developer CLI](docs/development.md#developer-cli) checks the shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.

@@ -12,6 +12,8 @@ function mock() {
   window.fetch = async (url,opt) => {
     if (url==='api/status') return Response.json({pid:12,alive:true,queued:0,busy:false,resolution:'1280x720',startup_ms:750,
       shader_preview:preview,
+      gpu:preview ? {mode:'preview', state:'waiting', running:1, waiting:2, reason:'可用内存不足', wait_ms:4880,
+        legacy_busy:false, legacy_waiting:2, sample:{age_ms:300, gpu_busy_pct:62, vram_free_mib:3711,mem_available_mib:3121}} : null,
       scenes:{ring:70,canyon:102,forest:78}, modes:['final','clay','albedo','normal','ao','diffuse','specular','shadow'],
       limits:{light:[0,2,1],fog:[0,2,0],exposure:[-1,1,0],fov:[5,120,70]},history:ledger});
     if (url!=='api/capture' || opt.method!=='POST' || opt.headers['Content-Type']!=='application/json') throw Error('unexpected request');
@@ -21,7 +23,7 @@ function mock() {
     if (id===6) return Response.json({error:'重载失败，请检查 game.log'},{status:422});
     g.fillStyle = id===1 ? '#ff0000' : '#0000ff'; g.fillRect(0,0,1280,720);
     g.fillStyle = '#00ff00'; g.fillRect(682,368,1,1);
-    const record = {id, settings, queue_ms:4, capture_ms:200, image:sample.toDataURL(),report:`shots/${id}.txt`,fields:{
+    const record = {id, settings, queue_ms:71, local_queue_ms:2, gpu_wait_ms:69, capture_ms:200, image:sample.toDataURL(),report:`shots/${id}.txt`,fields:{
       'camera.position':settings.scene,'camera.target':'0,2,1','camera.fov_y_degrees':String(settings.fov),
       'capture.frame_id':id,'capture.simulation_tick':'36','render.coverage.far_patches':'1252',
       'render.coverage.live_pending':'0','render.coverage.far_pending':'0','render.coverage.target_missing_sections':'0'}};
@@ -41,6 +43,14 @@ async function check() {
     await until(()=>!$('capture').disabled,'configuration');
     click('capture');
     await until(()=> sample(.3)[0]===255,'first image');
+    if (location.search === '?preview') {
+      assert($('state').textContent.includes('等待 GPU'),'waiting state');
+      assert(!$('gpu').hidden && $('gpuMode').textContent.includes('预览'),'queue open');
+      assert($('gpuJobs').textContent.includes('运行 1') && $('gpuJobs').textContent.includes('等待 2'),'counts');
+      assert($('gpuReason').textContent.includes('可用内存不足'),'reason');
+      assert($('gpuTime').textContent.includes('69 ms'),'GPU wait');
+      assert($('gpuSample').textContent.includes('62%') && $('gpuSample').textContent.includes('3711 MiB'),'cache');
+    } else assert($('gpu').hidden,'queue opt-in');
     click('pin'); button('clay'); click('capture');
     await until(()=>sample(.3)[0]===255 && sample(.7)[2]===255,'split');
     assert($('note').textContent.includes('一致') && $('right').value==='2','pair');

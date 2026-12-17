@@ -32,6 +32,8 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 #capture{background:var(--mint);color:#102420;border:none;font-weight:650;font-size:15px;width:100%;margin-top:13px;min-height:42px}#capture:hover{filter:brightness(1.09)}
 #error{overflow-wrap:anywhere;margin-top:10px}.stats{padding:10px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;font-size:13px;color:var(--sub)}
 .stats span{border-left:2px solid var(--line);padding-left:12px}.stats b{display:block;color:#e4edef;font:15px/1.8 ui-monospace,monospace}footer{margin-top:0;justify-content:space-between}
+#gpu{margin-top:14px;padding:12px 15px;font-size:13px;overflow-wrap:anywhere}
+#gpu strong{margin-right:12px;color:var(--mint)}#gpuReason{color:var(--gold)}
 @media(max-width:990px){main{grid-template-columns:1fr;gap:14px}aside{display:grid;grid-template-columns:1fr 1fr;gap:24px}aside>hr{display:none}}
 @media(max-width:630px){header{gap:8px;padding:12px 0}#session{order:1;flex-basis:100%;text-align:left}#state{margin-left:auto}aside{display:block}aside>hr{display:block}.stats{grid-template-columns:1fr 1fr}#pair{grid-template-columns:1fr;gap:4px}#pin{justify-self:center}#empty svg{width:38px}#zoom{margin-left:auto}}
 </style>
@@ -59,6 +61,10 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 </div>
 <div class="stats" id="stats"></div>
 <footer><span id="detail"></span><a id="original" target="_blank" rel="noopener" hidden>打开 B 原图 ↗</a></footer>
+<div class="box" id="gpu" hidden>
+  <strong id="gpuMode"></strong><span id="gpuJobs"></span>
+  <p id="gpuReason"></p><p class="muted" id="gpuSample"></p><p class="muted" id="gpuTime"></p>
+</div>
 </section>
 <aside class="box">
   <div><h2>机位</h2><div class="group" id="scenes"></div><hr>
@@ -187,13 +193,29 @@ function add(record) {
     select.disabled = false;
   }
 }
+function gpuInfo(gpu) {
+  $('gpu').hidden = !gpu;
+  if (!gpu) return;
+  $('gpuMode').textContent = gpu.mode === 'preview' ? 'GPU 预览队列' : 'GPU 独占队列';
+  const locked = gpu.legacy_busy ? '　其他脚本持锁' : '';
+  const earlier = gpu.legacy_waiting ? `　另有 ${gpu.legacy_waiting} 个脚本等锁` : '';
+  $('gpuJobs').textContent = gpu.unavailable ? '暂时无法读取调度状态' :
+    `本机运行 ${gpu.running}　等待 ${gpu.waiting}${locked}${earlier}`;
+  $('gpuReason').textContent = gpu.state === 'waiting' ?
+    `当前请求等待 ${millis(gpu.wait_ms)}　${gpu.reason}` : '';
+  const s = gpu.sample;
+  $('gpuSample').textContent = s ?
+    `采样于 ${millis(s.age_ms)} 前　GPU ${s.gpu_busy_pct}%　空闲显存 ${s.vram_free_mib} MiB　可用内存 ${s.mem_available_mib} MiB` : '';
+}
 async function poll() {
   try {
     const data = await request('status');
     if (!config) init(data);
     alive = data.alive;
-    $('state').textContent = !alive ? '引擎已停止' : data.busy ? '● 采集中' : '● 待命';
-    $('session').textContent = `进程 ${data.pid}　${data.resolution}　启动 ${millis(data.startup_ms)}　排队 ${data.queued}`;
+    gpuInfo(data.gpu);
+    $('state').textContent = !alive ? '引擎已停止' : data.gpu?.state === 'waiting' ?
+      '● 等待 GPU' : data.busy ? '● 采集中' : '● 待命';
+    $('session').textContent = `进程 ${data.pid}　${data.resolution}　启动 ${millis(data.startup_ms)}　面板排队 ${data.queued}`;
     const first = !records.size;
     data.history.forEach(add);
     for (const id of records.keys()) {
@@ -210,6 +232,7 @@ async function poll() {
     }
   } catch {
     alive = false;
+    gpuInfo(null);
     $('state').textContent = '连接中断，正在重试';
   }
   $('state').className = alive ? '' : 'warn';
@@ -258,6 +281,8 @@ function metrics(r) {
     $('stats').append(span);
   }
   $('detail').textContent = `帧 ${f['capture.frame_id']}　模拟时刻 ${f['capture.simulation_tick']}　远景瓦片内存 ${mib('far_cpu_tile_bytes')}`;
+  $('gpuTime').textContent = r.gpu_wait_ms == null ? '' :
+    `B　面板排队 ${millis(r.local_queue_ms)}　等待 GPU ${millis(r.gpu_wait_ms)}　采集 ${millis(r.capture_ms)}`;
 }
 async function show() {
   const rev = ++revision, a = left.value && records.get(+left.value), b = records.get(+right.value);
