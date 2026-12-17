@@ -46,7 +46,7 @@ The [aliasing replay](docs/visual/planet-moire.dsl) takes four views each of the
 
 The [cave lake replay](docs/visual/planet-water-coverage.dsl) moves the camera over four frames. The [water check](tests/test_planet_water_coverage_e2e.py) looks for abrupt changes in brightness across the water and between views in two fixed parts of the image.
 
-At grazing angles, a long, narrow pixel footprint blends the block texture toward its tile average. The [albedo check](tests/test_render_debug_modes_e2e.sh) compares the average red channel and its variation in two strips of grass near and far from the camera.
+At grazing angles, the [world shader](src/presentation/world_renderer.c) blends block textures toward their tile average. The blend fades as the narrow side of a pixel’s footprint grows from half a texel to one texel. White monument tiles keep their original sample. The [albedo check](tests/test_render_debug_modes_e2e.sh) compares the average red channel and its variation in two strips of grass near and far from the camera.
 
 Exposed walls in high rifts and inland headlands use the same rock layers up close and in the distance. The [surface test](tests/test_surface_contract.c) checks three bands of rock on a 40 m rift wall and compares the upper 320 m of sampled columns at six grid spacings.
 

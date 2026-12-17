@@ -273,18 +273,26 @@ static const char *worldFragmentShader =
     "    const float cell = float(" WORLD_RENDER_STRINGIFY(ATLAS_CELL_SIZE) ");\n"
     "    const float pad = float(" WORLD_RENDER_STRINGIFY(ATLAS_TILE_PADDING) ");\n"
     "    vec4 texel = textureGrad(texture0, uv, dx, dy);\n"
+    // Monument panels tint a plain white tile with vertex colours. They
+    // have no repeating pattern to filter, even on long, narrow faces.
+    "#ifdef MONUMENT\n"
+    "    return texel;\n"
+    "#else\n"
     "    vec2 size = vec2(textureSize(texture0, 0));\n"
     "    vec2 x = dx*size, y = dy*size;\n"
     "    float span = max(length(x), length(y));\n"
     "    if (span <= pad*0.5 || size.x != cell*float(" WORLD_RENDER_STRINGIFY(ATLAS_COLUMNS) ")) return texel;\n"
-    // Area divided by the long side squared estimates the footprint's
-    // aspect ratio. Leave ordinary mip filtering and alpha coverage intact.
+    // Dividing footprint area by the long side gives the width in texels.
+    // Keep regular mip filtering when both axes are already minified.
     "    float ratio = abs(x.x*y.y-x.y*y.x)/(span*span);\n"
-    "    if (ratio >= 0.25) return texel;\n"
+    "    float narrow = ratio*span;\n"
+    "    float weight = 1.0-smoothstep(0.5, 1.0, narrow);\n"
+    "    if (ratio >= 0.25 || weight <= 0.0) return texel;\n"
     "    vec2 center = (floor(uv*size/cell)+0.5)*cell/size;\n"
     "    vec3 mean = textureLod(texture0, center, log2(pad)).rgb;\n"
     "    float fade = smoothstep(pad*0.5, pad, span)*(1.0-smoothstep(0.125, 0.25, ratio));\n"
-    "    return vec4(mix(texel.rgb, mean, fade), texel.a);\n"
+    "    return vec4(mix(texel.rgb, mean, fade*weight), texel.a);\n"
+    "#endif\n"
     "}\n"
     "float unpackDepth(vec3 encodedDepth) {\n"
     "    return dot(encodedDepth, vec3(1.0, 1.0/255.0, 1.0/65025.0));\n"
