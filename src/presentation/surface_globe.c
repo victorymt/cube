@@ -8,7 +8,8 @@
 
 #define SURFACE_GLOBE_TEXTURE_SIZE 512
 #define SURFACE_GLOBE_MAX_MARKERS 64
-#define SURFACE_GLOBE_FOVY 34.0f
+#define SURFACE_GLOBE_FOVY 39.5f
+#define SURFACE_GLOBE_PIN_RADIUS 1.075f
 
 typedef struct SurfaceGlobeResources {
     bool initialized;
@@ -42,19 +43,10 @@ static void SurfaceGlobeCameraBasis(float longitude, float latitude,
     Vector3 direction = SurfaceGlobeDirection(longitude, latitude);
     Vector3 position = Vector3Scale(direction, 3.35f);
     Vector3 forward = Vector3Normalize(Vector3Negate(direction));
-    Vector3 up = Vector3Subtract(
-        (Vector3){ 0.0f, 1.0f, 0.0f },
-        Vector3Scale(forward, Vector3DotProduct(
-            (Vector3){ 0.0f, 1.0f, 0.0f }, forward)));
-    if (Vector3LengthSqr(up) < 0.0025f) {
-        up = Vector3Subtract(
-            (Vector3){ 0.0f, 0.0f, 1.0f },
-            Vector3Scale(forward, Vector3DotProduct(
-                (Vector3){ 0.0f, 0.0f, 1.0f }, forward)));
-    }
-    up = Vector3Normalize(up);
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, up));
-    up = Vector3Normalize(Vector3CrossProduct(right, forward));
+    // Increasing map longitude is east (+Z at longitude zero). Keep a
+    // well-defined meridian even when looking directly down at a pole.
+    Vector3 right = { -sinf(longitude), 0.0f, cosf(longitude) };
+    Vector3 up = Vector3Normalize(Vector3CrossProduct(forward, right));
     if (outPosition) *outPosition = position;
     if (outForward) *outForward = forward;
     if (outUp) *outUp = up;
@@ -133,6 +125,16 @@ static bool SurfaceGlobeEnsureTarget(void)
     return true;
 }
 
+static void SurfaceGlobeBlit(Rectangle destination)
+{
+    // Raylib's camera right is west on this sphere. Mirror the entire
+    // target including the surface, grid and pins to match the chart.
+    Rectangle source = { 0, 0, -(float)globe.target.texture.width,
+                          -(float)globe.target.texture.height };
+    DrawTexturePro(globe.target.texture, source, destination,
+                   Vector2Zero(), 0.0f, WHITE);
+}
+
 bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params)
 {
     if (!params || params->destination.width <= 0.0f ||
@@ -141,12 +143,7 @@ bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params)
     }
 
     if (SurfaceGlobeCacheMatches(params)) {
-        Rectangle source = {
-            0.0f, 0.0f, (float)globe.target.texture.width,
-            -(float)globe.target.texture.height
-        };
-        DrawTexturePro(globe.target.texture, source, params->destination,
-                       Vector2Zero(), 0.0f, WHITE);
+        SurfaceGlobeBlit(params->destination);
         return true;
     }
 
@@ -245,7 +242,7 @@ bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params)
                 DrawSphereEx(Vector3Scale(direction, 1.052f), 0.060f,
                              10, 10, Fade(WHITE, 0.92f));
             }
-            DrawSphereEx(Vector3Scale(direction, 1.075f), baseRadius,
+            DrawSphereEx(Vector3Scale(direction, SURFACE_GLOBE_PIN_RADIUS), baseRadius,
                          10, 10, marker->color);
         }
     }
@@ -260,13 +257,33 @@ bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params)
     EndTextureMode();
     SurfaceGlobeCacheParams(params);
 
-    Rectangle source = {
-        0.0f, 0.0f, (float)globe.target.texture.width,
-        -(float)globe.target.texture.height
-    };
-    DrawTexturePro(globe.target.texture, source, params->destination,
-                   Vector2Zero(), 0.0f, WHITE);
+    SurfaceGlobeBlit(params->destination);
     return true;
+}
+
+bool SurfaceGlobeProjectMarker(Rectangle destination, float cameraLongitude,
+                               float cameraLatitude, float longitude,
+                               float latitude, Vector2 *outScreen)
+{
+    if (!outScreen || destination.width <= 0 || destination.height <= 0 ||
+        !isfinite(longitude) || !isfinite(latitude)) return false;
+    Vector3 eye, forward, up, right;
+    SurfaceGlobeCameraBasis(cameraLongitude, cameraLatitude,
+                            &eye, &forward, &up, &right);
+    Vector3 pin = Vector3Scale(SurfaceGlobeDirection(longitude, latitude),
+                               SURFACE_GLOBE_PIN_RADIUS);
+    Vector3 ray = Vector3Subtract(pin, eye);
+    float depth = Vector3DotProduct(ray, forward);
+    if (!(depth > 0)) return false;
+    // Elevated pins can still appear just beyond the surface horizon.
+    float t = Clamp(-Vector3DotProduct(eye, ray) / Vector3LengthSqr(ray), 0, 1);
+    if (Vector3LengthSqr(Vector3Add(eye, Vector3Scale(ray, t))) < 1) return false;
+    float extent = depth * tanf(SURFACE_GLOBE_FOVY * DEG2RAD * 0.5f);
+    float nx = Vector3DotProduct(ray, right) / extent;
+    float ny = Vector3DotProduct(ray, up) / extent;
+    *outScreen = (Vector2){ destination.x + (1 + nx) * destination.width * 0.5f,
+                            destination.y + (1 - ny) * destination.height * 0.5f };
+    return CheckCollisionPointRec(*outScreen, destination);
 }
 
 bool SurfaceGlobeHitTest(Rectangle destination, float cameraLongitude,
@@ -287,10 +304,10 @@ bool SurfaceGlobeHitTest(Rectangle destination, float cameraLongitude,
     Vector3 right = { 0 };
     SurfaceGlobeCameraBasis(cameraLongitude, cameraLatitude, &position,
                             &forward, &up, &right);
-    float aspect = destination.width / destination.height;
+    // The square render target is stretched to the destination on blit.
     float scale = tanf(SURFACE_GLOBE_FOVY * DEG2RAD * 0.5f);
     Vector3 ray = Vector3Add(
-        Vector3Add(Vector3Scale(right, nx * aspect * scale),
+        Vector3Add(Vector3Scale(right, nx * scale),
                    Vector3Scale(up, -ny * scale)),
         forward);
     ray = Vector3Normalize(ray);

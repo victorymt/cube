@@ -734,6 +734,15 @@ static GameDebugDispatchResult GameDebugDispatchMapCommand(
     case DEBUG_CONTROL_COMMAND_MAP:
         GameDebugToggleSurfaceMap(game);
         return GAME_DEBUG_DISPATCH_HANDLED;
+    case DEBUG_CONTROL_COMMAND_MAP_ZOOM:
+        if (!HomeWorldMapSetZoom(game->debugControl.mapZoom)) {
+            GameDebugMarkCommandError(game, "map_not_open");
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL map zoom error reason=map_not_open\n");
+        } else {
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL map zoom level=%d\n",
+                              game->debugControl.mapZoom + 1);
+        }
+        return GAME_DEBUG_DISPATCH_HANDLED;
     case DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS:
         HomeWorldMapSetSubsurfaceLiquidsVisible(
             game->debugControl.mapLiquidsVisible);

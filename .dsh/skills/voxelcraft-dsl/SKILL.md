@@ -139,6 +139,11 @@ make test-architecture         # 边界与归属
 - 在 `game_debug.c` 里继续堆到超过 2100 行再想怎么拆。 <!-- volatile-counts:allow -->
 - 改 `DEBUG_CONTROL`/`DEBUG_SCRIPT` 的既有回复格式而不检查 `scripts/run-scene.sh` 和 `voxelcraft_run` 是否在解析它——`run-scene.sh` 依赖 `^DEBUG_CONTROL capture ok ` 和 `^DEBUG_SCRIPT error` 两个前缀，`voxelcraft_run` 依赖 `manifest.txt` 的字段。
 
+For a regional survey, open `map` before `map zoom LEVEL` (1–10). The
+screen coordinates of `ui click X Y` depend on the replay resolution.
+Use `marker list` to verify targeting before and after a globe pick. The
+1280×720 example is `docs/visual/planet-map.dsl`.
+
 Homeworld starts directly on cube-grid. `surface debug home` returns from
 a planet or space using the installed policy. `stream.cube.*` remains an explicit backend diagnostic namespace. It
 may read cube coverage internals for debugging, but ordinary gameplay and

@@ -392,7 +392,8 @@ static void GameUpdateViewModes(GameRuntime *game)
     }
     if (!openedHomeMap && HomeWorldMapIsOpen()) {
         HomeWorldMapUpdate(game->player.position, game->player.yaw,
-                           GameSurfaceMapDaylight(game));
+                           GameSurfaceMapDaylight(game),
+                           InputSourceFrame(&game->inputSource));
         if (!HomeWorldMapIsOpen()) {
             game->cursorReleased = false;
             GameWindowCaptureCursor(game->windowMode, true);

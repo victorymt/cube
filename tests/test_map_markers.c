@@ -128,6 +128,27 @@ static void TestGreatCircle(void)
     assert(distance > 0.0f);
 }
 
+static void TestFlightNavigation(void)
+{
+    float bearing, distance;
+    const double half = SURFACE_EQUATOR_BLOCKS*.5;
+    for (int sign=-1; sign<=1; sign+=2) {
+        double x = sign*(half-.25)/SURFACE_MAP_RADIUS;
+        assert(MapMarkerGreatCircle(x,0,-x,0,&bearing,&distance));
+        assert(fabsf(distance-.5f)<.0001f && sign*bearing>1.56f);
+    }
+    assert(MapMarkerGreatCircle(0,0,half/SURFACE_MAP_RADIUS,0,&bearing,&distance));
+    assert(fabs(distance-half)<.01);
+    double latitude = acos(.5);
+    assert(MapMarkerGreatCircle(0,latitude,1000/SURFACE_MAP_RADIUS,latitude,&bearing,&distance));
+    assert(fabsf(distance-500)<.01f);
+    char label[24];
+    MapFormatDistance(label,sizeof(label),156.1f);
+    assert(!strcmp(label,"156 m"));
+    MapFormatDistance(label,sizeof(label),21657);
+    assert(!strcmp(label,"21.7 km"));
+}
+
 static void TestCanonicalMarkerCoordinates(void)
 {
     MapMarkersReset();
@@ -218,6 +239,7 @@ int main(void)
     TestUtf8Names();
     TestSaveRoundTripAndCorruption();
     TestGreatCircle();
+    TestFlightNavigation();
     TestCanonicalMarkerCoordinates();
     TestLegacyCoordinateMigration();
     TestSaveRejectsLegacyCoordinateSchema();

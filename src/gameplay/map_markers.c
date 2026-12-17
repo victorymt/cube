@@ -487,30 +487,30 @@ uint32_t MapMarkersTargetId(void)
     return mapMarkers.targetId;
 }
 
-bool MapMarkerGreatCircle(float fromLongitude, float fromLatitude,
-                          float toLongitude, float toLatitude,
+void MapFormatDistance(char *text, size_t size, float metres)
+{
+    if (!text || !size) return;
+    if (metres < 999.5f) snprintf(text, size, "%.0f m", metres);
+    else snprintf(text, size, "%.1f km", metres/1000.0f);
+}
+
+bool MapMarkerGreatCircle(double fromLongitude, double fromLatitude,
+                          double toLongitude, double toLatitude,
                           float *outBearing, float *outDistance)
 {
     if (!isfinite(fromLongitude) || !isfinite(fromLatitude) ||
         !isfinite(toLongitude) || !isfinite(toLatitude) ||
-        !outBearing || !outDistance) {
-        return false;
-    }
-    float deltaLongitude = atan2f(sinf(toLongitude - fromLongitude),
-                                  cosf(toLongitude - fromLongitude));
-    float deltaLatitude = toLatitude - fromLatitude;
-    float sinHalfLatitude = sinf(deltaLatitude * 0.5f);
-    float sinHalfLongitude = sinf(deltaLongitude * 0.5f);
-    float haversine = sinHalfLatitude * sinHalfLatitude +
-        cosf(fromLatitude) * cosf(toLatitude) *
-        sinHalfLongitude * sinHalfLongitude;
-    haversine = fminf(fmaxf(haversine, 0.0f), 1.0f);
-    float centralAngle = 2.0f * atan2f(sqrtf(haversine),
-                                       sqrtf(fmaxf(0.0f, 1.0f - haversine)));
-    float y = sinf(deltaLongitude) * cosf(toLatitude);
-    float x = cosf(fromLatitude) * sinf(toLatitude) -
-        sinf(fromLatitude) * cosf(toLatitude) * cosf(deltaLongitude);
-    *outBearing = centralAngle < 0.000001f ? 0.0f : atan2f(y, x);
-    *outDistance = centralAngle * SURFACE_RADIUS_BLOCKS;
+        !outBearing || !outDistance) return false;
+    // atan2 of the tangent and radial components is stable across the
+    // longitude seam, at short distances and near the antipode.
+    double d = toLongitude - fromLongitude;
+    double east = sin(d)*cos(toLatitude);
+    double north = cos(fromLatitude)*sin(toLatitude) -
+                   sin(fromLatitude)*cos(toLatitude)*cos(d);
+    double radial = sin(fromLatitude)*sin(toLatitude) +
+                    cos(fromLatitude)*cos(toLatitude)*cos(d);
+    double tangent = hypot(east,north);
+    *outBearing = tangent < 1e-12 ? 0 : (float)atan2(east,north);
+    *outDistance = (float)(atan2(tangent,radial)*SURFACE_MAP_RADIUS);
     return isfinite(*outBearing) && isfinite(*outDistance);
 }

@@ -7,7 +7,7 @@
 #define HOMEWORLD_MAP_RASTER_SIZE 64
 #define HOMEWORLD_MAP_HEAT_SIZE 16
 #define HOMEWORLD_MAP_MAX_LANDMARKS 8
-#define HOMEWORLD_MAP_ZOOM_LEVELS 4
+#define HOMEWORLD_MAP_ZOOM_LEVELS 10
 
 typedef struct HomeWorldMapBounds {
     float centerX;
@@ -42,6 +42,7 @@ typedef struct HomeWorldMapLandmark {
 } HomeWorldMapLandmark;
 
 float HomeWorldMapSpanForLevel(int level);
+Vector2 HomeWorldMapHeading(float yaw, double latitude);
 Vector2 HomeWorldMapWorldToScreen(HomeWorldMapBounds bounds, Rectangle map,
                                   float worldX, float worldZ);
 Vector2 HomeWorldMapScreenToWorld(HomeWorldMapBounds bounds, Rectangle map,
@@ -49,6 +50,9 @@ Vector2 HomeWorldMapScreenToWorld(HomeWorldMapBounds bounds, Rectangle map,
 bool HomeWorldMapWorldVisible(HomeWorldMapBounds bounds, float worldX,
                               float worldZ);
 Color HomeWorldMapTerrainColor(HomeWorldMapTerrainCell cell);
+// Northwest hillshade from the existing raster, without new terrain queries.
+Color HomeWorldMapReliefColor(const HomeWorldMapTerrainCell *cells, int x, int z,
+                              float stepX, float stepZ);
 const char *HomeWorldMapBiomeName(Biome biome, bool water);
 float HomeWorldMapHeatSample(const float *heat, float u, float v);
 int HomeWorldMapSelectLandmarks(

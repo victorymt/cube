@@ -28,32 +28,36 @@ static Color MapScaleColor(Color color, float scale)
 
 float HomeWorldMapSpanForLevel(int level)
 {
-    static const float spans[HOMEWORLD_MAP_ZOOM_LEVELS] = {
-        256.0f, 512.0f, 1024.0f, 2048.0f
-    };
     if (level < 0) level = 0;
-    if (level >= HOMEWORLD_MAP_ZOOM_LEVELS) {
-        level = HOMEWORLD_MAP_ZOOM_LEVELS - 1;
-    }
-    return spans[level];
+    if (level >= HOMEWORLD_MAP_ZOOM_LEVELS) level = HOMEWORLD_MAP_ZOOM_LEVELS - 1;
+    return (float)(256u << level);
 }
 
 static Vector2 HomeWorldMapDisplayOffset(HomeWorldMapBounds bounds,
                                          float worldX, float worldZ)
 {
-    float directX = worldX - bounds.centerX;
-    float directZ = worldZ - bounds.centerZ;
-    SurfaceMapProjection from = SurfaceProjectMapCoordinates(
-        bounds.centerX, bounds.centerZ);
-    SurfaceMapProjection to = SurfaceProjectMapCoordinates(worldX, worldZ);
-    if (from.northDirection == to.northDirection &&
-        fabsf(directX) <= (float)SURFACE_EQUATOR_BLOCKS * 0.5f &&
-        fabsf(directZ) <= (float)SURFACE_POLE_TO_POLE_BLOCKS * 0.5f) {
-        return (Vector2){ directX, directZ };
+    // This chart samples a rectangle in map coordinates. A great-circle
+    // tangent offset would move a pin relative to the raster at high latitude.
+    const double period = SURFACE_EQUATOR_BLOCKS;
+    double x = remainder((double)worldX - bounds.centerX, period);
+    double z = remainder((double)worldZ - bounds.centerZ, period);
+    // Every cell has a reflected chart alias across the nearest pole.
+    double rx = remainder(x + 0.5 * period, period);
+    double rz = remainder(0.5 * period - worldZ - bounds.centerZ, period);
+    if (fmax(fabs(rx), fabs(rz)) < fmax(fabs(x), fabs(z))) {
+        x = rx;
+        z = rz;
     }
-    SurfaceMapOffset offset = SurfaceShortestMapOffset(
-        bounds.centerX, bounds.centerZ, worldX, worldZ);
-    return (Vector2){ offset.x, offset.z };
+    return (Vector2){ (float)x, (float)z };
+}
+
+Vector2 HomeWorldMapHeading(float yaw, double latitude)
+{
+    // A metre east covers more chart columns at high latitude.
+    float east = sinf(yaw);
+    float north = cosf(yaw) * (float)fmax(1.e-5, cos(latitude));
+    float length = hypotf(east, north);
+    return (Vector2){ east / length, -north / length };
 }
 
 Vector2 HomeWorldMapWorldToScreen(HomeWorldMapBounds bounds, Rectangle map,
@@ -63,7 +67,7 @@ Vector2 HomeWorldMapWorldToScreen(HomeWorldMapBounds bounds, Rectangle map,
     Vector2 offset = HomeWorldMapDisplayOffset(bounds, worldX, worldZ);
     return (Vector2){
         map.x + map.width * (0.5f + offset.x / span),
-        map.y + map.height * (0.5f + offset.y / span)
+        map.y + map.height * (0.5f - offset.y / span)
     };
 }
 
@@ -74,7 +78,7 @@ Vector2 HomeWorldMapScreenToWorld(HomeWorldMapBounds bounds, Rectangle map,
     float height = map.height > 0.0f ? map.height : 1.0f;
     return (Vector2){
         bounds.centerX + ((screen.x - map.x) / width - 0.5f) * bounds.span,
-        bounds.centerZ + ((screen.y - map.y) / height - 0.5f) * bounds.span
+        bounds.centerZ - ((screen.y - map.y) / height - 0.5f) * bounds.span
     };
 }
 
@@ -187,16 +191,35 @@ Color HomeWorldMapTerrainColor(HomeWorldMapTerrainCell cell)
 
     float elevationReference = cell.seaLevel >= 0.0f
         ? cell.seaLevel : 84.0f;
-    float elevationScale = cell.planetSurface ? 96.0f : 72.0f;
+    float elevationScale = cell.planetSurface ? 96.0f : 4900.0f;
     float relative = MapClamp(
         (cell.elevation - elevationReference) / elevationScale,
                               -0.45f, 0.75f);
     float shade = 1.0f + relative * 0.22f - MapClamp(cell.slope, 0.0f, 12.0f) * 0.012f;
-    int contour = (int)floorf(cell.elevation);
-    int modulo = contour % 8;
-    if (modulo < 0) modulo += 8;
-    if (cell.waterDepth == 0 && modulo == 0) shade *= 0.82f;
+    if (cell.planetSurface && !cell.waterDepth && (int)floorf(cell.elevation) % 8 == 0)
+        shade *= .82f;
     return MapScaleColor(base, MapClamp(shade, 0.62f, 1.24f));
+}
+
+Color HomeWorldMapReliefColor(const HomeWorldMapTerrainCell *cells, int x, int z,
+                              float stepX, float stepZ)
+{
+    const int size = HOMEWORLD_MAP_RASTER_SIZE;
+    const HomeWorldMapTerrainCell *cell = cells + z*size + x;
+    Color base = HomeWorldMapTerrainColor(*cell);
+    if (cell->planetSurface || cell->waterDepth || stepX <= 0 || stepZ <= 0) return base;
+    // Water is flat even when the seabed lies kilometres below the shore.
+    const HomeWorldMapTerrainCell *west = x > 0 ? cell-1 : cell;
+    const HomeWorldMapTerrainCell *east = x+1 < size ? cell+1 : cell;
+    const HomeWorldMapTerrainCell *top = z > 0 ? cell-size : cell;
+    const HomeWorldMapTerrainCell *bottom = z+1 < size ? cell+size : cell;
+    float dx = ((east->waterDepth ? cell : east)->elevation -
+                (west->waterDepth ? cell : west)->elevation) / (2*stepX);
+    float dz = ((bottom->waterDepth ? cell : bottom)->elevation -
+                (top->waterDepth ? cell : top)->elevation) / (2*stepZ);
+    float light = (.65f*dx + .51f*dz + .56f) / sqrtf(1+dx*dx+dz*dz);
+    float shade = MapClamp(.70f+.54f*light,.52f,1.22f);
+    return MapScaleColor(base,shade);
 }
 
 const char *HomeWorldMapBiomeName(Biome biome, bool water)
@@ -332,7 +355,7 @@ int HomeWorldMapSelectLandmarks(
                     float worldX = bounds.centerX - bounds.span * 0.5f +
                         ((float)x + 0.5f) * bounds.span /
                             (float)HOMEWORLD_MAP_RASTER_SIZE;
-                    float worldZ = bounds.centerZ - bounds.span * 0.5f +
+                    float worldZ = bounds.centerZ + bounds.span * 0.5f -
                         ((float)z + 0.5f) * bounds.span /
                             (float)HOMEWORLD_MAP_RASTER_SIZE;
                     if (score > bestScore && MapLandmarkFarEnough(
@@ -352,7 +375,7 @@ int HomeWorldMapSelectLandmarks(
                 .x = (int)lroundf(bounds.centerX - bounds.span * 0.5f +
                     ((float)bestX + 0.5f) * bounds.span /
                         (float)HOMEWORLD_MAP_RASTER_SIZE),
-                .z = (int)lroundf(bounds.centerZ - bounds.span * 0.5f +
+                .z = (int)lroundf(bounds.centerZ + bounds.span * 0.5f -
                     ((float)bestZ + 0.5f) * bounds.span /
                         (float)HOMEWORLD_MAP_RASTER_SIZE),
                 .elevation = (int)lroundf(cell->elevation),

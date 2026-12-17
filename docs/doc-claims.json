@@ -49,8 +49,8 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "b2f8a345efb2e9725fa83d250b0e60c7b731ccf7",
-        "date": "2026-12-16"
+        "commit": "423bc406cfc20724c0c4f0125e35bb20fe933fc0",
+        "date": "2026-12-17"
       }
     },
     "STATUS.md": {
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "e4a2bb5577a98eca58a98cda37d6f59ae991f4a3",
+        "commit": "423bc406cfc20724c0c4f0125e35bb20fe933fc0",
         "date": "2026-12-17"
       }
     },
@@ -188,8 +188,8 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "b2f8a345efb2e9725fa83d250b0e60c7b731ccf7",
-        "date": "2026-12-16"
+        "commit": "423bc406cfc20724c0c4f0125e35bb20fe933fc0",
+        "date": "2026-12-17"
       }
     },
     "docs/decisions/README.md": {
@@ -499,8 +499,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "9866f0bb258c6c4727e283d5da526def02767ac5",
-        "date": "2026-12-16"
+        "commit": "423bc406cfc20724c0c4f0125e35bb20fe933fc0",
+        "date": "2026-12-17"
       }
     },
     "docs/debug-dsl.md": {
@@ -552,7 +552,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "48777964482933dc61fc742cdbc14a4bff2d2200",
+        "commit": "423bc406cfc20724c0c4f0125e35bb20fe933fc0",
         "date": "2026-12-17"
       }
     },

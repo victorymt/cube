@@ -962,6 +962,7 @@ screenshot
 save
 load
 map
+map zoom LEVEL
 map layer liquids on|off
 surface debug home
 surface pose LONGITUDE LATITUDE RADIAL YAW PITCH
@@ -1195,7 +1196,13 @@ surface rebase event.
 `DEBUG_CONTROL capture ok png=PATH report=PATH`. The report is a key/value text
 file next to the PNG. Debug-controlled sessions start with the help overlay
 hidden so visual captures remain unobstructed. `map` toggles the surface map
-and requires an active surface world. `map layer liquids` controls the
+and requires an active surface world. While the map is open, `map zoom LEVEL`
+uses the wheel and Page Up / Down scale. Levels 1 through 10 cover
+`256 * 2^(LEVEL - 1)` chart rows. Opening the map selects level 2. Level 10
+shows 131072 rows, roughly 131.1 km from south to north. East-west width
+shrinks with latitude. The title reports width at the center parallel.
+A closed map returns `map_not_open`. See the [map replay](visual/planet-map.dsl).
+`map layer liquids` controls the
 map's water-cave/lava-cavity
 overlay. `surface debug home` returns to Homeworld using the installed policy.
 A fresh Homeworld starts on cube-grid. The planet form
@@ -1260,7 +1267,7 @@ file or resets caller clocks/input.
 The topology fields are read-only. Neither travel command changes the
 installed policy. V32 rejects a legacy Homeworld. Default planets use legacy-map/1.
 
-`map`, `map layer liquids`, `view`, and `look` report their resulting state in
+`map`, `map zoom`, `map layer liquids`, `view`, and `look` report their resulting state in
 their `DEBUG_CONTROL` reply; they do not currently expose dedicated typed
 resolver fields. Use the reply for a command contract assertion, then use
 `status` when a frame-level snapshot is needed (`third_person` is included
@@ -1275,9 +1282,11 @@ the Nether) all hydrology fields return inactive defaults. The runtime is a
 water and sediment rather than individual voxel-fluid blocks.
 
 The map's `GLOBAL SURFACE` globe can be left-dragged to rotate. Clicking a
-visible point focuses the regional map on that spherical location; clicking a
-nearby custom marker also toggles its navigation target. The globe keeps its
-rendered surface cached while only the camera and marker state are unchanged.
+visible point focuses the regional map on that spherical location. Clicking
+a raised marker centers the chart on its saved cell and toggles navigation.
+A marker hidden behind the sphere cannot be selected. `ui click X Y` uses the
+same map press and release handlers. The [1280 by 720 replay](visual/planet-map.dsl)
+checks the direction on both maps and repeats the survey after a save and load.
 
 ### Streaming
 

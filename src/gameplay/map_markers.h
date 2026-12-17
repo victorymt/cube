@@ -76,8 +76,9 @@ bool MapMarkerNameAppendCodepoint(char *name, size_t capacity, int codepoint);
 bool MapMarkerNameAppendUtf8(char *name, size_t capacity, const char *text);
 void MapMarkerNameBackspace(char *name);
 
-bool MapMarkerGreatCircle(float fromLongitude, float fromLatitude,
-                          float toLongitude, float toLatitude,
+void MapFormatDistance(char *text, size_t size, float metres);
+bool MapMarkerGreatCircle(double fromLongitude, double fromLatitude,
+                          double toLongitude, double toLatitude,
                           float *outBearing, float *outDistance);
 
 #ifdef MAP_MARKERS_TESTING

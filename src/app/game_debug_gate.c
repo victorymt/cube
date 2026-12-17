@@ -70,6 +70,7 @@ const char *GameDebugDslCommandBlocked(
                        WorldIsSurfaceActive()
             ? NULL : "no_surface_ship";
     case DEBUG_CONTROL_COMMAND_MAP:
+    case DEBUG_CONTROL_COMMAND_MAP_ZOOM:
     case DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS:
     case DEBUG_CONTROL_COMMAND_WORLD_TOPOLOGY:
     case DEBUG_CONTROL_COMMAND_MARKER_ADD:

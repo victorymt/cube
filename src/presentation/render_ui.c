@@ -549,7 +549,9 @@ void DrawShipLocator(const Camera3D *camera, const ShipLocatorTarget *target)
             accent);
     }
 
-    const char *label = TextFormat("SHIP  %.0f", target->distance);
+    char shipRange[24];
+    MapFormatDistance(shipRange, sizeof(shipRange), target->distance);
+    const char *label = TextFormat("SHIP  %s", shipRange);
     int fontSize = 16;
     int labelWidth = UiMeasureText(label, fontSize);
     int labelX = (int)(layout.position.x - (float)labelWidth * 0.5f);
@@ -586,36 +588,19 @@ void DrawMapNavigation(Vector3 playerPosition, float playerYaw)
     MapMarker target;
     if (!MapMarkersTargetOnSurface(surface, &target)) return;
 
-    float playerLongitude = 0.0f;
-    float playerLatitude = 0.0f;
-    float targetLongitude = 0.0f;
-    float targetLatitude = 0.0f;
-    if (surface.dimension == WORLD_DIMENSION_PLANET) {
-        PlanetSurfaceLatLonAt((int)floorf(playerPosition.x),
-                              (int)floorf(playerPosition.z),
-                              &playerLongitude, &playerLatitude);
-        PlanetSurfaceLatLonAt((int)floorf(target.x), (int)floorf(target.z),
-                              &targetLongitude, &targetLatitude);
-    } else {
-        HomeSurfaceLatLonAt((int)floorf(playerPosition.x),
-                            (int)floorf(playerPosition.z),
-                            &playerLongitude, &playerLatitude);
-        HomeSurfaceLatLonAt((int)floorf(target.x), (int)floorf(target.z),
-                            &targetLongitude, &targetLatitude);
-    }
-    float bearing = 0.0f;
-    float distance = 0.0f;
-    if (!MapMarkerGreatCircle(playerLongitude, playerLatitude,
-                              targetLongitude, targetLatitude,
-                              &bearing, &distance)) {
-        return;
-    }
+    double ox = WorldSurfaceMapOriginX(), oz = WorldSurfaceMapOriginZ();
+    SurfaceMapProjection from = SurfaceProjectMapCoordinates(
+        ox + playerPosition.x, oz + playerPosition.z);
+    SurfaceMapProjection to = SurfaceProjectMapCoordinates(ox + target.x, oz + target.z);
+    float bearing, distance;
+    if (!MapMarkerGreatCircle(from.longitude, from.latitude, to.longitude, to.latitude,
+                              &bearing, &distance)) return;
 
     float relative = atan2f(sinf(bearing - playerYaw),
                             cosf(bearing - playerYaw));
     Vector2 direction = { sinf(relative), -cosf(relative) };
     Vector2 position = MapNavigationEdgePosition(direction, 88.0f);
-    Vector2 perpendicular = { -direction.y, direction.x };
+    Vector2 perpendicular = { direction.y, -direction.x };
     Color accent = MapMarkerColorValue(target.color);
     DrawCircleV(position, 16.0f, Fade(BLACK, 0.72f));
     DrawTriangle(
@@ -632,14 +617,16 @@ void DrawMapNavigation(Vector3 playerPosition, float playerYaw)
     snprintf(name, sizeof(name), "%s", target.name);
     char label[MAP_MARKER_NAME_SIZE + 32];
     int fontSize = 16;
-    snprintf(label, sizeof(label), "%s  %.0f blk", name, distance);
+    char range[24];
+    MapFormatDistance(range, sizeof(range), distance);
+    snprintf(label, sizeof(label), "%s  %s", name, range);
     int maximumWidth = GetScreenWidth() - 32;
     while (fontSize > 12 && UiMeasureText(label, fontSize) > maximumWidth) {
         fontSize--;
     }
     while (name[0] != '\0' && UiMeasureText(label, fontSize) > maximumWidth) {
         MapMarkerNameBackspace(name);
-        snprintf(label, sizeof(label), "%s...  %.0f blk", name, distance);
+        snprintf(label, sizeof(label), "%s...  %s", name, range);
     }
     int labelWidth = UiMeasureText(label, fontSize);
     Vector2 labelCenter = Vector2Subtract(

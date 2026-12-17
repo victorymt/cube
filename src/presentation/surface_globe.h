@@ -24,6 +24,10 @@ typedef struct SurfaceGlobeDrawParams {
 } SurfaceGlobeDrawParams;
 
 bool SurfaceGlobeDraw(const SurfaceGlobeDrawParams *params);
+// Project the raised pin center. Hidden and offscreen markers have no hit area.
+bool SurfaceGlobeProjectMarker(Rectangle destination, float cameraLongitude,
+                               float cameraLatitude, float longitude,
+                               float latitude, Vector2 *outScreen);
 bool SurfaceGlobeHitTest(Rectangle destination, float cameraLongitude,
                          float cameraLatitude, Vector2 screen,
                          float *outLongitude, float *outLatitude);

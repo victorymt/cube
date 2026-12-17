@@ -13,7 +13,10 @@ static void TestZoomLevels(void)
     assert(HomeWorldMapSpanForLevel(1) == 512.0f);
     assert(HomeWorldMapSpanForLevel(2) == 1024.0f);
     assert(HomeWorldMapSpanForLevel(3) == 2048.0f);
-    assert(HomeWorldMapSpanForLevel(99) == 2048.0f);
+    // A round trip of tens of kilometres has to fit on one chart.
+    assert(HomeWorldMapSpanForLevel(99) >= 128000.0f);
+    for (int i=1; i<HOMEWORLD_MAP_ZOOM_LEVELS; ++i)
+        assert(HomeWorldMapSpanForLevel(i) == 2*HomeWorldMapSpanForLevel(i-1));
 }
 
 static void TestCoordinateRoundTrip(void)
@@ -53,6 +56,62 @@ static void TestSphericalSeamVisibility(void)
     assert(fabsf(screen.x - 120.0f) < .001f && fabsf(screen.y - 128.0f) < .001f);
     bounds.centerX = SURFACE_EQUATOR_BLOCKS*.5f-4;
     assert(HomeWorldMapWorldVisible(bounds, wrappedX, 0.0f));
+}
+
+static void TestPolarChart(void)
+{
+    Vector2 northeast = HomeWorldMapHeading(PI / 4, PI / 3);
+    assert(fabsf(northeast.x + 2 * northeast.y) < .0001f);
+    assert(fabsf(hypotf(northeast.x, northeast.y) - 1) < .0001f);
+    assert(HomeWorldMapHeading(0, PI / 2).y == -1);
+    const float pole = SURFACE_POLE_TO_POLE_BLOCKS * 0.5f;
+    const float edge = SURFACE_EQUATOR_BLOCKS * 0.5f;
+    const Rectangle rect = {0, 0, 256, 256};
+    for (int sign = -1; sign <= 1; sign += 2) {
+        HomeWorldMapBounds b = {edge - 4, sign * (pole - 40), 256};
+        Vector2 p = HomeWorldMapWorldToScreen(b, rect, 4 - edge, b.centerZ);
+        assert(p.x == 136 && p.y == 128);
+        // A point 64 rows across the pole has reflected latitude and a
+        // half-turn in longitude. It must still overlay that same raster row.
+        p = HomeWorldMapWorldToScreen(b, rect, -4, sign * (pole - 24));
+        assert(p.x == 128 && p.y == 128 - sign * 64);
+        assert(!HomeWorldMapWorldVisible(b, 1024, sign * (pole - 24)));
+        Vector2 w = HomeWorldMapScreenToWorld(b, rect, p);
+        Vector2 canonical = SurfaceCanonicalMapPosition(w.x, w.y, NULL);
+        assert(canonical.x == -4 && canonical.y == sign * (pole - 24));
+        // The inverse also applies to a chart panned past either pole.
+        b.centerZ = sign * (pole + 40);
+        p = HomeWorldMapWorldToScreen(b, rect, -4, sign * (pole - 24));
+        assert(p.x == 128 && p.y == 128 + sign * 16);
+    }
+}
+
+static void TestRegionalSurvey(void)
+{
+    Rectangle map = {0,0,640,640};
+    HomeWorldMapBounds bounds = {310332.5f,166402.5f,HomeWorldMapSpanForLevel(8)};
+    // The departure clearing and the ring pier now fit on one map.
+    Vector2 pier = {336627.5625f,183694.171875f};
+    assert(HomeWorldMapWorldVisible(bounds,pier.x,pier.y));
+    Vector2 point = HomeWorldMapWorldToScreen(bounds,map,pier.x,pier.y);
+    assert(point.x > 320 && point.y < 320); // north-east of the clearing
+    Vector2 restored = HomeWorldMapScreenToWorld(bounds,map,point);
+    assert(fabsf(restored.x-pier.x)<.04f && fabsf(restored.y-pier.y)<.04f);
+    static HomeWorldMapTerrainCell cells[HOMEWORLD_MAP_RASTER_SIZE*HOMEWORLD_MAP_RASTER_SIZE];
+    const int size = HOMEWORLD_MAP_RASTER_SIZE;
+    for (int i=0; i<size*size; ++i) cells[i] = (HomeWorldMapTerrainCell){
+        .biome=BIOME_MOUNTAIN, .elevation=3500, .seaLevel=80};
+    cells[size+2].elevation = 4600;
+    Color lit = HomeWorldMapReliefColor(cells,1,1,500,500);
+    Color dark = HomeWorldMapReliefColor(cells,3,1,500,500);
+    Color flat = HomeWorldMapReliefColor(cells,0,0,500,500);
+    assert(lit.r > flat.r && flat.r > dark.r);
+    cells[size+2].waterDepth = 5000;
+    cells[size+2].elevation = -4920;
+    assert(HomeWorldMapReliefColor(cells,1,1,500,500).r == flat.r);
+    assert(HomeWorldMapReliefColor(cells,2,1,500,500).b ==
+           HomeWorldMapTerrainColor(cells[size+2]).b);
+    assert(HomeWorldMapReliefColor(cells,size-1,size-1,500,500).r == flat.r);
 }
 
 static void TestTerrainPalette(void)
@@ -231,6 +290,8 @@ int main(void)
     TestZoomLevels();
     TestCoordinateRoundTrip();
     TestSphericalSeamVisibility();
+    TestPolarChart();
+    TestRegionalSurvey();
     TestTerrainPalette();
     TestPlanetTerrainPalette();
     TestHeatInterpolation();

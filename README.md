@@ -29,7 +29,9 @@ Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for 
 | `F`, then `Space` / `Left Ctrl` | Toggle floating, then ascend or descend. |
 | `Tab` | Release or capture the pointer. |
 | `F4`, `[` / `]` | Switch camera view, decrease or increase local view distance (1–12 chunks). |
-| `M` | Open the local map on Homeworld or a planet, or the star map in space. |
+| `M` | Open the surface map on Homeworld or a planet, or the star map in space. |
+| Mouse wheel, `Page Up` / `Page Down` on a surface map | Zoom between 256 m and 131.1 km north to south. Drag to pan. Press `R` to return to your position. |
+| Right-click, left-click on a surface map | Create or edit a waypoint, then click its pin on the chart or globe to toggle navigation. |
 | `N`, `B` | Lock or release an organism for scanning, open or close the Biology Atlas. |
 | `C` | Toggle the planetary scanner on a planet. |
 | `F6`, `F7` | Pause or resume the day cycle, cycle the weather. |

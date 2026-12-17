@@ -993,6 +993,15 @@ static DebugControlCommand DebugControlParseBasic(DebugControl *control,
     if (strcmp(line, "undo") == 0) return DEBUG_CONTROL_COMMAND_UNDO;
     if (strcmp(line, "redo") == 0) return DEBUG_CONTROL_COMMAND_REDO;
     if (strcmp(line, "map") == 0) return DEBUG_CONTROL_COMMAND_MAP;
+    if (!strncmp(line, "map zoom", 8) && isspace((unsigned char)line[8])) {
+        // Human-facing levels 1..10, from the clearing to the region.
+        unsigned level;
+        char number[32], trailing;
+        if (sscanf(line, "map zoom %31s %c", number, &trailing) != 1 ||
+            !DebugControlGeologyTicks(number,10,&level)) return DEBUG_CONTROL_COMMAND_INVALID;
+        control->mapZoom = (int)level - 1;
+        return DEBUG_CONTROL_COMMAND_MAP_ZOOM;
+    }
     if (strcmp(line, "map layer liquids on") == 0) {
         control->mapLiquidsVisible = true;
         return DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS;

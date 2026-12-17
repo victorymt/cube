@@ -45,6 +45,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_UNDO,
     DEBUG_CONTROL_COMMAND_REDO,
     DEBUG_CONTROL_COMMAND_MAP,
+    DEBUG_CONTROL_COMMAND_MAP_ZOOM,
     DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS,
     DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_HOME,
     DEBUG_CONTROL_COMMAND_SURFACE_DEBUG_PLANET,
@@ -306,6 +307,7 @@ typedef struct DebugControl {
     float worldTime;
     unsigned cgaRadius;
     bool mapLiquidsVisible;
+    int mapZoom;
     DebugControlSurfaceStyle surfaceDebugStyle;
     uint32_t surfaceDebugSeed;
     bool terrainHistoryDisabled;

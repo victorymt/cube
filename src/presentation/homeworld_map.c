@@ -207,7 +207,7 @@ static HomeWorldMapBounds MapViewBounds(const HomeWorldMapLayout *layout)
         return bounds;
     }
     bounds.centerX -= homeMap.dragOffset.x * bounds.span / layout->map.width;
-    bounds.centerZ -= homeMap.dragOffset.y * bounds.span / layout->map.height;
+    bounds.centerZ += homeMap.dragOffset.y * bounds.span / layout->map.height;
     return bounds;
 }
 
@@ -251,7 +251,7 @@ static void MapRefresh(float daylight)
                       (float)HOMEWORLD_MAP_RASTER_SIZE;
             int worldX = MapWorldCoordinate(homeMap.bounds.centerX - half +
                                             u * homeMap.bounds.span);
-            int worldZ = MapWorldCoordinate(homeMap.bounds.centerZ - half +
+            int worldZ = MapWorldCoordinate(homeMap.bounds.centerZ + half -
                                             v * homeMap.bounds.span);
             MapSurfaceTerrainSample sample = MapTerrainAt(worldX, worldZ);
             HomeWorldMapTerrainCell *cell =
@@ -268,7 +268,7 @@ static void MapRefresh(float daylight)
                       (float)HOMEWORLD_MAP_HEAT_SIZE;
             int worldX = MapWorldCoordinate(homeMap.bounds.centerX - half +
                                             u * homeMap.bounds.span);
-            int worldZ = MapWorldCoordinate(homeMap.bounds.centerZ - half +
+            int worldZ = MapWorldCoordinate(homeMap.bounds.centerZ + half -
                                             v * homeMap.bounds.span);
             PlanetLocalEcology ecology =
                 PlanetEcologyLocalAt(worldX, worldZ, daylight);
@@ -282,7 +282,12 @@ static void MapRefresh(float daylight)
         }
     }
 
+    float step = homeMap.bounds.span / HOMEWORLD_MAP_RASTER_SIZE;
     for (int z = 0; z < HOMEWORLD_MAP_RASTER_SIZE; z++) {
+        float row = homeMap.bounds.centerZ+half-(z+.5f)*step;
+        double latitude = SurfaceProjectMapCoordinates(
+            0, row + (double)WorldSurfaceMapOriginZ()).latitude;
+        float stepX = step*fmaxf((float)cos(latitude),.01f);
         for (int x = 0; x < HOMEWORLD_MAP_RASTER_SIZE; x++) {
             float u = ((float)x + 0.5f) /
                       (float)HOMEWORLD_MAP_RASTER_SIZE;
@@ -292,7 +297,7 @@ static void MapRefresh(float daylight)
             homeMap.cells[index].faunaActivity =
                 HomeWorldMapHeatSample(homeMap.heat, u, v);
             homeMap.pixels[index] =
-                HomeWorldMapTerrainColor(homeMap.cells[index]);
+                HomeWorldMapReliefColor(homeMap.cells,x,z,stepX,step);
         }
     }
 
@@ -374,15 +379,17 @@ bool HomeWorldMapSubsurfaceLiquidsVisible(void)
 
 static void MapZoom(int direction)
 {
-    int level = homeMap.zoomLevel + direction;
-    if (level < 0) level = 0;
-    if (level >= HOMEWORLD_MAP_ZOOM_LEVELS) {
-        level = HOMEWORLD_MAP_ZOOM_LEVELS - 1;
-    }
-    if (level == homeMap.zoomLevel) return;
+    HomeWorldMapSetZoom(homeMap.zoomLevel + direction);
+}
+
+bool HomeWorldMapSetZoom(int level)
+{
+    if (!homeMap.open || level < 0 || level >= HOMEWORLD_MAP_ZOOM_LEVELS) return false;
+    if (level == homeMap.zoomLevel) return true;
     homeMap.zoomLevel = level;
     homeMap.bounds.span = HomeWorldMapSpanForLevel(level);
     MapRefresh(homeMap.daylight);
+    return true;
 }
 
 static void MapPan(float dx, float dz)
@@ -470,41 +477,40 @@ static bool MapWorldFromGlobe(float longitude, float latitude,
     return true;
 }
 
-static uint32_t MapGlobeMarkerAt(float longitude, float latitude)
+static uint32_t MapGlobeMarkerAt(Rectangle globe, Vector2 mouse,
+                                 float *longitude, float *latitude, Vector2 *world)
 {
     MapMarker markers[MAP_MARKERS_PER_SURFACE];
     int count = MapMarkersCollect(MapCurrentSurface(), markers,
                                   MAP_MARKERS_PER_SURFACE);
     uint32_t closestId = 0u;
-    float closestDistance = 0.060f;
+    float closestPixels = Clamp(globe.width * 0.045f, 6, 12);
     for (int i = 0; i < count; i++) {
-        float markerLongitude = 0.0f;
-        float markerLatitude = 0.0f;
-        float bearing = 0.0f;
-        float distance = 0.0f;
-        MapMarkerLatLon(&markers[i], &markerLongitude, &markerLatitude);
-        if (!MapMarkerGreatCircle(longitude, latitude,
-                                  markerLongitude, markerLatitude,
-                                  &bearing, &distance)) continue;
-        if (distance < closestDistance) {
-            closestDistance = distance;
+        float lon, lat;
+        Vector2 point;
+        MapMarkerLatLon(&markers[i], &lon, &lat);
+        if (!SurfaceGlobeProjectMarker(globe, homeMap.globeLongitude,
+                                       homeMap.globeLatitude, lon, lat, &point)) continue;
+        float distance = Vector2Distance(mouse, point);
+        if (distance < closestPixels) {
+            closestPixels = distance;
             closestId = markers[i].id;
+            *longitude = lon;
+            *latitude = lat;
+            *world = (Vector2){ markers[i].x, markers[i].z };
         }
     }
     return closestId;
 }
 
-static bool MapFocusGlobe(float longitude, float latitude)
+static void MapFocusGlobe(float longitude, float latitude, Vector2 world)
 {
-    Vector2 world = { 0 };
-    if (!MapWorldFromGlobe(longitude, latitude, &world)) return false;
     homeMap.globeLongitude = atan2f(sinf(longitude), cosf(longitude));
     homeMap.globeLatitude = MapGlobeLatitude(latitude);
     homeMap.bounds.centerX = floorf(world.x);
     homeMap.bounds.centerZ = floorf(world.y);
     homeMap.dragOffset = Vector2Zero();
     MapRefresh(homeMap.daylight);
-    return true;
 }
 
 static uint32_t MapMarkerAt(const HomeWorldMapLayout *layout,
@@ -683,9 +689,9 @@ static void MapUpdateMarkerEditor(const HomeWorldMapLayout *layout)
 }
 
 void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
-                        float daylight)
+                        float daylight, const InputFrame *input)
 {
-    if (!homeMap.open) return;
+    if (!homeMap.open || !input) return;
     homeMap.playerPosition = playerPosition;
     homeMap.playerYaw = playerYaw;
     homeMap.daylight = daylight;
@@ -695,20 +701,23 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     if (!homeMap.textureReady || homeMap.cacheDirty) MapRefresh(daylight);
 
     HomeWorldMapLayout layout = MapLayout();
-    Vector2 mouse = GetMousePosition();
+    Vector2 mouse = { input->pointer.x, input->pointer.y };
+    bool pressed = InputFrameButtonPressed(input, NULL, INPUT_BUTTON_LEFT, false);
+    bool released = InputFrameButtonReleased(input, NULL, INPUT_BUTTON_LEFT, false);
+    bool held = input->buttonsDown[INPUT_BUTTON_LEFT];
     if (homeMap.markerEditorOpen) {
         MapUpdateMarkerEditor(&layout);
         return;
     }
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_M) ||
-        (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        (pressed &&
          MapPointInButton(mouse, layout.closeButton))) {
         HomeWorldMapClose();
         return;
     }
 
     HomeWorldMapBounds viewBounds = MapViewBounds(&layout);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) &&
+    if (InputFrameButtonPressed(input, NULL, INPUT_BUTTON_RIGHT, false) &&
         CheckCollisionPointRec(mouse, layout.map)) {
         uint32_t markerId = MapMarkerAt(&layout, viewBounds, mouse);
         Vector2 world = HomeWorldMapScreenToWorld(
@@ -720,7 +729,7 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     }
 
     bool pointerHandled = false;
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    if (pressed) {
         if (MapPointInButton(mouse, layout.zoomOutButton)) {
             MapZoom(1);
             pointerHandled = true;
@@ -755,8 +764,8 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
         }
     }
 
-    if (homeMap.globeDragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-        Vector2 delta = GetMouseDelta();
+    if (homeMap.globeDragging && held && !pressed) {
+        Vector2 delta = { input->pointerDelta.x, input->pointerDelta.y };
         if (Vector2Distance(mouse, homeMap.globePressStart) > 3.0f) {
             homeMap.globePointerMoved = true;
         }
@@ -766,17 +775,21 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
         homeMap.globeLatitude = MapGlobeLatitude(
             homeMap.globeLatitude + delta.y * 0.010f);
     }
-    if (homeMap.globeDragging &&
-        IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    if (homeMap.globeDragging && released) {
         if (!homeMap.globePointerMoved) {
             float longitude = 0.0f;
             float latitude = 0.0f;
-            if (SurfaceGlobeHitTest(layout.globe, homeMap.globeLongitude,
-                                    homeMap.globeLatitude, mouse,
-                                    &longitude, &latitude)) {
-                uint32_t markerId = MapGlobeMarkerAt(longitude, latitude);
-                if (markerId != 0u) MapMarkersToggleTarget(markerId);
-                MapFocusGlobe(longitude, latitude);
+            Vector2 world;
+            uint32_t markerId = MapGlobeMarkerAt(layout.globe, mouse,
+                                                  &longitude, &latitude, &world);
+            if (markerId) {
+                MapMarkersToggleTarget(markerId);
+                MapFocusGlobe(longitude, latitude, world);
+            } else if (SurfaceGlobeHitTest(layout.globe, homeMap.globeLongitude,
+                                           homeMap.globeLatitude, mouse,
+                                           &longitude, &latitude) &&
+                       MapWorldFromGlobe(longitude, latitude, &world)) {
+                MapFocusGlobe(longitude, latitude, world);
             }
         }
         homeMap.globeDragging = false;
@@ -784,10 +797,10 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     }
 
     if (!homeMap.globeDragging && CheckCollisionPointRec(mouse, layout.map)) {
-        float wheel = GetMouseWheelMove();
+        float wheel = InputFrameWheel(input, NULL, false);
         if (wheel > 0.0f) MapZoom(-1);
         if (wheel < 0.0f) MapZoom(1);
-        if (!pointerHandled && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (!pointerHandled && pressed) {
             homeMap.mapPressPending = true;
             homeMap.mapPressStart = mouse;
             homeMap.mapPressMarkerId = MapMarkerAt(
@@ -795,29 +808,28 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
         }
     }
     if (homeMap.mapPressPending &&
-        IsMouseButtonDown(MOUSE_BUTTON_LEFT) &&
+        held &&
         Vector2Distance(mouse, homeMap.mapPressStart) > 6.0f) {
         homeMap.mapPressPending = false;
         homeMap.dragging = true;
         homeMap.dragOffset = Vector2Subtract(mouse, homeMap.mapPressStart);
-    } else if (homeMap.dragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-        Vector2 delta = GetMouseDelta();
+    } else if (homeMap.dragging && held) {
+        Vector2 delta = { input->pointerDelta.x, input->pointerDelta.y };
         homeMap.dragOffset.x += delta.x;
         homeMap.dragOffset.y += delta.y;
     }
-    if (homeMap.mapPressPending &&
-        IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    if (homeMap.mapPressPending && released) {
         if (homeMap.mapPressMarkerId != 0u) {
             MapMarkersToggleTarget(homeMap.mapPressMarkerId);
         }
         homeMap.mapPressPending = false;
         homeMap.mapPressMarkerId = 0u;
     }
-    if (homeMap.dragging && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    if (homeMap.dragging && released) {
         homeMap.dragging = false;
         homeMap.bounds.centerX -=
             homeMap.dragOffset.x * homeMap.bounds.span / layout.map.width;
-        homeMap.bounds.centerZ -=
+        homeMap.bounds.centerZ +=
             homeMap.dragOffset.y * homeMap.bounds.span / layout.map.height;
         homeMap.dragOffset = Vector2Zero();
         MapRefresh(daylight);
@@ -826,8 +838,8 @@ void HomeWorldMapUpdate(Vector3 playerPosition, float playerYaw,
     float step = homeMap.bounds.span * 0.25f;
     if (IsKeyPressed(KEY_A)) MapPan(-step, 0.0f);
     if (IsKeyPressed(KEY_D)) MapPan(step, 0.0f);
-    if (IsKeyPressed(KEY_W)) MapPan(0.0f, -step);
-    if (IsKeyPressed(KEY_S)) MapPan(0.0f, step);
+    if (IsKeyPressed(KEY_W)) MapPan(0.0f, step);
+    if (IsKeyPressed(KEY_S)) MapPan(0.0f, -step);
     if (IsKeyPressed(KEY_R)) MapRecenter();
     if (IsKeyPressed(KEY_PAGE_UP)) MapZoom(-1);
     if (IsKeyPressed(KEY_PAGE_DOWN)) MapZoom(1);
@@ -1025,7 +1037,7 @@ static void MapDrawEntityMarker(Vector2 point, EntityMapMarkerKind kind)
     }
 }
 
-static void MapDrawCustomMarker(Vector2 point, const MapMarker *marker,
+static void MapDrawCustomMarker(Rectangle map, Vector2 point, const MapMarker *marker,
                                 bool selected)
 {
     if (!marker) return;
@@ -1042,8 +1054,13 @@ static void MapDrawCustomMarker(Vector2 point, const MapMarker *marker,
     DrawCircleV((Vector2){ point.x, point.y - 4.0f }, 6.0f,
                 Fade(BLACK, 0.78f));
     DrawCircleV((Vector2){ point.x, point.y - 4.0f }, 4.2f, color);
-    UiDrawText(marker->name, (int)point.x + 10, (int)point.y - 13, 13,
-               selected ? WHITE : Fade(WHITE, 0.88f));
+    int width = UiMeasureText(marker->name, 13);
+    float labelX = point.x + 15;
+    if (labelX + width + 6 > map.x + map.width) labelX = point.x - 15 - width;
+    int left = (int)fmaxf(map.x + 5, labelX);
+    int top = (int)Clamp(point.y - 11, map.y + 4, map.y + map.height - 20);
+    DrawRectangle(left - 4, top - 3, width + 8, 19, Fade(BLACK, .76f));
+    UiDrawText(marker->name, left, top, 13, selected ? WHITE : Fade(WHITE, .88f));
 }
 
 static void MapDrawPlayer(const HomeWorldMapLayout *layout,
@@ -1052,17 +1069,20 @@ static void MapDrawPlayer(const HomeWorldMapLayout *layout,
     Vector2 point = HomeWorldMapWorldToScreen(
         viewBounds, layout->map, homeMap.playerPosition.x,
         homeMap.playerPosition.z);
-    float forwardX = sinf(homeMap.playerYaw);
-    float forwardY = cosf(homeMap.playerYaw);
+    double latitude = SurfaceProjectMapCoordinates(0,
+        homeMap.playerPosition.z + (double)WorldSurfaceMapOriginZ()).latitude;
+    Vector2 heading = HomeWorldMapHeading(homeMap.playerYaw, latitude);
+    float forwardX = heading.x;
+    float forwardY = heading.y;
     Vector2 tip = { point.x + forwardX * 10.0f,
                     point.y + forwardY * 10.0f };
     Vector2 side = { -forwardY * 6.0f, forwardX * 6.0f };
     Vector2 back = { point.x - forwardX * 6.0f,
                      point.y - forwardY * 6.0f };
-    DrawTriangle(tip, (Vector2){ back.x + side.x, back.y + side.y },
-                 (Vector2){ back.x - side.x, back.y - side.y }, WHITE);
-    DrawCircleLines((int)point.x, (int)point.y, 12.0f,
-                    Fade(BLACK, 0.72f));
+    DrawCircleV(point, 13.0f, (Color){17, 31, 39, 234});
+    DrawCircleLinesV(point, 13.0f, (Color){126, 226, 245, 255});
+    DrawTriangle(tip, (Vector2){ back.x - side.x, back.y - side.y },
+                 (Vector2){ back.x + side.x, back.y + side.y }, WHITE);
 }
 
 static bool MapShipPosition(Vector3 *position)
@@ -1383,6 +1403,18 @@ static void MapDrawMarkerEditor(const HomeWorldMapLayout *layout)
     }
 }
 
+static void MapRangeText(Vector2 target, char *out, size_t size)
+{
+    double ox = WorldSurfaceMapOriginX(), oz = WorldSurfaceMapOriginZ();
+    SurfaceMapProjection from = SurfaceProjectMapCoordinates(
+        ox + homeMap.playerPosition.x, oz + homeMap.playerPosition.z);
+    SurfaceMapProjection to = SurfaceProjectMapCoordinates(ox+target.x, oz+target.y);
+    float bearing, metres;
+    if (MapMarkerGreatCircle(from.longitude, from.latitude, to.longitude, to.latitude,
+                             &bearing, &metres)) MapFormatDistance(out, size, metres);
+    else if (size) out[0] = 0;
+}
+
 void HomeWorldMapDraw(void)
 {
     if (!homeMap.open) return;
@@ -1397,9 +1429,15 @@ void HomeWorldMapDraw(void)
     const char *hoverTitle = surveyTitle;
     char customHoverTitle[MAP_MARKER_NAME_SIZE] = { 0 };
     char hoverDetail[128];
-    snprintf(hoverDetail, sizeof(hoverDetail),
-             "Center %.0f, %.0f   |   %.0f block view",
-             viewBounds.centerX, viewBounds.centerZ, viewBounds.span);
+    char height[24], width[24];
+    // A meridian has a constant metric. Parallels contract near each pole.
+    double latitude = SurfaceProjectMapCoordinates(0,
+        viewBounds.centerZ + (double)WorldSurfaceMapOriginZ()).latitude;
+    MapFormatDistance(height, sizeof(height), viewBounds.span);
+    MapFormatDistance(width, sizeof(width), (float)(viewBounds.span*cos(latitude)));
+    snprintf(hoverDetail, sizeof(hoverDetail), "Center %.0f, %.0f   |   Level %d/%d",
+             viewBounds.centerX, viewBounds.centerZ, homeMap.zoomLevel+1,
+             HOMEWORLD_MAP_ZOOM_LEVELS);
 
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(),
                   Fade(BLACK, 0.72f));
@@ -1409,7 +1447,7 @@ void HomeWorldMapDraw(void)
                                 Fade(WHITE, 0.34f));
     UiDrawText(mapTitle, (int)layout.panel.x + 22,
                (int)layout.panel.y + 13, 25, WHITE);
-    UiDrawText(TextFormat("%.0f block regional survey", viewBounds.span),
+    UiDrawText(TextFormat("%s wide at center   /   %s tall", width, height),
                (int)layout.panel.x + 22, (int)layout.panel.y + 42, 14,
                Fade(WHITE, 0.58f));
 
@@ -1490,13 +1528,15 @@ void HomeWorldMapDraw(void)
         }
         Vector2 point = HomeWorldMapWorldToScreen(
             viewBounds, layout.map, marker->x, marker->z);
-        MapDrawCustomMarker(point, marker, marker->id == targetId);
+        MapDrawCustomMarker(layout.map, point, marker, marker->id == targetId);
         if (Vector2Distance(mouse, point) <= 13.0f) {
             snprintf(customHoverTitle, sizeof(customHoverTitle), "%s",
                      marker->name);
             hoverTitle = customHoverTitle;
-            snprintf(hoverDetail, sizeof(hoverDetail),
-                     "XZ %.0f, %.0f%s", marker->x, marker->z,
+            char range[24];
+            MapRangeText((Vector2){marker->x,marker->z}, range, sizeof(range));
+            snprintf(hoverDetail, sizeof(hoverDetail), "XZ %.0f, %.0f   |   %s%s",
+                     marker->x, marker->z, range,
                      marker->id == targetId ? "   |   navigation target" : "");
         }
     }
@@ -1509,13 +1549,10 @@ void HomeWorldMapDraw(void)
                 viewBounds, layout.map, shipPosition.x, shipPosition.z));
         if (Vector2Distance(mouse, shipPoint) <= 11.0f) {
             hoverTitle = "Parked ship";
-            snprintf(hoverDetail, sizeof(hoverDetail),
-                     "XZ %.0f, %.0f   |   %.0f blocks",
-                     shipPosition.x, shipPosition.z,
-                     Vector2Distance(
-                         (Vector2){ homeMap.playerPosition.x,
-                                    homeMap.playerPosition.z },
-                         (Vector2){ shipPosition.x, shipPosition.z }));
+            char range[24];
+            MapRangeText((Vector2){shipPosition.x,shipPosition.z}, range, sizeof(range));
+            snprintf(hoverDetail, sizeof(hoverDetail), "XZ %.0f, %.0f   |   %s",
+                     shipPosition.x, shipPosition.z, range);
         }
     }
     MapDrawPlayer(&layout, viewBounds);
@@ -1562,7 +1599,7 @@ void HomeWorldMapDraw(void)
             (int)floorf(world.x), (int)floorf(world.y));
         float u = (world.x - (homeMap.bounds.centerX - homeMap.bounds.span * 0.5f)) /
                   homeMap.bounds.span;
-        float v = (world.y - (homeMap.bounds.centerZ - homeMap.bounds.span * 0.5f)) /
+        float v = ((homeMap.bounds.centerZ + homeMap.bounds.span * 0.5f) - world.y) /
                   homeMap.bounds.span;
         float fauna = HomeWorldMapHeatSample(homeMap.heat, u, v);
         if (hoverTitle == surveyTitle) {

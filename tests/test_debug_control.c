@@ -435,6 +435,14 @@ static void TestTerrainMapCommands(void)
            DEBUG_CONTROL_COMMAND_HUD_DEBUG_ON);
     assert(DebugControlParseText(&control, "hud debug off") ==
            DEBUG_CONTROL_COMMAND_HUD_DEBUG_OFF);
+    assert(DebugControlParseText(&control, "map zoom 1") == DEBUG_CONTROL_COMMAND_MAP_ZOOM);
+    assert(control.mapZoom == 0);
+    assert(DebugControlParseText(&control, "map zoom 10") == DEBUG_CONTROL_COMMAND_MAP_ZOOM);
+    assert(control.mapZoom == 9);
+    assert(DebugControlParseText(&control, "map zoom 11") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control, "map zoom 0") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control, "map zoom 2 x") == DEBUG_CONTROL_COMMAND_INVALID);
+    assert(DebugControlParseText(&control, "map zoom1") == DEBUG_CONTROL_COMMAND_INVALID);
     assert(DebugControlParseText(&control, "map layer liquids on") ==
            DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS);
     assert(control.mapLiquidsVisible);

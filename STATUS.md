@@ -40,6 +40,8 @@ The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a floo
 
 The [pinnacle replay](docs/visual/planet-pinnacle.dsl) compares the approach, reverse pass and foot of an isolated peak. Five branching slopes now meet at the summit. [Cross-sections](tests/test_terrain_cube.c) check the valleys between the ridges on two seeds.
 
+The [regional map](docs/visual/planet-map.dsl) has ten zoom levels up to 131.1 km along a meridian. [Nine captures](tests/test_planet_map_e2e.py) check the pier waypoint, globe picks and navigation after a reload. The chart currently surveys the upper surface.
+
 The [arch replay](docs/visual/planet-arch.dsl) visits both entrances, the vaulted passage and a side chamber. [The surface contract test](tests/test_surface_contract.c) compares the generated floor, ceiling and air along the route with the distant representation. A section containing only open space can be resolved for collision without allocating a block array.
 
 The [monument replay](docs/visual/planet-monuments.dsl) approaches a 9.984 km ring, walks through a support and visits a 25.344 km viaduct and a suspended foundry. The [survey replay](docs/visual/planet-survey.dsl) returns to the same site and heading after a save and reload. The structure generator supplies the boxes for drawing, camera occlusion and player collision.
