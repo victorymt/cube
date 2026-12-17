@@ -1239,6 +1239,59 @@ static void TestFailedAndStaleResults(void)
     Reset();
 }
 
+static void TestNearbySectionQueueOrder(void)
+{
+    Reset();
+    TerrainCubeContext *context = Context();
+    int center = SURFACE_FACE_BLOCKS / 2;
+    SurfaceAddress a = {0, SURFACE_FACE_POS_X, center + 1, center + 8, -1600};
+    SurfaceCubeChunkKey key;
+    SurfaceVector focus;
+    assert(SurfaceCellCenter(a, &focus) && SurfaceCubeChunkAt(a, &key));
+    assert(ChunksRequestCubeColumn(context, key, false) == CUBE_CHUNK_READY);
+    SurfaceCubeChunkKey outer = key, neighbor = key, preload = key;
+    outer.u += 2;
+    neighbor.u--;
+    preload.v++;
+    // Keep the workers parked to inspect exact order across focus changes.
+    genWorkerThreadsStarted = 1;
+    assert(ChunksRequestCubeColumn(context, preload, true) == CUBE_CHUNK_PENDING);
+    assert(ChunksRequestCubeColumn(context, outer, false) == CUBE_CHUNK_PENDING);
+    int first = ChunksTestNextGenerationJobIndex();
+    assert(first >= 0 && SurfaceCubeChunkKeyEqual(chunkGenJobs[first].cubeKey, outer));
+    assert(ChunksRequestCubeColumn(context, neighbor, false) == CUBE_CHUNK_PENDING);
+    CubeCoverageStatus status;
+    assert(ChunksUpdateCubeCoverage(context, focus, 64, 0, &status));
+    assert(ChunksTestNextGenerationJobIndex() == first); // No radial work yet.
+    assert(ChunksUpdateCubeCoverage(context, focus, 64, 3, &status));
+    assert(status.submitted == 3);
+    int next = ChunksTestNextGenerationJobIndex();
+    assert(next >= 0 && SurfaceCubeChunkKeyEqual(chunkGenJobs[next].cubeKey, neighbor));
+    ChunksTestRunGenerationJob(next);
+    next = ChunksTestNextGenerationJobIndex();
+    assert(next >= 0 && chunkGenJobs[next].scope == CHUNK_GEN_SCOPE_SECTION);
+    assert(chunkGenJobs[next].sectionY == -100);
+    SurfaceVector moved;
+    a.u += 2 * CHUNK_SIZE;
+    assert(SurfaceCellCenter(a, &moved));
+    assert(ChunksUpdateCubeCoverage(context, moved, 64, 0, &status));
+    assert(ChunksTestNextGenerationJobIndex() == first); // Restore original order.
+    assert(ChunksUpdateCubeCoverage(context, focus, 64, 0, &status));
+    assert(ChunksTestNextGenerationJobIndex() == next);
+    for (int i = 0; i < 3; i++) {
+        next = ChunksTestNextGenerationJobIndex();
+        assert(next >= 0 && chunkGenJobs[next].scope == CHUNK_GEN_SCOPE_SECTION);
+        ChunksTestRunGenerationJob(next);
+    }
+    assert(ChunksUpdateCubeCoverage(context, focus, 64, 0, &status));
+    assert(ChunksTestNextGenerationJobIndex() == first);
+    ChunksTestRunGenerationJob(first);
+    next = ChunksTestNextGenerationJobIndex();
+    assert(next >= 0 && chunkGenJobs[next].preload);
+    TerrainCubeContextRelease(context);
+    Reset();
+}
+
 static void TestQueuedCancellationAndCapacity(void)
 {
     Reset();
@@ -3057,6 +3110,7 @@ int main(void)
     TestSubmissionFailure();
     TestCubeLoadNotifications();
     TestFailedAndStaleResults();
+    TestNearbySectionQueueOrder();
     TestQueuedCancellationAndCapacity();
     TestCrossFaceDirtyPropagation();
     TestSealedCubeBoundaryAvoidsNeighborRebuild();

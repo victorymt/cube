@@ -1,6 +1,8 @@
 #include "world/chunks_cube.h"
 #include "world/chunks_internal.h"
 
+#include <assert.h>
+
 static Chunk *Resident(SurfaceCubeChunkKey key)
 {
     for (int i = 0; i < MAX_ACTIVE_CHUNKS; i++)
@@ -237,6 +239,54 @@ static bool BuildCubeCoveragePlan(TerrainCubeContext *context,
     return true;
 }
 
+// A descending actor can reach the next section while the distant columns
+// submitted on earlier frames are still queued. Temporarily defer those jobs,
+// keeping nearby columns and sections together in their original FIFO order.
+static void PrioritizeCubeSections(const CubeCoveragePlan *plan,
+                                   const SurfaceCubeCoverageCandidate *candidates,
+                                   int sectionY)
+{
+    bool defer[MAX_CHUNK_GEN_JOBS] = {false};
+    bool pending = false;
+    pthread_mutex_lock(&genMutex);
+    if (!ChunkTaskQueueHasPending(&generationTaskQueue)) {
+        pthread_mutex_unlock(&genMutex);
+        return;
+    }
+    for (int i = 0; i < MAX_CHUNK_GEN_JOBS; i++) {
+        const ChunkGenJob *job = &chunkGenJobs[i];
+        if (!job->queued || !job->cubeGrid || job->preload) continue;
+        unsigned slot = AdmissionSlot(&plan->index, candidates, job->cubeKey);
+        unsigned entry = plan->index.entries[slot];
+        if (!entry || !ChunkGenJobTargetMatchesChunk(job, plan->residents[entry - 1]))
+            continue;
+        // Four blocks cover the diagonal of the pilot's collision footprint.
+        bool section = job->scope == CHUNK_GEN_SCOPE_SECTION;
+        defer[i] = candidates[entry - 1].minimumDistance > 4.0 ||
+            (section && abs(job->sectionY - sectionY) > 1);
+        if (section && !defer[i]) pending = true;
+    }
+    // Move only changed entries. Removal leaves a tombstone in the source
+    // lane and ordered insertion compacts only the other lane. When the last
+    // nearby section starts or leaves the focus window, restore ordinary FIFO.
+    for (int lane = pending ? 0 : 1; lane <= 1; lane++) {
+        const ChunkTaskDeque *from = &generationTaskQueue.lanes[lane];
+        for (int offset = 0; offset < from->used; offset++) {
+            int index = (from->head + offset) % CHUNK_TASK_QUEUE_CAPACITY;
+            ChunkTaskQueueEntry task = from->entries[index];
+            if (!task.valid) continue;
+            int target = pending && defer[task.slotIndex] ? 1 : 0;
+            if (target == lane) continue;
+            ChunkTaskQueueRemove(&generationTaskQueue, task.slotIndex, task.sequence);
+            bool moved = ChunkTaskQueuePushOrdered(&generationTaskQueue, target,
+                                                   task.slotIndex, task.sequence);
+            assert(moved); // Each lane can hold every generation slot.
+            (void)moved;
+        }
+    }
+    pthread_mutex_unlock(&genMutex);
+}
+
 bool ChunksLastCubeCoverage(CubeCoverageStatus *out)
 {
     if (!out || !lastCubeCoverageValid) return false;
@@ -350,6 +400,7 @@ bool ChunksUpdateCubeCoverage(TerrainCubeContext *context, SurfaceVector focus,
             status.submitted++;
         }
     }
+    PrioritizeCubeSections(&plan, candidates, sectionY);
     lastAdmissionIndex = plan.index;
     lastCubeCoverage = status;
     lastCubeCoverageObservation = (CubeCoverageObservation){
