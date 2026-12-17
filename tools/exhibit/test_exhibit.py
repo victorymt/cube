@@ -1,0 +1,111 @@
+"""Offline checks with synthetic images and the actual export codecs."""
+import base64
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+import exhibit as ex
+
+
+class ExhibitTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.work = Path(self.temp.name)
+
+    def test_inventory(self):
+        jobs = ex.plan()
+        self.assertEqual(len(jobs), 16)
+        self.assertEqual(sum(len(job[1]) for job in jobs.values()), 34)
+        self.assertEqual(sum(n for _, _, n, fps in jobs.values() if fps), 712)
+        self.assertAlmostEqual(sum(ex.SECONDS.values()), 35.3)
+        self.assertEqual({s["clip"]: s["cover"] for s in ex.SITES if "cover" in s},
+                         {k: v[0] for k, v in ex.COVERS.items()})
+        for key, (_, index) in ex.COVERS.items():
+            self.assertLess(index, jobs[f"films/{key}"][2])
+
+    def test_levels_and_linear_filter(self):
+        # Black/white stripes integrate to sRGB 188 in linear light.
+        im = Image.fromarray(np.tile(np.uint8([0, 255]), (1080, 960))).convert("RGB")
+        source = self.work / "v1.webp"
+        source.write_bytes(ex.webp(im, 95, 6))
+        with patch.dict(ex.ALTITUDES, {"v1": 2145}, clear=True), patch.dict(ex.COVERS, clear=True), \
+                patch.dict(ex.SECONDS, clear=True):
+            html = b"".join(ex.assemble({"v1": source}))
+        catalog = json.loads(html.split(b'type="application/json">')[1].split(b"</script>")[0])
+        for width, name in catalog["levels"]["v1"]:
+            mime, payload = catalog["assets"][name]
+            self.assertEqual(mime, "image/webp")
+            with Image.open(io.BytesIO(base64.b64decode(payload))) as variant:
+                self.assertEqual(variant.size, (width, width * 9 // 16))
+                if width == 112:
+                    self.assertAlmostEqual(variant.convert("L").getpixel((56, 31)), 188, delta=3)
+        self.assertEqual([row[0] for row in catalog["levels"]["v1"]], list(ex.WIDTHS))
+
+    def test_resume_and_reject_faulty_retake(self):
+        def fake_runner(cmd, **kwargs):
+            run = Path(cmd[cmd.index("--run-dir") + 1])
+            (run / "screenshots").mkdir(parents=True)
+            scene = Path(cmd[cmd.index("--scene-file") + 1])
+            (run / "scene.dsl").write_bytes(scene.read_bytes())
+            (run / "manifest.txt").write_text("ok=true\nresolution=3840x2160\nframebuffer=3840x2160\n"
+                                              "capture_count=1\nreport_count=1\n")
+            (run / "game.log").write_text("DEBUG_CONTROL capture ok png=screenshots/a.png "
+                                          "report=screenshots/a.txt\n")
+            Image.new("RGB", (3840, 2160), "indigo").save(run / "screenshots/a.png")
+            (run / "screenshots/a.txt").write_text(
+                "image.path=screenshots/a.png\nworld.seed=1448040515\nrender.debug_mode=final\n"
+                "render.coverage.live_missing=0\nrender.coverage.far_missing=0\n"
+                "render.coverage.monument_missing=0\ncapture.frame_id=5\nplayer.position=0,1232,0\n"
+                "camera.position=0,1233,0\ncamera.target=1,1233,0\ncamera.fov_y_degrees=90\n"
+                f"weather.cloud_genus=None\nworld.day_time=0.4\ncamera.inside_solid={inside}\n")
+
+        args = ["exhibit.py", "capture", "stills/dock", "--binary", __file__, "--work", str(self.work)]
+        folder = self.work / "stills/dock"
+        inside = "false"
+        with patch("sys.argv", args), patch.object(ex.subprocess, "run", side_effect=fake_runner) as runner:
+            ex.main()
+            before = ex.digest(folder / "take.json")
+            ex.main()
+            self.assertEqual(runner.call_count, 1)
+            inside = "true"
+            args.append("--retake")
+            with self.assertRaisesRegex(ValueError, "invalid frame"):
+                ex.main()
+            self.assertEqual(ex.digest(folder / "take.json"), before)
+            ex.verify_take(folder, ex.plan()["stills/dock"], ex.digest(Path(__file__)))
+
+    def test_video_checkpoint(self):
+        scene = self.work / "caves.dsl"
+        scene.write_text("repeat 2 {\n    screenshot\n}\n")
+        frames = [self.work / name for name in ("lake.png", "next.png")]
+        for image, color in zip(frames, ("salmon", "indigo")):
+            Image.new("RGB", (640, 360), color).save(image)
+        video = self.work / "caves.webm"
+        ex.encode_video(frames, 20, video)
+        job = scene, [], 2, 20
+        files = {path.name: ex.digest(path) for path in (frames[0], video)}
+        records = [dict(png_sha256=ex.digest(path)) for path in frames]
+        info = dict(engine="0" * 64, dsl=ex.digest(scene), files=files, records=records, fps=20)
+        (self.work / "take.json").write_text(json.dumps(info))
+        self.assertEqual(ex.verify_take(self.work, job), info["engine"])
+        with self.assertRaisesRegex(ValueError, "different binary"):
+            ex.verify_take(self.work, job, "1" * 64)
+        with self.assertRaisesRegex(ValueError, "video mismatch"):
+            ex.probe(video, 3, 20)
+        video.write_bytes(b"truncated")
+        with self.assertRaisesRegex(ValueError, "bad media digest"):
+            ex.verify_take(self.work, job)
+        scene.write_text("exit 0\n")
+        with self.assertRaisesRegex(ValueError, "plan changed"):
+            ex.verify_take(self.work, job)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -131,7 +131,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "e47986b81affdeac7131b78d5102472f3cda5c67",
+        "commit": "5d0196f2b256c0d354064fdc046b6943cbe58feb",
         "date": "2026-12-17"
       }
     },

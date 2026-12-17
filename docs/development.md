@@ -122,6 +122,8 @@ node tests/debug_view_panel.cjs
 python3 tests/test_debug_view_e2e.py
 ```
 
+To reproduce the offline film and photo gallery, follow the [capture and packaging guide](../tools/exhibit/README.md). Use `python3 tools/exhibit/exhibit.py list` to inspect the shots and `./dev dsl check tools/exhibit` to validate the scripts before recording.
+
 ## Graphics and scene replay
 
 Find a scene offline with `scripts/run-scene.sh --list volcano`. Use `python3 tests/test_run_scene.py` to check the runner without starting the game.

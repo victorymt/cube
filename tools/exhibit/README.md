@@ -1,0 +1,44 @@
+# 重拍《母星纪行》
+
+用游戏的 [调试 DSL](../../docs/debug-dsl.md) 拍摄六处地点，导出单个可离线打开的 HTML 文件。网页包含 34 张照片、3 张短片封面和 6 段无声短片。短片共 712 帧，按各段的放映帧率播放 35.3 秒。
+
+## 从仓库根目录运行
+
+准备 Python 3.11 或更高版本、NumPy、支持 WebP 的 Pillow，以及带 `zscale` 和 `libvpx-vp9` 的 FFmpeg 和 ffprobe。拍摄需要运行中的 Hyprland / Wayland 会话，游戏必须支持 `--debug-hidden` 和 3840×2160 帧缓冲。默认使用 `make` 构建的 `build/normal/voxelcraft`。
+
+```sh
+make
+python3 tools/exhibit/exhibit.py list
+python3 tools/exhibit/exhibit.py capture
+python3 tools/exhibit/exhibit.py pack
+python3 tools/exhibit/exhibit.py verify
+```
+
+在浏览器打开 `build/exhibit/voxelcraft-motherworld-aa.html`。`verify` 用已有素材重新封装并核对 HTML 的 SHA-256，可离线运行。重封时应使用同一版 Pillow 和 WebP 编码库。重拍时硬件、异步加载和天气时钟都可能影响画面。
+
+`capture` 逐组调用 [实机场景脚本](../../scripts/run-scene.sh)。成功后保留媒体和每组的 `take.json`，释放这组的原始截图。最长一组有 138 张 4K 图，请给临时文件和地形缓存预留数 GB。失败时会打印现场目录，里面保留日志及已拍截图。重新运行 `capture` 会检查并复用完成的组。
+
+用 `--work` 为不同版本分别指定工作目录。`capture` 支持 `--binary`，封装时会检查所有组使用同一份游戏二进制。每组记录程序、DSL、源图和编码文件的 SHA-256，以及实机相机位置、视野和天气。重新构建游戏后请换用新的工作目录。
+
+可单独补拍某一组。以下命令在同一目录补齐裂谷静态图与短片，随后只替换静态图。重录完成并通过校验后才会替换已有素材。
+
+```sh
+python3 tools/exhibit/exhibit.py capture stills/canyon films/canyon
+python3 tools/exhibit/exhibit.py capture stills/canyon --retake
+python3 tools/exhibit/exhibit.py pack
+```
+
+## 机位与过滤
+
+所有机位都在种子 `1448040515` 的母星上。`stills/` 使用 [林地至轨道往返](../../docs/visual/planet-grand-expedition.dsl)、[穿云](../../docs/visual/planet-cloud-flight.dsl)、[浮岛](../../docs/visual/planet-archipelago.dsl)、[裂谷](../../docs/visual/planet-rift-flight.dsl)、[洞湖](../../docs/visual/planet-cavern-bank.dsl) 和 [环柱内部](../../docs/visual/planet-modules.dsl) 的机位。为便于独立重录，部分镜头通过 `teleport` 或 `surface` 定位。连续飞行与碰撞验收请运行原航线。`sites.json` 的照片编号对应 `screenshot` 前的注释，海拔按玩家的径向高度标注。
+
+`films/` 每段单独运行。裂谷短片由飞船巡航拍摄，其余五段使用自由摄影。封面取巨环第 14 帧、浮岛第 63 帧和洞湖第 1 帧。短片用 Spline36 缩到 1280×720，输出 BT.709 VP9。静态图在线性光空间用 Lanczos 缩至 1920×1080，再从母图生成各档 WebP。网页按设备像素比和实际显示尺寸从九档中选图。
+
+## 离线自检
+
+```sh
+./dev dsl check tools/exhibit
+python3 tools/exhibit/test_exhibit.py
+```
+
+测试用合成图案检查缩放与编码，模拟重录中断与穿模，验证旧素材、错误版本和损坏短片的处理。测试期间无需启动游戏。
