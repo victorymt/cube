@@ -46,6 +46,8 @@ bool HomeTreeSweep(const SurfacePose *feet, Vector3 half, Vector3 delta, double 
 }
 
 static bool wallEnabled = false;
+static BlockType wallMaterial = BLOCK_STONE;
+static int cubeWallTop;
 static float partialSolidHeight;
 static bool ceilingEnabled = false;
 static bool stairsEnabled = false;
@@ -66,18 +68,22 @@ TornadoForceSample TornadoForceAt(Vector3 position)
 static float proceduralWaterSurface = 0.0f;
 static int waterMinY = 1;
 static int waterMaxY = 5;
+static uint8_t topWaterVolume = FLUID_CAPACITY;
+static Vector3 topWaterFlow;
+static int bankHeight;
+static bool bankOverhang;
 
 BlockType GetBlockAt(int x, int y, int z)
 {
     if (partialSolidHeight > 0.0f && x == 0 && y == 1 && z == 0) return BLOCK_BASALT;
+    if (wallEnabled && x == 2 && y >= 0 && y < 4 && z == 0) return wallMaterial;
+    if (bankHeight && x >= 2 && y < bankHeight) return BLOCK_STONE;
+    if (bankOverhang && y == 7 && x < 2) return BLOCK_STONE;
     if (waterEnabled && x >= -16 && x <= 16 && z >= -16 && z <= 16 &&
         y >= waterMinY && y <= waterMaxY) {
         return BLOCK_WATER;
     }
     if (groundEnabled && y == 0) return BLOCK_STONE;
-    if (wallEnabled && x == 2 && y >= 0 && y < 4 && z == 0) {
-        return BLOCK_STONE;
-    }
     if (ceilingEnabled && x == 0 && y == 3 && z == 0) {
         return BLOCK_STONE;
     }
@@ -201,6 +207,12 @@ bool WorldCubeBlockAt(WorldBlockAddress address, BlockType *outType)
         return true;
     }
     if (!cubeTerrainKnown) return false;
+    if (cubeWallTop && address.at.surface.face == SURFACE_FACE_POS_X &&
+        address.at.surface.v == SURFACE_FACE_BLOCKS / 2 &&
+        address.at.surface.radial >= 1 && address.at.surface.radial <= cubeWallTop) {
+        *outType = wallMaterial;
+        return true;
+    }
     *outType = address.at.surface.radial <= cubeGroundRadial
         ? BLOCK_STONE : BLOCK_AIR;
     return true;
@@ -327,7 +339,8 @@ bool WorldProceduralWaterSurfaceAt(int x, int z, float *outSurfaceY)
 
 uint8_t FluidGetVolumeAt(int x, int y, int z)
 {
-    return GetBlockAt(x, y, z) == BLOCK_WATER ? FLUID_CAPACITY : 0u;
+    if (GetBlockAt(x, y, z) != BLOCK_WATER) return 0u;
+    return y == waterMaxY ? topWaterVolume : FLUID_CAPACITY;
 }
 
 FluidSample FluidSampleAt(Vector3 position)
@@ -338,6 +351,7 @@ FluidSample FluidSampleAt(Vector3 position)
     uint8_t volume = FluidGetVolumeAt(x, y, z);
     return (FluidSample){
         .volume = volume,
+        .velocity = y == waterMaxY ? topWaterFlow : Vector3Zero(),
         .surfaceY = (float)y + (float)volume / (float)FLUID_CAPACITY
     };
 }
@@ -377,6 +391,10 @@ static void ResetCollisionWorld(void)
     proceduralWaterSurface = 0.0f;
     waterMinY = 1;
     waterMaxY = 5;
+    topWaterVolume = FLUID_CAPACITY;
+    topWaterFlow = Vector3Zero();
+    bankHeight = 0;
+    bankOverhang = false;
 }
 
 static void TestSurfaceStreamingFrontierBlocksWalkingPlayer(void)
@@ -657,6 +675,31 @@ static void TestWaterStateUsesActualColumnSurface(void)
     assert(!water.bodySubmerged);
     assert(!water.eyesSubmerged);
     assert(water.eyeDepth == 0.0f);
+}
+
+static void TestPartialColumnAndCurrent(void)
+{
+    ResetCollisionWorld();
+    waterEnabled = true;
+    topWaterFlow = (Vector3){ 1.0f, -0.5f, 0.25f };
+    topWaterVolume = 51;  // A shallow top layer above a full cell.
+    Vector3 feet = { 0.5f, 3.85f, 0.5f };
+    PlayerWaterState sample = PlayerWaterStateAt(feet);
+    assert(sample.bodySubmerged && !sample.eyesSubmerged);
+    assert(fabsf(sample.surfaceY - 5.2f) < 0.0001f);
+    assert(Vector3LengthSqr(sample.flowVelocity) == 0.0f);
+    feet.y = 3.55f;
+    sample = PlayerWaterStateAt(feet);
+    assert(sample.eyesSubmerged && fabsf(sample.eyeDepth - 0.10f) < 1e-5f);
+    assert(Vector3Distance(sample.flowVelocity, Vector3Scale(topWaterFlow, 0.25f)) < 1e-5f);
+    feet.y = 4.2f;
+    sample = PlayerWaterStateAt(feet);
+    assert(sample.bodySubmerged && !sample.eyesSubmerged);
+    assert(Vector3Distance(sample.flowVelocity, Vector3Scale(topWaterFlow, 2.0f / 3.0f)) < 1e-5f);
+    feet.y = 4.4f;
+    sample = PlayerWaterStateAt(feet);
+    assert(sample.feetSubmerged && !sample.bodySubmerged);
+    assert(fabsf(sample.surfaceY - 5.2f) < 0.0001f);
 }
 
 static void TestEnvironmentQueryMatchesPlayerAdapters(void)
@@ -999,6 +1042,47 @@ static void TestLandingFeedback(void)
     assert(player.onGround && !GameEffectsPoll(&effect));
 }
 
+static void SwimTicks(Player *player, PlayerInput input, int frames)
+{
+    for (int i = 0; i < frames; ++i) {
+        UpdatePlayerWithWorld(player, 1.0f / 60.0f, i / 60.0,
+                              &input, &testPlayerWorldOps);
+        assert(!PlayerOverlapsWorld(player->position));
+    }
+}
+
+static void TestSwimmingSurfaceAndBank(void)
+{
+    ResetCollisionWorld();
+    waterEnabled = groundEnabled = true;
+    Player player = { .position = { 0.5f, 4.7f, 0.5f } };
+    PlayerInput rise = { .vertical = 1.0f };
+    SwimTicks(&player, rise, 120);
+    assert(player.position.y > 4.85f && player.position.y < 5.0f);
+    assert(fabsf(player.velocity.y) < 0.01f);
+    SwimTicks(&player, (PlayerInput){ .vertical = -1.0f }, 45);
+    assert(PlayerWaterStateAt(player.position).eyesSubmerged);
+    assert(player.position.y < 3.5f);
+    SwimTicks(&player, (PlayerInput){0}, 420);
+    assert(fabsf(player.position.y - 4.65f) < 0.01f);
+    assert(fabsf(player.velocity.y) < 0.01f);
+    assert(!PlayerWaterStateAt(player.position).eyesSubmerged);
+
+    PlayerInput exit = { .strafe = -1.0f, .vertical = 1.0f };
+    bankHeight = 7;
+    SwimTicks(&player, exit, 90);
+    assert(player.position.x < 2.0f && player.position.y < 5.0f);
+    bankHeight = 6;
+    bankOverhang = true;
+    SwimTicks(&player, exit, 60);
+    assert(player.position.x < 2.0f && player.position.y < 5.0f);
+    bankOverhang = false;
+    SwimTicks(&player, exit, 90);
+    assert(player.position.x > 3.0f && player.onGround);
+    assert(fabsf(player.position.y - 6.0f) < 0.01f);
+    assert(!PlayerWaterStateAt(player.position).feetSubmerged);
+}
+
 static void TestSwimmingSpeedAndAscent(void)
 {
     ResetCollisionWorld();
@@ -1176,6 +1260,117 @@ static void TestCubeGroundedPlayerWalks(void)
     cubeSurface = false;
 }
 
+static void TestClimbWall(void)
+{
+    ResetCollisionWorld();
+    const PlayerWorldOps world = PlayerWorldOpsDefault();
+    const PlayerInput up = {.forward = 1, .vertical = 1};
+    const PlayerInput down = {.forward = 1, .vertical = -1};
+    const PlayerInput walk = {.forward = 1};
+    const float dt = 1.0f / 60;
+    groundEnabled = wallEnabled = true;
+    Player start = {.position = {1.71f, 1, .5f}, .yaw = PI/2, .onGround = true};
+    Player actor = start;
+    for (int i = 0; i < 6; ++i)
+        UpdatePlayerWithWorld(&actor, dt, 0, &walk, &world);
+    assert(actor.position.y == 1 && actor.onGround && actor.position.x < 1.73f);
+    for (int i = 0; i < 40; ++i)
+        UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.position.y > 2 && !actor.onGround && !PlayerOverlapsWorld(actor.position));
+    float rockSpeed = actor.velocity.y;
+    float height = actor.position.y;
+    for (int i = 0; i < 12; ++i)
+        UpdatePlayerWithWorld(&actor, dt, 0, &down, &world);
+    assert(actor.position.y < height && actor.velocity.y < 0 && actor.velocity.y > -2);
+    UpdatePlayerWithWorld(&actor, dt, 0, &walk, &world);
+    assert(actor.velocity.y < -1.6f);
+    wallMaterial = BLOCK_WOOD_LATTICE;
+    actor = start;
+    UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.velocity.y > rockSpeed);
+    actor = start;
+    actor.yaw = -PI/2;
+    UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.onGround && actor.position.y == 1);
+    const PlayerInput jump = {.forward = 1, .vertical = 1, .jumpPressed = true};
+    UpdatePlayerWithWorld(&actor, dt, 0, &jump, &world);
+    assert(!actor.onGround && actor.velocity.y > 6);
+    actor = start;
+    UpdatePlayerWithWorld(&actor, dt, 0, &jump, &world);
+    assert(!actor.onGround && actor.velocity.y > rockSpeed && actor.velocity.y < 4);
+    const PlayerInput shimmy = {.forward = 1, .vertical = 1, .strafe = 1};
+    for (int i = 0; i < 10; ++i)
+        UpdatePlayerWithWorld(&actor, dt, 0, &shimmy, &world);
+    assert(actor.position.z > start.position.z + .15f && actor.position.y > 1.4f);
+    const BlockType slippery[] = {BLOCK_ICE, BLOCK_MARBLE, BLOCK_GLASS, BLOCK_STONE_STAIRS};
+    for (unsigned i = 0; i < sizeof slippery / sizeof slippery[0]; ++i) {
+        wallMaterial = slippery[i];
+        actor = start;
+        UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+        assert(actor.velocity.y <= 0);
+    }
+    wallMaterial = BLOCK_STONE;
+    waterEnabled = true;
+    waterMaxY = 1;
+    actor = start;
+    actor.position.y = 1.2f;
+    actor.onGround = false;
+    assert(PlayerWaterStateAt(actor.position).feetSubmerged);
+    assert(!PlayerWaterStateAt(actor.position).bodySubmerged);
+    UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.velocity.y < 0);
+
+    // W + Space is shared. A flooded ladder leaves the player swimming.
+    // Draining the water restores normal grip without another key press.
+    wallMaterial = BLOCK_WOOD_LATTICE;
+    waterMaxY = 2;
+    actor = start;
+    actor.position.y = 1.65f;
+    actor.onGround = false;
+    for (int i = 0; i < 80; ++i) UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(PlayerWaterStateAt(actor.position).bodySubmerged);
+    assert(actor.position.y < 2 && fabsf(actor.velocity.y) < .1f);
+    waterEnabled = false;
+    UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.velocity.y > 3 && actor.position.y > 1.8f);
+    wallMaterial = BLOCK_STONE;
+    ResetCollisionWorld();
+}
+
+static void TestCubeClimbWall(void)
+{
+    const PlayerWorldOps world = PlayerWorldOpsDefault();
+    const PlayerInput up = {.forward = 1, .vertical = 1};
+    const float dt = 1.0f / 60;
+    cubeSurface = cubeTerrainKnown = true;
+    cubeGroundRadial = 0;
+    cubeWallTop = 4;
+    Player start = {.position = {-.6f, 1, .30f}, .yaw = PI, .onGround = true};
+    Player actor = start;
+    ceilingEnabled = true;
+    for (int i = 0; i < 32; ++i)
+        UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+    assert(actor.position.y > 1.15f && actor.position.y <= 1.251f && actor.velocity.y == 0);
+    ceilingEnabled = false;
+    cubeTerrainKnown = false;
+    ActorBody body = {.position = start.position, .yaw = PI};
+    assert(WorldActorWallGrip(&body, PlayerMotionCollider()) == ACTOR_GRIP_NONE);
+    cubeTerrainKnown = true;
+    for (int i = 0; i < 2; ++i) {
+        wallMaterial = i == 0 ? BLOCK_BASALT : BLOCK_WOOD_LATTICE;
+        actor = start;
+        for (int j = 0; j < 200; ++j) {
+            UpdatePlayerWithWorld(&actor, dt, 0, &up, &world);
+            assert(!PlayerOverlapsWorld(actor.position));
+            if (actor.position.z < -.08f) break;
+        }
+        assert(actor.position.z < -.08f && actor.position.y > 4.99f);
+    }
+    wallMaterial = BLOCK_STONE;
+    cubeWallTop = 0;
+    cubeSurface = false;
+}
+
 /* At the equator the +X face's V coordinate grows toward local -Z. */
 static void TestCubeSteps(void)
 {
@@ -1193,7 +1388,11 @@ static void TestCubeSteps(void)
     for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,-.1f});
     assert(walker.position.z < -.55f && walker.onGround);
     assert(fabsf(walker.position.y - 1.5f) < .003f);
-    for (int i=0; i<10; ++i) MovePlayer(&walker, (Vector3){0,-.006f,.1f});
+    for (int i=0; i<10; ++i) {
+        MovePlayer(&walker, (Vector3){0,-.006f,.1f});
+        if (walker.position.z > PLAYER_RADIUS + .003f)
+            assert(walker.onGround && fabsf(walker.position.y - 1) < .003f);
+    }
     assert(walker.position.z > .35f && walker.onGround);
     assert(fabsf(walker.position.y - 1) < .003f);
 
@@ -1601,6 +1800,7 @@ int main(void)
     TestRuntimeStateIsPerPlayer();
     TestRuntimeStateReset();
     TestWaterStateUsesActualColumnSurface();
+    TestPartialColumnAndCurrent();
     TestEnvironmentQueryMatchesPlayerAdapters();
     TestPlayerWorldOpsConsumeRuntimeRules();
     TestWorldFrameSurfaceRoundTrip();
@@ -1609,6 +1809,7 @@ int main(void)
     TestCubeDecorationBlocksArePassable();
     TestCubeReadinessUsesPhysicalBodyCells();
     TestCubeGroundedPlayerWalks();
+    TestCubeClimbWall();
     TestCubeSteps();
     TestCubeWalkingDistance();
     TestWalkingOnMonument();
@@ -1621,9 +1822,11 @@ int main(void)
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));
     WorldResetTopologyPolicy();
+    TestClimbWall();
     TestGroundLocomotionProfileIntegration();
     TestLandingFeedback();
     TestSwimmingSpeedAndAscent();
+    TestSwimmingSurfaceAndBank();
     puts("player collision tests passed");
     return 0;
 }

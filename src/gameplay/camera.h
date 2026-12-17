@@ -30,6 +30,8 @@ typedef struct CameraTargetView {
     Vector3 velocity;
     float yaw;
     float pitch;
+    bool onGround;
+    bool floating;
 } CameraTargetView;
 
 typedef struct CameraViewConfig {
@@ -45,6 +47,7 @@ typedef struct CameraRuntimeContext {
     bool shipDriving;
     bool shipHighSpeed;
     bool shipCruising;
+    bool playerInWater;
 } CameraRuntimeContext;
 
 typedef struct CameraWorldOps {
@@ -54,12 +57,25 @@ typedef struct CameraWorldOps {
                              float maxDistance, float *outDistance);
 } CameraWorldOps;
 
+/* Transient per-view feedback. Only the projected up axis, field of view and
+ * distance behind the eye change. The actor's gaze stays authoritative. */
+typedef struct CameraMotion {
+    float stridePhase;
+    float strideWeight;
+    float impact;
+    float fovOffset;
+    float followDistance;
+    bool onFoot;
+    bool following;
+} CameraMotion;
+
 typedef struct CameraRig {
     CameraTargetHandle target;
     CameraTargetView targetView;
     CameraTargetView lastValidTarget;
     CameraViewConfig config;
     Camera3D camera;
+    CameraMotion motion;
     bool targetValid;
 } CameraRig;
 

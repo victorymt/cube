@@ -24,6 +24,7 @@ typedef struct PlayerWorldOps {
     bool (*sampleEnvironment)(const void *user, Vector3 position,
                               double simulationTime,
                               WorldEnvironmentSample *out);
+    ActorWallGrip (*wallGrip)(const void *user, const ActorBody *body);
 } PlayerWorldOps;
 
 PlayerWorldOps PlayerWorldOpsDefault(void);

@@ -23,6 +23,12 @@ static bool WorldOverlaps(const void *user, Vector3 position, bool allowUnready)
     return WorldActorOverlaps(PlayerMotionCollider(), position, allowUnready);
 }
 
+static ActorWallGrip WorldWallGrip(const void *user, const ActorBody *body)
+{
+    (void)user;
+    return WorldActorWallGrip(body, PlayerMotionCollider());
+}
+
 static bool WorldSampleEnvironment(const void *user, Vector3 position,
                                    double simulationTime,
                                    WorldEnvironmentSample *out)
@@ -44,7 +50,8 @@ PlayerWorldOps PlayerWorldOpsWithRules(const WorldRuleSet *rules)
         .user = rules,
         .move = WorldMove,
         .overlaps = WorldOverlaps,
-        .sampleEnvironment = WorldSampleEnvironment
+        .sampleEnvironment = WorldSampleEnvironment,
+        .wallGrip = WorldWallGrip
     };
 }
 

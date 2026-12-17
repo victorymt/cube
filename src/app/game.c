@@ -68,6 +68,7 @@
 #include "space/space_state.h"
 #include "space/space_units.h"
 #include "world/world_environment.h"
+#include "world/flight_motion.h"
 #include "world/world_surface_snapshot.h"
 #include "gameplay/ship.h"
 #include "gameplay/ship_docking.h"
@@ -354,16 +355,23 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed)
     if (game->inventoryOpen) return;
     GameUpdateAlbum(game);
 
-    if (!game->importDialog.open && !game->paused && !game->albumOpen &&
-        !HomeWorldMapIsOpen() &&
-        !game->landingTransition.active && IsKeyPressed(KEY_TAB)) {
+    const InputFrame *frame = InputSourceFrame(&game->inputSource);
+    bool flightKeys = !GameWorldSimulationUserPaused(game) && !StarMapIsOpen();
+    if (flightKeys && InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_TAB, true)) {
         game->cursorReleased = !game->cursorReleased;
         if (game->cursorReleased) {
-            PlayerHaltMotion(&game->player);
+            if (!ShipAutopilotActive()) PlayerHaltMotion(&game->player);
             GameWindowCaptureCursor(game->windowMode, false);
         } else {
             GameWindowCaptureCursor(game->windowMode, true);
         }
+    }
+    // Read each edge once per input frame, even when physics catches up
+    // with several ticks. A free pointer belongs to the UI.
+    if (flightKeys && !game->cursorReleased && ShipIsDriving() && WorldFlightActive() &&
+        InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_G, true)) {
+        ActorBody pilot = PlayerActorBody(&game->player);
+        ShipSetAutopilot(&pilot, !ShipAutopilotActive());
     }
     if (!game->landingTransition.active && !landingSkipPressed &&
         !HomeWorldMapIsOpen() && !StarMapIsOpen() && !game->paused &&
@@ -388,7 +396,7 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed)
         !StarMapIsOpen() && !game->paused && !game->cursorReleased) {
         HomeWorldMapOpen(game->player.position,
                          GameSurfaceMapDaylight(game));
-        PlayerHaltMotion(&game->player);
+        if (!ShipAutopilotActive()) PlayerHaltMotion(&game->player);
         game->cursorReleased = true;
         GameWindowCaptureCursor(game->windowMode, false);
         openedHomeMap = true;
@@ -636,8 +644,8 @@ void GameUpdatePlayerMotion(GameRuntime *game, float dt, double simulationTime,
     if (!game->perfMode && !GameWorldSimulationUserPaused(game) &&
         !game->landingTransition.active &&
         ShipIsDriving() && !StarMapIsOpen()) {
-        if (game->debugControlEnabled &&
-            (!game->manualInputEnabled || game->scriptedShipInputFrames > 0u)) {
+        if (game->cursorReleased || (game->debugControlEnabled &&
+            (!game->manualInputEnabled || game->scriptedShipInputFrames > 0u))) {
             ShipControlInput input = { 0 };
             if (game->scriptedShipInputFrames > 0u) {
                 input = game->scriptedShipInput;

@@ -314,6 +314,49 @@ static bool ActorPose(Vector3 high, Vector3 low, SurfacePose *out)
                                       (double)high.y + low.y, 0, 0, out);
 }
 
+/* Probe just above the toes so the grip releases as the feet clear the lip.
+ * The short reach beyond the square footprint covers the gap left when a
+ * horizontal substep collides. Unknown cells can block movement but never
+ * supply a grip. */
+ActorWallGrip WorldActorWallGrip(const ActorBody *body,
+                                 const ActorCollider *collider)
+{
+    if (!body || !ActorColliderIsValid(collider) || !isfinite(body->yaw) ||
+        !ActorVectorIsFinite(body->position) || !WorldIsSurfaceActive())
+        return ACTOR_GRIP_NONE;
+    float x = sinf(body->yaw), z = cosf(body->yaw);
+    float reach = collider->radius / fmaxf(fabsf(x), fabsf(z)) + .09f;
+    Vector3 offset = {x * reach, .01f, z * reach};
+    BlockType block;
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    if (SurfaceContractSupportsPhysicalPose(contract)) {
+        SurfacePose feet, probe;
+        SurfaceAddress address;
+        WorldCell cell;
+        if (!ActorPose(body->position, body->surfaceRemainder, &feet) ||
+            !SurfacePoseDisplace(&feet, offset.x, offset.z, offset.y, &probe) ||
+            !SurfaceCellFromPoint(feet.bodyId, probe.position, &address) ||
+            !SurfaceContractCellRead(contract, address, &cell)) return ACTOR_GRIP_NONE;
+        block = cell.block;
+    } else {
+        Vector3 probe = Vector3Add(body->position, offset);
+        ActorCollisionBounds bounds;
+        if (!ActorCollisionBoundsAt(collider, probe, &bounds)) return ACTOR_GRIP_NONE;
+        int ix = (int)floorf(probe.x), iy = bounds.minY, iz = (int)floorf(probe.z);
+        if (WorldBlockRegionAt(iy) != WORLD_BLOCK_REGION_SURFACE ||
+            !SurfaceBlockReadyAt(ix, iy, iz) || BlockCollisionHeightAt(ix, iy, iz) < 1)
+            return ACTOR_GRIP_NONE;
+        block = GetBlockAt(ix, iy, iz);
+    }
+    if (block == BLOCK_WOOD_LATTICE) return ACTOR_GRIP_LADDER;
+    const BlockCatalogEntry *entry = BlockCatalogGet(block);
+    BlockSurface finish = entry->material.surface;
+    if (entry->collisionHeight == 1 && entry->material.acoustic == BLOCK_ACOUSTIC_ROCK &&
+        (finish == BLOCK_SURFACE_ROUGH || finish == BLOCK_SURFACE_POROUS))
+        return ACTOR_GRIP_ROCK;
+    return ACTOR_GRIP_NONE;
+}
+
 /* The actor's pose is at the feet. The query is centred halfway up the body. */
 static bool ActorCubeBox(const ActorCollider *collider, const SurfacePose *feet,
                          WorldBlockBoxQuery *outBody)
@@ -572,6 +615,13 @@ static bool ActorCubeDisplace(const ActorCollider *collider, ActorBody *body,
         if (!ActorCubeWalkAxis(
                 collider, body, (Vector3){0.0f, 0.0f, step.z}, allowUnready, canStepUp)) {
             body->velocity.z = 0.0f;
+        }
+        // Check the destination footprint on the same tick that the trailing
+        // edge clears a tread. A deeper ledge must immediately lose support.
+        if (canStepUp && body->onGround && collider->stepHeight > 0 &&
+            (step.x != 0 || step.z != 0)) {
+            body->onGround = ActorCubeSettle(collider, body,
+                collider->stepHeight + .003f, allowUnready);
         }
     }
     return Vector3DistanceSqr(start, body->position) > 0.0f ||

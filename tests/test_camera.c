@@ -65,13 +65,16 @@ static void TestTargetViewValidation(void)
         .position = { 1.0f, 2.0f, 3.0f },
         .velocity = { 0.25f, 0.0f, -0.25f },
         .yaw = 0.5f,
-        .pitch = -0.25f
+        .pitch = -0.25f,
+        .onGround = true,
+        .floating = true
     };
     CameraTargetView view;
     CameraTargetViewFromActor(&actor, &view);
     assert(CameraTargetViewIsValid(&view));
     assert(Vector3Distance(view.position, actor.position) == 0.0f);
     assert(view.yaw == actor.yaw && view.pitch == actor.pitch);
+    assert(view.onGround && view.floating);
 
     actor.position.x = NAN;
     CameraTargetViewFromActor(&actor, &view);
@@ -137,6 +140,149 @@ static void TestThirdPersonCameraUsesOcclusionPort(void)
     float expectedZ = -(2.4f - 0.25f);
     assert(fabsf(rig.camera.position.z - expectedZ) < 1e-5f);
     assert(fabsf(rig.camera.position.y - (10.0f + EYE_HEIGHT)) < 1e-5f);
+}
+
+static void TestWalkingKeepsEyeAndManualAim(void)
+{
+    CameraRig rig;
+    CameraRigInitPlayer(&rig);
+    rig.targetView = TargetView((Vector3){ 0 }, 0, 0);
+    rig.targetView.onGround = true;
+    rig.targetView.velocity.z = WALK_SPEED;
+    CameraRuntimeContext context = { 0 };
+    float maxRoll = 0, minRoll = 0;
+    for (int i = 0; i < 60; ++i) {
+        assert(CameraUpdateRig(&rig, &context, NULL, 1.0f / 60));
+        maxRoll = fmaxf(maxRoll, rig.camera.up.x);
+        minRoll = fminf(minRoll, rig.camera.up.x);
+    }
+    assert(maxRoll > 0.001f && minRoll < -0.001f);
+    assert(maxRoll < 0.01f && minRoll > -0.01f);
+    float walkFov = rig.camera.fovy;
+    assert(walkFov > CAMERA_MIN_FOV + 0.5f);
+    rig.targetView.velocity.z = SPRINT_SPEED;
+    rig.targetView.pitch = -0.37f;
+    rig.targetView.yaw = 1.2f;
+    for (int i = 0; i < 60; ++i) {
+        assert(CameraUpdateRig(&rig, &context, NULL, 1.0f / 60));
+        assert(Vector3Distance(rig.camera.position,
+                               (Vector3){ 0, EYE_HEIGHT, 0 }) < 1e-5f);
+        Vector3 aim = Vector3Normalize(Vector3Subtract(rig.camera.target,
+                                                       rig.camera.position));
+        Vector3 expected = { sinf(1.2f) * cosf(-0.37f), sinf(-0.37f),
+                             cosf(1.2f) * cosf(-0.37f) };
+        assert(Vector3Distance(aim, expected) < 1e-5f);
+    }
+    assert(rig.camera.fovy > walkFov + 1.0f);
+    assert(rig.camera.fovy <= CAMERA_MIN_FOV + 4.01f);
+    Camera3D paused = rig.camera;
+    assert(CameraUpdateRig(&rig, &context, NULL, 0));
+    assert(Vector3Distance(rig.camera.up, paused.up) < 1e-6f);
+    assert(rig.camera.fovy == paused.fovy);
+    rig.targetView.velocity.z = 0;
+    for (int i = 0; i < 60; ++i)
+        assert(CameraUpdateRig(&rig, &context, NULL, 1.0f / 60));
+    assert(fabsf(rig.camera.fovy - CAMERA_MIN_FOV) < 0.001f);
+    assert(Vector3Distance(rig.camera.up, (Vector3){ 0, 1, 0 }) < 1e-5f);
+}
+
+static float LandingPulse(float fallSpeed, int steps)
+{
+    CameraRig rig;
+    CameraRigInitPlayer(&rig);
+    CameraRuntimeContext context = { 0 };
+    rig.targetView = TargetView((Vector3){ 0 }, 0, 0);
+    rig.targetView.velocity.y = -fallSpeed;
+    assert(CameraUpdateRig(&rig, &context, NULL, 0.016f));
+    assert(rig.camera.fovy == CAMERA_MIN_FOV);
+    rig.targetView.onGround = true;
+    rig.targetView.velocity.y = 0;
+    for (int i = 0; i < steps; ++i)
+        assert(CameraUpdateRig(&rig, &context, NULL, 0.1f / steps));
+    float pulse = CAMERA_MIN_FOV - rig.camera.fovy;
+    for (int i = 0; i < 60; ++i)
+        assert(CameraUpdateRig(&rig, &context, NULL, 1.0f / 60));
+    assert(fabsf(rig.camera.fovy - CAMERA_MIN_FOV) < 0.001f);
+    return pulse;
+}
+
+static void TestLandingPulseAndModeIsolation(void)
+{
+    assert(LandingPulse(1, 6) == 0);
+    float normal = LandingPulse(7, 6);
+    assert(normal > 0.5f && normal < LandingPulse(30, 6));
+    assert(LandingPulse(300, 6) < 2.3f);
+    assert(fabsf(normal - LandingPulse(7, 3)) < 0.001f);
+    assert(fabsf(normal - LandingPulse(7, 12)) < 0.001f);
+
+    CameraRig rig;
+    CameraRigInitPlayer(&rig);
+    rig.targetView = TargetView((Vector3){ 0 }, 0, 0);
+    rig.targetView.velocity.z = SPRINT_SPEED;
+    rig.targetView.onGround = true;
+    CameraRuntimeContext context = { 0 };
+    assert(CameraUpdateRig(&rig, &context, NULL, 0.1f));
+    assert(rig.camera.fovy > CAMERA_MIN_FOV);
+    context.playerInWater = true;
+    assert(CameraUpdateRig(&rig, &context, NULL, 0.1f));
+    assert(rig.camera.fovy == CAMERA_MIN_FOV && rig.camera.up.x == 0);
+    context.playerInWater = false;
+    rig.targetView.floating = true;
+    assert(CameraUpdateRig(&rig, &context, NULL, 1));
+    assert(rig.camera.fovy == CAMERA_MIN_FOV && rig.camera.up.x == 0);
+    rig.targetView.floating = false;
+    context.shipDriving = context.shipCruising = true;
+    assert(CameraUpdateRig(&rig, &context, NULL, 1));
+    assert(rig.camera.fovy == CAMERA_MIN_FOV + 12 && rig.camera.up.x == 0);
+    context = (CameraRuntimeContext){ .inSpace = true };
+    assert(CameraUpdateRig(&rig, &context, NULL, 1));
+    assert(rig.camera.fovy == CAMERA_MIN_FOV && rig.camera.position.y == 0);
+    context = (CameraRuntimeContext){ 0 };
+    rig.config.useHeightFov = false;
+    rig.config.fovDegrees = 53;
+    assert(CameraUpdateRig(&rig, &context, NULL, 1));
+    assert(rig.camera.fovy == 53);
+    rig.targetView.velocity.z = NAN;
+    assert(CameraUpdateRig(&rig, &context, NULL, NAN));
+    assert(rig.camera.fovy == 53 && rig.camera.up.x == 0);
+}
+
+static void TestOcclusionRetractsImmediatelyAndReleasesSmoothly(void)
+{
+    CameraRig rig;
+    CameraRigInitPlayer(&rig);
+    rig.config.thirdPerson = true;
+    rig.targetView = TargetView((Vector3){ 0 }, 0, 0);
+    CameraRuntimeContext context = { 0 };
+    FakeCameraWorld world = { 0 };
+    CameraWorldOps ops = { .user = &world, .raycastOcclusion = FakeRaycastOcclusion };
+    assert(CameraUpdateRig(&rig, &context, &ops, 0.016f));
+    float full = -rig.camera.position.z;
+    assert(full == rig.config.thirdPersonDistance);
+    world.hasRayHit = true;
+    world.rayHitDistance = 0.05f;
+    assert(CameraUpdateRig(&rig, &context, &ops, 0.016f));
+    assert(rig.camera.position.z == 0);
+    world.hasRayHit = false;
+    assert(CameraUpdateRig(&rig, &context, &ops, 0));
+    assert(rig.camera.position.z == 0);
+    float previous = 0;
+    for (int i = 0; i < 60; ++i) {
+        assert(CameraUpdateRig(&rig, &context, &ops, 1.0f / 60));
+        float current = -rig.camera.position.z;
+        assert(current > previous && current <= full);
+        if (i == 0) assert(current < full * 0.4f);
+        previous = current;
+    }
+    assert(previous > full - 0.001f);
+    world.hasRayHit = true;
+    world.rayHitDistance = 0.8f;
+    assert(CameraUpdateRig(&rig, &context, &ops, 0.016f));
+    assert(-rig.camera.position.z < 0.8f);
+    world.hasRayHit = false;
+    rig.targetView.position.x = 1000;
+    assert(CameraUpdateRig(&rig, &context, &ops, 0.016f));
+    assert(-rig.camera.position.z == full);
 }
 
 static void TestCameraCollisionAndInvalidDesired(void)
@@ -227,6 +373,37 @@ static void TestManagerRoutesIndependentRigs(void)
     assert(CameraManagerAdd(&manager, NULL, CameraEntityTarget(-1, 1u)) < 0);
 }
 
+static void TestRebindingClearsFootMotion(void)
+{
+    CameraManager manager;
+    CameraManagerInit(&manager);
+    CameraTargetView view = TargetView((Vector3){ 0 }, 0, 0);
+    view.onGround = true;
+    view.velocity.z = SPRINT_SPEED;
+    CameraRuntimeContext context = { 0 };
+    CameraManagerSetTargetView(&manager, 0, &view);
+    CameraManagerUpdate(&manager, &context, NULL, 0.1f);
+    assert(manager.rigs[0].camera.fovy > CAMERA_MIN_FOV);
+    assert(CameraManagerBind(&manager, 0, CameraEntityTarget(4, 21)));
+    CameraManagerSetTargetView(&manager, 0, &view);
+    CameraManagerUpdate(&manager, &context, NULL, 0.016f);
+    assert(manager.rigs[0].camera.fovy == CAMERA_MIN_FOV);
+    assert(manager.rigs[0].camera.up.x == 0);
+    assert(CameraManagerBind(&manager, 0, CameraPlayerTarget()));
+    view.velocity = (Vector3){ 0, -10, 0 };
+    view.onGround = false;
+    CameraManagerSetTargetView(&manager, 0, &view);
+    CameraManagerUpdate(&manager, &context, NULL, 0.016f);
+    CameraTargetViewInvalid(&view);
+    CameraManagerSetTargetView(&manager, 0, &view);
+    CameraManagerUpdate(&manager, &context, NULL, 0.016f);
+    view = TargetView((Vector3){ 0 }, 0, 0);
+    view.onGround = true;
+    CameraManagerSetTargetView(&manager, 0, &view);
+    CameraManagerUpdate(&manager, &context, NULL, 0.016f);
+    assert(manager.rigs[0].camera.fovy == CAMERA_MIN_FOV);
+}
+
 static void TestTargetHandleIdentityIncludesSpawnSerial(void)
 {
     CameraTargetHandle first = CameraEntityTarget(3, 10u);
@@ -256,9 +433,13 @@ int main(void)
     TestTargetViewValidation();
     TestFirstPersonCameraUsesActorPose();
     TestThirdPersonCameraUsesOcclusionPort();
+    TestWalkingKeepsEyeAndManualAim();
+    TestLandingPulseAndModeIsolation();
+    TestOcclusionRetractsImmediatelyAndReleasesSmoothly();
     TestCameraCollisionAndInvalidDesired();
     TestInvalidTargetHoldsLastPose();
     TestManagerRoutesIndependentRigs();
+    TestRebindingClearsFootMotion();
     TestTargetHandleIdentityIncludesSpawnSerial();
     TestDistancePoliciesAreSeparateEntryPoints();
     return 0;

@@ -79,7 +79,9 @@ void CameraTargetViewFromActor(const ActorBody *actor, CameraTargetView *out)
         .position = actor->position,
         .velocity = actor->velocity,
         .yaw = actor->yaw,
-        .pitch = actor->pitch
+        .pitch = actor->pitch,
+        .onGround = actor->onGround,
+        .floating = actor->floating
     };
     if (!CameraTargetViewIsValid(out)) CameraTargetViewInvalid(out);
 }
@@ -168,6 +170,66 @@ Vector3 CameraResolvePosition(const CameraWorldOps *world, Vector3 pivot,
     return best;
 }
 
+static void CameraUpdateFootMotion(CameraRig *rig, Vector3 look, float dt)
+{
+    CameraMotion *motion = &rig->motion;
+    const CameraTargetView *view = &rig->targetView;
+    const CameraTargetView *previous = &rig->lastValidTarget;
+    float speed = view->onGround
+        ? fminf(hypotf(view->velocity.x, view->velocity.z), SPRINT_SPEED) : 0.0f;
+    float pace = speed / SPRINT_SPEED;
+    float response = -expm1f(-12.0f * dt);
+    motion->strideWeight = Lerp(motion->strideWeight, pace, response);
+    // One left-right cycle per three metres at walking pace. Limit cadence
+    // when sprinting. Rolling about the sight line preserves centre aim.
+    float cycles = fminf(speed / 3.0f, 2.25f);
+    motion->stridePhase = fmodf(motion->stridePhase + 2 * PI * cycles * dt, 2 * PI);
+    float roll = 0.32f * DEG2RAD * motion->strideWeight * sinf(motion->stridePhase);
+    Vector3 up = { 0, 1, 0 };
+    rig->camera.up = Vector3RotateByAxisAngle(up, look, roll);
+
+    // Collision has already zeroed vertical velocity on the landing frame.
+    // Ignore small steps and use the last airborne sample for the impulse.
+    if (motion->onFoot && !previous->onGround && view->onGround) {
+        motion->impact = Clamp((-previous->velocity.y - 2.5f) * 0.8f, 0, 6);
+    }
+    motion->onFoot = true;
+    // Integrate the decaying impulse through the same 12/s lens response.
+    // This keeps the landing pulse consistent across different frame rates.
+    float boost = 4.0f * pace * pace;
+    if (rig->config.useHeightFov)
+        motion->fovOffset = Lerp(motion->fovOffset, boost, response) -
+                            motion->impact * 12.0f * dt * (1.0f - response);
+    else
+        motion->fovOffset = 0.0f;
+    motion->impact *= 1.0f - response;
+}
+
+static Vector3 CameraFollow(CameraRig *rig, const CameraWorldOps *world,
+                            Vector3 pivot, Vector3 look, float distance,
+                            bool easeOut, float dt)
+{
+    CameraMotion *motion = &rig->motion;
+    Vector3 back = Vector3Negate(look);
+    float hit = -1.0f;
+    if (world && world->raycastOcclusion &&
+        world->raycastOcclusion(world->user, pivot, back, distance, &hit) &&
+        hit >= 0.0f && hit <= distance) {
+        // Never enforce a minimum distance through a wall at the eye.
+        distance = fmaxf(0.0f, hit - 0.25f);
+    }
+    // The current ray is a hard upper bound. Only ease away from the player
+    // after the obstacle recedes, so turning into a wall cannot clip a frame.
+    if (easeOut && motion->following && distance > motion->followDistance)
+        distance = Lerp(motion->followDistance, distance, -expm1f(-10.0f * dt));
+    Vector3 desired = Vector3Add(pivot, Vector3Scale(back, distance));
+    Vector3 position = CameraResolvePosition(world, pivot, desired);
+    motion->following = easeOut;
+    motion->followDistance = Vector3DistanceSqr(position, desired) > 0.0f
+        ? fminf(distance, Vector3Distance(position, pivot)) : distance;
+    return position;
+}
+
 bool CameraUpdateRig(CameraRig *rig, const CameraRuntimeContext *context,
                      const CameraWorldOps *world, float dt)
 {
@@ -176,53 +238,55 @@ bool CameraUpdateRig(CameraRig *rig, const CameraRuntimeContext *context,
         rig->targetValid = false;
         return false;
     }
-    rig->lastValidTarget = rig->targetView;
-    rig->targetValid = true;
+    dt = isfinite(dt) && dt > 0.0f ? fminf(dt, 1.0f) : 0.0f;
+    bool player = rig->target.kind == CAMERA_TARGET_PLAYER;
+    bool onFoot = player && !context->inSpace && !context->shipDriving &&
+                  !context->playerInWater && !rig->targetView.floating &&
+                  CameraVectorIsFinite(rig->targetView.velocity);
+    // Keep the existing altitude/ship lens independent of transient feedback.
+    rig->camera.fovy -= rig->motion.fovOffset;
+    rig->camera.up = (Vector3){ 0, 1, 0 };
+    if (!rig->targetValid || !onFoot ||
+        Vector3DistanceSqr(rig->targetView.position, rig->lastValidTarget.position) > 64.0f)
+        rig->motion = (CameraMotion){ 0 };
 
     float eyeHeight = rig->config.targetHeight;
-    if (rig->target.kind == CAMERA_TARGET_PLAYER && context->inSpace)
+    if (player && context->inSpace)
         eyeHeight = 0.0f;
     Vector3 eye = Vector3Add(rig->targetView.position,
                              (Vector3){ 0.0f, eyeHeight, 0.0f });
     Vector3 look = CameraForwardFromAngles(rig->targetView.yaw,
                                            rig->targetView.pitch);
+    if (onFoot) CameraUpdateFootMotion(rig, look, dt);
+    rig->lastValidTarget = rig->targetView;
+    rig->targetValid = true;
     float targetFov = rig->config.useHeightFov
         ? CameraFovForHeight(eye.y) : rig->config.fovDegrees;
-    if (rig->target.kind == CAMERA_TARGET_PLAYER && context->shipDriving) {
+    if (player && context->shipDriving) {
         if (context->shipHighSpeed) targetFov += 24.0f;
         else if (context->shipCruising) targetFov += 12.0f;
     }
 
-    Vector3 pivot = eye;
-    if (rig->config.thirdPerson && rig->target.kind == CAMERA_TARGET_PLAYER &&
-        context->shipDriving) {
-        pivot.y = rig->targetView.position.y + 0.62f;
-    }
-    // Keep the angular resolution of the view well below one pixel even
-    // at orbital distances. A one-metre aim vector loses several degrees
-    // when rounded on top of a half-million-metre map position.
-    rig->camera.target = Vector3Add(pivot, Vector3Scale(look, 1024.0f));
-
     if (rig->config.thirdPerson) {
+        Vector3 pivot = eye;
         float distance = rig->config.thirdPersonDistance;
-        if (rig->target.kind == CAMERA_TARGET_PLAYER && context->shipDriving)
+        if (player && context->shipDriving) {
+            pivot.y = rig->targetView.position.y + 0.62f;
             distance = 5.6f;
-        float hitDistance = -1.0f;
-        if (world && world->raycastOcclusion &&
-            world->raycastOcclusion(world->user, pivot, Vector3Negate(look),
-                                    distance, &hitDistance)) {
-            if (hitDistance > 0.3f) distance = hitDistance - 0.25f;
-            else if (hitDistance >= 0.0f) distance = 0.3f;
         }
-        Vector3 desired = Vector3Add(
-            pivot, Vector3Scale(Vector3Negate(look), distance));
-        rig->camera.position = CameraResolvePosition(world, pivot, desired);
+        rig->camera.position = CameraFollow(rig, world, pivot, look, distance,
+                                            onFoot, dt);
     } else {
+        rig->motion.following = false;
         rig->camera.position = CameraResolvePosition(world, eye, eye);
     }
-    float smoothing = isfinite(dt) && dt > 0.0f
-        ? Clamp(dt * CAMERA_FOV_SMOOTHING, 0.0f, 1.0f) : 0.0f;
-    rig->camera.fovy = Lerp(rig->camera.fovy, targetFov, smoothing);
+    // Preserve manual aim after collision correction. A metre-long vector
+    // loses several degrees at orbital map coordinates.
+    rig->camera.target = Vector3Add(rig->camera.position,
+                                   Vector3Scale(look, 1024.0f));
+    float smoothing = Clamp(dt * CAMERA_FOV_SMOOTHING, 0.0f, 1.0f);
+    rig->camera.fovy = Lerp(rig->camera.fovy, targetFov, smoothing) +
+                       rig->motion.fovOffset;
     return true;
 }
 

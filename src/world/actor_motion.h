@@ -15,6 +15,16 @@ typedef struct ActorCollider {
     float stepHeight;
 } ActorCollider;
 
+typedef enum ActorWallGrip {
+    ACTOR_GRIP_NONE,
+    ACTOR_GRIP_ROCK,
+    ACTOR_GRIP_LADDER
+} ActorWallGrip;
+
+// The forward face of the collider must reach a loaded, climbable cell.
+ActorWallGrip WorldActorWallGrip(const ActorBody *body,
+                                 const ActorCollider *collider);
+
 typedef struct ActorMotionRequest {
     Vector3 delta;
     bool allowUnready;

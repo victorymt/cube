@@ -326,7 +326,9 @@ static void DrawFlightWaypoint(const MapFlightGuidance *nav, int x, int y, int w
     UiDrawText(direction, x+13, y+31, 14, pale);
     UiDrawText(TextFormat("ETA %s", eta), x+166, y+31, 14, pale);
     UiDrawText(TextFormat("CLOSE %+.1f M/S", nav->closingSpeed), x+13, y+52, 14, pale);
-    if (nav->brakeNow && !ShipSurfaceBraking()) UiDrawText("BRAKE NOW", x+166, y+52, 14, amber);
+    if (ShipAutopilotActive()) UiDrawText("G  CANCEL", x+166, y+52, 14, pale);
+    else if (nav->brakeNow && !ShipSurfaceBraking()) UiDrawText("BRAKE NOW", x+166, y+52, 14, amber);
+    else if (ShipGetFuel() > 0) UiDrawText("G  AUTOPILOT", x+166, y+52, 14, pale);
 }
 
 static void DrawSurfaceInstruments(const ShipHudState *hud)
@@ -339,6 +341,7 @@ static void DrawSurfaceInstruments(const ShipHudState *hud)
     bool alert=ShipWaitingForTerrain() || ShipHullContact();
     const char *mode=ShipWaitingForTerrain() ? "TERRAIN PENDING" :
                      ShipHullContact() ? "CONTACT" : ShipSurfaceBraking() ? "BRAKING" :
+                     ShipAutopilotActive() ? TextFormat("AUTO  %s", TextToUpper(ShipAutopilotPhase())) :
                      hud->cruising ? "CRUISE" : ShipFlightAssistEnabled() ? "ASSIST" : "MANEUVER";
     DrawRectangleRounded(panel,.045f,5,(Color){8,20,26,200});
     DrawRectangleRoundedLinesEx(panel,.045f,5,1.0f,Fade(pale,.32f));

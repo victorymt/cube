@@ -113,6 +113,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_SHIP_INPUT,
     DEBUG_CONTROL_COMMAND_SHIP_CRUISE,
     DEBUG_CONTROL_COMMAND_SHIP_BRAKE,
+    DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT,
     DEBUG_CONTROL_COMMAND_SHIP_EXHAUST,
     DEBUG_CONTROL_COMMAND_SHIP_DUST,
     DEBUG_CONTROL_COMMAND_PHOTO,
@@ -188,6 +189,7 @@ typedef struct DebugControl {
     DebugControlInput playerInput;
     DebugControlInput shipInput;
     float shipCruise;
+    bool shipAutopilot;
     DebugControlMarker marker;
     int previewType;
     unsigned previewSeed;

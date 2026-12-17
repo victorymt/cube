@@ -96,6 +96,7 @@ static WorldEnvironmentSample NormalEnvironment(void)
 static WorldEnvironmentSample WaterEnvironment(void)
 {
     WorldEnvironmentSample environment = NormalEnvironment();
+    environment.water.surfaceY = 6.0f;
     environment.water.bodySubmerged = true;
     environment.water.eyesSubmerged = true;
     environment.water.feetSubmerged = true;
@@ -186,6 +187,50 @@ static void TestWaterFlowAndVerticalResponse(void)
     assert(result.body.velocity.z > 0.0f);
     assert(result.body.velocity.y > 0.0f);
     assert(fake.moveCalls == 1);
+}
+
+static Vector3 SwimVelocity(PlayerMotionIntent input, float pitch, Vector3 flow)
+{
+    WorldEnvironmentSample sample = WaterEnvironment();
+    sample.water.flowVelocity = flow;
+    FakeMotionWorld fake = { .before = sample, .after = sample };
+    PlayerWorldOps world = FakeOps(&fake);
+    PlayerMotionProfile profile = TestProfile();
+    ActorBody body = GroundBody();
+    body.pitch = pitch;
+    PlayerMotionResult result;
+    for (int i = 0; i < 90; ++i) {
+        assert(PlayerMotionStep(&body, &input, &profile, &world,
+                                i / 60.0, 1.0f / 60.0f, &result));
+        assert(result.mode == PLAYER_MOTION_WATER && !result.jumped);
+        body = result.body;
+    }
+    assert(fake.moveCalls == 90 && fake.sampleCalls == 180);
+    return body.velocity;
+}
+
+static void TestUnderwaterSteering(void)
+{
+    PlayerMotionIntent input = { .forward = 1.0f };
+    Vector3 calm = { 0 };
+    Vector3 level = SwimVelocity(input, -0.1f, calm);
+    assert(level.z > 2.99f && fabsf(level.y) < 0.01f);
+    Vector3 dive = SwimVelocity(input, -1.1f, calm);
+    assert(dive.y < -2.0f && dive.z > 1.0f && dive.z < level.z);
+    Vector3 current = { 0.8f, -0.6f, -1.0f };
+    Vector3 against = SwimVelocity(input, 0, current);
+    assert(Vector3Distance(Vector3Subtract(against, level), current) < 0.01f);
+    Vector3 drift = SwimVelocity((PlayerMotionIntent){ 0 }, 0, current);
+    assert(drift.x > 0.79f && drift.z < -0.99f && drift.y > 0);
+    input.vertical = 1;
+    Vector3 rise = SwimVelocity(input, -1.1f, calm);
+    assert(rise.y > 2.0f && rise.z > 2.0f && Vector3Length(rise) <= 3.01f);
+    input = (PlayerMotionIntent){ .forward = 0.5f };
+    Vector3 half = SwimVelocity(input, 0, calm);
+    assert(fabsf(half.z - 0.5f * level.z) < 0.01f);
+    input = (PlayerMotionIntent){ .forward = 1, .strafe = 1, .sprint = true };
+    Vector3 fast = SwimVelocity(input, 0, calm);
+    assert(fast.z > 0 && fast.x < 0 && fabsf(Vector3Length(fast) - 4.2f) < 0.01f);
 }
 
 static void TestSpaceAndFloatingModes(void)
@@ -305,6 +350,7 @@ int main(void)
     TestModePriority();
     TestGroundUsesCommonPipeline();
     TestWaterFlowAndVerticalResponse();
+    TestUnderwaterSteering();
     TestSpaceAndFloatingModes();
     TestToggleLookAndBlockedCollision();
     TestDeterminismAndInvalidInputs();

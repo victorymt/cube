@@ -1,6 +1,7 @@
 #include "gameplay/player_motion_simulation.h"
 
 #include "core/config.h"
+#include "gameplay/player_climb.h"
 
 #include "raymath.h"
 
@@ -95,34 +96,83 @@ bool PlayerMotionModeSelect(const ActorBody *body,
     return true;
 }
 
+// Forward strokes follow the view beyond a small level-swimming band. Back
+// and side strokes stay level, and the dedicated dive/rise keys take priority.
+static Vector3 PlayerSwimStroke(const ActorBody *body,
+                                const PlayerMotionIntent *intent)
+{
+    float forward = Clamp(intent->forward, -1.0f, 1.0f);
+    float side = Clamp(intent->strafe, -1.0f, 1.0f);
+    float up = Clamp(intent->vertical, -1.0f, 1.0f);
+    if (forward > 0.0f && up == 0.0f) {
+        float pitch = body->pitch - Clamp(body->pitch, -0.18f, 0.18f);
+        up = forward * sinf(pitch);
+        forward *= cosf(pitch);
+    }
+    float sine = sinf(body->yaw), cosine = cosf(body->yaw);
+    Vector3 stroke = { forward * sine - side * cosine, up,
+                       forward * cosine + side * sine };
+    if (Vector3LengthSqr(stroke) > 1.0f) stroke = Vector3Normalize(stroke);
+    return stroke;
+}
+
+// A swimmer can push off against a low bank when holding rise and steering
+// into it. Both the lift and the destination must fit the upright collider.
+static bool PlayerSwimCanExit(const ActorBody *body, Vector3 stroke,
+                              const PlayerWorldOps *world, float landingY)
+{
+    if (!world->overlaps || stroke.y <= 0.0f) return false;
+    stroke.y = 0.0f;
+    if (Vector3LengthSqr(stroke) < 0.01f) return false;
+    Vector3 ahead = Vector3Add(body->position,
+        Vector3Scale(Vector3Normalize(stroke), PLAYER_RADIUS + 0.05f));
+    if (!world->overlaps(world->user, ahead, false)) return false;
+    Vector3 raised = body->position;
+    raised.y = ahead.y = landingY;
+    return !world->overlaps(world->user, raised, false) &&
+           !world->overlaps(world->user, ahead, false);
+}
+
 static bool PlayerMotionSimulateWater(
     ActorBody *body, const PlayerMotionIntent *intent,
-    const PlayerWaterMotionProfile *profile,
+    const PlayerWaterMotionProfile *profile, const PlayerWorldOps *world,
     const WorldEnvironmentSample *environment, float dt)
 {
-    if (!PlayerMotionVectorIsFinite(environment->water.flowVelocity))
-        return false;
-    Vector3 wish = PlayerMotionWish(body, intent);
+    const WorldWaterSample *water = &environment->water;
+    if (!isfinite(water->surfaceY)) return false;
+    Vector3 stroke = PlayerSwimStroke(body, intent);
     float speed = intent->sprint ? profile->sprintSpeed : profile->walkSpeed;
-    float targetX = wish.x * speed + environment->water.flowVelocity.x;
-    float targetZ = wish.z * speed + environment->water.flowVelocity.z;
-    body->velocity.x = PlayerMotionApproach(
-        body->velocity.x, targetX, dt, profile->horizontalResponse);
-    body->velocity.z = PlayerMotionApproach(
-        body->velocity.z, targetZ, dt, profile->horizontalResponse);
+    Vector3 target = Vector3Add(water->flowVelocity, (Vector3){
+        stroke.x * speed, stroke.y * profile->verticalSpeed, stroke.z * speed
+    });
 
-    float verticalInput = Clamp(intent->vertical, -1.0f, 1.0f);
-    float targetVertical = verticalInput * profile->verticalSpeed;
-    if (fabsf(verticalInput) < 0.001f) {
-        targetVertical = environment->water.eyesSubmerged ? 0.35f : -0.60f;
-    }
-    targetVertical += environment->water.flowVelocity.y;
+    // A damped spring brings resting eyes 20 cm above the local surface.
+    // A level stroke holds depth underwater. Relaxing restores buoyancy.
+    float depth = water->surfaceY - body->position.y;
+    float trim = depth - (EYE_HEIGHT - 0.20f);
+    float lift = Clamp(trim * profile->verticalResponse * 0.25f, -1.0f, 0.85f);
+    float effort = water->eyesSubmerged ? Vector3Length(stroke) : fabsf(stroke.y);
+    target.y += lift * (1.0f - fminf(effort, 1.0f));
+
+    body->velocity.x = PlayerMotionApproach(
+        body->velocity.x, target.x, dt, profile->horizontalResponse);
+    body->velocity.z = PlayerMotionApproach(
+        body->velocity.z, target.z, dt, profile->horizontalResponse);
     body->velocity.y = PlayerMotionApproach(
-        body->velocity.y, targetVertical, dt, profile->verticalResponse);
-    body->velocity.y = Clamp(
-        body->velocity.y, -profile->maxVerticalSpeed,
-        profile->maxVerticalSpeed);
-    if (verticalInput > 0.0f) body->onGround = false;
+        body->velocity.y, target.y, dt, profile->verticalResponse);
+    // As the torso clears the water, strokes lose purchase. Taper the ascent
+    // before the walking threshold to prevent repeated jumps on held Space.
+    float clearance = fmaxf(0.0f, depth - PLAYER_HEIGHT * 0.60f);
+    float ascent = fminf(profile->maxVerticalSpeed,
+                         clearance * fminf(profile->verticalResponse, 1.0f / dt));
+    body->velocity.y = Clamp(body->velocity.y, -profile->maxVerticalSpeed, ascent);
+    float bankY = water->surfaceY + 0.32f;
+    if (intent->vertical > 0.0f && !water->eyesSubmerged && depth < 1.15f &&
+        PlayerSwimCanExit(body, stroke, world, bankY)) {
+        float gravity = fmaxf(0.0f, -environment->gravity.acceleration.y);
+        body->velocity.y = sqrtf(2.0f * gravity * (bankY - body->position.y));
+    }
+    if (body->velocity.y > 0.0f) body->onGround = false;
     return true;
 }
 
@@ -208,7 +258,11 @@ bool PlayerMotionStep(
     if (!PlayerMotionModeSelect(&working, &environment, &mode)) return false;
 
     bool jumped = false;
-    if (mode == PLAYER_MOTION_GROUND) {
+    if (mode == PLAYER_MOTION_GROUND &&
+        PlayerClimbVelocity(&working, intent, &environment, world)) {
+        const ActorMotionRequest request = {.delta = Vector3Scale(working.velocity, dt)};
+        if (!world->move(world->user, &working, &request)) return false;
+    } else if (mode == PLAYER_MOTION_GROUND) {
         const ActorLocomotionIntent groundIntent = {
             .forward = intent->forward,
             .strafe = intent->strafe,
@@ -223,7 +277,7 @@ bool PlayerMotionStep(
     } else {
         if (mode == PLAYER_MOTION_WATER) {
             if (!PlayerMotionSimulateWater(
-                    &working, intent, &profile->water, &environment, dt)) {
+                    &working, intent, &profile->water, world, &environment, dt)) {
                 return false;
             }
         } else if (mode == PLAYER_MOTION_SPACE) {

@@ -883,6 +883,7 @@ ShipDriveMode ShipGetDriveMode(void)
 
 const char *ShipDriveModeName(void)
 {
+    if (ShipAutopilotActive()) return "WAYPOINT";
     switch (shipRuntime.driveMode) {
     case SHIP_DRIVE_ORBIT: return "ORBIT";
     case SHIP_DRIVE_MANUAL_CRUISE: return "MANUAL CRUISE";
@@ -1018,6 +1019,11 @@ bool ShipRefuel(void)
 
 void ShipToggleCruise(void)
 {
+    if (ShipAutopilotActive()) {
+        ShipReleaseAutopilot();
+        GameNoticePost("Waypoint control released.");
+        return;
+    }
     if (shipRuntime.driveMode == SHIP_DRIVE_ORBIT) {
         shipRuntime.driveMode = SHIP_DRIVE_MANEUVER;
         ClearOrbitState();
@@ -1129,6 +1135,7 @@ static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
     }
 
     Vector2 mouseDelta = scripted ? Vector2Zero() : GetMouseDelta();
+    if (mouseDelta.x || mouseDelta.y) ShipReleaseAutopilot();
     if (!ShipDriveIsGuided()) {
         player->yaw -= mouseDelta.x * MOUSE_SENSITIVITY;
         player->pitch -= mouseDelta.y * MOUSE_SENSITIVITY;
@@ -1143,7 +1150,7 @@ static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
             LockNavigationTarget(player, forward);
         }
     }
-    if (!scripted && IsKeyPressed(KEY_G)) {
+    if (!scripted && IsKeyPressed(KEY_G) && !WorldFlightActive()) {
         if (!shipRuntime.navigationTarget.locked && !ShipDriveIsGuided()) {
             GameNoticePost("Lock a navigation target with Q first.");
         } else {
@@ -1305,6 +1312,8 @@ static ShipFrameState ShipPrepareFrameState(
     frame.surfaceActive = WorldIsSurfaceActive();
     frame.forward = ShipApplyFrameCommands(
         player, frame.control.scripted, frame.surfaceActive);
+    if (frame.control.forward || frame.control.strafe || frame.control.vertical)
+        ShipReleaseAutopilot();
     frame.automaticDrive = ShipDriveIsGuided();
     frame.environment = ShipFrameEnvironmentAt(player);
 

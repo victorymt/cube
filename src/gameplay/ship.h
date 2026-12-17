@@ -92,6 +92,11 @@ bool ShipLocatorTargetAt(Vector3 observer, ShipLocatorTarget *out);
 void ShipToggleCruise(void);
 bool ShipSetSurfaceCruise(float metresPerSecond);
 bool ShipBrake(void);
+// Follow the selected Homeworld map pin. Disengaging here requests a full stop.
+bool ShipSetAutopilot(const ActorBody *pilot, bool enabled);
+bool ShipAutopilotActive(void);
+const char *ShipAutopilotPhase(void);
+float ShipAutopilotAltitude(void);
 bool ShipSurfaceBraking(void);
 bool ShipWaitingForTerrain(void);
 bool ShipHullContact(void);

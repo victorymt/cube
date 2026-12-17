@@ -25,10 +25,12 @@ static bool LiquidAt(Vector3 position, float height, float *outSurfaceY,
     BlockType block = GetBlockAt(x, y, z);
     if (WorldIsSurfaceActive()) {
         FluidSample sample = FluidSampleAt(point);
-        if (sample.volume > 0u && point.y < sample.surfaceY) {
+        if (sample.volume > 0u) {
             if (outSurfaceY) *outSurfaceY = sample.surfaceY;
-            if (outFlow) *outFlow = sample.velocity;
-            return true;
+            if (point.y < sample.surfaceY) {
+                if (outFlow) *outFlow = sample.velocity;
+                return true;
+            }
         }
     }
     if (block == BLOCK_LAVA) {
@@ -51,8 +53,8 @@ WorldWaterSample WorldWaterSampleAt(Vector3 position, float eyeHeight,
         return state;
     }
     float feetSurface = state.surfaceY;
-    float bodySurface = state.surfaceY;
-    float eyeSurface = state.surfaceY;
+    float bodySurface = -INFINITY;
+    float eyeSurface = -INFINITY;
     Vector3 feetFlow = Vector3Zero();
     Vector3 bodyFlow = Vector3Zero();
     Vector3 eyeFlow = Vector3Zero();
@@ -60,10 +62,26 @@ WorldWaterSample WorldWaterSampleAt(Vector3 position, float eyeHeight,
     state.bodySubmerged = LiquidAt(position, bodyHeight * 0.52f,
                                    &bodySurface, &bodyFlow);
     state.eyesSubmerged = LiquidAt(position, eyeHeight, &eyeSurface, &eyeFlow);
-    state.flowVelocity = state.bodySubmerged ? bodyFlow :
-                         (state.feetSubmerged ? feetFlow : eyeFlow);
+    // The torso presents the largest area. Dry probes exert no drag.
+    unsigned weight = state.feetSubmerged + 2u * state.bodySubmerged +
+                      state.eyesSubmerged;
+    if (weight) {
+        Vector3 flow = Vector3Add(feetFlow, eyeFlow);
+        flow = Vector3Add(flow, Vector3Scale(bodyFlow, 2.0f));
+        state.flowVelocity = Vector3Scale(flow, 1.0f / (float)weight);
+    }
     if (!state.eyesSubmerged) {
-        state.surfaceY = state.bodySubmerged ? bodySurface : feetSurface;
+        // A dry probe can still share a cell with the partial top layer.
+        // Include it only if the lower probe found water right up to its base.
+        if (state.bodySubmerged) {
+            state.surfaceY = bodySurface;
+            if (bodySurface == floorf(position.y + eyeHeight))
+                state.surfaceY = fmaxf(bodySurface, eyeSurface);
+        } else if (state.feetSubmerged) {
+            state.surfaceY = feetSurface;
+            if (feetSurface == floorf(position.y + bodyHeight * 0.52f))
+                state.surfaceY = fmaxf(feetSurface, bodySurface);
+        }
         return state;
     }
 

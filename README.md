@@ -25,7 +25,8 @@ Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for 
 | Input | Action |
 | --- | --- |
 | `WASD`, `Shift`, mouse | Move, sprint and look around. |
-| `Space` | Jump or swim up. |
+| `Space`, `Left Ctrl` | Jump or surface, dive. Look down while swimming forward to dive. |
+| `W` + `Space` / `Left Ctrl` | Climb or descend rough rock and stacked Wood Lattice. Strafe with `A` and `D`. |
 | `F`, then `Space` / `Left Ctrl` | Toggle floating, then ascend or descend. |
 | `Tab` | Release or capture the pointer. |
 | `F4`, `[` / `]` | Switch camera view, decrease or increase local view distance (1–12 chunks). |
@@ -71,7 +72,8 @@ On Homeworld, press `0` to select your starter ship and aim at level ground. A g
 | `F`, `X` | Toggle braking assist in manual flight, toggle cruise. On spherical Homeworld, cruise starts at 150 m/s. |
 | `W` / `S` in cruise | Raise or lower the speed setting. At zero, use `Space` / `Left Ctrl` for a vertical climb or descent. |
 | `Left Shift` on spherical Homeworld | Cancel cruise and brake to rest. The panel shows stopping distance in metres and trip length in kilometres. |
-| `Q`, `G` | Lock a planet, start or cancel navigation. |
+| `G` above Homeworld | Fly to the selected map pin and hold above it. Press again to brake or steer to take over. |
+| `Q`, `G` in space | Lock a planet, start or cancel navigation. |
 | `R`, `E` | Refuel, exit the ship or accept a landing prompt. |
 | `L`, `O` | Toggle the ship locator or nearby orbital paths. The locator shows the last parked location for a ship in another world. |
 

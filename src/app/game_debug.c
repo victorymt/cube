@@ -918,6 +918,19 @@ static GameDebugDispatchResult GameDebugDispatchShipCommand(
                           ok ? "ok" : "blocked");
         return GAME_DEBUG_DISPATCH_HANDLED;
     }
+    case DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT: {
+        ActorBody body = PlayerActorBody(&game->player);
+        bool enabled = game->debugControl.shipAutopilot;
+        if (ShipSetAutopilot(&body, enabled)) {
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL ship autopilot %s ok\n",
+                              enabled ? "on" : "off");
+        } else {
+            GameDebugMarkCommandError(game, "autopilot_unavailable");
+            DebugControlReply(&game->debugControl,
+                              "DEBUG_CONTROL ship autopilot error reason=autopilot_unavailable\n");
+        }
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_SHIP_BRAKE:
     case DEBUG_CONTROL_COMMAND_SHIP_CRUISE: {
         bool brake=command==DEBUG_CONTROL_COMMAND_SHIP_BRAKE;

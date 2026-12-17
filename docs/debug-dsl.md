@@ -812,6 +812,8 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.mode` | string | Current ship drive mode |
 | `ship.speed`, `ship.target_speed` | number | Relative speed and forward cruise setting after the altitude limit, in m/s on spherical Homeworld |
 | `ship.braking_distance`, `ship.travelled` | number | Predicted stop distance and actual surface flight path in metres |
+| `ship.autopilot.active`, `ship.autopilot.phase` | bool, string | Automatic flight to the selected pin is engaged. Phase is `off`, `align`, `climb`, `cruise` or `brake`. |
+| `ship.autopilot.altitude` | number | Planned minimum altitude in metres above the reference sphere, zero when off. |
 | `ship.nav.active`, `ship.nav.bearing_valid` | bool | A marker is selected on the piloted Homeworld surface, and its direction is defined, respectively |
 | `ship.nav.turn`, `ship.nav.distance` | number | Signed degrees to turn from the nose (right positive) and great-circle range in reference-sphere metres |
 | `ship.nav.closing`, `ship.nav.eta` | number | Ground range reduction in m/s and estimated seconds at the current rate. ETA is zero below 0.5 m/s or without a bearing. |
@@ -1402,6 +1404,17 @@ ui key KEY
 `pause on` opens the ordinary pause menu while playing, and `pause off`
 closes it. This is useful for deterministic menu screenshots and assertions.
 
+Run `tests/test_camera_motion_e2e.sh` to replay a walk,
+sprint, jump and third-person ground obstruction on flat terrain. Compare
+`camera.fov` with the resting value at the same altitude. Ground speed adds
+up to 4° and landing briefly narrows the field of view. A slight roll around
+the sight line follows each stride, preserving the eye position and manual
+aim. Pausing freezes these effects. In third person, looking up brings the
+camera closer to the player as soon as the ground obstructs it. It eases
+back to its usual distance when you look level again. The replay checks
+`camera.position` and `camera.inside_solid` during this turn and compares
+the rendered sight line with the manual aim in both screenshot reports.
+
 Press F2 on Homeworld while walking or piloting to detach the camera.
 WASD moves along the image's right and viewing directions, Space and left Ctrl
 move radially, mouse or arrow keys aim, and the wheel changes the vertical
@@ -1437,6 +1450,24 @@ local to the running process and preserves the F3 choice.
 playing. Enabling it closes the F1 help panel, matching the keyboard shortcut.
 Use `hud debug on` followed by `screenshot` to capture a readable diagnostic
 frame without synthetic key input.
+
+The [ocean swim replay](visual/planet-swim.dsl) uses the ordinary player
+controller with `fly off`. In torso-deep water, hold Space to surface or left
+Ctrl to dive (`VERTICAL` +1 or −1). Swim forward while looking down to dive,
+or level the view to glide at depth. Small pitch changes stay level. Shift
+speeds up horizontal strokes. Moving against a low bank while holding Space
+lets you climb out if the path above it is clear. With no input, the current
+carries you and buoyancy brings your eyes just above calm water. When only
+your feet are submerged, walking and jumping retain their usual controls.
+
+On foot, face a rough or porous rock wall and hold W + Space to climb.
+Stack Wood Lattice blocks for a faster ladder. Keep W held and switch from
+Space to left Ctrl for a controlled descent on either surface. A/D moves
+sideways. Release either required key or turn away to resume free movement.
+Foot contact with water disables climbing. Glass, ice, polished marble and
+unloaded cells offer no grip. Walk normally up and down slabs and stairs.
+The [climbing replay](visual/planet-climb.dsl) uses `input 1 0 1 0 220`
+to ascend and `input 1 0 -1 0 36` to descend.
 
 Movement components are in `[-1,1]`; `SPRINT` is `0` or `1`; scripted input
 lasts 1-600 frames. Debug sessions default to `input scripted`: when a scripted
@@ -2183,6 +2214,7 @@ ship begin
 ship enter
 ship exit
 ship cruise METRES_PER_SECOND
+ship autopilot on|off
 ship brake
 ship input FORWARD STRAFE VERTICAL FRAMES
 ship exhaust DEMAND
@@ -2194,6 +2226,10 @@ Use `ui key 0` to select the starter ship in the last hotbar slot. During gamepl
 In the [Homeworld transfer replay](visual/planet-transfer.dsl), `ui key e` uses the same input as the pilot. In space near Earth it starts orbital alignment. `ui key e` or `ui key escape` during alignment finishes it. Both paths return control at 396 km with zero relative velocity above the original map coordinates. Wait for `world.dimension == "home"` and check `ship.driving` before applying thrust. The 400 km launch and the 396 km return use different thresholds to avoid repeated switches. The ship panel and `ship.speed` use the active frame's units.
 
 On the surface, `ship exit` tries the same exit as the E key. It cannot initiate a world transfer. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
+
+On spherical Homeworld select a map marker and press G or issue `ship autopilot on` while piloting. A pin within 5 m, an antipodal pin, missing fuel or no valid target gives `autopilot_unavailable`. The ship brakes any incoming drift, climbs if needed, follows the short great-circle route and stops within 5 m of the pin on the map. It stays aloft. The pilot must land manually. Route samples allow 96 m above the sampled sky and detached rock ceilings. Actual hull sweeps still stop at obstacles, and thrust uses cruise fuel. A long route can exhaust the tank.
+
+Press Tab to release the pointer. G and mouse steering are ignored until Tab recaptures it. Press G again or issue `ship autopilot off` to disengage and brake. Left Shift or `ship brake` also brakes. WASD, Space, left Ctrl, mouse steering and X release control immediately. A new manual cruise replaces the automatic route. Changing or removing the target makes the ship brake. Loading a save taken under automatic control also begins braking. See the [waypoint flight replay](visual/planet-autopilot.dsl).
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
 

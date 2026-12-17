@@ -28,6 +28,9 @@ bool GameDebugShipResolve(GameRuntime *game, const char *name, DebugDslValue *ou
     if (!game || !name || !outValue || strncmp(name, "ship.", 5)) return false;
     const char *field = name + 5;
     if (!strncmp(field, "nav.", 4)) return ResolveNavigation(game, field + 4, outValue);
+    if (!strcmp(field, "autopilot.active")) return GameDebugDslBool(outValue, ShipAutopilotActive());
+    if (!strcmp(field, "autopilot.phase")) return GameDebugDslString(outValue, ShipAutopilotPhase());
+    if (!strcmp(field, "autopilot.altitude")) return GameDebugDslNumber(outValue, ShipAutopilotAltitude());
     if (!strcmp(field, "driving")) return GameDebugDslBool(outValue, ShipIsDriving());
     if (!strcmp(field, "mode")) return GameDebugDslString(outValue, ShipDriveModeName());
     if (!strcmp(field, "docked")) return GameDebugDslBool(outValue, WorldLandedHull() != NULL);

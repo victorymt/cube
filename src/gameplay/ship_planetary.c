@@ -21,6 +21,7 @@ bool ShipSetSurfaceCruise(float metresPerSecond)
     if (!WorldFlightActive() || !shipRuntime.driving || shipRuntime.fuel<=0 ||
         !isfinite(metresPerSecond) || metresPerSecond<0 || metresPerSecond>3200)
         return false;
+    ShipReleaseAutopilot();
     shipRuntime.braking=false;
     shipRuntime.driveMode=SHIP_DRIVE_MANUAL_CRUISE;
     shipRuntime.cruiseSetSpeed=metresPerSecond;
@@ -30,6 +31,7 @@ bool ShipSetSurfaceCruise(float metresPerSecond)
 bool ShipBrake(void)
 {
     if (!WorldFlightActive() || !shipRuntime.driving) return false;
+    ShipReleaseAutopilot();
     shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;
     shipRuntime.cruiseSetSpeed=0;
     shipRuntime.braking=true;
@@ -47,6 +49,7 @@ unsigned ShipSurfaceWaits(void) { return shipRuntime.waits; }
 // The solar system and Homeworld use different units and reference bodies.
 void ShipChangeFlightFrame(void)
 {
+    ShipReleaseAutopilot();
     shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;
     shipRuntime.braking=shipRuntime.hullContact=shipRuntime.awaitingTerrain=false;
     shipRuntime.cruiseSetSpeed=shipRuntime.relativeSpeed=shipRuntime.targetSpeed=0;
@@ -55,9 +58,13 @@ void ShipChangeFlightFrame(void)
     shipRuntime.orbitState=(ShipOrbitState){0};
 }
 
-void ShipAdjustSurfaceCruise(const ActorBody *body, float input, float dt)
+void ShipAdjustSurfaceCruise(ActorBody *body, float input, float dt)
 {
     float limit=SpeedLimit(body->position.y);
+    if (ShipAutopilotActive()) {
+        ShipPrepareAutopilot(body,dt,limit);
+        return;
+    }
     if (input!=0) {
         float current=fminf(limit,shipRuntime.cruiseSetSpeed);
         shipRuntime.cruiseSetSpeed=Clamp(current+input*fmaxf(32,limit*.22f)*dt,0,limit);
@@ -77,7 +84,9 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
         .velocity = body->velocity, .command = thrust,
         .speedLimit = limit, .density = density, .dt = dt
     };
-    if (cruise && !stop) {
+    if (ShipAutopilotActive()) {
+        input.command = shipRuntime.autopilot.command;
+    } else if (cruise && !stop) {
         // Vertical thrust with a zero setpoint is pure radial flight.
         input.command = Vector3Add(Vector3Scale(forward,set),
                                    Vector3Scale(RightFromYaw(body->yaw),strafe*55));
@@ -102,6 +111,7 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
         if (contact!=FLIGHT_CLEAR) {
             body->velocity=Vector3Zero();
             if (!shipRuntime.awaitingTerrain) {
+                ShipReleaseAutopilot();
                 shipRuntime.cruiseSetSpeed=0;
                 shipRuntime.targetSpeed=0;
                 shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;

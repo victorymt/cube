@@ -37,7 +37,21 @@ typedef struct ShipOrbitState {
     float gravitationalParameter;
 } ShipOrbitState;
 
+typedef enum ShipPilotPhase {
+    SHIP_PILOT_OFF, SHIP_PILOT_ALIGN, SHIP_PILOT_CLIMB,
+    SHIP_PILOT_CRUISE, SHIP_PILOT_BRAKE
+} ShipPilotPhase;
+
+typedef struct ShipAutopilot {
+    ShipPilotPhase phase;
+    uint32_t marker, body;
+    float x, z, altitude;
+    double nextSurvey;
+    Vector3 command;
+} ShipAutopilot;
+
 typedef struct ShipRuntime {
+    ShipAutopilot autopilot;
     bool driving;
     ShipDriveMode driveMode;
     bool flightAssist;
@@ -60,8 +74,10 @@ typedef struct ShipRuntime {
 extern ShipRuntime shipRuntime;
 
 void ShipRuntimeReset(void);
+void ShipReleaseAutopilot(void);
+void ShipPrepareAutopilot(ActorBody *pilot, float dt, float speedLimit);
 extern const ActorCollider ShipHull;
-void ShipAdjustSurfaceCruise(const ActorBody *body, float input, float dt);
+void ShipAdjustSurfaceCruise(ActorBody *body, float input, float dt);
 void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
                     Vector3 thrust, float strafe, float lift);
 

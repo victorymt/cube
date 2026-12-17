@@ -1,4 +1,6 @@
 #include "gameplay/ship.h"
+#include "gameplay/map_markers.h"
+#include "world/world_surface_snapshot.h"
 #include "gameplay/ship_docking.h"
 #include "gameplay/ship_navigation.h"
 #include "world/flight_motion.h"
@@ -48,6 +50,46 @@ bool ShipDockedTarget(Vector3 observer, ShipLocatorTarget *out)
 { (void)observer; (void)out; return false; }
 bool ShipTakeDocked(ActorBody *pilot) { (void)pilot; assert(false); return false; }
 static FlightContact simulatedContact=FLIGHT_CLEAR;
+static SurfaceContractSample testTerrain;
+static bool testSphericalTravel;
+static Vector2 mouseDelta;
+WorldSurfaceContext WorldCurrentSurfaceContext(void)
+{
+    return (WorldSurfaceContext){.active=surfaceFlight, .kind=WORLD_SURFACE_HOME};
+}
+const SurfaceContract *WorldCurrentSurfaceContract(void) { return NULL; }
+bool SurfaceContractSampleAt(const SurfaceContract *contract, SurfaceAddress cell,
+                             SurfaceContractSample *out)
+{
+    (void)contract;
+    assert(SurfaceAddressIsValid(cell));
+    *out = testTerrain;
+    return testTerrain.openSkyRadial != 0;
+}
+
+// Exercise pole and seam crossing with the world's actual pose integrator.
+static void TravelOnSphere(ActorBody *body, Vector3 delta)
+{
+    SurfaceMapProjection from = SurfaceProjectMapCoordinates(
+        (double)body->position.x + body->surfaceRemainder.x,
+        (double)body->position.z + body->surfaceRemainder.z);
+    SurfacePose pose;
+    double height = (double)body->position.y + body->surfaceRemainder.y;
+    assert(SurfacePoseFromGeographic(0, from.longitude, from.latitude, height, 0, 0, &pose));
+    assert(SurfacePoseDisplace(&pose, delta.x, delta.z, delta.y, &pose));
+    assert(SurfacePoseToMap(&pose, 0, 0, &body->position, &body->surfaceRemainder));
+    SurfaceMapProjection to = SurfaceProjectMapCoordinates(
+        (double)body->position.x + body->surfaceRemainder.x,
+        (double)body->position.z + body->surfaceRemainder.z);
+    SurfacePose north;
+    SurfaceBasis axes;
+    assert(SurfacePoseFromGeographic(0, to.longitude, to.latitude, height, 0, 0, &north));
+    assert(SurfacePoseBasis(&north, &axes));
+    double angle = atan2(SurfaceVectorDot(pose.heading, axes.right),
+                         SurfaceVectorDot(pose.heading, axes.forward));
+    body->yaw += angle;
+    body->velocity = Vector3RotateByAxisAngle(body->velocity, (Vector3){0,1,0}, angle);
+}
 bool WorldIsSurfaceActive(void) { return surfaceFlight; }
 bool WorldFlightActive(void) { return surfaceFlight; }
 FlightContact WorldFlightTravel(ActorBody *body, const ActorCollider *hull, Vector3 delta,
@@ -55,7 +97,8 @@ FlightContact WorldFlightTravel(ActorBody *body, const ActorCollider *hull, Vect
 {
     assert(surfaceFlight && hull->radius>=2 && hull->height>=1.75f);
     if (simulatedContact==FLIGHT_CLEAR) {
-        body->position=Vector3Add(body->position,delta);
+        if (testSphericalTravel) TravelOnSphere(body, delta);
+        else body->position=Vector3Add(body->position,delta);
         *travelled=Vector3Length(delta);
     } else *travelled=0;
     return simulatedContact;
@@ -144,7 +187,7 @@ bool IsKeyPressed(int key)
 
 Vector2 GetMouseDelta(void)
 {
-    return (Vector2){ 0 };
+    return mouseDelta;
 }
 
 Vector3 ForwardFromAngles(float yaw, float pitch)
@@ -800,8 +843,124 @@ static void TestPlanetaryCruise(void)
     ShipReset();
 }
 
+static void SelectWaypoint(float x, float z)
+{
+    uint32_t id;
+    assert(MapMarkersCreate((MapMarkerSurface){WORLD_DIMENSION_HOME,0}, x, z,
+                            "Gate", MAP_MARKER_AMBER, &id));
+    assert(MapMarkersSetTarget(id));
+}
+
+static void FlyToWaypoint(Vector3 from, float x, float z, float dt)
+{
+    MapMarkersReset();
+    ShipReset();
+    ActorBody pilot = {.position=from, .yaw=2.4f, .pitch=.65f};
+    assert(ShipBeginDebugFlight(&pilot));
+    SelectWaypoint(x, z);
+    float distance = MapMarkersFlightGuidance(WorldCurrentSurfaceContext(), &pilot, 0).distance;
+    assert(ShipSetAutopilot(&pilot,true));
+    bool climbed=false, cruised=false, braked=false;
+    for (int i=0; i<900/dt && ShipAutopilotActive(); ++i) {
+        ShipUpdateWithInput(&pilot,dt,&(ShipControlInput){0});
+        if (!strcmp(ShipAutopilotPhase(), "climb")) climbed=true;
+        if (!strcmp(ShipAutopilotPhase(), "cruise")) {
+            assert(pilot.position.y>=1095);
+            cruised=true;
+        }
+        if (!strcmp(ShipAutopilotPhase(), "brake")) braked=true;
+    }
+    assert(cruised && braked && (from.y >= 1095 || climbed));
+    assert(!ShipAutopilotActive() && !ShipIsCruising() && ShipRelativeSpeed()==0);
+    MapFlightGuidance nav = MapMarkersFlightGuidance(WorldCurrentSurfaceContext(), &pilot, 0);
+    assert(nav.overhead && nav.distance <= 5);
+    assert(ShipSurfaceDistance() >= distance - 5);
+    assert(ShipGetFuel()>0 && ShipGetFuel()<SHIP_MAX_FUEL);
+}
+
+static void TestAutopilot(void)
+{
+    ResetTestWorld();
+    ShipReset();
+    surfaceFlight=true;
+    MapMarkersReset();
+    ActorBody pilot={.position={0,1800,0}};
+    assert(ShipBeginDebugFlight(&pilot));
+    assert(!ShipSetAutopilot(&pilot,true));
+    SelectWaypoint(0,0);
+    assert(!ShipSetAutopilot(&pilot,true));
+    SelectWaypoint(SURFACE_EQUATOR_BLOCKS / 2,0);
+    assert(!ShipSetAutopilot(&pilot,true));
+    SelectWaypoint(0,1800);
+    assert(ShipSetAutopilot(&pilot,true));
+    const ShipControlInput neutral={0};
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutopilotActive() && ShipRelativeSpeed()==0);
+    testTerrain.openSkyRadial=220;
+    assert(TerrainLayersAddRock(&testTerrain.layers,800,1000));
+    assert(ShipSetAutopilot(&pilot,true));
+    ShipUpdate(&pilot,.1f);
+    assert(ShipAutopilotActive() && ShipIsCruising() && ShipRelativeSpeed()>0);
+    assert(fabsf(ShipGetFuel()-(SHIP_MAX_FUEL-.016f))<1e-5f);
+    ShipUpdateWithInput(&pilot,.1f,&(ShipControlInput){.vertical=1});
+    assert(!ShipAutopilotActive() && !ShipIsCruising() && pilot.velocity.y>0);
+    assert(ShipSetAutopilot(&pilot,true));
+    mouseDelta=(Vector2){10,0};
+    ShipUpdate(&pilot,.1f);
+    mouseDelta=(Vector2){0};
+    assert(!ShipAutopilotActive() && pilot.yaw!=0);
+    assert(ShipSetAutopilot(&pilot,true));
+    SelectWaypoint(700,900);
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutopilotActive());
+    pilot.velocity=Vector3Zero();
+    pilot.yaw=0;
+    SelectWaypoint(0,1800);
+    assert(ShipSetAutopilot(&pilot,true));
+    simulatedContact=FLIGHT_PENDING;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(ShipWaitingForTerrain() && ShipAutopilotActive() && ShipRelativeSpeed()==0);
+    simulatedContact=FLIGHT_CLEAR;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipWaitingForTerrain() && ShipRelativeSpeed()>0);
+    simulatedContact=FLIGHT_SOLID;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(ShipHullContact() && !ShipAutopilotActive() && ShipRelativeSpeed()==0);
+    simulatedContact=FLIGHT_CLEAR;
+    assert(ShipSetAutopilot(&pilot,true));
+    for (int i=0;i<10;i++) ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(ShipSetAutopilot(&pilot,false));
+    assert(ShipSurfaceBraking() && !ShipAutopilotActive());
+    assert(ShipSetAutopilot(&pilot,true));
+    FILE *saved=tmpfile();
+    assert(saved && ShipSaveState(saved));
+    rewind(saved);
+    assert(ShipLoadState(saved));
+    fclose(saved);
+    assert(!ShipAutopilotActive() && ShipSurfaceBraking() && !ShipIsCruising());
+    assert(ShipSetAutopilot(&pilot,true));
+    ShipChangeFlightFrame();
+    assert(!ShipAutopilotActive());
+    pilot.velocity=Vector3Zero();
+    assert(ShipSetAutopilot(&pilot,true));
+    assert(ShipConsumeFuel(ShipGetFuel()-.001f));
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutopilotActive() && ShipGetFuel()==0 && !ShipSetAutopilot(&pilot,true));
+    testSphericalTravel=true;
+    FlyToWaypoint((Vector3){0,150,0},0,1600,1.0f/60);
+    float half=SURFACE_EQUATOR_BLOCKS/2, polar=SURFACE_POLE_TO_POLE_BLOCKS/2-100;
+    FlyToWaypoint((Vector3){half-500,1400,0},-half+500,0,.25f);
+    FlyToWaypoint((Vector3){0,1700,polar},half,polar,.04f);
+    FlyToWaypoint((Vector3){0,220,0},390000,56000,.1f);
+    testSphericalTravel=false;
+    surfaceFlight=false;
+    MapMarkersReset();
+    ShipReset();
+}
+
 int main(void)
 {
+    TestAutopilot();
     TestFuelConsumptionContract();
     TestScriptedFlightUpdateContract();
     TestPlanetaryCruise();

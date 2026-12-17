@@ -32,10 +32,11 @@ bool ShipSaveState(FILE *file)
 {
     const LandedHull *hull=WorldStoredHull();
     bool cruise=shipRuntime.driving && WorldFlightActive() &&
-                shipRuntime.driveMode==SHIP_DRIVE_MANUAL_CRUISE;
+                shipRuntime.driveMode==SHIP_DRIVE_MANUAL_CRUISE && !ShipAutopilotActive();
     uint8_t flags=(shipRuntime.driving ? PILOT : 0) |
                   (shipRuntime.flightAssist ? ASSIST : 0) | (cruise ? CRUISE : 0) |
-                  (ShipSurfaceBraking() ? BRAKING : 0) | (hull ? PARKED : 0);
+                  ((ShipSurfaceBraking() || ShipAutopilotActive()) ? BRAKING : 0) |
+                  (hull ? PARKED : 0);
     float speed=cruise ? shipRuntime.cruiseSetSpeed : 0;
     uint32_t counts[]={shipRuntime.contacts,shipRuntime.waits};
     if (!file || !ValidFlight(shipRuntime.fuel,flags,speed,shipRuntime.travelled) ||

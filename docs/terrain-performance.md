@@ -29,6 +29,8 @@ The [maintenance convoy](visual/planet-convoy.dsl) shares a model across all thr
 
 Fixed diagnostic views and `timed` use separate GPU resources. Use `render rock` with `stream profile` for full frames and a separate `timed` run for the sample. Keep its draw count, triangles and buffer bytes alongside the chunk counters. See the [DSL reference](debug-dsl.md).
 
+Automatic waypoint flight may climb higher when the route passes a shelf. Record `ship.autopilot.phase` and `ship.autopilot.altitude` with the actual path. For a fixed view, wait for the sprint field of view to settle before collecting matching images.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

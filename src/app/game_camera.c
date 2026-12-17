@@ -1,5 +1,6 @@
 #include "app/game_internal.h"
 
+#include "app/game_ecology.h"
 #include "core/game_notice.h"
 #include "ecology/entity.h"
 #include "gameplay/camera.h"
@@ -39,6 +40,7 @@ void GameUpdateCamera(GameRuntime *game, float dt)
     if (game->photoActive || game->photoReturning) return;
     CameraRuntimeContext context = {
         .inSpace = WorldIsSpaceActive(),
+        .playerInWater = game->player.wasInWater,
         .shipDriving = ShipIsDriving(),
         .shipHighSpeed = ShipIsHighSpeedTransit(),
         .shipCruising = ShipIsCruising()
@@ -56,7 +58,8 @@ void GameUpdateCamera(GameRuntime *game, float dt)
             &game->cameras, game->cameras.interactionRig, game->thirdPerson);
     }
 
-    CameraManagerUpdate(&game->cameras, &context, &game->cameraWorldOps, dt);
+    float cameraDt = GameWorldSimulationPaused(game) ? 0.0f : dt;
+    CameraManagerUpdate(&game->cameras, &context, &game->cameraWorldOps, cameraDt);
     Camera3D *camera = CameraManagerRenderCamera(&game->cameras);
     if (camera) game->camera = *camera;
 

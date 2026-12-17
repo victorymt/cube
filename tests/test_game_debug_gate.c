@@ -15,7 +15,8 @@ static bool inSpace;
 bool WorldIsSurfaceActive(void) { return false; }
 bool WorldIsSpaceActive(void) { return inSpace; }
 
-bool ShipIsDriving(void) { return false; }
+static bool driving;
+bool ShipIsDriving(void) { return driving; }
 
 static void AssertUiCommandsAllowed(GameRuntime *game)
 {
@@ -36,7 +37,12 @@ int main(void)
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     game.screen = SCREEN_PLAYING;
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
+    driving = true;
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
     game.photoActive = true;
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
+    driving = false;
     AssertUiCommandsAllowed(&game);
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SCREENSHOT));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
