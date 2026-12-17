@@ -130,4 +130,6 @@ To compare the normal view with a fixed voxel reference, replay the [Pine Bay sc
 
 For repeated visual checks, `build/normal/voxelcraft --debug-stdin --debug-on-demand` keeps one hidden session ready and suspends the frame loop between requests.
 
+To switch between the ring, rift and forest in one running process, start `./dev debug-view serve` and open the local [Debug View panel](docs/development.md#debug-view).
+
 The source tree includes the [architecture overview](docs/architecture-overview.md), [decision records](docs/decisions/README.md), [debug DSL](docs/debug-dsl.md), [performance records](docs/performance/README.md) and [roadmap](todo/00-roadmap.md). The [documentation index](docs/README.md) groups references by task. See [asset credits](assets/LICENSES.md) for licenses.

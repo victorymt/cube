@@ -452,6 +452,8 @@ Run `./dev dsl check` to scan `tests/scenes` and `docs/visual`, or pass files an
 
 `./dev scene run volcano_menu --trace-frames` enables per-frame sampling in the isolated runner. Open the file printed by `./dev trace latest` to inspect sample values and captures. See the [developer CLI](development.md#developer-cli) for comparisons and reproduction bundles.
 
+For repeated camera checks, [Debug View](development.md#debug-view) runs `--debug-script start.dsl --debug-stdin --debug-on-demand` in a shared hidden session. `./dev debug-view capture ring` and the local panel send the same bounded configuration. The server wraps each generated sequence in one `repeat 1` block. It requires both a terminal `DEBUG_SCRIPT complete` reply and a matching `DEBUG_CONTROL capture ok` pair before accepting the next request. Use a separate script for arbitrary DSL, seed changes or save-file checks.
+
 ## Source layout and statements
 
 Source is line-oriented. Blank lines and lines whose first non-whitespace

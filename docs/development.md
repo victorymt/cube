@@ -88,6 +88,36 @@ Use `./dev artifacts list` to see age, status and file sizes for completed CLI r
 
 Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](debug-dsl.md#offline-checks) to generate a local VS Code extension.
 
+### Debug View
+
+For day-to-day camera and material checks, build the game and start `./dev debug-view serve` once in your Wayland session. Open the printed loopback URL or send requests from other terminals in the checkout. The local panel and CLI share one hidden game process and one queue. Keep the URL private. Use Ctrl-C in the serving terminal to close the game.
+
+```sh
+./dev debug-view status
+./dev debug-view capture ring
+./dev debug-view capture ring --mode clay
+./dev debug-view capture canyon --light 0.5 --fog 0.125 --exposure -1 --fov 90
+./dev debug-view capture forest
+```
+
+Select a picture as A, adjust the camera or the light and capture B. Drag the divider or use the arrow keys on the canvas. Use 1∶1 to inspect individual source pixels. When automatic capture is enabled, releasing a slider schedules a request. Further changes replace the pending local request. The panel warns when the lens, pose or simulation tick differs. Full colour, clay and shadow include the horizon. The other five debug passes show nearby geometry and can be empty at altitude.
+
+Each request specifies one of three [fixed views](../tools/devkit/view_scenes.py). Omitted settings use that view's defaults. Repeating a view holds the camera and simulation tick. Changing views resumes the simulation while terrain loads, so a return visit can show different clouds or wind. The panel reports queue and capture times separately. Startup includes entering the world. The first capture also positions the camera and waits for coverage. Use independent processes for cold starts, saves, executable changes and [performance comparisons](performance-comparison.md).
+
+The default session writes a new directory under `.cubetest/debug-view` or `$CUBE_DEV_HOME/debug-view`. To share a different directory pass the same `--run-dir PATH` to `serve`, `status` and `capture`. Start with an empty or new directory. Set `--binary PATH`, `--resolution 1280x720` or `--timeout SECONDS` on `serve` before starting the game. If other jobs coordinate GPU access with `flock`, pass `--gpu-lock PATH` to `serve` for the same file. It holds the lock during startup and each capture, releasing it between requests. Avoid wrapping that server in another acquisition of the same lock. Idle sessions keep resources resident.
+
+`session.json` records the URL, game PID, executable digest, settings and output directory once startup completes. `status` returns the most recent 48 captures without waking the game. `history.jsonl` records all successful requests and their paths under `shots/`. The original files remain in `screenshots/` and share storage through hard links. Leave them in place while recording. A failed DSL block, missing capture or inconsistent report stops the game to prevent stale comparisons. Check `game.log` and restart with a new directory. `start.dsl` holds the initial state and `replay.dsl` logs every submitted block, including a failed request. For a long session, replay just the relevant blocks after the initial setup to stay within DSL limits.
+
+Run the following checks from the repository root. The first four work without the game. The panel check uses headless Chromium, selectable with `CHROMIUM`. The final test starts one real game and checks five captures, parameter restoration, two simultaneous clients and process cleanup.
+
+```sh
+python3 tests/test_view_engine.py
+python3 tests/test_view_scenes.py
+python3 tests/test_debug_view.py
+node tests/debug_view_panel.cjs
+python3 tests/test_debug_view_e2e.py
+```
+
 ## Graphics and scene replay
 
 Find a scene offline with `scripts/run-scene.sh --list volcano`. Use `python3 tests/test_run_scene.py` to check the runner without starting the game.
