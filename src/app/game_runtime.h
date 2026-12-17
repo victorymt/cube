@@ -120,6 +120,10 @@ typedef struct GameRuntime {
   uint64_t debugFrame;
   uint64_t simulationTick;
   uint64_t diagnosticsCaptureSequence;
+  // Every screenshot in an on-demand stdin block shares its start time.
+  // Keep the pending shot's copy even if the executor finishes before drawing.
+  double debugBlockStarted;
+  double debugCaptureBlockStarted;
   ChunkDiagnostics debugChunkDiagnostics;
   uint64_t debugChunkDiagnosticsFrame;
   bool debugChunkDiagnosticsValid;

@@ -55,16 +55,64 @@ ScreenshotResult ScreenshotNextPath(
     return SCREENSHOT_RESULT_NAME_EXHAUSTED;
 }
 
-ScreenshotResult ScreenshotCaptureFrame(
-    const char *directory, time_t timestamp, char *path, size_t pathSize)
+static double ScreenshotNowMs(void)
 {
+    struct timespec value;
+    if (clock_gettime(CLOCK_MONOTONIC, &value) != 0) return 0.0;
+    return (double)value.tv_sec * 1000.0 + (double)value.tv_nsec / 1000000.0;
+}
+
+ScreenshotResult ScreenshotWritePng(
+    const char *path, Image image, ScreenshotTiming *timing)
+{
+    if (!path || !*path || !timing || !IsImageValid(image) ||
+        image.format != PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
+        return SCREENSHOT_RESULT_INVALID_ARGUMENT;
+    }
+
+    int size = 0;
+    double started = ScreenshotNowMs();
+    unsigned char *png = ExportImageToMemory(image, ".png", &size);
+    timing->encodeMs = ScreenshotNowMs() - started;
+    if (!png || size <= 0) {
+        MemFree(png);
+        return SCREENSHOT_RESULT_WRITE_FAILED;
+    }
+
+    // A successful close alone cannot rule out a short write. Only remove
+    // files created here, even if another process claimed the name first.
+    started = ScreenshotNowMs();
+    FILE *file = fopen(path, "wbx");
+    bool written = false;
+    if (file) {
+        written = fwrite(png, 1, (size_t)size, file) == (size_t)size;
+        if (fflush(file) != 0 || ferror(file)) written = false;
+        if (fclose(file) != 0) written = false;
+        if (!written) remove(path);
+    }
+    timing->writeMs = ScreenshotNowMs() - started;
+    MemFree(png);
+    return written ? SCREENSHOT_RESULT_OK : SCREENSHOT_RESULT_WRITE_FAILED;
+}
+
+ScreenshotResult ScreenshotCaptureFrame(
+    const char *directory, time_t timestamp, char *path, size_t pathSize,
+    ScreenshotTiming *timing)
+{
+    if (!timing) return SCREENSHOT_RESULT_INVALID_ARGUMENT;
     ScreenshotResult result = ScreenshotNextPath(
         directory, timestamp, path, pathSize);
     if (result != SCREENSHOT_RESULT_OK) return result;
 
-    TakeScreenshot(path);
-    return FileExists(path) ? SCREENSHOT_RESULT_OK :
-                              SCREENSHOT_RESULT_WRITE_FAILED;
+    // GameWindowFlags leaves high DPI scaling off. The framebuffer dimensions
+    // and raylib's vertical flip and opaque alpha match TakeScreenshot.
+    double started = ScreenshotNowMs();
+    Image image = LoadImageFromScreen();
+    timing->readbackMs = ScreenshotNowMs() - started;
+    result = IsImageValid(image) ? ScreenshotWritePng(path, image, timing)
+                                 : SCREENSHOT_RESULT_WRITE_FAILED;
+    UnloadImage(image);
+    return result;
 }
 
 ScreenshotResult ScreenshotDebugReportPath(
@@ -241,6 +289,13 @@ static bool ScreenshotWriteDebugFields(
                 info->identity.simulationTick);
     REPORT_LINE("capture.world_generation=%" PRIu64 "\n",
                 info->identity.worldGeneration);
+    if (info->timing.prepareMs > 0.0) {
+        REPORT_LINE("capture.prepare_ms=%.6f\n", info->timing.prepareMs);
+    }
+    REPORT_LINE("capture.render_ms=%.6f\n", info->timing.renderMs);
+    REPORT_LINE("capture.readback_ms=%.6f\n", info->timing.readbackMs);
+    REPORT_LINE("capture.encode_ms=%.6f\n", info->timing.encodeMs);
+    REPORT_LINE("capture.write_ms=%.6f\n", info->timing.writeMs);
 
     REPORT_LINE("world.seed=%" PRIu32 "\n", info->world.seed);
     REPORT_LINE("world.surface_id=%" PRIu32 "\n", info->world.surfaceId);

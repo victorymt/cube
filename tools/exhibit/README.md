@@ -18,6 +18,10 @@ python3 tools/exhibit/exhibit.py verify
 
 `capture` 逐组调用 [实机场景脚本](../../scripts/run-scene.sh)。成功后保留媒体和每组的 `take.json`，释放这组的原始截图。最长一组有 138 张 4K 图，请给临时文件和地形缓存预留数 GB。失败时会打印现场目录，里面保留日志及已拍截图。重新运行 `capture` 会检查并复用完成的组。
 
+请直接运行 `capture`，避免外层套用 `./dev gpu run`、`./dev cpu run` 或同一把 `flock`。每组实拍单独加入[共享 GPU 队列](../../docs/development.md#gpu-scheduling)，按 4K 独占任务检查空闲显存。可用 `./dev jobs` 查看 `exhibit-stills-*` 和 `exhibit-films-*` 的排队状态。实机场景脚本退出后立即释放锁，再检查截图和覆盖情况、缩放图像、编码 WebP 或 VP9。游戏内的 PNG 编码和写盘仍在实拍阶段完成。复用已完成的组、封装和校验无需申请 GPU。
+
+每组 `take.json` 用毫秒记录 `gpu_wait_ms`（排队）、`run_ms`（整个实机场景脚本）与 `postprocess_ms`（释放锁后的输入校验、媒体处理与散列计算，截止到写检查点之前）。`vram_free_mib` 是放行时的空闲显存，无法确认时为 `null`。每帧 `records` 保留引擎报告提供的 `capture.render_ms`、`capture.readback_ms`、`capture.encode_ms` 和 `capture.write_ms`，对应截图帧绘制、像素回读、PNG 编码和写盘。这些耗时已包含在 `run_ms` 中。绘制时间包含主线程等待。旧报告未提供的计时字段会省略。
+
 用 `--work` 为不同版本分别指定工作目录。`capture` 支持 `--binary`，封装时会检查所有组使用同一份游戏二进制。每组记录程序、DSL、源图和编码文件的 SHA-256，以及实机相机位置、视野和天气。重新构建游戏后请换用新的工作目录。
 
 每组 `take.json` 的 `records` 按帧保留七项 `render.coverage.*` 计数。拍摄、复用和封装时，近景、远景与巨构缺失数、近景重复数、主画面及阴影中可见的目标细节缺失数都须为零。全局 `target_missing_sections` 还包含视野外正在加载的区段，单独记录，允许非零。缺少这些计数的旧拍摄记录需要用 `--retake` 重拍对应组。
@@ -47,4 +51,4 @@ python3 tools/exhibit/exhibit.py pack
 python3 tools/exhibit/test_exhibit.py
 ```
 
-测试用合成图案检查缩放与编码，模拟重录中断与穿模，验证旧素材、错误版本和损坏短片的处理。测试期间无需启动游戏。
+测试用合成图案检查缩放与编码，模拟重录中断与穿模，验证旧素材、错误版本和损坏短片的处理。测试使用临时锁和模拟显存读数，检查实拍独占、后期释放及旧报告兼容，无需启动游戏。

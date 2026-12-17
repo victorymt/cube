@@ -1618,7 +1618,21 @@ surface rebase event.
 `DEBUG_CONTROL screenshot scheduled`; after the frame capture it reports
 `DEBUG_CONTROL capture ok png=PATH report=PATH`. The report is a key/value text
 file next to the PNG. Debug-controlled sessions start with the help overlay
-hidden so visual captures remain unobstructed. `map` toggles the surface map
+hidden so visual captures remain unobstructed.
+
+The following `capture.*` fields in the screenshot report use elapsed milliseconds.
+
+| Field | Measurement |
+| --- | --- |
+| `capture.prepare_ms` | From the start of an on-demand stdin block to drawing the captured frame. Includes intermediate frames and waits for terrain. All shots within the block share a start time. Omitted outside these blocks. |
+| `capture.render_ms` | Drawing the captured frame, including `EndDrawing` and any driver waits. This measures wall time on the main thread. |
+| `capture.readback_ms` | Reading the framebuffer, including synchronization and pixel conversion. |
+| `capture.encode_ms` | Compressing RGBA pixels to a PNG in memory. |
+| `capture.write_ms` | Creating the PNG, writing the bytes, flushing and closing the file. Disk persistence and writing the text report are outside this interval. |
+
+The enclosing [Debug View](development.md#debug-view) request also includes command transport, optional shader changes, diagnostics and the remaining script steps. Readback can include outstanding GPU work. Use a GPU profiler for time on the device.
+
+`map` toggles the surface map
 and requires an active surface world. While the map is open, `map zoom LEVEL`
 jumps directly to a preset centered on the current view. Levels 1 through 10 cover
 `256 * 2^(LEVEL - 1)` chart rows. Opening the map selects level 2. Level 10

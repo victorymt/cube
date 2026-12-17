@@ -30,6 +30,10 @@ while not gate.exists():
 BUDGET = """
 from pathlib import Path
 import os, time
+def _query_gpu(fields, timeout):
+    assert fields == 'memory.free'
+    path = Path(os.environ['TEST_BUSY'])
+    return path.read_text() if path.exists() else '6144'
 class Budget:
     sample = None
     def check(self, started):
@@ -57,7 +61,8 @@ class GpuQueueCli(unittest.TestCase):
             shutil.copy(ROOT / 'dev', workspace)
             for module in (ROOT / 'tools/devkit').glob('*.py'):
                 shutil.copy(module, tools)
-            (tools / 'gpu_budget.py').write_text(BUDGET)
+            with (tools / 'gpu_budget.py').open('a') as module:
+                module.write(BUDGET)
 
     @staticmethod
     def stop(job):
@@ -155,6 +160,30 @@ class GpuQueueCli(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.finish('survivor', survivor)
+
+    def test_large_exclusive_waits_for_memory_and_unblocks_next_on_timeout(self):
+        options = ['--min-free-vram-mib', '4096']
+        self.busy.write_text('512')
+        task = self.start('large', 'exclusive', options=options)
+        self.expect('large', 'waiting', '空闲显存 512 MiB，需 4096 MiB')
+        self.busy.unlink()
+        self.assertEqual(self.expect('large')['vram_free_mib'], 6144)
+        self.finish('large', task)
+
+        self.busy.write_text('512')
+        task = self.start('timeout', 'exclusive', options=[*options, '--wait-timeout', '1'])
+        self.expect('timeout', 'waiting', '空闲显存 512 MiB，需 4096 MiB')
+        other = self.start('next', other=True)
+        self.expect('next', 'waiting')
+        self.assertEqual(task.wait(timeout=LIMIT), 124)
+        self.assertFalse((self.folder / 'timeout.started').exists())
+        self.expect('next')
+        self.finish('next', other)
+        self.busy.write_text('N/A')
+        failed = self.start('missing', 'exclusive', options=options, command=['/bin/true'])
+        self.assertEqual(failed.wait(timeout=LIMIT), 2)
+        self.assertIn('nvidia-smi', (self.folder / 'missing.log').read_text())
+        self.assertEqual(self.status()['jobs'], [])
 
     @unittest.skipUnless(os.access('/proc/locks', os.R_OK), 'requires Linux lock visibility')
     def test_head_joins_kernel_waiters_without_blocking_status(self):

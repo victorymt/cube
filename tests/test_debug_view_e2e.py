@@ -36,6 +36,9 @@ def verify(run, session, records):
             assert float(fields[f'camera.{key}']) == settings[key], (report, key)
         assert fields['capture.frame_id'] == record['fields']['capture.frame_id'], report
         assert fields['camera.position'] == record['fields']['camera.position'], report
+        phases = [f'capture.{name}_ms' for name in ('prepare', 'render', 'readback', 'encode', 'write')]
+        assert all(fields[k] == record['fields'][k] and float(fields[k]) > 0 for k in phases), report
+        assert sum(float(fields[k]) for k in phases) <= record['capture_ms'] + .01, report
         reports.append(fields)
         width, height, stride, rows = decode_png(image)
         assert (width, height) == (1280, 720), image
@@ -109,6 +112,13 @@ def exercise(run, session):
     assert status['pid'] == session['pid'] and status['alive']
     assert not status['busy'] and status['queued'] == 0
     assert status['history'] == records
+    assert status['batch_stats'] == dict(completed=5, failed=0, shots=6)
+    batches = [json.loads(line) for line in (run / 'batches.jsonl').read_text().splitlines()]
+    assert [b['shots'] for b in batches] == [[1], [2], [3], [4, 5], [6]]
+    for batch in batches:
+        assert batch['ok'] and batch['queue_ms'] >= batch['local_queue_ms'] >= 0
+        assert batch['total_ms'] + .01 >= batch['queue_ms'] + batch['service_ms']
+        assert batch['queue_ms'] == records[batch['shots'][0] - 1]['queue_ms']
     assert [r['id'] for r in records] == list(range(1, 7))
     for shot in [reset, forest]:
         scene = shot['settings']['scene']

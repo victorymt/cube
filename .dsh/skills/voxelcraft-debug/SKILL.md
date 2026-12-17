@@ -21,6 +21,8 @@ metadata:
 
 截图报告从第 20 版起记录 `camera.light`、`camera.fog`、`camera.exposure` 和远景上传预算。核对[轨道交接](../../../docs/visual/planet-transfer.dsl)时，先比对交接前后的 `camera.fov_y_degrees`，再对照地貌和 `render.coverage.far_patches`。
 
+多个终端共用显卡时，用 `./dev jobs` 检查队列。日常复拍可启动 `./dev debug-view serve --gpu-queue`，随后直接运行 `./dev debug-view compare ring --mode clay`。用 `batches.jsonl` 查一次请求的排队和结果，用 `history.jsonl` 按图号查每个阶段的耗时。
+
 复查母星松树时，先看 `site.ground_y`，从天然地面上方一格取样。用 `cube_tree_generation` 验证拾取与扫描结果，再用 `docs/visual/pine-bay-tree.dsl` 复验采伐、返航与读档。
 
 穿拱往返用 `docs/visual/planet-cruise.dsl`。同一航次对照 `ship.travelled`、`ship.waits`、`ship.contacts` 和 `camera.inside_solid`。移动中和停稳后的截图都要看，核对洞壁和地面是否连续。

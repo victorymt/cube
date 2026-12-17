@@ -1,6 +1,6 @@
 """Local, cooperative GPU queue shared by all checkouts on this workstation."""
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 import fcntl
@@ -11,11 +11,12 @@ from pathlib import Path
 import sys
 from time import monotonic, sleep
 
-from .gpu_budget import Budget
+from .gpu_budget import Budget, VramUnavailable, free_vram_mib
 from .job_queue import _gate, _jobs, _try, _write, peek, private_folder, summarize, ticket_for
 
 
 _MODES = {'exclusive': fcntl.LOCK_EX, 'preview': fcntl.LOCK_SH}
+_VRAM_WAIT_SECONDS = 30
 _inside = ContextVar('gpu_lease', default=False)
 
 
@@ -74,11 +75,11 @@ def snapshot(lock=None, *, read_only=False):
             busy, waiting = _legacy_locks(path.stat(), head)
         except FileNotFoundError:
             busy, waiting = False, 0
-        legacy = busy and not any(j['started'] for j in jobs)
+        legacy = busy and not any(j['started'] or j.get('checking_vram') for j in jobs)
     else:
         with _gate(folder), path.open('ab') as gpu:
             jobs = _jobs(folder)
-            legacy = not any(j['started'] for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
+            legacy = not any(j['started'] or j.get('checking_vram') for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
             head = next((j['pid'] for j in jobs if not j['started']), None)
             waiting = _legacy_waiting(gpu, head)
     latest = summarize(jobs)
@@ -103,30 +104,50 @@ def _turn(row, jobs, gpu):
     return '', running[0]['started']
 
 
-def _acquire(folder, ticket, row, gpu, timeout):
+def _start(ticket, row, leader=None):
+    if leader is None:
+        row.pop('sample', None)
+    row.update(started=monotonic(), follower=bool(leader), reason='')
+    _write(ticket, row)
+    return (row['started'] - row['submitted']) * 1000
+
+
+def _remaining(row, deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f'GPU 排队超时，{row["label"]}，{row["reason"]}')
+    return remaining
+
+
+def _acquire(folder, ticket, row, gpu, timeout, min_free_vram_mib):
     deadline = math.inf if timeout is None else row['submitted'] + timeout
     budget = Budget()
     checked = None
     decision = ''
     first = True
     while True:
-        join = False
+        join = probe = False
         with _gate(folder):
-            if not first and monotonic() >= deadline:
-                raise TimeoutError(f'GPU 排队超时，{row["label"]}，{row["reason"]}')
+            if not first:
+                _remaining(row, deadline)
             first = False
             reason, leader = _turn(row, _jobs(folder), gpu)
             if leader is not None and checked == leader:
                 reason = decision
             if not reason and (leader is None or leader == checked):
+                if min_free_vram_mib:
+                    # Once this exclusive job reaches an idle queue, also bound
+                    # contention with legacy flock users between memory probes.
+                    deadline = min(deadline, monotonic() + _VRAM_WAIT_SECONDS)
                 if _try(gpu, _MODES[row['mode']]):
-                    if leader is None:
-                        row.pop('sample', None)
-                    row.update(started=monotonic(), follower=bool(leader), reason='')
-                    _write(ticket, row)
-                    return (row['started'] - row['submitted']) * 1000
-                reason = '等待原有 GPU 锁'
-                join = timeout is None and leader is None
+                    if not min_free_vram_mib:
+                        return _start(ticket, row, leader)
+                    probe = True
+                    row.update(checking_vram=True, min_free_vram_mib=min_free_vram_mib)
+                    reason = f'核对空闲显存，需 {min_free_vram_mib} MiB'
+                else:
+                    reason = '等待原有 GPU 锁'
+                    join = math.isinf(deadline) and leader is None
             if reason and (row['reason'] != reason or checked is not None):
                 row.update(reason=reason)
                 _write(ticket, row)
@@ -135,10 +156,28 @@ def _acquire(folder, ticket, row, gpu, timeout):
             # join legacy waiters. Never hold the metadata gate while waiting.
             fcntl.flock(gpu, _MODES[row['mode']])
             continue
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            raise TimeoutError(f'GPU 排队超时，{row["label"]}，{row["reason"]}')
-        if leader is not None and checked != leader:
+        remaining = _remaining(row, deadline)
+        if probe:
+            # Keep the exclusive GPU lock across this reading and admission.
+            # Release it before sleeping if the job cannot start.
+            try:
+                free = free_vram_mib(remaining)
+            except VramUnavailable as error:
+                _remaining(row, deadline)
+                if 'vram_free_mib' in row:
+                    raise ValueError('上次检查显存不足，未能再次确认空闲显存') from error
+                raise
+            with _gate(folder):
+                _remaining(row, deadline)
+                row.pop('checking_vram')
+                row['vram_free_mib'] = free
+                if free >= min_free_vram_mib:
+                    return _start(ticket, row)
+                fcntl.flock(gpu, fcntl.LOCK_UN)
+                row['reason'] = f'空闲显存 {free} MiB，需 {min_free_vram_mib} MiB'
+                _write(ticket, row)
+            sleep(min(1, _remaining(row, deadline)))
+        elif leader is not None and checked != leader:
             decision = budget.check(leader)
             row['sample'] = budget.sample
             checked = leader
@@ -151,10 +190,11 @@ def _acquire(folder, ticket, row, gpu, timeout):
 class Lease:
     wait_ms: float
     fds: tuple[int, int]
+    vram_free_mib: int | None = None
 
 
 @contextmanager
-def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None):
+def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None, min_free_vram_mib=0):
     """Acquire one foreground lease. A preview may overlap one other preview."""
     if os.environ.get('CUBE_CPU_LEASE'):
         raise ValueError('CPU 任务不能同时申请 GPU，请分别排队')
@@ -164,15 +204,33 @@ def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None):
         raise ValueError('请指定有效模式和 1 到 80 字符的任务名称')
     if timeout is not None and (not math.isfinite(timeout) or timeout < 0):
         raise ValueError('GPU 排队超时须为非负有限秒数')
+    if type(min_free_vram_mib) is not int or min_free_vram_mib < 0:
+        raise ValueError('空闲显存门槛须为非负整数 MiB')
+    if min_free_vram_mib and mode != 'exclusive':
+        raise ValueError('只有独占任务可以指定空闲显存门槛')
     path, folder = _paths(lock)
     check_inherited_lock(path)
     with ticket_for(folder, label=label, mode=mode) as (ticket, row), path.open('ab') as gpu:
-        wait_ms = _acquire(folder, ticket, row, gpu, timeout)
+        wait_ms = _acquire(folder, ticket, row, gpu, timeout, min_free_vram_mib)
         token = _inside.set(True)
         try:
-            yield Lease(round(wait_ms, 3), (ticket.fileno(), gpu.fileno()))
+            yield Lease(round(wait_ms, 3), (ticket.fileno(), gpu.fileno()), row.get('vram_free_mib'))
         finally:
             _inside.reset(token)
+
+
+@contextmanager
+def large_capture(label, min_free_vram_mib=3072):
+    """Keep large shots exclusive on hosts without single-GPU telemetry."""
+    submitted = monotonic()
+    with ExitStack() as stack:
+        try:
+            job = stack.enter_context(lease(label=label, min_free_vram_mib=min_free_vram_mib))
+        except VramUnavailable as error:
+            print(f'dev: {error}，{label} 将重新排队独占 GPU，显存余量未确认', file=sys.stderr)
+            job = stack.enter_context(lease(label=label))
+            job = Lease(round((monotonic() - submitted) * 1000, 3), job.fds)
+        yield job
 
 
 def _run(args):
@@ -180,7 +238,8 @@ def _run(args):
         raise ValueError('请用 -- 指定前台命令')
     label = args.label if args.label is not None else Path(args.argv[1]).name
     try:
-        with lease(args.lock, mode=args.mode, label=label, timeout=args.wait_timeout) as job:
+        with lease(args.lock, mode=args.mode, label=label, timeout=args.wait_timeout,
+                   min_free_vram_mib=args.min_free_vram_mib) as job:
             # Keep the PID, signals and exit code of the actual command. Both
             # locks survive exec, including children which inherit these fds.
             for fd in job.fds:
@@ -212,4 +271,6 @@ def configure(top, leaf):
     run.add_argument('--mode', choices=_MODES, default='exclusive', help='默认独占，预览最多并行两路')
     run.add_argument('--label', help='排队任务名称，默认取程序名')
     run.add_argument('--wait-timeout', type=float, help='仅限制排队秒数，超时返回 124')
+    run.add_argument('--min-free-vram-mib', type=int, default=0, metavar='N',
+                     help='独占任务所需空闲显存，默认不检查。轮到任务后最多等待 30 秒')
     run.add_argument('argv', nargs=argparse.REMAINDER, metavar='-- COMMAND ...')

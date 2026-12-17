@@ -83,6 +83,22 @@ class PreviewBudget(unittest.TestCase):
 
 
 class ReadCounters(unittest.TestCase):
+    def test_exclusive_reads_only_free_vram_with_a_bounded_timeout(self):
+        with patch.object(Path, 'read_text', side_effect=AssertionError('unexpected Linux counters')), \
+             patch.object(subprocess, 'check_output', return_value='4096\n') as query:
+            for remaining, timeout in [(20, .4), (.1, .1)]:
+                self.assertEqual(gpu.free_vram_mib(remaining), 4096)
+                self.assertIn('--query-gpu=memory.free', query.call_args.args[0])
+                self.assertEqual(query.call_args.kwargs['timeout'], timeout)
+
+    def test_exclusive_does_not_invent_headroom(self):
+        for result in ('', '4096\n8192', 'N/A', '-512', '256 MiB', '324, 2',
+                       FileNotFoundError(), subprocess.TimeoutExpired('nvidia-smi', .4),
+                       subprocess.CalledProcessError(1, 'nvidia-smi')):
+            with self.subTest(result=result), patch.object(subprocess, 'check_output', side_effect=[result]), \
+                 self.assertRaises(gpu.VramUnavailable):
+                gpu.free_vram_mib(5)
+
     def test_gpu_ambiguous_or_missing(self):
         for output in ('', '123, 7\n123, 7\n', '123, N/A', '123, 101'):
             with patch.object(subprocess, 'check_output', return_value=output), self.assertRaises(ValueError):

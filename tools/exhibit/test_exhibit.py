@@ -1,7 +1,9 @@
 """Offline checks with synthetic images and the actual export codecs."""
 import base64
+import fcntl
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 import exhibit as ex
+from tools.devkit import gpu_queue
 
 
 class ExhibitTest(unittest.TestCase):
@@ -18,6 +21,10 @@ class ExhibitTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.work = Path(self.temp.name)
+        self.lock = self.work / "gpu.lock"
+        self.enterContext(patch.dict(os.environ, CUBE_GPU_LOCK=str(self.lock), CUBE_GPU_LEASE="",
+                                     CUBE_CPU_LEASE=""))
+        self.vram = self.enterContext(patch.object(gpu_queue, "free_vram_mib", return_value=4096))
 
     def test_inventory(self):
         jobs = ex.plan()
@@ -75,6 +82,15 @@ class ExhibitTest(unittest.TestCase):
 
     def test_resume_and_reject_faulty_retake(self):
         def fake_runner(cmd, **kwargs):
+            lease, = gpu_queue.snapshot()["jobs"]
+            self.assertEqual((lease["label"], lease["mode"], lease["state"]),
+                             ("exhibit-stills-dock", "exclusive", "running"))
+            self.assertEqual(kwargs["env"]["CUBE_GPU_LEASE"], "exclusive")
+            ticket, gpu = kwargs["pass_fds"]
+            self.assertTrue(os.path.samestat(os.fstat(gpu), self.lock.stat()))
+            self.assertNotEqual(ticket, gpu)
+            with self.lock.open("ab") as rival, self.assertRaises(BlockingIOError):
+                fcntl.flock(rival, fcntl.LOCK_SH | fcntl.LOCK_NB)
             run = Path(cmd[cmd.index("--run-dir") + 1])
             (run / "screenshots").mkdir(parents=True)
             scene = Path(cmd[cmd.index("--scene-file") + 1])
@@ -94,16 +110,39 @@ class ExhibitTest(unittest.TestCase):
                 "camera.position=0,1233,0\ncamera.target=1,1233,0\ncamera.fov_y_degrees=90\n"
                 f"weather.cloud_genus=None\nworld.day_time=0.4\ncamera.inside_solid={inside}\n")
 
+        inspect = ex.inspect_run
+
+        def after_capture(run, tags, count):
+            self.assertEqual(gpu_queue.snapshot()["jobs"], [])
+            with self.lock.open("ab") as other:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Older binaries omit screenshot timings. Never infer them from the batch.
+            _, old = inspect(run, tags, count)
+            self.assertFalse(set(ex.CAPTURE_TIMINGS) & old[0].keys())
+            with (run / "screenshots/a.txt").open("a") as report:
+                report.write("capture.render_ms=12.000\ncapture.readback_ms=2.250\n"
+                             "capture.encode_ms=205.750\ncapture.write_ms=0.000\n")
+            return inspect(run, tags, count)
+
         args = ["exhibit.py", "capture", "stills/dock", "--binary", __file__, "--work", str(self.work)]
         folder = self.work / "stills/dock"
         inside = "false"
-        with patch("sys.argv", args), patch.object(ex.subprocess, "run", side_effect=fake_runner) as runner:
+        with (patch("sys.argv", args), patch.object(ex.subprocess, "run", side_effect=fake_runner) as runner,
+              patch.object(ex, "inspect_run", side_effect=after_capture)):
             ex.main()
             before = ex.digest(folder / "take.json")
-            record = json.loads((folder / "take.json").read_text())["records"][0]
+            take = json.loads((folder / "take.json").read_text())
+            self.assertEqual(take["vram_free_mib"], 4096)
+            self.assertEqual(take["gpu_wait_ms"], float(runner.call_args.kwargs["env"]["CUBE_GPU_WAIT_MS"]))
+            for key in ("gpu_wait_ms", "run_ms", "postprocess_ms"):
+                self.assertGreaterEqual(take[key], 0)
+            record = take["records"][0]
             self.assertEqual(record["render.coverage.target_missing_sections"], "12")
+            self.assertNotIn("capture.prepare_ms", record)
+            self.assertEqual([record[key] for key in ex.CAPTURE_TIMINGS[1:]], [12, 2.25, 205.75, 0])
             ex.main()
             self.assertEqual(runner.call_count, 1)
+            self.vram.assert_called_once()
             inside = "true"
             args.append("--retake")
             with self.assertRaisesRegex(ValueError, "invalid frame"):
@@ -117,6 +156,40 @@ class ExhibitTest(unittest.TestCase):
             preview.unlink()
             with self.assertRaisesRegex(ValueError, "missing media, use --retake"):
                 ex.verify_take(folder, ex.plan()["stills/dock"])
+
+    def test_capture_refuses_nested_lease_and_inherited_flock(self):
+        args = ["exhibit.py", "capture", "films/canyon", "--binary", __file__, "--work", str(self.work)]
+        with patch("sys.argv", args), patch.object(ex.subprocess, "run") as runner:
+            with patch.dict(os.environ, CUBE_GPU_LEASE="exclusive"), self.assertRaisesRegex(ValueError, "嵌套"):
+                ex.main()
+            with self.lock.open("ab") as owner:
+                os.set_inheritable(owner.fileno(), True)
+                fcntl.flock(owner, fcntl.LOCK_EX)
+                with self.assertRaisesRegex(ValueError, "flock"):
+                    ex.main()
+            runner.assert_not_called()
+            self.vram.assert_not_called()
+
+    def test_video_encoding_runs_after_release(self):
+        def run(cmd, **kwargs):
+            run = Path(cmd[cmd.index("--run-dir") + 1])
+            run.mkdir()
+            (run / "scene.dsl").write_bytes(scene.read_bytes())
+
+        def encode(*args):
+            self.assertEqual(gpu_queue.snapshot()["jobs"], [])
+            with self.lock.open("ab") as other:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            raise RuntimeError("interrupted encode")
+
+        job = ex.plan()["films/canyon"]
+        scene = job[0]
+        with (patch.object(ex.subprocess, "run", side_effect=run),
+              patch.object(ex, "inspect_run", return_value=([], [])),
+              patch.object(ex, "encode_video", side_effect=encode),
+              self.assertRaisesRegex(RuntimeError, "interrupted encode")):
+            ex.record(self.work, job, scene, ex.digest(scene), self.work)
+        self.assertFalse((self.work / "take.json").exists())
 
     def test_video_checkpoint(self):
         scene = self.work / "caves.dsl"

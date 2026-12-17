@@ -1,4 +1,4 @@
-"""Admission checks for a second ordinary preview, outside the queue lock."""
+"""Resource checks for GPU admission, outside the metadata lock."""
 import os
 from pathlib import Path
 import re
@@ -13,13 +13,31 @@ _PREVIEW_MIB = (3584, 3072)
 _STARTUP_MIB = (6144, 5120)
 
 
+class VramUnavailable(ValueError):
+    """No unambiguous single-device memory reading was available."""
+
+
+def _query_gpu(fields, timeout=0.4):
+    return subprocess.check_output(
+        ['nvidia-smi', '--query-gpu=' + fields, '--format=csv,noheader,nounits'],
+        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=timeout, text=True).strip()
+
+
+def free_vram_mib(remaining):
+    """A large exclusive capture needs only a single free-memory reading."""
+    try:
+        output = _query_gpu('memory.free', min(0.4, remaining))
+        if re.fullmatch('[0-9]+', output):
+            return int(output)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise VramUnavailable('无法通过 nvidia-smi 读取空闲显存') from error
+    raise VramUnavailable('需要 nvidia-smi 返回单张显卡的可用显存')
+
+
 def _read_sample():
     # Query the whole device, including allocations and work outside this
     # queue. Multiple GPUs are ambiguous without the renderer's device ID.
-    output = subprocess.check_output(
-        ['nvidia-smi', '--query-gpu=memory.free,utilization.gpu', '--format=csv,noheader,nounits'],
-        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=0.4, text=True)
-    gpu = re.fullmatch(r'(\d+), *(\d+)', output.strip())
+    gpu = re.fullmatch(r'(\d+), *(\d+)', _query_gpu('memory.free,utilization.gpu'))
     if not gpu or int(gpu[2]) > 100:
         raise ValueError('expected one GPU')
     mem = re.search(r'^MemAvailable: +(\d+) kB$', Path('/proc/meminfo').read_text(), re.M)

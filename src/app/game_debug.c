@@ -579,8 +579,8 @@ static GameDebugDispatchResult GameDebugDispatchSystemCommand(
     case DEBUG_CONTROL_COMMAND_SCREENSHOT:
         if (game->screen == SCREEN_PLAYING) {
             game->screenshotPending = true;
-            DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL screenshot scheduled\n");
+            game->debugCaptureBlockStarted = game->debugBlockStarted;
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL screenshot scheduled\n");
         } else {
             DebugControlReply(
                 &game->debugControl,
@@ -1811,6 +1811,7 @@ void GameDebugScriptStop(GameRuntime *game)
     game->debugDslScript = NULL;
     game->debugDslBatch = false;
     game->debugDslFromStdin = false;
+    game->debugBlockStarted = 0.0;
 }
 
 static bool GameDebugDslBegin(GameRuntime *game, const char *source,
@@ -1843,6 +1844,8 @@ static bool GameDebugDslBegin(GameRuntime *game, const char *source,
     game->debugDslExecutor = executor;
     game->debugDslBatch = DebugDslScriptIsBatch(script);
     game->debugDslFromStdin = fromStdin;
+    if (fromStdin && game->debugOnDemand && !game->debugSimulate)
+        game->debugBlockStarted = GetTime();
     return true;
 }
 
@@ -1965,9 +1968,7 @@ static void GameDebugDslConsumeStdin(GameRuntime *game, bool block)
     DebugControlReadResult result = block
         ? DebugControlAwaitLine(&game->debugControl, line, sizeof(line))
         : DebugControlReadLine(&game->debugControl, line, sizeof(line));
-    if (result == DEBUG_CONTROL_READ_NONE) {
-        return;
-    }
+    if (result == DEBUG_CONTROL_READ_NONE) return;
     if (result == DEBUG_CONTROL_READ_EOF) {
         if (DebugDslStdinHasPending(&game->debugDslStdin)) {
             DebugDslError error = {

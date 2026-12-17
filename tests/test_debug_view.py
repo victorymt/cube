@@ -72,6 +72,8 @@ class DebugView(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertFalse(self.lock.exists())
         self.assertEqual(self.fetch('/private/api/status')['history'], [])
+        self.assertEqual(status['batch_stats'], dict(completed=0, failed=0, shots=0))
+        self.assertFalse((self.root / 'batches.jsonl').exists())
 
     @patch.object(view.scenes, 'verify')
     def test_shader_reload_is_private_and_recoverable(self, verify):
@@ -178,6 +180,26 @@ class DebugView(unittest.TestCase):
         self.assertEqual(actions, ['builtin', 'reload'] * 2)
         self.assertEqual(success['b']['baseline_id'], 2)
         self.assertEqual(verify.call_count, 3)
+        self.assertEqual(self.session.status()['batch_stats'], dict(completed=1, failed=1, shots=3))
+        failed, completed = map(json.loads, (self.root / 'batches.jsonl').read_text().splitlines())
+        self.assertFalse(failed['ok'])
+        self.assertEqual(failed['shots'], [1])
+        self.assertEqual(failed['error'], 'ShaderRejected')
+        self.assertTrue(completed['ok'])
+        self.assertEqual(completed['shots'], [2, 3])
+
+    @patch.object(view.scenes, 'verify')
+    def test_telemetry_write_error_cannot_strand_local_queue(self, verify):
+        (self.root / 'batches.jsonl').mkdir()
+        with patch.object(view.sys, 'stderr') as stream:
+            first = self.session.capture(dict(scene='ring'))
+            stream.write.assert_called()
+        self.assertFalse(self.session.status()['busy'])
+        self.assertTrue(self.alive)
+        (self.root / 'batches.jsonl').rmdir()
+        second = self.session.capture(dict(scene='ring'))
+        self.assertEqual((first['id'], second['id']), (1, 2))
+        self.assertEqual(self.session.status()['batch_stats'], dict(completed=2, failed=0, shots=2))
 
     @patch.object(view.scenes, 'verify')
     def test_compare_rejects_drift_or_stale_frame(self, verify):

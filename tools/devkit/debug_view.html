@@ -37,8 +37,14 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 #compare{color:var(--mint);border-color:#458671;background:#213f39}#compare:hover{border-color:var(--mint)}
 #error{overflow-wrap:anywhere;margin-top:10px}.stats{padding:10px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;font-size:13px;color:var(--sub)}
 .stats span{border-left:2px solid var(--line);padding-left:12px}.stats b{display:block;color:#e4edef;font:15px/1.8 ui-monospace,monospace}footer{margin-top:0;justify-content:space-between}
-#gpu{margin-top:14px;padding:12px 15px;font-size:13px;overflow-wrap:anywhere}
+#activity{margin-top:10px;padding:12px 15px;font-size:13px;overflow-wrap:anywhere;container-type:inline-size;display:grid;gap:7px}
+#activity:not(:has(> :not([hidden]))){display:none}
 #gpu strong{margin-right:12px;color:var(--mint)}#gpuReason{color:var(--gold)}
+#timings{width:100%;border-collapse:collapse;line-height:1.9}
+#timings th,#timings td{padding:0;text-align:right;white-space:nowrap}
+#timings th{color:var(--sub);font-weight:400}#timings tr>:first-child{text-align:left}
+#timings td:last-child{color:var(--mint);font-weight:600}
+@container(max-width:710px){#timings,#timings tbody{display:flex;flex:1}#timings tr{display:flex;flex-direction:column;flex:1}#timings thead th{text-align:left}#timings tbody tr>:first-child{text-align:right}}
 @media(max-width:990px){main{grid-template-columns:1fr;gap:14px}aside{display:grid;grid-template-columns:1fr 1fr;gap:24px}aside>hr{display:none}}
 @media(max-width:630px){header{gap:8px;padding:12px 0}#session{order:1;flex-basis:100%;text-align:left}#state{margin-left:auto}aside{display:block}aside>hr{display:block}.stats{grid-template-columns:1fr 1fr}#pair{grid-template-columns:1fr;gap:4px}#pin{justify-self:center}#empty svg{width:38px}#zoom{margin-left:auto}}
 </style>
@@ -66,9 +72,20 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 </div>
 <div class="stats" id="stats"></div>
 <footer><span id="detail"></span><a id="original" target="_blank" rel="noopener" hidden>打开 B 原图 ↗</a></footer>
-<div class="box" id="gpu" hidden>
-  <strong id="gpuMode"></strong><span id="gpuJobs"></span>
-  <p id="gpuReason"></p><p class="muted" id="gpuSample"></p><p class="muted" id="gpuTime"></p>
+<div class="box" id="activity">
+  <div id="gpu" hidden>
+    <strong id="gpuMode"></strong><span id="gpuJobs"></span>
+    <p id="gpuReason"></p><p class="muted" id="gpuSample"></p>
+    <p class="muted" id="vram" hidden></p>
+  </div>
+  <div id="gpuTime" hidden>
+    <table id="timings" aria-label="逐张采集耗时">
+      <thead><tr><th>画面</th><th>面板排队</th><th>等 GPU</th><th>场景准备</th><th title="从开始绘制到结束绘制的实际用时">截图帧绘制</th><th>回读</th><th>PNG 编码</th><th>写盘</th><th title="包含各采集阶段及通信，不含排队">采集总计</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="sharedWait" class="muted" hidden></p>
+  </div>
+  <p id="batches" class="muted" hidden></p>
 </div>
 </section>
 <aside class="box">
@@ -102,7 +119,12 @@ const units = {fov:'°', light:'×', fog:'', exposure:' EV'};
 const records = new Map(), left = $('left'), right = $('right');
 let config, settings, busy = '', timer, pending = false, alive = false;
 let pictures = [], zoom = 0, panX = 0, panY = 0, split = .5, drag, revision = 0, navigation = 0;
-const millis = n => n < 1000 ? Math.round(n)+' ms' : (n/1000).toFixed(2)+' s';
+function millis(value) {
+  const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 10) return Number(n.toFixed(3))+' ms';
+  return n < 1000 ? Math.round(n)+' ms' : (n/1000).toFixed(2)+' s';
+}
 const program = r => !r.shader ? '' : r.shader.active === 'preview' ? ` · 预览 ${r.shader.revision}` : ' · 内建';
 const name = r => `#${r.id} ${scenes[r.settings.scene]} · ${modes[r.settings.mode]}${program(r)}`;
 function error(message) {
@@ -167,6 +189,7 @@ function reset(scene) {
 }
 function init(data) {
   config = data;
+  vramInfo();
   if (data.shader_preview) {
     $('shaderPanel').hidden = false;
     $('shader').onchange = () => {
@@ -230,8 +253,22 @@ function gpuInfo(gpu) {
   $('gpuReason').textContent = gpu.state === 'waiting' ?
     `当前请求等待 ${millis(gpu.wait_ms)}　${gpu.reason}` : '';
   const s = gpu.sample;
-  $('gpuSample').textContent = s ?
-    `采样于 ${millis(s.age_ms)} 前　GPU ${s.gpu_busy_pct}%　空闲显存 ${s.vram_free_mib} MiB　可用内存 ${s.mem_available_mib} MiB` : '';
+  $('gpuSample').textContent = s ? [
+    s.age_ms != null && `采样于 ${millis(s.age_ms)} 前`,
+    s.gpu_busy_pct != null && `GPU ${s.gpu_busy_pct}%`,
+    s.vram_free_mib != null && `空闲显存 ${s.vram_free_mib} MiB`,
+    s.mem_available_mib != null && `可用内存 ${s.mem_available_mib} MiB`
+  ].filter(Boolean).join('　') : '';
+}
+function vramInfo(a,b) {
+  if (!(config.startup_min_free_vram_mib > 0)) return;
+  const available = (label,free) => label + (Number.isFinite(free) ? `空闲 ${free} MiB` : '显存未确认，独占运行');
+  const parts = [`4K 启动需空闲显存 ${config.startup_min_free_vram_mib} MiB`, available('启动时',config.startup_vram_free_mib)];
+  const pair = a && a.id === b.baseline_id;
+  if (a && a !== b && !pair) parts.push(available('A 采集前',a.vram_free_mib));
+  if (b) parts.push(available(pair ? '本组采集前' : 'B 采集前',b.vram_free_mib));
+  $('vram').hidden = false;
+  $('vram').textContent = parts.join('　');
 }
 async function poll() {
   try {
@@ -241,7 +278,11 @@ async function poll() {
     gpuInfo(data.gpu);
     $('state').textContent = !alive ? '引擎已停止' : data.gpu?.state === 'waiting' ?
       '● 等待 GPU' : data.busy ? '● 采集中' : '● 待命';
-    $('session').textContent = `进程 ${data.pid}　${data.resolution}　启动 ${millis(data.startup_ms)}　面板排队 ${data.queued}`;
+    const wait = data.startup_queue_ms == null ? '' : `启动排队 ${millis(data.startup_queue_ms)}　`;
+    $('session').textContent = `进程 ${data.pid}　${data.resolution}　${wait}进入世界 ${millis(data.startup_ms)}　面板排队 ${data.queued}`;
+    const stats = data.batch_stats;
+    $('batches').hidden = !stats;
+    if (stats) $('batches').textContent = `本次会话　成功 ${stats.completed} 批　失败 ${stats.failed} 批　已出图 ${stats.shots} 张`;
     const first = !records.size;
     if (!first || !busy) data.history.forEach(add);
     for (const id of records.keys()) {
@@ -311,10 +352,11 @@ right.onchange = () => {
 function metrics(r, a) {
   const pair = a && a.id === r.baseline_id, queue = pair ? a : r;
   const label = pair ? '本组' : 'B', duration = r.capture_ms + (pair ? a.capture_ms : 0);
+  vramInfo(a,r);
   const f = r.fields, cov = key => f['render.coverage.'+key] ?? '—';
   const mib = key => Number.isFinite(+cov(key)) ? (+cov(key)/1048576).toFixed(1)+' MiB' : '—';
   $('stats').replaceChildren();
-  for (const [key,val] of [[label+' 排队 / 采集',millis(queue.queue_ms)+' / '+millis(duration)],
+  for (const [key,val] of [[label+' 排队 / 采集',millis(queue.baseline_id ? null : queue.queue_ms)+' / '+millis(duration)],
     ['远景瓦片 / 待处理',cov('far_patches')+' / '+cov('far_pending')],['近景待处理 / 目标缺段',cov('live_pending')+' / '+cov('target_missing_sections')],['远景顶点缓冲',mib('far_gpu_vertex_bytes')]]) {
     const span = document.createElement('span');
     span.append(key,document.createElement('b'));
@@ -322,8 +364,24 @@ function metrics(r, a) {
     $('stats').append(span);
   }
   $('detail').textContent = `帧 ${f['capture.frame_id']}　模拟时刻 ${f['capture.simulation_tick']}　远景瓦片内存 ${mib('far_cpu_tile_bytes')}`;
-  $('gpuTime').textContent = queue.gpu_wait_ms == null ? '' :
-    `${label}　面板排队 ${millis(queue.local_queue_ms)}　等待 GPU ${millis(queue.gpu_wait_ms)}　采集 ${millis(duration)}`;
+  const table = $('timings').tBodies[0];
+  table.replaceChildren();
+  const notes = [];
+  for (const [side,shot] of [['A',a],['B',r]]) {
+    if (!shot || (side === 'A' && shot === r)) continue;
+    const row = table.insertRow();
+    const title = document.createElement('th');
+    title.scope = 'row';
+    title.textContent = `${side} #${shot.id}`;
+    row.append(title);
+    if (shot.baseline_id) notes.push(pair ? '本组排队只计入 A。' : `${side} 的排队时间计入 #${shot.baseline_id}。`);
+    const waits = shot.baseline_id ? [null,null] : [shot.local_queue_ms,shot.gpu_wait_ms];
+    const stages = ['prepare','render','readback','encode','write'].map(k => shot.fields[`capture.${k}_ms`]);
+    for (const ms of [...waits,...stages,shot.capture_ms]) row.insertCell().textContent = millis(ms);
+  }
+  $('gpuTime').hidden = false;
+  $('sharedWait').hidden = !notes.length;
+  $('sharedWait').textContent = notes.join(' ');
 }
 async function show() {
   const rev = ++revision, a = left.value && records.get(+left.value), b = records.get(+right.value);

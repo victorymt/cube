@@ -131,6 +131,7 @@ Use the same queue across checkouts when several people or agents share a Linux 
 ./dev gpu status
 ./dev gpu status --json
 ./dev gpu run --mode preview --label moire --wait-timeout 300 -- scripts/run-scene.sh --scene-file docs/visual/planet-moire.dsl --resolution 1280x720
+./dev gpu run --min-free-vram-mib 3072 -- scripts/run-scene.sh --resolution 3840x2160 volcano_menu
 ./dev gpu run -- scripts/run-scene.sh volcano_menu
 ```
 
@@ -139,6 +140,8 @@ Use the default `exclusive` mode for cold starts, saves, large images and [perfo
 Requests submitted through this queue enter in order. An exclusive job in line blocks later previews. If a legacy `flock` holds the GPU, the first request with no active queue job and no timeout joins the kernel’s lock waiters. Timed requests poll so they can expire. Linux does not guarantee arrival order across the two systems. Use the same queue for every job when ordering matters.
 
 The [admission check](../tools/devkit/gpu_budget.py) allows at most two previews. To admit a second, it checks a single GPU through `nvidia-smi` and reads Linux memory pressure, swap and available memory. Missing or ambiguous readings keep jobs serial. `status` shows the active jobs and why a request is waiting. JSON includes the most recent admission sample while its ticket is live. Checking status does not start a new sample.
+
+For an exclusive job, `--min-free-vram-mib N` requests at least N MiB of free video memory. A positive threshold requires a single readable GPU. The head of an otherwise idle queue has up to 30 seconds to acquire the shared workstation lock and confirm the reading. A shorter `--wait-timeout` still applies. When memory is low the scheduler releases the workstation lock and tries again after a second. A timeout returns 124. An unreadable device fails an explicit request.
 
 The first preview runs alone for at least 2.5 s. Three consecutive samples at least 0.5 s apart must show GPU utilization below 65%, memory stalls at most 2%, swap traffic at most 32 MiB/s and no drop in available RAM or VRAM faster than 256 MiB/s. Until the first preview has run for eight seconds, require 6144 MiB of available RAM and 5120 MiB of free VRAM. Then require 3584 and 3072 MiB respectively. These thresholds guide admission. Running jobs can still allocate more memory.
 
@@ -149,6 +152,8 @@ For repeated shots, start `./dev debug-view serve --gpu-queue` once. Add `--shad
 The server joins the queue during startup and once per request, including both shots of a comparison and any shader change. At 1280×720 pixels or fewer it requests `preview`. Above that pixel count it requests `exclusive`. Between requests the process keeps its RAM and GPU resources while releasing the queue. Choose either `--gpu-queue` or the older `--gpu-lock PATH` for exclusive access. With neither option the server runs independently.
 
 Scheduled captures record `local_queue_ms` for time inside the session before requesting the GPU, `gpu_wait_ms` for admission and `capture_ms` for the shot. `queue_ms` is the sum of both waits. Startup has its own `startup_queue_ms`. Check the panel for waiting reasons and the age of the last resource sample. Run `python3 tests/test_view_gpu_queue.py` to exercise both modes and failure recovery without starting the game.
+
+At 3840×2160 pixels or more, scheduled Debug View sessions check for 3072 MiB free at launch and 1536 MiB free before each request. The running game already holds part of its allocation. Both shots in a comparison share the check. Each 4K [exhibit recording](../tools/exhibit/README.md) starts a new game and uses the launch threshold. These estimates leave headroom for the desktop. They do not cap allocations. If the first reading is unavailable, these tools warn and rejoin the queue for exclusive access with a `null` reading. After a low reading they require a successful recheck.
 
 ### Debug View
 
@@ -184,7 +189,11 @@ Omitted settings use the selected view's defaults. Repeating a view holds the ca
 
 For `final`, `clay` and `shadow`, Debug View waits for the last terrain update and any deferred landscape shadow refresh. A report with `render.coverage.landscape_pending=0` can also mean shadows were disabled or unavailable. See the [DSL field reference](debug-dsl.md) for the refresh counters.
 
-The panel reports queue and capture times separately. Startup includes entering the world. The first capture also positions the camera and waits for coverage. Use independent processes for cold starts, saves, executable changes and [performance comparisons](performance-comparison.md).
+The panel reports queue and capture times separately. Startup includes entering the world. The first capture also positions the camera and waits for coverage. Each picture carries [timings from the engine](debug-dsl.md) for scene preparation, the captured frame, readback, PNG encoding and file output. Use independent processes for cold starts, saves, executable changes and [performance comparisons](performance-comparison.md).
+
+`batches.jsonl` records each request admitted to the local queue, including failures. A comparison counts as one batch. `shots` lists the published IDs in `history.jsonl`, including A if B failed. Invalid input and a full local queue are rejected before admission. `status` reports `batch_stats` for the session even after older shots leave the panel.
+
+`submitted_ms` is relative to session creation. `total_ms` runs from submission through verification and publication, excluding HTTP delivery and the batch log write. `service_ms` covers the acquired slot and is absent if the request never acquired one. Compare successful batches over the elapsed time from the first submission to the last completion. Summing individual waits double counts overlapping requests. The gallery checks reports and publishes files after releasing the slot.
 
 The default session writes a new directory under `.cubetest/debug-view` or `$CUBE_DEV_HOME/debug-view`. To share a different directory pass the same `--run-dir PATH` to `serve`, `status`, `capture` and `compare`. Start with an empty or new directory. Set `--binary PATH`, `--resolution 1280x720` or `--timeout SECONDS` on `serve` before starting the game. If other jobs coordinate GPU access with `flock`, pass `--gpu-lock PATH` to `serve` for the same file. It holds the lock during startup and each request, releasing it between requests. Avoid wrapping that server in another acquisition of the same lock. Idle sessions keep resources resident.
 

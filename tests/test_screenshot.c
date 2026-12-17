@@ -3,8 +3,10 @@
 #include "raylib.h"
 
 #include <assert.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 static size_t ReadFile(const char *path, char *buffer, size_t bufferSize)
@@ -28,6 +30,8 @@ static void TestInvalidArguments(void)
     char tiny[8];
     assert(ScreenshotNextPath("/tmp", time(NULL), tiny, sizeof(tiny)) ==
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
+    assert(ScreenshotCaptureFrame("/tmp", time(NULL), path, sizeof(path), NULL) ==
+           SCREENSHOT_RESULT_INVALID_ARGUMENT);
 
     char reportPath[256];
     assert(ScreenshotDebugReportPath(NULL, reportPath, sizeof(reportPath)) ==
@@ -40,6 +44,48 @@ static void TestInvalidArguments(void)
     assert(ScreenshotWriteDebugReport("capture.png", time(NULL), NULL,
                                       reportPath, sizeof(reportPath)) ==
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
+}
+
+static void TestPngWrite(void)
+{
+    char path[160];
+    snprintf(path, sizeof(path),
+             "/tmp/voxelcraft_screenshot_png_%ld.png", (long)getpid());
+    unsigned char pixels[] = {
+        0, 1, 2, 255, 63, 64, 65, 255,
+        90, 91, 92, 255, 251, 252, 253, 255
+    };
+    Image image = { pixels, 2, 2, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+    ScreenshotTiming timing = { .readbackMs = 4.0, .encodeMs = -1, .writeMs = -1 };
+    assert(ScreenshotWritePng(path, (Image){ 0 }, &timing) ==
+           SCREENSHOT_RESULT_INVALID_ARGUMENT);
+    assert(!FileExists(path));
+    assert(ScreenshotWritePng(path, image, &timing) == SCREENSHOT_RESULT_OK);
+    assert(timing.readbackMs == 4.0);
+    assert(timing.encodeMs >= 0.0 && timing.writeMs >= 0.0);
+
+    // A different capture may have won the filename between selection and write.
+    assert(ScreenshotWritePng(path, image, &timing) == SCREENSHOT_RESULT_WRITE_FAILED);
+    Image decoded = LoadImage(path);
+    assert(IsImageValid(decoded));
+    assert(decoded.width == 2 && decoded.height == 2 && decoded.format == image.format);
+    assert(memcmp(decoded.data, pixels, sizeof(pixels)) == 0);
+    UnloadImage(decoded);
+    assert(unlink(path) == 0);
+
+    // Force a partial file even on a writable filesystem with free space.
+    struct rlimit original;
+    assert(getrlimit(RLIMIT_FSIZE, &original) == 0);
+    struct rlimit limit = original;
+    limit.rlim_cur = 8;
+    void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+    assert(handler != SIG_ERR);
+    assert(setrlimit(RLIMIT_FSIZE, &limit) == 0);
+    ScreenshotResult result = ScreenshotWritePng(path, image, &timing);
+    assert(setrlimit(RLIMIT_FSIZE, &original) == 0);
+    assert(signal(SIGXFSZ, handler) != SIG_ERR);
+    assert(result == SCREENSHOT_RESULT_WRITE_FAILED);
+    assert(!FileExists(path));
 }
 
 static void TestDirectoryCreationAndCollisionAvoidance(void)
@@ -100,6 +146,13 @@ static void TestDebugReport(void)
             .frameId = 77u,
             .simulationTick = 123u,
             .worldGeneration = 5u
+        },
+        .timing = {
+            .prepareMs = 100.25,
+            .renderMs = 15.5,
+            .readbackMs = 4.75,
+            .encodeMs = 75.125,
+            .writeMs = 1.375
         },
         .chunks = {
             .status = CHUNK_DIAGNOSTICS_VALID,
@@ -440,6 +493,11 @@ static void TestDebugReport(void)
     assert(strstr(contents, "capture.frame_id=77\n"));
     assert(strstr(contents, "capture.simulation_tick=123\n"));
     assert(strstr(contents, "capture.world_generation=5\n"));
+    assert(strstr(contents, "capture.prepare_ms=100.250000\n"));
+    assert(strstr(contents, "capture.render_ms=15.500000\n"));
+    assert(strstr(contents, "capture.readback_ms=4.750000\n"));
+    assert(strstr(contents, "capture.encode_ms=75.125000\n"));
+    assert(strstr(contents, "capture.write_ms=1.375000\n"));
     assert(strstr(contents, "chunks.status=valid\n"));
     assert(strstr(contents, "chunks.capture_sequence=9\n"));
     assert(strstr(contents, "chunks.capture_id=11\n"));
@@ -569,6 +627,14 @@ static void TestDebugReport(void)
     assert(strstr(contents, "evolution.locomotion=flight\n"));
     assert(strstr(contents, "evolution.bootstrap_complete=true\n"));
 
+    info.timing.prepareMs = 0.0;
+    assert(ScreenshotWriteDebugReport(imagePath, timestamp, &info,
+                                      reportPath, sizeof(reportPath)) ==
+           SCREENSHOT_RESULT_OK);
+    assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
+    assert(!strstr(contents, "capture.prepare_ms="));
+    assert(strstr(contents, "capture.render_ms=15.500000\n"));
+
     unlink(reportPath);
     rmdir(directory);
 }
@@ -622,6 +688,7 @@ static void TestResultMessages(void)
 int main(void)
 {
     TestInvalidArguments();
+    TestPngWrite();
     TestDirectoryCreationAndCollisionAvoidance();
     TestDirectoryFailure();
     TestDebugReport();

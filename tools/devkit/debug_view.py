@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import sys
 import tempfile
 from threading import Condition
 from time import monotonic
@@ -21,6 +22,9 @@ from .view_engine import Engine, ShaderRejected
 
 
 DEFAULT = HOME / 'debug-view'
+UHD_PIXELS = 3840 * 2160
+START_VRAM_MIB = 3072
+RESIDENT_VRAM_MIB = 1536
 
 
 def configure(top, leaf):
@@ -57,18 +61,25 @@ def elapsed(start):
     return round((monotonic() - start) * 1000, 3)
 
 
-def queue_mode(resolution):
+def pixel_count(resolution):
     match = re.fullmatch(r'([0-9]+)x([0-9]+)', resolution)
     if not match:
         raise ValueError('分辨率格式应为宽x高，例如 1280x720')
-    return 'preview' if int(match[1]) * int(match[2]) <= 1280 * 720 else 'exclusive'
+    return int(match[1]) * int(match[2])
+
+
+def queue_mode(resolution):
+    return 'preview' if pixel_count(resolution) <= 1280 * 720 else 'exclusive'
 
 
 @contextmanager
-def gpu(lock, mode, task):
+def gpu(lock, mode, task, min_free_mib=0):
     if mode:
-        with gpu_queue.lease(mode=mode, label='debug-view-' + task):
-            yield
+        label = 'debug-view-' + task
+        lease = (gpu_queue.large_capture(label, min_free_mib) if min_free_mib else
+                 gpu_queue.lease(mode=mode, label=label))
+        with lease as job:
+            yield job
     elif lock is not None:
         with lock.open('ab') as stream:
             fcntl.flock(stream, fcntl.LOCK_EX)
@@ -106,10 +117,13 @@ class Session:
     def __init__(self, directory, engine, startup_ms, resolution, gpu_lock, shader_preview=False, gpu_mode=None):
         self.root, self.engine, self.gpu_lock = directory, engine, gpu_lock
         self.gpu_mode = gpu_mode
+        self.large = bool(gpu_mode and pixel_count(resolution) >= UHD_PIXELS)
         self.info = dict(pid=engine.pid, startup_ms=startup_ms, resolution=resolution,
                          shader_preview=shader_preview)
         self.pending = deque()
         self.history = deque(maxlen=48)
+        self.batch_stats = dict(completed=0, failed=0, shots=0)
+        self.origin = monotonic()
         self.changed = Condition()
         (directory / 'shots').mkdir()
 
@@ -118,18 +132,18 @@ class Session:
         with self.changed:
             return dict(self.info, alive=self.engine.alive, busy=bool(self.pending),
                         queued=max(0, len(self.pending)-1), history=list(self.history), gpu=gpu,
+                        batch_stats=self.batch_stats.copy(),
                         scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS,
                         supported=scenes.SUPPORTED, nearby=scenes.NEARBY)
 
-    def _shoot(self, settings, previous):
-        scene = previous['settings']['scene'] if previous else None
+    def _shoot(self, settings, scene):
         block = scenes.script(settings, scene)
         start = monotonic()
         shader = self.engine.shader(settings['shader']) if self.info['shader_preview'] else None
         image, report = self.engine.capture(block)
         return image, report, shader, elapsed(start)
 
-    def _publish(self, settings, previous, shot, queue_ms, local_ms, paired=False):
+    def _publish(self, settings, previous, shot, queue_ms, local_ms, lease, paired=False):
         image, report, shader, capture_ms = shot
         values = fields(report)
         scenes.verify(settings, values)
@@ -144,6 +158,8 @@ class Session:
                               if k.startswith(('camera.', 'capture.', 'render.coverage.'))})
         if self.gpu_mode:
             record.update(local_queue_ms=local_ms, gpu_wait_ms=round(queue_ms - local_ms, 3))
+        if self.large:
+            record.update(min_free_vram_mib=RESIDENT_VRAM_MIB, vram_free_mib=lease.vram_free_mib)
         if paired:
             for key in ('camera.fov_y_degrees', 'capture.world_generation'):
                 if not values.get(key) or values[key] != previous['fields'].get(key):
@@ -163,6 +179,7 @@ class Session:
             print(json.dumps(record), file=output)
         with self.changed:
             self.history.append(record)
+            self.batch_stats['shots'] += 1
         return record
 
     def capture(self, payload, *, compare=False):
@@ -171,40 +188,53 @@ class Session:
             settings.setdefault('shader', 'builtin')
         elif settings.get('shader') == 'reload':
             raise ValueError('请使用 --shader-preview 启动服务')
-        baseline = None
         received, ticket = monotonic(), object()
         with self.changed:
             if len(self.pending) >= 16:
                 raise RuntimeError('队列已满，请稍后重试')
             self.pending.append(ticket)
             self.changed.wait_for(lambda: self.pending[0] is ticket)
-        started = False
+        previous = self.history[-1] if self.history else None
+        scene = previous['settings']['scene'] if previous else None
+        local_ms = elapsed(received)
+        batch = dict(scene=settings['scene'], compare=compare, ok=False,
+                     submitted_ms=round((received - self.origin) * 1000, 3), local_queue_ms=local_ms)
+        first = baseline = None
         try:
             if not self.engine.alive:
                 raise RuntimeError('游戏已退出，请查看 game.log 后重启服务')
-            previous = self.history[-1] if self.history else None
-            local_ms = elapsed(received)
-            with gpu(self.gpu_lock, self.gpu_mode, settings['scene']):
-                started = True
-                queue_ms = elapsed(received)
-                if compare:
-                    standard = scenes.options(dict(scene=settings['scene'], fov=settings['fov']))
-                    if self.info['shader_preview']:
-                        standard['shader'] = 'builtin'
-                    # Keep A even if reloading B fails. Neither a queued scene
-                    # change nor another GPU job may split these two captures.
-                    first = self._shoot(standard, previous)
-                    baseline = self._publish(standard, previous, first, queue_ms, local_ms)
+            try:
+                with gpu(self.gpu_lock, self.gpu_mode, settings['scene'],
+                         RESIDENT_VRAM_MIB if self.large else 0) as lease:
+                    acquired = monotonic()
+                    queue_ms = batch['queue_ms'] = round((acquired - received) * 1000, 3)
+                    if compare:
+                        standard = scenes.options(dict(scene=settings['scene'], fov=settings['fov']))
+                        if self.info['shader_preview']:
+                            standard['shader'] = 'builtin'
+                        first = self._shoot(standard, scene)
+                        scene = standard['scene']
+                    shot = self._shoot(settings, scene)
+            finally:
+                # Release even a paired lease before inspecting reports and publishing files.
+                # The local ticket still guards the camera and preserves A if B failed.
+                if 'queue_ms' in batch:
+                    batch['service_ms'] = elapsed(acquired)
+                if first is not None:
+                    baseline = self._publish(standard, previous, first, queue_ms, local_ms, lease)
                     previous = baseline
                     local_ms = queue_ms = 0
-                shot = self._shoot(settings, previous)
-            record = self._publish(settings, previous, shot, queue_ms, local_ms, paired=compare)
+            record = self._publish(settings, previous, shot, queue_ms, local_ms, lease, paired=compare)
+            batch['ok'] = True
             if compare:
                 return dict(a=baseline, b=record, queue_ms=baseline['queue_ms'],
                             capture_ms=round(baseline['capture_ms'] + record['capture_ms'], 3))
             return record
         except (OSError, RuntimeError, ValueError) as error:
-            if self.gpu_mode and not started and self.engine.alive:
+            batch['error'] = type(error).__name__
+            if self.gpu_mode and 'queue_ms' not in batch and self.engine.alive:
+                if isinstance(error, TimeoutError):
+                    raise RuntimeError(str(error)) from None
                 raise RuntimeError('GPU 排队失败，请检查 ./dev gpu status 后重试') from None
             if not isinstance(error, ShaderRejected):
                 # After an incomplete block the camera and the published state may differ.
@@ -213,7 +243,22 @@ class Session:
                 raise ComparisonFailed(baseline, error) from error
             raise
         finally:
+            self._finish_batch(batch, received, baseline, record if batch['ok'] else None)
+
+    def _finish_batch(self, batch, received, baseline, record):
+        batch['shots'] = [shot['id'] for shot in (baseline, record) if shot]
+        batch['total_ms'] = elapsed(received)
+        batch.setdefault('queue_ms', batch['total_ms'])
+        if self.gpu_mode:
+            batch['gpu_wait_ms'] = round(batch['queue_ms'] - batch['local_queue_ms'], 3)
+        try:
+            with (self.root / 'batches.jsonl').open('a') as output:
+                print(json.dumps(batch), file=output)
+        except OSError as exc:
+            print(f'Debug View 批次记录写入失败，{exc}', file=sys.stderr)
+        finally:
             with self.changed:
+                self.batch_stats['completed' if batch['ok'] else 'failed'] += 1
                 self.pending.popleft()
                 self.changed.notify_all()
 
@@ -317,7 +362,8 @@ def serve(args):
             url = f'http://127.0.0.1:{server.server_port}{server.prefix}'
             submitted = monotonic()
             try:
-                with gpu(args.gpu_lock, mode, 'start'):
+                large = bool(mode and pixel_count(args.resolution) >= UHD_PIXELS)
+                with gpu(args.gpu_lock, mode, 'start', START_VRAM_MIB if large else 0) as lease:
                     startup_queue_ms = elapsed(submitted)
                     digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
                     start = monotonic()
@@ -332,6 +378,9 @@ def serve(args):
                                       args.shader_preview, mode)
                 server.view.info.update(binary_sha256=digest, startup_queue_ms=startup_queue_ms,
                                         gpu_scheduled=bool(mode or args.gpu_lock))
+                if large:
+                    server.view.info.update(startup_min_free_vram_mib=START_VRAM_MIB,
+                                            startup_vram_free_mib=lease.vram_free_mib)
                 info = dict(server.view.info, url=url, directory=str(directory), binary=str(args.binary.resolve()))
                 if lock is not None:
                     # Only local clients need the server's path. Keep it out of HTTP status.

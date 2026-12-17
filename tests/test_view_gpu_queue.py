@@ -62,6 +62,8 @@ class ViewQueue(unittest.TestCase):
             self.assertEqual(view.gpu_queue.snapshot()['jobs'], [])
             metadata = json.loads((folder / 'session.json').read_text())
             self.assertTrue(metadata['gpu_scheduled'])
+            self.assertEqual(metadata['startup_min_free_vram_mib'], 3072)
+            self.assertEqual(metadata['startup_vram_free_mib'], 4096)
             self.assertEqual(metadata['gpu_lock'], str(self.lock.resolve()))
             self.assertNotIn('gpu_lock', listener.view.status())
 
@@ -72,11 +74,49 @@ class ViewQueue(unittest.TestCase):
         listener.server_port = 8000
         args = self.parse(['debug-view', 'serve', '--run-dir', str(folder), '--gpu-queue',
                            '--binary', sys.executable, '--resolution', '3840x2160'])
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()), patch.object(
+                view.gpu_queue, 'free_vram_mib', return_value=4096) as read:
             view.serve(args)
+        read.assert_called_once()
         engine.assert_called_once()
         listener.serve_forever.assert_called_once()
         self.game.close.assert_called_once()
+
+    @patch.object(view.scenes, 'verify')
+    def test_uhd_resident_uses_one_smaller_check_per_pair_and_keeps_game_on_timeout(self, verify):
+        folder = self.root / 'uhd'
+        folder.mkdir()
+        session = view.Session(folder, self.game, 20, '3840x2160', None, gpu_mode='exclusive')
+        with patch.object(view.gpu_queue, 'large_capture', side_effect=TimeoutError('空闲显存不足')):
+            with self.assertRaisesRegex(RuntimeError, '显存不足'):
+                session.capture(dict(scene='ring'))
+        self.game.capture.assert_not_called()
+        self.game.close.assert_not_called()
+
+        def capture(block):
+            frame = self.game.capture.call_count
+            image, report = folder / f'{frame}.png', folder / f'{frame}.txt'
+            image.write_bytes(b'frame')
+            report.write_text(f'capture.frame_id={frame}\ncapture.simulation_tick=42\n'
+                              'capture.world_generation=2\ncamera.fov_y_degrees=70\n'
+                              'camera.position=1,2,3\ncamera.target=4,5,6\n')
+            return image, report
+
+        self.game.capture.side_effect = capture
+        with patch.object(view.gpu_queue, 'free_vram_mib', return_value=1600) as read:
+            pair = session.capture(dict(scene='ring'), compare=True)
+        read.assert_called_once()
+        for shot in (pair['a'], pair['b']):
+            self.assertEqual(shot['min_free_vram_mib'], 1536)
+            self.assertEqual(shot['vram_free_mib'], 1600)
+        self.assertEqual(session.status()['batch_stats'], dict(completed=1, failed=1, shots=2))
+        failed, success = map(json.loads, (folder / 'batches.jsonl').read_text().splitlines())
+        self.assertFalse(failed['ok'])
+        self.assertEqual(failed['error'], 'TimeoutError')
+        self.assertNotIn('service_ms', failed)
+        self.assertTrue(success['ok'])
+        self.assertEqual(success['shots'], [1, 2])
+        self.assertEqual(success['gpu_wait_ms'], pair['a']['gpu_wait_ms'])
 
     @unittest.skipUnless(Path('/proc/self/fdinfo').exists(), 'requires Linux fdinfo')
     def test_server_refuses_inherited_flock_before_startup(self):
@@ -175,6 +215,7 @@ class ViewQueue(unittest.TestCase):
             return image, report
 
         self.game.capture.side_effect = capture
+        verify.side_effect = lambda *args: self.assertEqual(self.session.status()['gpu']['state'], 'idle')
         with patch.object(view.gpu_queue, 'lease', wraps=view.gpu_queue.lease) as lease:
             result = self.session.capture(dict(scene='ring', mode='clay'), compare=True)
             lease.assert_called_once_with(mode='preview', label='debug-view-ring')
@@ -186,6 +227,7 @@ class ViewQueue(unittest.TestCase):
         self.assertAlmostEqual(result['capture_ms'], a['capture_ms'] + b['capture_ms'])
         self.assertEqual([json.loads(line) for line in (self.root / 'history.jsonl').read_text().splitlines()], [a, b])
         self.assertEqual(verify.call_count, 2)
+        self.assertEqual(self.session.status()['batch_stats'], dict(completed=1, failed=0, shots=2))
 
     def test_snapshot_is_private_and_lightweight(self):
         jobs = [dict(pid=os.getpid(), label='private', state='waiting', wait_ms=10, reason='可用内存不足'),

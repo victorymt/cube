@@ -107,6 +107,10 @@ void GameCaptureScreenshot(GameRuntime *game,
         const CameraRig *renderRig = CameraManagerRenderRig(&game->cameras);
         ScreenshotDebugInfo debugInfo = {
             .identity = identity,
+            .timing = {
+                .prepareMs = frame->debugCapturePrepareMs,
+                .renderMs = frame->debugCaptureRenderMs
+            },
             .chunks = chunkDiagnostics,
             .world = {
                 .seed = PlanetWorldIsActive() ? PlanetWorldSeed() :
@@ -489,7 +493,7 @@ void GameCaptureScreenshot(GameRuntime *game,
         };
         ScreenshotResult screenshotResult = ScreenshotCaptureFrame(
             SCREENSHOT_DIRECTORY, screenshotTime, screenshotPath,
-            sizeof(screenshotPath));
+            sizeof(screenshotPath), &debugInfo.timing);
         if (screenshotResult == SCREENSHOT_RESULT_OK) {
             ScreenshotResult reportResult = ScreenshotWriteDebugReport(
                 screenshotPath, screenshotTime, &debugInfo, debugReportPath,

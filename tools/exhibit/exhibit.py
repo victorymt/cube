@@ -10,7 +10,9 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+from time import monotonic
 
 import numpy as np
 from PIL import Image
@@ -18,6 +20,8 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
 SITES = json.loads((HERE / "sites.json").read_text())
 ALTITUDES = {key: height for site in SITES for key, _, height in site["shots"]}
 SECONDS = {site["clip"]: site["seconds"] for site in SITES}
@@ -25,6 +29,8 @@ COVERS = {"ring": ("peak", 13), "islands": ("skylands", 62), "caves": ("lake", 0
 WIDTHS = (112, 160, 224, 320, 448, 640, 896, 1280, 1920)
 RESOLUTION = "3840x2160"
 OUTPUT = "voxelcraft-motherworld-aa.html"
+CAPTURE_TIMINGS = ("capture.prepare_ms", "capture.render_ms", "capture.readback_ms",
+                   "capture.encode_ms", "capture.write_ms")
 # This counter includes terrain outside the view. Record it separately.
 GLOBAL_MISSING = "render.coverage.target_missing_sections"
 VISIBLE_COVERAGE = tuple("render.coverage." + field for field in (
@@ -103,6 +109,11 @@ def inspect_run(run, tags, count):
         record = {key: state[key] for key in (
             "camera.position", "camera.target", "camera.fov_y_degrees", "world.day_time",
             "weather.cloud_genus", GLOBAL_MISSING, *VISIBLE_COVERAGE)}
+        for key in CAPTURE_TIMINGS:
+            if key in state:
+                value = float(state[key])
+                check(0 <= value < float("inf"), "invalid timing", key, png)
+                record[key] = value
         record.update(frame=int(state["capture.frame_id"]), png_sha256=digest(image))
         check(not records or record["frame"] > records[-1]["frame"], "frame order", png)
         records.append(record)
@@ -211,12 +222,21 @@ def staging(folder):
 
 
 def record(folder, job, binary, engine, cache):
+    # The offline commands do not need Linux GPU scheduling.
+    from tools.devkit import gpu_queue
+
     scene, tags, count, fps = job
     with staging(folder) as stage:
         run = stage / "run"
-        subprocess.run([ROOT / "scripts/run-scene.sh", "--scene-file", scene, "--binary", binary,
-                        "--resolution", RESOLUTION, "--timeout", "1200", "--no-trace", "--run-dir", run],
-                       env=dict(os.environ, XDG_CACHE_HOME=str(cache)), check=True)
+        with gpu_queue.large_capture(f"exhibit-{scene.parent.name}-{scene.stem}") as lease:
+            env = dict(os.environ, XDG_CACHE_HOME=str(cache), CUBE_GPU_LEASE="exclusive",
+                       CUBE_GPU_WAIT_MS=str(lease.wait_ms))
+            started = monotonic()
+            subprocess.run([ROOT / "scripts/run-scene.sh", "--scene-file", scene, "--binary", binary,
+                            "--resolution", RESOLUTION, "--timeout", "1200", "--no-trace", "--run-dir", run],
+                           env=env, pass_fds=lease.fds, check=True)
+            run_ms = round((monotonic() - started) * 1000, 3)
+        started = monotonic()
         check(digest(binary) == engine and digest(run / "scene.dsl") == digest(scene), "inputs changed")
         images, records = inspect_run(run, tags, count)
         if fps:
@@ -231,7 +251,9 @@ def record(folder, job, binary, engine, cache):
                     (stage / f"{key}.webp").write_bytes(webp(master, 95, 6))
                     (stage / f"{key}@1280.webp").write_bytes(direct)
         files = {name: digest(stage / name) for name in outputs(scene, tags)}
-        info = dict(engine=engine, dsl=digest(scene), fps=fps, files=files, records=records)
+        info = dict(engine=engine, dsl=digest(scene), fps=fps, files=files, records=records,
+                    gpu_wait_ms=lease.wait_ms, vram_free_mib=lease.vram_free_mib, run_ms=run_ms,
+                    postprocess_ms=round((monotonic() - started) * 1000, 3))
         (stage / "take.json").write_text(json.dumps(info, indent=2) + "\n")
         verify_take(stage, job, engine)
         # Publish the checkpoint last. A half-written batch cannot be resumed.

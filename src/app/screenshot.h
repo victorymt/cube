@@ -12,6 +12,8 @@
 #include "world/chunks.h"
 #include "world/surface_coverage.h"
 
+#include "raylib.h"
+
 #define SCREENSHOT_DIRECTORY "screenshots"
 #define SCREENSHOT_WEATHER_CLOUD_LAYER_CAPACITY 3
 
@@ -346,8 +348,17 @@ typedef struct ScreenshotCoverageDebugInfo {
     ChunkRenderCoverageStats render;
 } ScreenshotCoverageDebugInfo;
 
+typedef struct ScreenshotTiming {
+    double prepareMs;
+    double renderMs;
+    double readbackMs;
+    double encodeMs;
+    double writeMs;
+} ScreenshotTiming;
+
 typedef struct ScreenshotDebugInfo {
     ScreenshotCaptureIdentity identity;
+    ScreenshotTiming timing;
     ChunkDiagnostics chunks;
     ScreenshotWorldDebugInfo world;
     ScreenshotPlayerDebugInfo player;
@@ -369,8 +380,12 @@ typedef struct ScreenshotDebugInfo {
 
 ScreenshotResult ScreenshotNextPath(
     const char *directory, time_t timestamp, char *path, size_t pathSize);
+// CPU-only stage. The caller owns the RGBA8 image and supplies a new path.
+ScreenshotResult ScreenshotWritePng(
+    const char *path, Image image, ScreenshotTiming *timing);
 ScreenshotResult ScreenshotCaptureFrame(
-    const char *directory, time_t timestamp, char *path, size_t pathSize);
+    const char *directory, time_t timestamp, char *path, size_t pathSize,
+    ScreenshotTiming *timing);
 ScreenshotResult ScreenshotDebugReportPath(
     const char *imagePath, char *reportPath, size_t reportPathSize);
 ScreenshotResult ScreenshotWriteDebugReport(

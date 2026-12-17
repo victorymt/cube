@@ -1,6 +1,8 @@
 """Local GPU queue tests. Use real flocks and synthetic resource readings."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr
 import fcntl
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -38,10 +40,102 @@ class GpuQueue(unittest.TestCase):
 
     def test_validation(self):
         for args in ({'label': '\n'}, {'label': 'a' * 81}, {'mode': 'bad'},
+                     {'min_free_vram_mib': -1}, {'min_free_vram_mib': 1.5}, {'min_free_vram_mib': True},
+                     {'mode': 'preview', 'min_free_vram_mib': 1},
                      {'timeout': -1}, {'timeout': float('inf')}, {'timeout': float('nan')}):
             with self.assertRaises(ValueError), queue.lease(**args):
                 self.fail('invalid request')
         self.assertFalse(self.lock.exists())
+
+    def test_vram_probe_holds_only_gpu_lock_and_releases_it_between_retries(self):
+        readings = iter([1000, 3072])
+
+        def probe(remaining):
+            self.assertTrue(0 < remaining <= 30)
+            # The nonblocking reader would fail if the probe held the gate.
+            state = queue.snapshot(read_only=True)
+            self.assertFalse(state['legacy_busy'])
+            self.assertEqual(state['jobs'][0]['state'], 'waiting')
+            with self.lock.open('ab') as other:
+                self.assertFalse(queue._try(other, fcntl.LOCK_SH))
+            return next(readings)
+
+        def retry(seconds):
+            self.assertEqual(seconds, 1)
+            state = queue.snapshot()
+            self.assertFalse(state['legacy_busy'])
+            self.assertEqual(state['jobs'][0]['reason'], '空闲显存 1000 MiB，需 3072 MiB')
+            with self.lock.open('ab') as other:
+                self.assertTrue(queue._try(other, fcntl.LOCK_EX))
+
+        with patch.object(queue, 'free_vram_mib', side_effect=probe) as read, \
+             patch.object(queue, 'sleep', side_effect=retry):
+            with queue.lease(timeout=0) as job:
+                self.assertIsNone(job.vram_free_mib)
+            with self.assertRaises(TimeoutError), queue.lease(timeout=0, min_free_vram_mib=1):
+                self.fail('no time to probe')
+            read.assert_not_called()
+            with queue.large_capture('4K') as job:
+                self.assertEqual(job.vram_free_mib, 3072)
+                row, = queue.snapshot()['jobs']
+                self.assertEqual((row['mode'], row['state'], row['vram_free_mib']), ('exclusive', 'running', 3072))
+                with self.lock.open('ab') as other:
+                    self.assertFalse(queue._try(other, fcntl.LOCK_SH))
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(queue.snapshot()['jobs'], [])
+
+    def test_vram_bound_applies_to_legacy_wait_and_cannot_grant_a_late_reading(self):
+        with patch.object(queue, '_VRAM_WAIT_SECONDS', .05), \
+             patch.object(queue, 'free_vram_mib') as read, self.lock.open('ab') as legacy:
+            fcntl.flock(legacy, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(TimeoutError, '原有 GPU 锁'), queue.large_capture('legacy'):
+                self.fail('overlapped a legacy writer')
+            read.assert_not_called()
+
+        clock = [queue.monotonic()]
+
+        def expired(remaining):
+            clock[0] += 31
+            return 8192
+
+        with patch.object(queue, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(queue, 'free_vram_mib', side_effect=expired), \
+             self.assertRaises(TimeoutError), queue.large_capture('late'):
+            self.fail('admitted an expired request')
+        self.assertEqual(queue.snapshot()['jobs'], [])
+
+    def test_low_readings_do_not_extend_the_limit(self):
+        clock = [queue.monotonic()]
+
+        def advance(seconds):
+            clock[0] += seconds
+
+        with patch.object(queue, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(queue, 'sleep', side_effect=advance), \
+             patch.object(queue, 'free_vram_mib', side_effect=[100] * 30 + [4096]) as probe:
+            with self.assertRaisesRegex(TimeoutError, '100 MiB'), queue.large_capture('low'):
+                self.fail('repeated probes extended the deadline')
+            self.assertEqual(probe.call_count, 30)
+        self.assertEqual(queue.snapshot()['jobs'], [])
+
+    def test_large_capture_fallback_is_only_for_unavailable_initial_reading(self):
+        unavailable = queue.VramUnavailable('no device')
+        with redirect_stderr(io.StringIO()) as warnings, \
+             patch.object(queue, 'free_vram_mib', side_effect=unavailable):
+            with self.assertRaises(queue.VramUnavailable), queue.lease(min_free_vram_mib=1):
+                self.fail('explicit budget must fail closed')
+            with queue.large_capture('fallback') as job:
+                self.assertIsNone(job.vram_free_mib)
+                self.assertEqual(queue.snapshot()['jobs'][0]['mode'], 'exclusive')
+            self.assertEqual(warnings.getvalue().count('no device'), 1)
+        with redirect_stderr(io.StringIO()) as warnings, patch.object(queue, 'sleep'), \
+             patch.object(queue, 'free_vram_mib', side_effect=[0, unavailable, 4096]):
+            with self.assertRaisesRegex(ValueError, '上次检查显存不足'), queue.large_capture('low'):
+                self.fail('lost the reading after an insufficient sample')
+            with self.assertRaises(queue.VramUnavailable), queue.large_capture('body'):
+                raise unavailable
+            self.assertEqual(warnings.getvalue(), '')
+        self.assertEqual(queue.snapshot()['jobs'], [])
 
     @unittest.skipUnless(Path('/proc/self/fdinfo').exists(), 'requires Linux fdinfo')
     def test_inherited_flock_only_blocks_the_same_lock(self):
