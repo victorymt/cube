@@ -66,6 +66,7 @@ static void TestCommandStream(void)
         "ship exhaust 0.65\n"
         "ship dust\nship cruise 132.5\nship brake\n"
         "ship autopilot on\nship autopilot off\n"
+        "ship land on\nship land off\n"
         "view third\nview first\nrender pick 640 360\nunknown\nquit\n";
     assert(write(inputPipe[1], commands, strlen(commands)) ==
            (ssize_t)strlen(commands));
@@ -182,6 +183,8 @@ static void TestCommandStream(void)
     assert(control.shipAutopilot);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT);
     assert(!control.shipAutopilot);
+    assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_LAND && control.shipLand);
+    assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_SHIP_LAND && !control.shipLand);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_VIEW);
     assert(control.thirdPerson);
     assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_VIEW);
@@ -746,6 +749,7 @@ static void TestInvalidParameterizedCommands(void)
         "input 0 0 0 0 601\n"
         "ship input 0 0 2 1\n"
         "ship autopilot\nship autopilot on extra\n"
+        "ship land\nship land off extra\n"
         "ship input 0 0 0 0\n"
         "ship exhaust 1.1\nship cruise nan\nship cruise 3201\nship cruise 1 xx\n"
         "fluid set 0 1 0 256\n"
@@ -757,7 +761,7 @@ static void TestInvalidParameterizedCommands(void)
         "marker target 0\n";
     assert(write(inputPipe[1], commands, strlen(commands)) ==
            (ssize_t)strlen(commands));
-    for (int index = 0; index < 19; index++) {
+    for (int index = 0; index < 21; index++) {
         assert(DebugControlPoll(&control) == DEBUG_CONTROL_COMMAND_INVALID);
     }
     close(inputPipe[0]);

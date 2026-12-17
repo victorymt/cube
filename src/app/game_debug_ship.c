@@ -46,6 +46,13 @@ static bool ResolveApproach(GameRuntime *game, const char *key, DebugDslValue *o
     if (!strcmp(key, "distance")) return GameDebugDslNumber(outValue, scan.impactDistance);
     if (!strcmp(key, "seconds")) return GameDebugDslNumber(outValue, scan.impactSeconds);
     if (!strcmp(key, "brake")) return GameDebugDslBool(outValue, scan.brakeNow);
+    if (!strcmp(key, "pad")) {
+        const char *status = scan.pad == FLIGHT_PAD_READY ? "ready" :
+                             scan.pad == FLIGHT_PAD_BLOCKED ? "blocked" :
+                             scan.pad == FLIGHT_PAD_WET ? "wet" :
+                             scan.pad == FLIGHT_PAD_PENDING ? "pending" : "off";
+        return GameDebugDslString(outValue, status);
+    }
     if (!strcmp(key, "landing")) {
         const char *status = scan.landing == SHIP_LANDING_READY ? "ready" :
                              scan.landing == SHIP_LANDING_SLOW_DOWN ? "slow" :
@@ -64,6 +71,8 @@ bool GameDebugShipResolve(GameRuntime *game, const char *name, DebugDslValue *ou
     if (!strcmp(field, "autopilot.active")) return GameDebugDslBool(outValue, ShipAutopilotActive());
     if (!strcmp(field, "autopilot.phase")) return GameDebugDslString(outValue, ShipAutopilotPhase());
     if (!strcmp(field, "autopilot.altitude")) return GameDebugDslNumber(outValue, ShipAutopilotAltitude());
+    if (!strcmp(field, "land.active")) return GameDebugDslBool(outValue, ShipLandingAssistActive());
+    if (!strcmp(field, "land.phase")) return GameDebugDslString(outValue, ShipLandingAssistPhase());
     if (!strcmp(field, "driving")) return GameDebugDslBool(outValue, ShipIsDriving());
     if (!strcmp(field, "mode")) return GameDebugDslString(outValue, ShipDriveModeName());
     if (!strcmp(field, "docked")) return GameDebugDslBool(outValue, WorldLandedHull() != NULL);

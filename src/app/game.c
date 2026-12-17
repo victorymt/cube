@@ -369,7 +369,7 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed, floa
         !StarMapIsOpen() && !game->paused && !game->cursorReleased) {
         HomeWorldMapOpen(game->player.position,
                          GameSurfaceMapDaylight(game));
-        if (!ShipAutopilotActive()) PlayerHaltMotion(&game->player);
+        if (!ShipAutomaticFlight()) PlayerHaltMotion(&game->player);
         game->cursorReleased = true;
         GameWindowCaptureCursor(game->windowMode, false);
         openedHomeMap = true;

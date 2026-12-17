@@ -35,6 +35,8 @@ Map zoom rebuilds terrain samples as the scale changes. In [the zoom scene](visu
 
 The [remote budget replay](visual/planet-far-budget.dsl) holds range and camera position fixed. Compare `render.coverage.far_cpu_tile_bytes` and `render.coverage.far_gpu_vertex_bytes` after both `far_pending` and `far_tickets` reach zero. These counters cover tile storage and vertex buffers. Worker scratch space, textures and driver allocations are outside those totals. The upload time limit is soft and applies only to publication.
 
+For [vertical descent](visual/planet-landassist.dsl), compare views at matching `ship.approach.clearance` and `ship.land.phase`. A terrain wait can stop the ship above the pad. Check `ship.waits`, `ship.contacts` and `ship.approach.landing` together before counting a touchdown.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

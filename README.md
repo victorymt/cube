@@ -77,9 +77,12 @@ On Homeworld, press `0` to select your starter ship and aim at level ground. A g
 | `W` / `S` in cruise | Raise or lower the speed setting. At zero, use `Space` / `Left Ctrl` for a vertical climb or descent. |
 | `Left Shift` on spherical Homeworld | Cancel cruise and brake to rest. The panel shows stopping distance in metres and trip length in kilometres. |
 | `G` above Homeworld | Fly to the selected map pin and hold above it. Press again to brake or steer to take over. |
+| `U` above Homeworld | Land vertically on the spot below. Press again to cancel and brake. |
 | `Q`, `G` in space | Lock a planet, start or cancel navigation. |
 | `R`, `E` | Refuel, exit the ship or accept a landing prompt. |
 | `L`, `O` | Toggle the ship locator or nearby orbital paths. The locator shows the last parked location for a ship in another world. |
+
+For an assisted landing, finish waypoint flight or cancel it with `G`. Hover within 64 m of dry, level ground with room to step out. With the pointer captured, press `U` when the panel shows `PAD CLEAR`. Keep the mouse still during descent. Steering cancels the landing and brakes the ship. Use the movement keys to take over thrust. After touchdown, press `E` to disembark.
 
 On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it grows to 3,200 m/s. At 150 m/s allow about 234 m to stop. Cruise follows your view. Leave room for the wings when you approach a pier. At 400 km the game switches to star system coordinates and cancels cruise.
 

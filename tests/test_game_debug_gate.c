@@ -40,10 +40,13 @@ int main(void)
     game.screen = SCREEN_PLAYING;
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
     driving = true;
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
     game.photoActive = true;
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
     driving = false;
     AssertUiCommandsAllowed(&game);
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SCREENSHOT));

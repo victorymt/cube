@@ -30,6 +30,8 @@ metadata:
 
 用 `python3 tests/test_planet_transfer_e2e.py RUN_DIR` 检查晴空交接。积云回放在命令里加 `--cloud`。`python3 tests/test_planet_horizon_flight_e2e.py RUN_DIR` 检查悬岩下加速和巡航的连续帧。
 
+`make test-one TEST=test_player_collision` 检查落点支撑、液体和出口。`make test-one TEST=test_ship_state` 检查降落中断和读档制动。`docs/visual/planet-landassist.dsl` 在悬岛上验证取消、接地和离舱。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

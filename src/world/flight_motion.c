@@ -24,6 +24,7 @@ typedef struct FlightSweep {
     Vector3 delta;
     double fraction;
     FlightContact contact;
+    FlightPad pad;
 } FlightSweep;
 
 bool WorldFlightActive(void)
@@ -75,6 +76,13 @@ static bool Footprint(const FlightSweep *s, SurfaceAddress cell,
     return true;
 }
 
+static bool ProfileAir(const FlightSweep *s, SurfaceAddress cell, SurfaceContractSample *profile)
+{
+    if (!profile->openSkyRadial && (!SurfaceContractSampleAt(s->world,cell,profile) ||
+        profile->openSkyRadial <= 0)) profile->openSkyRadial = -1;
+    return SurfaceContractOpenAir(profile,cell.radial);
+}
+
 static void TestCell(FlightSweep *s, SurfaceAddress cell, SurfaceContractSample *profile)
 {
     WorldCell value;
@@ -92,15 +100,40 @@ static void TestCell(FlightSweep *s, SurfaceAddress cell, SurfaceContractSample 
     // A profile frame can outrun the full terrain workers. Resolve just
     // this crossed column, once per segment. Always read the actual cell
     // first so an airborne edit wins even before its mesh has arrived.
-    if (!known) {
-        if (!profile->openSkyRadial && (!SurfaceContractSampleAt(s->world,cell,profile) ||
-            profile->openSkyRadial <= 0)) profile->openSkyRadial = -1;
-        if (SurfaceContractOpenAir(profile,cell.radial)) return;
-    }
+    if (!known && ProfileAir(s,cell,profile)) return;
     if (enter<s->fraction || s->contact==FLIGHT_CLEAR || known) {
         s->fraction=enter;
         s->contact=known ? FLIGHT_SOLID : FLIGHT_PENDING;
     }
+}
+
+// A flight sweep can pass through water and a ship can balance on four
+// small feet. For assisted descent require a dry, continuous floor under
+// the entire projected hull, including the space between the feet.
+static FlightPad PadColumn(const FlightSweep *s, SurfaceAddress cell, int last)
+{
+    double enter=0, exit=1;
+    if (!Footprint(s,cell,&enter,&exit)) return FLIGHT_PAD_READY;
+    SurfaceContractSample profile={0};
+    int floorCell=cell.radial;
+    for (; cell.radial<=last; ++cell.radial) {
+        WorldCell value;
+        if (!SurfaceContractCellRead(s->world,cell,&value)) {
+            if (cell.radial!=floorCell && ProfileAir(s,cell,&profile)) continue;
+            return FLIGHT_PAD_PENDING;
+        }
+        BlockType type=value.block;
+        if (value.waterVolume || type==BLOCK_LAVA || type==BLOCK_WATER) return FLIGHT_PAD_WET;
+        if (cell.radial!=floorCell && type==BLOCK_AIR) continue;
+        const BlockCatalogEntry *block=BlockCatalogGet(type);
+        bool color=type>=BLOCK_COLOR_START && type<=BLOCK_COLOR_END;
+        if (cell.radial==floorCell) {
+            if (!color && (block->collisionHeight<1 || block->renderShape!=BLOCK_RENDER_CUBE ||
+                block->material.acoustic==BLOCK_ACOUSTIC_LEAVES || HomeTreeOwnsLog(cell,type)))
+                return FLIGHT_PAD_BLOCKED;
+        } else if (color || block->collisionHeight>0) return FLIGHT_PAD_BLOCKED;
+    }
+    return FLIGHT_PAD_READY;
 }
 
 static double Dot(SurfaceVector a, Vector3 b)
@@ -149,6 +182,11 @@ static void SweepCells(FlightSweep *s)
         int x0=(int)fmax(0,floor(minU-.01)), x1=(int)fmin(side-1,floor(maxU+.01));
         int z0=(int)fmax(0,floor(minV-.01)), z1=(int)fmin(side-1,floor(maxV+.01));
         for (int x=x0; x<=x1; ++x) for (int z=z0; z<=z1; ++z) {
+            if (s->pad!=FLIGHT_PAD_OFF) {
+                s->pad=PadColumn(s,(SurfaceAddress){0,face,x,z,first},last);
+                if (s->pad!=FLIGHT_PAD_READY) return;
+                continue;
+            }
             SurfaceContractSample profile = {0};
             for (int y=first; y<=last; ++y) {
                 TestCell(s,(SurfaceAddress){0,face,x,z,y}, &profile);
@@ -156,6 +194,22 @@ static void SweepCells(FlightSweep *s)
             }
         }
     }
+}
+
+FlightPad WorldFlightPad(const SurfacePose *feet, const ActorCollider *hull, float drop)
+{
+    if (!feet || !hull || !WorldFlightActive() || !SurfacePoseIsValid(feet) || feet->bodyId ||
+        !(hull->radius>0 && hull->radius<=4 && hull->height>0 && hull->height<=8) ||
+        !(drop>=0 && drop<=2048)) return FLIGHT_PAD_OFF;
+    double y=SurfacePoseAltitude(feet), top=round(y);
+    if (fabs(y-top)>.01 || top<=SURFACE_MIN_Y || top>SURFACE_MAX_Y_EXCLUSIVE)
+        return FLIGHT_PAD_BLOCKED;
+    FlightSweep s={.world=WorldCurrentSurfaceContract(),.bottom=top-1,
+                   .height=hull->height+drop+1+y-top,.radius=hull->radius,
+                   .fraction=1,.pad=FLIGHT_PAD_READY};
+    if (!SurfacePoseBasis(feet,&s.basis)) return FLIGHT_PAD_OFF;
+    SweepCells(&s);
+    return s.pad;
 }
 
 static bool Geographic(const ActorBody *body, SurfacePose *pose)

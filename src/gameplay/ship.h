@@ -97,6 +97,11 @@ bool ShipSetAutopilot(const ActorBody *pilot, bool enabled);
 bool ShipAutopilotActive(void);
 const char *ShipAutopilotPhase(void);
 float ShipAutopilotAltitude(void);
+// Vertical descent over a verified pad. The pilot stays aboard after contact.
+bool ShipSetLandingAssist(const ActorBody *pilot, bool enabled);
+bool ShipLandingAssistActive(void);
+const char *ShipLandingAssistPhase(void);
+bool ShipAutomaticFlight(void);
 bool ShipSurfaceBraking(void);
 bool ShipWaitingForTerrain(void);
 bool ShipHullContact(void);

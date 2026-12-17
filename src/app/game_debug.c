@@ -920,16 +920,20 @@ static GameDebugDispatchResult GameDebugDispatchShipCommand(
                           ok ? "ok" : "blocked");
         return GAME_DEBUG_DISPATCH_HANDLED;
     }
+    case DEBUG_CONTROL_COMMAND_SHIP_LAND:
     case DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT: {
         ActorBody body = PlayerActorBody(&game->player);
-        bool enabled = game->debugControl.shipAutopilot;
-        if (ShipSetAutopilot(&body, enabled)) {
-            DebugControlReply(&game->debugControl, "DEBUG_CONTROL ship autopilot %s ok\n",
-                              enabled ? "on" : "off");
+        bool landing = command == DEBUG_CONTROL_COMMAND_SHIP_LAND;
+        const char *name = landing ? "land" : "autopilot";
+        bool enabled = landing ? game->debugControl.shipLand : game->debugControl.shipAutopilot;
+        if (landing ? ShipSetLandingAssist(&body, enabled) : ShipSetAutopilot(&body, enabled)) {
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL ship %s %s ok\n",
+                              name, enabled ? "on" : "off");
         } else {
-            GameDebugMarkCommandError(game, "autopilot_unavailable");
+            const char *reason = landing ? "landing_unavailable" : "autopilot_unavailable";
+            GameDebugMarkCommandError(game, reason);
             DebugControlReply(&game->debugControl,
-                              "DEBUG_CONTROL ship autopilot error reason=autopilot_unavailable\n");
+                              "DEBUG_CONTROL ship %s error reason=%s\n", name, reason);
         }
         return GAME_DEBUG_DISPATCH_HANDLED;
     }

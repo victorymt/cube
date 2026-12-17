@@ -2,6 +2,7 @@
 #include "gameplay/map_markers.h"
 #include "world/world_surface_snapshot.h"
 #include "gameplay/ship_docking.h"
+#include "gameplay/ship_approach.h"
 #include "gameplay/ship_navigation.h"
 #include "world/flight_motion.h"
 #include "gameplay/player_types.h"
@@ -27,6 +28,7 @@ static WorldDimension testWorldDimension = WORLD_DIMENSION_HOME;
 static float testLastExhaustDemand;
 static float testLastAtmosphereDensity;
 static int testGroundEffectCalls;
+static int testTouchdownBursts;
 
 static void ResetTestWorld(void)
 {
@@ -50,6 +52,19 @@ bool ShipDockedTarget(Vector3 observer, ShipLocatorTarget *out)
 { (void)observer; (void)out; return false; }
 bool ShipTakeDocked(ActorBody *pilot) { (void)pilot; assert(false); return false; }
 static FlightContact simulatedContact=FLIGHT_CLEAR;
+static float padTop;
+static float touchdownSpeed;
+static FlightPad padState;
+ShipApproach ShipScanApproach(const ActorBody *pilot)
+{
+    float gap = pilot->position.y - padTop;
+    return (ShipApproach){
+        .active=surfaceFlight, .clearance=gap,
+        .pad=padState, .below=gap > SHIP_SCAN_METRES ? FLIGHT_CLEAR : FLIGHT_SOLID,
+        .drift=hypotf(pilot->velocity.x, pilot->velocity.z), .descent=-pilot->velocity.y,
+        .landing=gap <= SHIP_DOCK_DROP ? SHIP_LANDING_READY : SHIP_LANDING_OUT_OF_RANGE
+    };
+}
 static SurfaceContractSample testTerrain;
 static bool testSphericalTravel;
 static Vector2 mouseDelta;
@@ -97,6 +112,12 @@ FlightContact WorldFlightTravel(ActorBody *body, const ActorCollider *hull, Vect
 {
     assert(surfaceFlight && hull->radius>=2 && hull->height>=1.75f);
     if (simulatedContact==FLIGHT_CLEAR) {
+        if (padTop && delta.y < 0 && body->position.y + delta.y <= padTop) {
+            *travelled = body->position.y - padTop;
+            touchdownSpeed = -body->velocity.y;
+            body->position.y = padTop;
+            return FLIGHT_SOLID;
+        }
         if (testSphericalTravel) TravelOnSphere(body, delta);
         else body->position=Vector3Add(body->position,delta);
         *travelled=Vector3Length(delta);
@@ -276,7 +297,7 @@ void ShipGroundEffectsEmit(const ActorBody *player, float dt,
     (void)player;
     (void)dt;
     (void)intensity;
-    (void)touchdown;
+    if (touchdown) ++testTouchdownBursts;
     testGroundEffectCalls++;
 }
 
@@ -958,8 +979,115 @@ static void TestAutopilot(void)
     ShipReset();
 }
 
+static void TestLandingAssist(void)
+{
+    ResetTestWorld();
+    ShipReset();
+    surfaceFlight=true;
+    padTop=3514;
+    padState=FLIGHT_PAD_READY;
+    const ShipControlInput neutral={0};
+    ActorBody pilot={.position={50,3600,33}};
+    assert(!ShipSetLandingAssist(&pilot,true));
+    assert(ShipBeginDebugFlight(&pilot));
+    assert(!ShipSetLandingAssist(&pilot,true)); // out of range
+    pilot.position.y=3544;
+    pilot.velocity.x=.1f;
+    assert(!ShipSetLandingAssist(&pilot,true));
+    pilot.velocity=(Vector3){0,-70,0};
+    assert(!ShipSetLandingAssist(&pilot,true));
+    pilot.velocity=Vector3Zero();
+    for (FlightPad blocked=FLIGHT_PAD_BLOCKED; blocked<=FLIGHT_PAD_PENDING; ++blocked) {
+        assert(ShipSetLandingAssist(&pilot,true));
+        ShipUpdateWithInput(&pilot,.1f,&neutral);
+        assert(pilot.velocity.y<0);
+        padState=blocked;
+        ShipUpdateWithInput(&pilot,.01f,&neutral);
+        assert(!ShipAutomaticFlight() && ShipSurfaceBraking());
+        ShipUpdateWithInput(&pilot,.15f,&neutral);
+        assert(ShipRelativeSpeed()==0 && !ShipSurfaceBraking());
+        assert(!ShipSetLandingAssist(&pilot,true));
+        padState=FLIGHT_PAD_READY;
+    }
+    MapMarkersReset();
+    SelectWaypoint(0,2000);
+    assert(ShipSetAutopilot(&pilot,true) && !ShipSetLandingAssist(&pilot,true));
+    assert(ShipAutopilotActive() && ShipSetAutopilot(&pilot,false));
+    assert(ShipSetLandingAssist(&pilot,true) && !ShipSetAutopilot(&pilot,true));
+    assert(!ShipAutopilotActive() && ShipLandingAssistActive());
+    assert(!strcmp(ShipDriveModeName(),"LANDING") && !strcmp(ShipAutopilotPhase(),"off"));
+    assert(ShipSetLandingAssist(&pilot,false) && ShipSurfaceBraking());
+    assert(ShipSetLandingAssist(&pilot,true));
+    padTop+=1;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutomaticFlight() && ShipRelativeSpeed()==0);
+    padTop-=1;
+    assert(ShipSetLandingAssist(&pilot,true));
+    simulatedContact=FLIGHT_PENDING;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutomaticFlight() && !ShipIsCruising() && ShipWaitingForTerrain());
+    simulatedContact=FLIGHT_CLEAR;
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(!ShipAutomaticFlight() && ShipRelativeSpeed()==0);
+    assert(ShipSetLandingAssist(&pilot,true));
+    simulatedContact=FLIGHT_SOLID; // a new obstacle during the actual sweep
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(ShipHullContact() && !ShipAutomaticFlight() && testTouchdownBursts==0);
+    simulatedContact=FLIGHT_CLEAR;
+    assert(ShipSetLandingAssist(&pilot,true));
+    ShipUpdateWithInput(&pilot,.1f,&(ShipControlInput){.vertical=1});
+    assert(!ShipAutomaticFlight() && !ShipIsCruising() && pilot.velocity.y>0);
+    assert(!ShipSetLandingAssist(&pilot,true));
+    assert(ShipBrake());
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    assert(ShipSetLandingAssist(&pilot,true));
+    ShipUpdateWithInput(&pilot,.1f,&neutral);
+    mouseDelta=(Vector2){1,0};
+    ShipUpdate(&pilot,.01f);
+    mouseDelta=Vector2Zero();
+    assert(!ShipAutomaticFlight() && ShipSurfaceBraking());
+    assert(ShipSetLandingAssist(&pilot,true)); // safe incoming descent
+    FILE *saved=tmpfile();
+    assert(saved && ShipSaveState(saved));
+    rewind(saved);
+    assert(ShipLoadState(saved) && !ShipAutomaticFlight() && ShipSurfaceBraking());
+    fclose(saved);
+    assert(ShipSetLandingAssist(&pilot,true));
+    assert(ShipConsumeFuel(ShipGetFuel()-.001f));
+    ShipUpdateWithInput(&pilot,.01f,&neutral);
+    assert(!ShipAutomaticFlight() && ShipSurfaceBraking() && ShipGetFuel()==0);
+    assert(!ShipSetLandingAssist(&pilot,true));
+    const float ticks[]={1.0f/120,1.0f/60,.1f,.25f};
+    for (unsigned i=0;i<sizeof(ticks)/sizeof(*ticks);++i) {
+        ShipReset();
+        pilot=(ActorBody){.position={50,3577,33}, .pitch=.42f, .yaw=.7f};
+        assert(ShipBeginDebugFlight(&pilot) && ShipSetLandingAssist(&pilot,true));
+        float dt=ticks[i];
+        bool flare=false;
+        touchdownSpeed=0;
+        testTouchdownBursts=0;
+        for (int j=0; j<12/dt && ShipLandingAssistActive(); ++j) {
+            float y=pilot.position.y;
+            ShipUpdateWithInput(&pilot,dt,&neutral);
+            assert(y>=pilot.position.y && y-pilot.position.y<=12*dt+.001f);
+            assert(pilot.position.x==50 && pilot.position.z==33);
+            if (!strcmp(ShipLandingAssistPhase(),"flare")) flare=true;
+        }
+        assert(flare && !ShipAutomaticFlight() && !ShipIsCruising() && ShipIsDriving());
+        assert(ShipHullContact() && ShipSurfaceContacts()==1 && ShipRelativeSpeed()==0);
+        assert(touchdownSpeed>0 && touchdownSpeed<=.31f && pilot.position.y==padTop);
+        assert(testTouchdownBursts==1);
+        assert(ShipGetFuel()<SHIP_MAX_FUEL && !ShipSetLandingAssist(&pilot,true));
+    }
+    padTop=0;
+    surfaceFlight=false;
+    ShipReset();
+    MapMarkersReset();
+}
+
 int main(void)
 {
+    TestLandingAssist();
     TestAutopilot();
     TestFuelConsumptionContract();
     TestScriptedFlightUpdateContract();

@@ -883,6 +883,7 @@ ShipDriveMode ShipGetDriveMode(void)
 
 const char *ShipDriveModeName(void)
 {
+    if (ShipLandingAssistActive()) return "LANDING";
     if (ShipAutopilotActive()) return "WAYPOINT";
     switch (shipRuntime.driveMode) {
     case SHIP_DRIVE_ORBIT: return "ORBIT";
@@ -1019,6 +1020,11 @@ bool ShipRefuel(void)
 
 void ShipToggleCruise(void)
 {
+    if (ShipLandingAssistActive()) {
+        ShipBrake();
+        GameNoticePost("Landing cancelled. Braking.");
+        return;
+    }
     if (ShipAutopilotActive()) {
         ShipReleaseAutopilot();
         GameNoticePost("Waypoint control released.");
@@ -1135,7 +1141,10 @@ static Vector3 ShipApplyFrameCommands(ActorBody *player, bool scripted,
     }
 
     Vector2 mouseDelta = scripted ? Vector2Zero() : GetMouseDelta();
-    if (mouseDelta.x || mouseDelta.y) ShipReleaseAutopilot();
+    if (mouseDelta.x || mouseDelta.y) {
+        if (ShipLandingAssistActive()) ShipBrake();
+        else ShipReleaseAutopilot();
+    }
     if (!ShipDriveIsGuided()) {
         player->yaw -= mouseDelta.x * MOUSE_SENSITIVITY;
         player->pitch -= mouseDelta.y * MOUSE_SENSITIVITY;
@@ -1619,8 +1628,13 @@ void ShipUpdateWithInput(ActorBody *player, float dt,
         float density=ShipAtmosphereDensityAt(player->position);
         ShipFlySurface(player,dt,density,frame.forward,frame.acceleration,
                        frame.control.strafe,frame.control.vertical);
-        ShipUpdateFrameEffects(player,dt,true,false,frame.control.forward,
-                               frame.control.vertical,density);
+        if (ShipLandingAssistActive()) {
+            float progress=1-(player->position.y-shipRuntime.autopilot.padHeight)/5;
+            ShipUpdateLandingEffects(player,dt,progress);
+        } else {
+            ShipUpdateFrameEffects(player,dt,true,false,frame.control.forward,
+                                   frame.control.vertical,density);
+        }
         return;
     }
     ShipApplyFrameGravity(player, dt, &frame);
@@ -1718,6 +1732,10 @@ static bool ShipPlaceAfterExit(ActorBody *player)
 bool ShipExit(ActorBody *player)
 {
     if (!shipRuntime.driving) return true;
+    if (ShipLandingAssistActive()) {
+        GameNoticePost("Wait for touchdown or cancel landing with U.");
+        return false;
+    }
     return ShipPlaceAfterExit(player);
 }
 

@@ -151,6 +151,10 @@ static DebugControlCommand DebugControlParseShip(DebugControl *control,
         control->shipAutopilot = !strcmp(line, "ship autopilot on");
         return DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT;
     }
+    if (!strcmp(line, "ship land on") || !strcmp(line, "ship land off")) {
+        control->shipLand = !strcmp(line, "ship land on");
+        return DEBUG_CONTROL_COMMAND_SHIP_LAND;
+    }
     float exhaustDemand = 0.0f;
     char trailing = '\0';
     float speed;

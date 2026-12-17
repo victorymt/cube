@@ -838,6 +838,7 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.braking_distance`, `ship.travelled` | number | Predicted stop distance and actual surface flight path in metres |
 | `ship.autopilot.active`, `ship.autopilot.phase` | bool, string | Automatic flight to the selected pin is engaged. Phase is `off`, `align`, `climb`, `cruise` or `brake`. |
 | `ship.autopilot.altitude` | number | Planned minimum altitude in metres above the reference sphere, zero when off. |
+| `ship.land.active`, `ship.land.phase` | bool, string | Vertical landing assist and its phase, `off`, `descend` or `flare`. The drive mode is `LANDING` while active. |
 | `ship.nav.active`, `ship.nav.bearing_valid` | bool | A marker is selected on the piloted Homeworld surface, and its direction is defined, respectively |
 | `ship.nav.turn`, `ship.nav.distance` | number | Signed degrees to turn from the nose (right positive) and great-circle range in reference-sphere metres |
 | `ship.nav.closing`, `ship.nav.eta` | number | Ground range reduction in m/s and estimated seconds at the current rate. ETA is zero below 0.5 m/s or without a bearing. |
@@ -850,6 +851,7 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.approach.distance`, `ship.approach.seconds` | number | Free travel and time to contact at current velocity, both -1 without a solid on the path |
 | `ship.approach.brake` | bool | A solid on the path lies within the stopping distance plus half a second of travel |
 | `ship.approach.landing` | string | `ready` for a supported landing and clear passenger exit, `slow` if above 0.5 m/s, `blocked` for an unsuitable site, `off` outside docking range or without a measured surface |
+| `ship.approach.pad` | string | Vertical landing site under the ship. `ready` means dry, continuous support and room to disembark. Other results are `wet`, `blocked`, `pending` and `off` when there is no vertical approach to a known surface. |
 | `ship.braking`, `ship.contact`, `ship.waiting` | bool | Active brake, hull stopped against a solid, or waiting for terrain. A successful move clears contact and waiting. |
 | `ship.contacts`, `ship.waits` | number | Separate solid stops and terrain waits since boarding, including events between screenshots |
 | `ship.fuel`, `ship.input_frames` | number | Fuel remaining and outstanding 60 Hz input frames |
@@ -2365,6 +2367,7 @@ ship enter
 ship exit
 ship cruise METRES_PER_SECOND
 ship autopilot on|off
+ship land on|off
 ship brake
 ship input FORWARD STRAFE VERTICAL FRAMES
 ship exhaust DEMAND
@@ -2377,9 +2380,27 @@ In the [Homeworld transfer replay](visual/planet-transfer.dsl), `ui key e` uses 
 
 On the surface, `ship exit` tries the same exit as the E key. It cannot initiate a world transfer. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
 
-On spherical Homeworld select a map marker and press G or issue `ship autopilot on` while piloting. A pin within 5 m, an antipodal pin, missing fuel or no valid target gives `autopilot_unavailable`. The ship brakes any incoming drift, climbs if needed, follows the short great-circle route and stops within 5 m of the pin on the map. It stays aloft. The pilot must land manually. Route samples allow 96 m above the sampled sky and detached rock ceilings. Actual hull sweeps still stop at obstacles, and thrust uses cruise fuel. A long route can exhaust the tank.
+On spherical Homeworld select a map marker and press G or issue `ship autopilot on` while piloting. A pin within 5 m, an antipodal pin, missing fuel or no valid target gives `autopilot_unavailable`. The ship brakes any incoming drift, climbs if needed, follows the short great-circle route and stops within 5 m of the pin on the map. It stays aloft until the pilot chooses where to land. Route samples allow 96 m above the sampled sky and detached rock ceilings. Actual hull sweeps still stop at obstacles, and thrust uses cruise fuel. A long route can exhaust the tank.
 
 Press Tab to release the pointer. G and mouse steering are ignored until Tab recaptures it. Press G again or issue `ship autopilot off` to disengage and brake. Left Shift or `ship brake` also brakes. WASD, Space, left Ctrl, mouse steering and X release control immediately. A new manual cruise replaces the automatic route. Changing or removing the target makes the ship brake. Loading a save taken under automatic control also begins braking. See the [waypoint flight replay](visual/planet-autopilot.dsl).
+
+For [assisted landing on the floating island](visual/planet-landassist.dsl), stop
+waypoint flight and hover within 64 m of the chosen spot. Press U with the
+pointer captured or issue `ship land on`. A controlled vertical descent can
+also be taken over if enough height remains to brake. Drift, ascent, excessive
+descent speed, missing fuel, an active waypoint flight or an unsuitable site
+give `landing_unavailable`. The ship stays directly above the selected spot.
+The entire hull needs level, dry support with room for the pilot to step out.
+Water or lava in the descent path also blocks assistance.
+
+The drive uses cruise fuel and checks clearance, support, exit and braking
+distance each tick. It slows for the last 2 m and settles at 0.3 m/s. The
+pilot stays aboard until E or `ship exit` after touchdown. Press U again,
+use `ship land off`, X, Left Shift, `ship brake` or steer with the mouse to
+cancel and brake. WASD, Space and left Ctrl take over thrust. A manual cruise
+replaces assistance. A changed landing height, lost support, missing terrain,
+insufficient fuel or loading a save cancels assistance and requests braking.
+Hull contact and terrain waits still use the ordinary flight collision solver.
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
 

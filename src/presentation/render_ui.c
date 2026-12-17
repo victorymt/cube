@@ -326,6 +326,7 @@ static void DrawFlightWaypoint(const MapFlightGuidance *nav, int x, int y, int w
     UiDrawText(direction, x+13, y+31, 14, pale);
     UiDrawText(TextFormat("ETA %s", eta), x+166, y+31, 14, pale);
     UiDrawText(TextFormat("CLOSE %+.1f M/S", nav->closingSpeed), x+13, y+52, 14, pale);
+    if (ShipLandingAssistActive()) return;
     if (ShipAutopilotActive()) UiDrawText("G  CANCEL", x+166, y+52, 14, pale);
     else if (nav->brakeNow && !ShipSurfaceBraking()) UiDrawText("BRAKE NOW", x+166, y+52, 14, amber);
     else if (ShipGetFuel() > 0) UiDrawText("G  AUTOPILOT", x+166, y+52, 14, pale);
@@ -341,7 +342,10 @@ static void DrawApproach(const ShipApproach *scan, int x, int y, int w)
                             scan->below == FLIGHT_PENDING ? "GAP PENDING" : "GAP --";
     UiDrawText(clearance, x+13, y+8, 15, scan->below == FLIGHT_PENDING ? amber : WHITE);
     UiDrawText(TextFormat("DRIFT %.1f M/S", scan->drift), x+166, y+8, 14, pale);
-    if (scan->path == FLIGHT_PENDING) {
+    if (ShipLandingAssistActive()) {
+        UiDrawText(TextFormat("DOWN %.1f M/S", scan->descent), x+13, y+30, 14, cyan);
+        UiDrawText("U  CANCEL", x+166, y+30, 14, cyan);
+    } else if (scan->path == FLIGHT_PENDING) {
         UiDrawText("PATH PENDING", x+13, y+30, 14, amber);
     } else if (scan->path == FLIGHT_SOLID && scan->landing != SHIP_LANDING_READY) {
         Color alert = scan->brakeNow ? danger : amber;
@@ -353,6 +357,8 @@ static void DrawApproach(const ShipApproach *scan, int x, int y, int w)
                              scan->impactSeconds > 99 ? "IN >99 S" :
                              TextFormat("IN %.1f S", scan->impactSeconds);
         UiDrawText(action, x+166, y+30, 14, alert);
+    } else if (scan->pad == FLIGHT_PAD_WET) {
+        UiDrawText("LIQUID  /  NO ASSIST", x+13, y+30, 14, amber);
     } else if (scan->landing == SHIP_LANDING_READY) {
         UiDrawText("LANDING READY", x+13, y+30, 14, cyan);
         UiDrawText("E  DISEMBARK", x+166, y+30, 14, cyan);
@@ -360,6 +366,11 @@ static void DrawApproach(const ShipApproach *scan, int x, int y, int w)
         UiDrawText("NO LANDING  /  CHECK SITE", x+13, y+30, 14, amber);
     } else if (scan->landing == SHIP_LANDING_SLOW_DOWN) {
         UiDrawText("BRAKE TO LAND", x+13, y+30, 14, amber);
+    } else if (scan->pad == FLIGHT_PAD_READY && !ShipAutopilotActive() && ShipGetFuel() > 0) {
+        UiDrawText("PAD CLEAR", x+13, y+30, 14, cyan);
+        UiDrawText("U  LAND", x+166, y+30, 14, cyan);
+    } else if (scan->pad == FLIGHT_PAD_BLOCKED) {
+        UiDrawText("UNEVEN OR BLOCKED", x+13, y+30, 14, amber);
     } else {
         UiDrawText(TextFormat("SCAN %d M", SHIP_SCAN_METRES), x+13, y+30, 14, pale);
         if (scan->path == FLIGHT_CLEAR)
@@ -385,6 +396,7 @@ static void DrawSurfaceInstruments(const ShipHudState *hud)
     bool alert=ShipWaitingForTerrain() || ShipHullContact();
     const char *mode=ShipWaitingForTerrain() ? "TERRAIN PENDING" :
                      ShipHullContact() ? "CONTACT" : ShipSurfaceBraking() ? "BRAKING" :
+                     ShipLandingAssistActive() ? TextFormat("LAND  %s", TextToUpper(ShipLandingAssistPhase())) :
                      ShipAutopilotActive() ? TextFormat("AUTO  %s", TextToUpper(ShipAutopilotPhase())) :
                      hud->cruising ? "CRUISE" : ShipFlightAssistEnabled() ? "ASSIST" : "MANEUVER";
     DrawRectangleRounded(panel,.045f,5,(Color){8,20,26,200});

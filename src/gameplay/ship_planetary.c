@@ -61,7 +61,7 @@ void ShipChangeFlightFrame(void)
 void ShipAdjustSurfaceCruise(ActorBody *body, float input, float dt)
 {
     float limit=SpeedLimit(body->position.y);
-    if (ShipAutopilotActive()) {
+    if (ShipAutomaticFlight()) {
         ShipPrepareAutopilot(body,dt,limit);
         return;
     }
@@ -84,7 +84,7 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
         .velocity = body->velocity, .command = thrust,
         .speedLimit = limit, .density = density, .dt = dt
     };
-    if (ShipAutopilotActive()) {
+    if (ShipAutomaticFlight()) {
         input.command = shipRuntime.autopilot.command;
     } else if (cruise && !stop) {
         // Vertical thrust with a zero setpoint is pure radial flight.
@@ -102,6 +102,7 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
     Vector3 delta=Vector3Scale(body->velocity,dt);
     if (Vector3LengthSqr(delta)>0) {
         double distance=0;
+        float descent=-body->velocity.y;
         FlightContact contact=WorldFlightTravel(body,&ShipHull,delta,&distance);
         shipRuntime.travelled+=distance;
         if (contact==FLIGHT_SOLID && !shipRuntime.hullContact) ++shipRuntime.contacts;
@@ -110,6 +111,7 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
         shipRuntime.hullContact=contact==FLIGHT_SOLID;
         if (contact!=FLIGHT_CLEAR) {
             body->velocity=Vector3Zero();
+            if (ShipLandingAssistActive()) ShipLandingContact(body,descent);
             if (!shipRuntime.awaitingTerrain) {
                 ShipReleaseAutopilot();
                 shipRuntime.cruiseSetSpeed=0;

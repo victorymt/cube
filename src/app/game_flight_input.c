@@ -18,7 +18,7 @@ void GameUpdateFlightInput(GameRuntime *game, bool landingSkipPressed)
     if (flightKeys && InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_TAB, true)) {
         game->cursorReleased = !game->cursorReleased;
         if (game->cursorReleased) {
-            if (!ShipAutopilotActive()) PlayerHaltMotion(&game->player);
+            if (!ShipAutomaticFlight()) PlayerHaltMotion(&game->player);
             GameWindowCaptureCursor(game->windowMode, false);
         } else {
             GameWindowCaptureCursor(game->windowMode, true);
@@ -26,10 +26,12 @@ void GameUpdateFlightInput(GameRuntime *game, bool landingSkipPressed)
     }
     // Read each edge once per input frame, even when physics catches up
     // with several ticks. A free pointer belongs to the UI.
-    if (flightKeys && !game->cursorReleased && ShipIsDriving() && WorldFlightActive() &&
-        InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_G, true)) {
+    if (flightKeys && !game->cursorReleased && ShipIsDriving() && WorldFlightActive()) {
         ActorBody pilot = PlayerActorBody(&game->player);
-        ShipSetAutopilot(&pilot, !ShipAutopilotActive());
+        if (InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_G, true))
+            ShipSetAutopilot(&pilot, !ShipAutopilotActive());
+        else if (InputFrameKeyPressed(frame, &game->inputEvents, INPUT_KEY_U, true))
+            ShipSetLandingAssist(&pilot, !ShipLandingAssistActive());
     }
     if (!game->landingTransition.active && !landingSkipPressed &&
         !HomeWorldMapIsOpen() && !StarMapIsOpen() && !game->paused &&

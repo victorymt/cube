@@ -168,6 +168,8 @@ static bool cubeSurface = false;
 static int cubeGroundRadial = 0;
 static bool cubeTerrainKnown = true;
 static bool cubeOverrideEnabled = false;
+static bool cubeOverrideMissing;
+static uint8_t cubeOverrideWater;
 static SurfaceAddress cubeOverrideAddress;
 static BlockType cubeOverrideBlock = BLOCK_AIR;
 static unsigned cubePointQueries = 0;
@@ -204,6 +206,7 @@ bool WorldCubeBlockAt(WorldBlockAddress address, BlockType *outType)
     }
     if (cubeOverrideEnabled &&
         SurfaceAddressEqual(address.at.surface, cubeOverrideAddress)) {
+        if (cubeOverrideMissing) return false;
         *outType = cubeOverrideBlock;
         return true;
     }
@@ -242,6 +245,9 @@ static bool TestPlayerContractCellRead(const SurfaceContract *contract,
             .dimension = WORLD_DIMENSION_HOME, .at.surface = address },
             &block)) return false;
     *outCell = WorldCellFromLegacyBlock(block);
+    if (cubeOverrideEnabled && cubeOverrideWater &&
+        SurfaceAddressEqual(address, cubeOverrideAddress))
+        outCell->waterVolume = cubeOverrideWater;
     return true;
 }
 
@@ -1828,6 +1834,67 @@ static void TestPhysicalLanding(void)
     cubeSurface=false;
 }
 
+static void TestAssistedLandingSurvey(void)
+{
+    shipDriving = cubeSurface = cubeTerrainKnown = true;
+    cubeGroundRadial = 10;
+    ActorBody pilot = {.position={0,40,0}};
+    ShipApproach scan = ShipScanApproach(&pilot);
+    assert(scan.pad == FLIGHT_PAD_READY && scan.landing == SHIP_LANDING_OUT_OF_RANGE);
+    assert(!WorldLandedHull() && pilot.position.y == 40);
+    // A hole at the centre misses all four feet. The pilot could dock
+    // manually, but assistance requires continuous support under the hull.
+    SurfacePose pose;
+    assert(WorldActorPoseFromLocal(pilot.position, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideAddress.radial = 10;
+    cubeOverrideEnabled = true;
+    cubeOverrideBlock = BLOCK_AIR;
+    pilot.position.y = 11.6f;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.landing == SHIP_LANDING_READY && scan.pad == FLIGHT_PAD_BLOCKED);
+    // No single neighbouring known cell may hide an unpublished floor tile.
+    cubeOverrideMissing = true;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.pad != FLIGHT_PAD_READY && scan.below != FLIGHT_CLEAR);
+    cubeOverrideMissing = false;
+    cubeOverrideBlock = BLOCK_LEAVES;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_BLOCKED);
+    // A wet passenger exit outside the hull must fail even if the hull is dry.
+    cubeOverrideEnabled = false;
+    LandedHull parked;
+    ActorBody passenger;
+    assert(ShipCheckLanding(&pilot, &parked, &passenger) == SHIP_LANDING_READY);
+    SurfacePose exit;
+    assert(WorldActorPoseFromLocal(passenger.position, &exit));
+    assert(SurfaceCellFromPoint(0, exit.position, &cubeOverrideAddress));
+    cubeOverrideAddress.radial = 11;
+    cubeOverrideEnabled = true;
+    cubeOverrideBlock = BLOCK_AIR;
+    cubeOverrideWater = 1;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_WET);
+    cubeOverrideWater = 0;
+    pilot.position.y = 40;
+    assert(SurfacePoseDisplace(&pose, 1.9, 1.9, -15, &pose));
+    assert(SurfaceCellFromPoint(0, pose.position, &cubeOverrideAddress));
+    cubeOverrideAddress.radial = 11;
+    cubeOverrideBlock = BLOCK_WATER;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_WET);
+    cubeOverrideAddress.radial = 25;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_WET);
+    cubeOverrideBlock = BLOCK_LAVA;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_WET);
+    cubeOverrideBlock = BLOCK_STONE;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_BLOCKED);
+    cubeOverrideEnabled = cubeTerrainKnown = false;
+    scan = ShipScanApproach(&pilot);
+    assert(scan.below == FLIGHT_PENDING && scan.pad != FLIGHT_PAD_READY);
+    cubeTerrainKnown = true;
+    pilot.position.x = SURFACE_EQUATOR_BLOCKS * .5f - 1;
+    assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_READY);
+    shipDriving = cubeSurface = false;
+}
+
 static void TestCameraCubePointUsesPhysicalCell(void)
 {
     cubeSurface = true;
@@ -1894,6 +1961,7 @@ int main(void)
     TestEditableCeilingIsOpenSky();
     TestPlanetaryFlight();
     TestShipApproach();
+    TestAssistedLandingSurvey();
     TestPhysicalLanding();
     TestCameraCubePointUsesPhysicalCell();
     assert(WorldInstallSurfaceSnapshot(NULL));

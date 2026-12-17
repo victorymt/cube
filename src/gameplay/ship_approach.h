@@ -16,6 +16,7 @@ typedef struct ShipApproach {
     float impactSeconds;  // constant velocity estimate, -1 without a hit
     bool brakeNow;
     ShipLanding landing;
+    FlightPad pad;        // dry support under the whole hull and a safe exit
 } ShipApproach;
 
 // Read-only. Uses the same physical hull and terrain availability as flight.
