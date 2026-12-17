@@ -21,6 +21,8 @@
 
 [场景运行器](../scripts/run-scene.sh)可在 [CPU 预约](../docs/development.md#cpu-scheduling)内使用 `--simulate`，继承地形工作线程上限并记录启动和退出状态。需要截图或视觉字段的场景仍走 GPU 队列。
 
+[飞行](../docs/visual/planet-simulation-flight.dsl)和[生态回访](../docs/visual/planet-ecology-return.dsl)各完成三组独立的无窗口与隐藏窗口回放。2026 年 12 月 17 日在 RTX 5060 Laptop GPU 上，以相同的游戏程序和两个地形工作线程[逐步核对](../tests/test_simulation_parity.py)。飞行共 428 步，第 227 步船体接触岩壁。生态回访共 107 步，另有 1 帧等待地形、8 帧等待生态补算和 9 帧主动暂停。两条路线均有 29 个字段逐步一致。首轮每条路线的 12 份[故障对照](../tests/test_simulation_parity_controls.py)均被拒绝。
+
 ## 结果的适用范围
 
 - CPU 和 GPU 回放可能在不同的绘制帧数后达到同一个模拟刻。保留等待原因、玩家输入与进度，不能只对比最终位置。没有图形上下文时无法验证屏幕遮挡、视觉细节等级、材质或着色器。

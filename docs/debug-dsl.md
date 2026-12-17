@@ -515,6 +515,42 @@ recent population call. Use `simulation.pause_reason` to count blocked frames.
 include `flight.mode`, `flight.speed`, `flight.fuel` and `flight.input_frames`,
 matching the corresponding `ship.*` fields.
 
+`docs/visual/planet-ecology-return.dsl` ages one side of a region boundary,
+checks an explicit pause, and flies back across the boundary. Run it with
+`--debug-trace-frames` in either mode and validate the directory containing
+`game.log` and `trace.jsonl` with
+`python3 tests/test_planet_ecology_return_e2e.py RUN_DIR`.
+
+### Comparing physics with and without rendering
+
+`docs/visual/planet-simulation-flight.dsl` checks walking, two drainage
+basins and a ship hull striking a ledge. `docs/visual/planet-ecology-return.dsl`
+checks a return to a region after its population has aged. For each scene
+run the unmodified script twice with the same binary and worker count.
+The second run requires a hardware renderer and a Wayland session.
+
+```sh
+runs=$(mktemp -d)
+for name in planet-simulation-flight planet-ecology-return; do
+    scene="docs/visual/$name.dsl"
+    cpu="$runs/$name-cpu"
+    gpu="$runs/$name-gpu"
+    env -u DISPLAY -u WAYLAND_DISPLAY scripts/run-scene.sh --simulate \
+        --chunk-workers 2 --trace-frames --scene-file "$scene" --run-dir "$cpu" --timeout 600
+    ./dev gpu run --mode exclusive -- scripts/run-scene.sh \
+        --chunk-workers 2 --trace-frames --scene-file "$scene" --run-dir "$gpu" --timeout 600
+    python3 -B tests/test_simulation_parity.py "$cpu" "$gpu"
+    python3 -B tests/test_simulation_parity_controls.py "$cpu" "$gpu"
+done
+```
+
+Keep `game.log`, `manifest.txt`, `scene.dsl` and `trace.jsonl` in each run
+folder. The first check compares command results and every completed tick at
+trace precision, including motion, input, fuel, collisions, water and ecology.
+Loading frames, draw counters and wall times may differ. The second check
+alters temporary copies to verify that the comparison catches corrupt traces
+and diverging state. Both checks run offline and print JSON.
+
 ## Process and stdin lifetime
 
 The final top-level statement determines whether a file is a batch:
