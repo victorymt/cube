@@ -8,6 +8,7 @@
 #include "gameplay/ship_approach.h"
 #include "gameplay/ship_flight_controller.h"
 #include "gameplay/ship_navigation.h"
+#include "gameplay/ship_save.h"
 #include "world/flight_motion.h"
 #include "gameplay/player_types.h"
 #include "space/space.h"
@@ -715,6 +716,40 @@ static void TestSystemWarpTargetsPreferredPlanet(void)
     ShipReset();
 }
 
+static void TestFlightReadDefersInstallation(void)
+{
+    ShipReset();
+    surfaceFlight = true;
+    padTop = 3514;
+    padState = FLIGHT_PAD_READY;
+    ActorBody pilot = {.position={50,3544,33}};
+    assert(ShipBeginDebugFlight(&pilot));
+    assert(ShipSetDebugLoadout(&pilot,true));
+    assert(ShipSetLandingAssist(&pilot,true));
+    ShipUpdateWithInput(&pilot,.1f,&(ShipControlInput){0});
+    float speed = ShipRelativeSpeed();
+    assert(speed > 0 && pilot.velocity.y < 0);
+
+    // The checkpoint is a normal save, so it requests braking on a real
+    // load. Merely parsing it after a late failure must not apply that brake.
+    FILE *file = tmpfile();
+    assert(file && ShipSaveState(file));
+    rewind(file);
+    ShipSaveRecord record;
+    assert(ShipReadState(file,&record) && fgetc(file) == EOF);
+    fclose(file);
+    assert(ShipLandingAssistActive() && !ShipSurfaceBraking());
+    assert(ShipCurrentSurfaceDrive() == &ShipLadenDrive && ShipRelativeSpeed() == speed);
+    ShipUpdateWithInput(&pilot,.1f,&(ShipControlInput){0});
+    assert(ShipLandingAssistActive() && ShipRelativeSpeed() > speed);
+
+    ShipInstallState(&record);
+    assert(ShipSurfaceBraking() && !ShipAutomaticFlight());
+    assert(ShipCurrentSurfaceDrive() == &ShipExplorerDrive);
+    ShipReset();
+    surfaceFlight = false;
+}
+
 static void TestFlightSaveRestoresShip(void)
 {
     ShipReset();
@@ -1392,6 +1427,7 @@ int main(void)
     TestNavigationRouteSelection();
     TestSystemWarpTargetsPreferredPlanet();
     TestStateFileValidation();
+    TestFlightReadDefersInstallation();
     TestFlightSaveRestoresShip();
     puts("ship state tests passed");
     return 0;

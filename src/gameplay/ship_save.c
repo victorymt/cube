@@ -1,5 +1,5 @@
 #include "gameplay/ship_internal.h"
-#include "world/landed_hull.h"
+#include "gameplay/ship_save.h"
 #include "core/config.h"
 
 #include <math.h>
@@ -55,14 +55,14 @@ bool ShipSaveState(FILE *file)
     return fwrite(basis,sizeof(basis),1,file)==1 && fwrite(&hull->yaw,sizeof(float),1,file)==1;
 }
 
-bool ShipLoadState(FILE *file)
+bool ShipReadState(FILE *file, ShipSaveRecord *out)
 {
     char magic[8];
     uint8_t flags;
     uint32_t counts[2];
     float fuel,speed;
     double travelled;
-    if (!file || fread(&fuel,sizeof(fuel),1,file)!=1 ||
+    if (!file || !out || fread(&fuel,sizeof(fuel),1,file)!=1 ||
         fread(magic,8,1,file)!=1 || memcmp(magic,"FLIGHT01",8) ||
         fread(&flags,1,1,file)!=1 || fread(&speed,sizeof(speed),1,file)!=1 ||
         fread(&travelled,sizeof(travelled),1,file)!=1 ||
@@ -77,18 +77,36 @@ bool ShipLoadState(FILE *file)
         hull.feet.heading=(SurfaceVector){v[3],v[4],v[5]};
         if (!ValidDock(&hull)) return false;
     }
+    *out=(ShipSaveRecord){
+        .hull=hull, .travelled=travelled, .fuel=fuel, .speed=speed,
+        .contacts=counts[0], .waits=counts[1], .flags=flags
+    };
+    return true;
+}
+
+void ShipInstallState(const ShipSaveRecord *record)
+{
+    if (!record) return;
+    uint8_t flags=record->flags;
     ShipReset();
-    shipRuntime.fuel=fuel;
+    shipRuntime.fuel=record->fuel;
     shipRuntime.driving=(flags & PILOT)!=0;
     shipRuntime.flightAssist=(flags & ASSIST)!=0;
     shipRuntime.braking=(flags & BRAKING)!=0;
     if (flags & CRUISE) {
         shipRuntime.driveMode=SHIP_DRIVE_MANUAL_CRUISE;
-        shipRuntime.cruiseSetSpeed=shipRuntime.targetSpeed=speed;
+        shipRuntime.cruiseSetSpeed=shipRuntime.targetSpeed=record->speed;
     }
-    shipRuntime.travelled=travelled;
-    shipRuntime.contacts=counts[0];
-    shipRuntime.waits=counts[1];
-    if (flags & PARKED) WorldInstallLandedHull(&hull);
+    shipRuntime.travelled=record->travelled;
+    shipRuntime.contacts=record->contacts;
+    shipRuntime.waits=record->waits;
+    if (flags & PARKED) WorldInstallLandedHull(&record->hull);
+}
+
+bool ShipLoadState(FILE *file)
+{
+    ShipSaveRecord record;
+    if (!ShipReadState(file, &record)) return false;
+    ShipInstallState(&record);
     return true;
 }

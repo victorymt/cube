@@ -22,6 +22,8 @@ The [loadout replay](docs/visual/planet-loadout.dsl) compares the 12-tonne explo
 
 The [input tests](tests/test_ship_state.c) send a single command through frames with zero to three physics steps. The [island landing](docs/visual/planet-landassist.dsl) checks the pause menu, map, pointer capture and an `X` cancellation during descent.
 
+A rejected save leaves the current flight controls intact. The [topology replay](tests/test_surface_topology_e2e.sh) appends a byte to a valid save while the ship is following a waypoint with a test payload. It checks that the failed load preserves both the payload and navigation. Loading the original restores the explorer and engages the brake.
+
 The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. The [coastal descent](docs/visual/planet-coast-perf.dsl) checks a 174 m/s flight ahead of terrain workers. In an unpublished column the ship can cross a cell if the generated terrain and decoration limits guarantee clear air. Otherwise an unknown cell stops flight.
 
 The [single-worker departure](tests/test_planet_departure_e2e.py) repeats the forest climb at 148 m/s. The hull and camera check nearby tree roots, including crowns from a neighbouring face, when a column below 2,304 m has yet to arrive.

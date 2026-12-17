@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "988473a43a52e1e36189225a784615d8c53105c1",
+        "commit": "1b474731288c8a947b78dce0969dbc36dee53983",
         "date": "2026-12-17"
       }
     },
@@ -257,8 +257,8 @@
         "make build/normal/tests/test_save_io && ./build/normal/tests/test_save_io"
       ],
       "verifiedAt": {
-        "commit": "b2f8a345efb2e9725fa83d250b0e60c7b731ccf7",
-        "date": "2026-12-16"
+        "commit": "1b474731288c8a947b78dce0969dbc36dee53983",
+        "date": "2026-12-17"
       }
     },
     "docs/decisions/ADR-004-documentation-truth-gate.md": {

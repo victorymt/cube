@@ -17,6 +17,7 @@
 #include "gameplay/camera_distance.h"
 #include "gameplay/ship.h"
 #include "gameplay/ship_locator.h"
+#include "gameplay/ship_save.h"
 #include "space/space_chunks.h"
 #include "space/space_persistence.h"
 #include "space/space_state.h"
@@ -71,6 +72,7 @@ typedef struct LoadedGameSave {
     bool hasSurfacePose;
     SurfacePose surfacePose;
     CubeAddressBlock editBlock;
+    ShipSaveRecord ship;
     ShipLocatorRecord shipLocator;
     MapMarkerState mapMarkers;
 } LoadedGameSave;
@@ -480,7 +482,7 @@ static bool GameLoadCurrentCorePayload(FILE *file, LoadedGameSave *data)
         terrain > (uint32_t)TERRAIN_FLAT ||
         !GameLoadPlayerState(file, data) ||
         !CubeAddressSaveRead(file, &data->editBlock) ||
-        !InventoryLoad(file) || !ShipLoadState(file) ||
+        !InventoryLoad(file) || !ShipReadState(file, &data->ship) ||
         !PlanetWorldLoadState(file) || !HomeWorldLoadState(file)) {
         LoadedGameSaveRelease(data);
         return false;
@@ -847,23 +849,26 @@ static bool GameLoadApplyFile(FILE *file, void *opaque)
 
     WorldCubeClearEdits();
     int loadedEditCount = 0;
-    bool editIndexReady = GameLoadInstallCellEdits(&data, &loadedEditCount);
-    PlayerRestoreState(player, &data.player);
-    WorldSetNetherActive(savedInNether);
-    PlayerResetRuntimeState(player);
-    ShipLocatorRecord shipLocator = data.shipLocator;
-    MapMarkerState mapMarkers = data.mapMarkers;
-    LoadedGameSaveRelease(&data);
-
-    if (!editIndexReady) {
+    if (!GameLoadInstallCellEdits(&data, &loadedEditCount)) {
+        LoadedGameSaveRelease(&data);
         return GameLoadFail(
             transaction, "Load failed: cell edit payload could not be installed.");
+    }
+    WorldSetNetherActive(savedInNether);
+    // A prior read error means this is the checkpoint replay. The live
+    // controls and exact local velocity are still intact. Reinstalling the
+    // disk state would engage safety braking and could add lateral drift.
+    if (!transaction->error) {
+        ShipInstallState(&data.ship);
+        PlayerRestoreState(player, &data.player);
+        PlayerResetRuntimeState(player);
     }
     RebuildTorchList();
     SpaceRebuildTorchList();
     ClearUndoHistory();
-    ShipLocatorSetRecord(&shipLocator);
-    MapMarkersInstallState(&mapMarkers);
+    ShipLocatorSetRecord(&data.shipLocator);
+    MapMarkersInstallState(&data.mapMarkers);
+    LoadedGameSaveRelease(&data);
     WorldResetSurfaceRebaseEvent();
 
     if (WorldIsSurfaceActive()) {

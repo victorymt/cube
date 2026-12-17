@@ -177,6 +177,23 @@ load_world
 run_command 'assert world.dimension == "space" && world.surface_topology == "none" && world.surface_topology_version == 0'
 run_command 'surface debug home'
 run_command 'assert world.surface_topology == "cube-grid" && world.surface_topology_version == 2'
+# The paused flight has runtime-only controls. A valid save plus one byte
+# must preserve them on rollback. Loading the valid file must apply its brake.
+run_command 'teleport 0 1800 0 0 0'
+run_command 'marker add 0 900 amber North Gate'
+run_command 'marker target 1'
+run_command 'ship begin'
+run_command 'ship loadout laden'
+run_command 'ship autopilot on'
+run_command 'assert ship.autopilot.active && ship.loadout == "laden" && !ship.braking'
+save_world
+cp "$runtime_dir/voxelcraft_save.txt" "$runtime_dir/flight.save"
+printf '!' >> "$runtime_dir/voxelcraft_save.txt"
+reject_load 'save file has trailing data\.'
+run_command 'assert ship.autopilot.active && ship.loadout == "laden" && !ship.braking'
+cp "$runtime_dir/flight.save" "$runtime_dir/voxelcraft_save.txt"
+load_world
+run_command 'assert ship.driving && !ship.autopilot.active && ship.loadout == "explorer" && ship.braking'
 send_command 'exit 0'
 wait_for_reply '^DEBUG_SCRIPT exit code=0$'
 wait "$game_pid"
