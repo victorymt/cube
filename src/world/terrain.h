@@ -91,6 +91,9 @@ float TerrainDirectionalNoise(uint32_t seed, Vector3 direction, float frequency,
                                unsigned int lane);
 float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
                                       SurfaceTerrainSample *sample);
+// Remote footprint side in face cells. Step one preserves the physical terrain.
+float TerrainHomeBaselineAtStep(uint32_t seed, Vector3 direction, int step,
+                                SurfaceTerrainSample *sample);
 int TerrainPlanetBaselineAtGeographic(uint32_t seed, const PlanetProfile *profile,
                                       float longitude, float latitude,
                                       PlanetSurfaceSample *sample);

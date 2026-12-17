@@ -35,7 +35,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 19 };
+enum { SAMPLE_REVISION = 20 };
 
 static uint32_t Hash(const void *data, size_t n)
 {
@@ -88,8 +88,7 @@ static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
             SurfaceAddress a = p->origin;
             a.u += u;
             a.v += v;
-            a = FarSampleAddress(a, p->step);
-            if (!FarSampleCell(terrain, a, &p->cells[index++])) return false;
+            if (!FarSampleCell(terrain, a, p->step, &p->cells[index++])) return false;
         }
     }
     if (fd >= 0) {
@@ -262,9 +261,9 @@ static void Cell(Buffer *land, Buffer *water, const FarPatch *p, SurfaceAddress 
             }
             FarCell n;
             if (!outside) n = At(p,b);
-            else {
-                b = FarSampleAddress(b, width);
-                if (!FarSampleCell(job->terrain,b,&n)) { land->failed = true; return; }
+            else if (!FarSampleCell(job->terrain, b, width, &n)) {
+                land->failed = true;
+                return;
             }
             if (width > step-t) width = step-t;
             int first = side == 0 || side == 3 ? t : t+width;

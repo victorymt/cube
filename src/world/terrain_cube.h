@@ -35,6 +35,10 @@ uint64_t TerrainCubeContextGeneration(const TerrainCubeContext *context);
 TerrainMode TerrainCubeContextMode(const TerrainCubeContext *context);
 bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
                               SurfaceAddress address, TerrainCubeColumn *outColumn);
+// Distant rendering only. The address identifies the chosen sample inside
+// the footprint. This leaves the single-cell physics and edit data intact.
+bool TerrainCubeSampleColumnAtStep(const TerrainCubeContext *context,
+                                    SurfaceAddress address, int step, TerrainCubeColumn *outColumn);
 bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn *column,
                        int radial, BlockType *outBlock);
 bool TerrainCubeGenerateSection(const TerrainCubeContext *context,

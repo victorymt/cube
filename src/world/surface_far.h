@@ -45,7 +45,10 @@ typedef struct FarWall {
     BlockType block;
 } FarWall;
 struct TerrainCubeContext;
-bool FarSampleCell(const struct TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell);
+// Any address in the dyadic square, including a point across an edge.
+// Sampling chooses both the representative and its filter from the same step.
+bool FarSampleCell(const struct TerrainCubeContext *terrain, SurfaceAddress address,
+                   int step, FarCell *cell);
 BlockType FarMaterial(FarCell cell, int y);
 int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS]);
 

@@ -235,10 +235,17 @@ static bool PolarFrost(uint32_t seed, Vector3 direction, float elevation)
 bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
                               SurfaceAddress address, TerrainCubeColumn *out)
 {
+    return TerrainCubeSampleColumnAtStep(context, address, 1, out);
+}
+
+bool TerrainCubeSampleColumnAtStep(const TerrainCubeContext *context,
+                                    SurfaceAddress address, int step, TerrainCubeColumn *out)
+{
+    if (step <= 0 || step > SURFACE_FACE_BLOCKS) return false;
     /* A primed block turns the job's repeated sweeps into array reads. Lookups
      * outside the primed chunk fall through and are never stored: the block only
      * ever holds complete, sampled chunks. */
-    if (context && out && primedColumns) {
+    if (step == 1 && context && out && primedColumns) {
         uint64_t slot;
         if (PrimedBlockSlot(context, address, &slot)) {
             *out = primedColumns->columns[slot];
@@ -258,7 +265,7 @@ bool TerrainCubeSampleColumn(const TerrainCubeContext *context,
         s->elevation = 8; s->seaLevel = -1; s->continentalness = 1;
         s->biome = BIOME_PLAINS;
     } else if (home) {
-        s->elevation = TerrainHomeBaselineAtDirection(seed, column.direction, s);
+        s->elevation = TerrainHomeBaselineAtStep(seed, column.direction, step, s);
         s->seaLevel = HOME_SEA_LEVEL;
         float climate = TerrainDirectionalNoise(seed, column.direction, .0018f, 503u);
         s->biome = s->elevation >= 480 || s->ridge > .76f ? BIOME_MOUNTAIN

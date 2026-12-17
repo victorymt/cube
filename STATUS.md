@@ -1,6 +1,6 @@
 # Status
 
-Gameplay evidence through **2026-12-16**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
+Gameplay evidence through **2026-12-17**. The [documentation index](docs/README.md) links to the contracts and guides. The [verification log](docs/history/verification-2026-12-13.md) preserves the individual runs, including failures and later retests.
 
 ## Current work
 
@@ -18,7 +18,7 @@ The [moving horizon test](tests/test_render_horizon.c) checks coverage while wor
 
 The [continuous ascent](docs/visual/planet-ascent.dsl) starts beside a ring, brakes above 285 km and returns to a streamed footprint. A published column can answer queries above the highest generated surface without waiting for workers. Edits and separate monument collisions still apply.
 
-The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice on a lake and the ocean, then observes the ice margin from 3 km and the polar cap from 330 km. The static ice cover follows latitude and seeded temperature variation. River channels remain open.
+The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice on a lake and the ocean, then observes the ice margin from 3 km and the polar cap from 330 km. The static ice cover follows latitude and seeded temperature variation. River channels remain open. The [coast replay](docs/visual/planet-coast-perf.dsl) also checks the view from 6 km up, where a few metres of rock once filled an entire offshore patch. The [sampling regression](tests/test_surface_contract.c) checks the navigable channel, the rock at full resolution and a distant caldera.
 
 The [cruise replay](docs/visual/planet-cruise.dsl) flies through a rock arch at 150 m/s, brakes and returns. The speed limit rises from 280 m/s near the surface to 3,200 m/s in orbit. The ship panel reports metres per second, stopping distance, altitude and distance travelled.
 

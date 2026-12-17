@@ -263,10 +263,14 @@ bool SurfaceLodBuildLevels(SurfaceLodPatch *patch)
 
 // Remote columns use the same generator as the full snapshot. Keep a
 // bounded occupancy mask and approximate interior rock by stone.
-bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address, FarCell *cell)
+bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address,
+                   int step, FarCell *cell)
 {
+    if (!cell || step <= 0 || step > SURFACE_FACE_BLOCKS || (step & (step-1)) ||
+        !SurfaceAddressIsValid(address)) return false;
+    address = FarSampleAddress(address, step);
     TerrainCubeColumn column;
-    if (!TerrainCubeSampleColumn(terrain, address, &column)) return false;
+    if (!TerrainCubeSampleColumnAtStep(terrain, address, step, &column)) return false;
     const SurfaceTerrainSample *s = &column.terrain;
     int y = (int)lroundf(s->elevation);
     int water = (int)s->seaLevel;

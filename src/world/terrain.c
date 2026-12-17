@@ -28,8 +28,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "world/chunks.h"
-
 static PlanetChunkDecorator planetChunkDecorator;
 
 void TerrainInstallPlanetChunkDecorator(PlanetChunkDecorator decorator)
@@ -294,40 +292,6 @@ static BathymetrySample BathymetryForHeight(int seaLevel, int height,
     return sample;
 }
 
-const char *BathymetryZoneName(BathymetryZone zone)
-{
-    switch (zone) {
-    case BATHYMETRY_ZONE_COAST: return "coast";
-    case BATHYMETRY_ZONE_SHELF: return "shelf";
-    case BATHYMETRY_ZONE_SLOPE: return "slope";
-    case BATHYMETRY_ZONE_ABYSSAL_PLAIN: return "abyssal_plain";
-    case BATHYMETRY_ZONE_TRENCH: return "trench";
-    case BATHYMETRY_ZONE_SEAMOUNT: return "seamount";
-    case BATHYMETRY_ZONE_LAND:
-    default: return "land";
-    }
-}
-
-const char *BathymetryMaterialName(BathymetryMaterial material)
-{
-    switch (material) {
-    case BATHYMETRY_MATERIAL_SAND: return "sand";
-    case BATHYMETRY_MATERIAL_SEDIMENT: return "sediment";
-    case BATHYMETRY_MATERIAL_ROCK:
-    default: return "rock";
-    }
-}
-
-BlockType BathymetryMaterialBlock(BathymetryMaterial material)
-{
-    switch (material) {
-    case BATHYMETRY_MATERIAL_SAND: return BLOCK_SAND;
-    case BATHYMETRY_MATERIAL_SEDIMENT: return BLOCK_MUD;
-    case BATHYMETRY_MATERIAL_ROCK:
-    default: return BLOCK_GRAVEL;
-    }
-}
-
 float TerrainDirectionalNoise(uint32_t seed, Vector3 direction, float frequency,
                               unsigned int lane)
 {
@@ -339,9 +303,20 @@ float TerrainDirectionalNoise(uint32_t seed, Vector3 direction, float frequency,
  * channel. Sample in 3D so neither the group nor the fractures reset at a
  * cube edge. A single height field also feeds drainage and bathymetry. */
 static float HomeSeaStack(uint32_t seed, Vector3 direction, float ocean,
-                          float ridge, float erosion, float bed)
+                          float ridge, float erosion, float bed, int step)
 {
     if (ocean <= .012f || ocean >= .16f || ridge <= .36f) return bed;
+    // The core and fracture noise have spacings of 26 m and 11 m.
+    // Fade their uplift before a single sample can cover a whole stack.
+    // The cube's area Jacobian is major^3 on the unit sphere.
+    float weight = 1;
+    if (step > 1) {
+        float major = fmaxf(fabsf(direction.x), fmaxf(fabsf(direction.y), fabsf(direction.z)));
+        float metres = (2.0f * SURFACE_RADIUS_BLOCKS / SURFACE_FACE_BLOCKS) *
+                       major * sqrtf(major) * step;
+        if (metres >= 30) return bed;
+        weight = 1 - SmoothRange(8, 30, metres);
+    }
     Vector3 p = Vector3Scale(direction, SURFACE_RADIUS_BLOCKS);
     float mass = WorldValueNoise3D(Vector3Scale(p, .039f), 971u, seed);
     if (mass < .52f) return bed;
@@ -354,7 +329,7 @@ static float HomeSeaStack(uint32_t seed, Vector3 direction, float ocean,
     float tower = SmoothRange(.71f, .84f, core);
     float top = HOME_SEA_LEVEL + 2 + tower * (39 - erosion * 18) +
                 (fracture - .5f) * 6;
-    return Lerp(bed, fmaxf(bed, top), strength * shelf);
+    return Lerp(bed, fmaxf(bed, top), strength * shelf * weight);
 }
 
 // Two long wavelengths locate the ocean basins and continental divides.
@@ -370,7 +345,7 @@ static float HomeContinent(uint32_t seed, Vector3 p, float local)
 }
 
 static float HomeBaseline(uint32_t seed, Vector3 direction,
-                          SurfaceTerrainSample *sample, bool legacy)
+                          SurfaceTerrainSample *sample, bool legacy, int step)
 {
     float continentalness = TerrainDirectionalNoise(seed, direction, 0.00135f, 21u);
     Vector3 metres = Vector3Scale(direction, SURFACE_RADIUS_BLOCKS);
@@ -410,7 +385,7 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
         }
         elevation = (float)bathymetry.seabedY;
         if (!legacy) {
-            float stack = HomeSeaStack(seed, direction, ocean, ridge, erosion, elevation);
+            float stack = HomeSeaStack(seed, direction, ocean, ridge, erosion, elevation, step);
             if (stack > elevation) {
                 elevation = stack;
                 bathymetry = BathymetryForHeight(HOME_SEA_LEVEL, (int)lroundf(stack), 0, 0);
@@ -465,7 +440,13 @@ static float HomeBaseline(uint32_t seed, Vector3 direction,
 float TerrainHomeBaselineAtDirection(uint32_t seed, Vector3 direction,
                                       SurfaceTerrainSample *sample)
 {
-    return HomeBaseline(seed, direction, sample, false);
+    return HomeBaseline(seed, direction, sample, false, 1);
+}
+
+float TerrainHomeBaselineAtStep(uint32_t seed, Vector3 direction, int step,
+                                SurfaceTerrainSample *sample)
+{
+    return HomeBaseline(seed, direction, sample, false, step);
 }
 
 float TerrainHomeBaselineElevation(uint32_t seed, int x, int z,
@@ -475,7 +456,7 @@ float TerrainHomeBaselineElevation(uint32_t seed, int x, int z,
     Vector3 direction = SurfaceDirectionFromMapCoordinates(
         (float)cell.x + .5f, (float)cell.z + .5f);
     /* Only pre-cube map versions use the original drainage relief. */
-    return HomeBaseline(seed, direction, sample, TerrainGenerationVersion() <= 8u);
+    return HomeBaseline(seed, direction, sample, TerrainGenerationVersion() <= 8u, 1);
 }
 
 SurfaceTerrainSample SurfaceTerrainAt(int x, int z, TerrainMode mode)

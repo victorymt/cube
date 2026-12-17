@@ -7,6 +7,7 @@
 #include "world/surface_cube.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 #include "world/chunks_internal.h"
 #include "world/surface_contract_factory.h"
 #include "world/surface_contract_internal.h"
@@ -532,7 +533,7 @@ static void TestFarCaves(const TerrainCubeContext *context)
             SurfaceAddress a = {0,f, (i*313)%SURFACE_FACE_BLOCKS, (i*67)%SURFACE_FACE_BLOCKS,0};
             TerrainCubeColumn column;
             FarCell cell;
-            assert(TerrainCubeSampleColumn(context,a,&column) && FarSampleCell(context,a,&cell));
+            assert(TerrainCubeSampleColumn(context,a,&column) && FarSampleCell(context,a,1,&cell));
             for (int d = 0; d <= FAR_DEPTH; d++) {
                 int y = cell.bed-1-d;
                 BlockType actual;
@@ -607,12 +608,54 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(!FarWalls(valley,cliff,walls));
 }
 
-static void TestThroughArch(void)
+static void TestFarCoast(const TerrainCubeContext *ctx)
+{
+    FarCell rock, channel, coarse, edge;
+    SurfaceAddress stack = {0,0,1697,220243,0};
+    assert(FarSampleCell(ctx,stack,1,&rock));
+    assert(rock.bed > HOME_SEA_LEVEL + 20 && rock.water == rock.bed);
+    assert(FarSampleCell(ctx,(SurfaceAddress){0,0,1676,220243,0},1,&channel));
+    assert(channel.bed < channel.water && channel.water == HOME_SEA_LEVEL+1);
+
+    // In a 128-cell square the old point sample magnified one narrow
+    // stack into an entire island. The neighbour sees the same sea or ice.
+    SurfaceAddress sample = {0,2,95024,180516,0};
+    assert(SurfaceAddressEqual(sample,FarSampleAddress(sample,128)));
+    assert(FarSampleCell(ctx,sample,1,&rock) && rock.bed > HOME_SEA_LEVEL+15);
+    SurfaceCubeChunkKey key;
+    assert(SurfaceCubeChunkAt(sample,&key) && TerrainCubeColumnsPrime(ctx,key));
+    TerrainCubeColumn close, mid, far;
+    assert(TerrainCubeSampleColumn(ctx,sample,&close));
+    assert(TerrainCubeSampleColumnAtStep(ctx,sample,16,&mid));
+    assert(TerrainCubeSampleColumnAtStep(ctx,sample,128,&far));
+    assert(close.terrain.elevation > mid.terrain.elevation);
+    assert(mid.terrain.elevation > far.terrain.elevation);
+    assert(FarSampleCell(ctx,sample,128,&coarse));
+    assert(FarSampleCell(ctx,sample,1,&edge) && edge.bed == rock.bed);
+    TerrainCubeColumnsDrop();
+    assert(coarse.bed <= HOME_SEA_LEVEL+1 && coarse.water == HOME_SEA_LEVEL+1);
+    SurfaceAddress corner = sample;
+    corner.u &= ~127;
+    corner.v |= 127;
+    assert(FarSampleCell(ctx,corner,128,&edge));
+    assert(edge.bed == coarse.bed && edge.water == coarse.water && edge.block == coarse.block);
+    assert(!FarSampleCell(ctx,corner,0,&edge));
+    assert(!FarSampleCell(ctx,corner,3,&edge));
+
+    // An offshore caldera is thousands of metres wide and must survive.
+    SurfaceAddress rim = {0,5,131056,33641,0};
+    assert(FarSampleCell(ctx,rim,128,&coarse));
+    assert(FarSampleCell(ctx,FarSampleAddress(rim,128),1,&rock));
+    assert(coarse.bed > 1600 && coarse.bed == rock.bed && coarse.block == rock.block);
+}
+
+static void TestLargeLandforms(void)
 {
     SurfaceTopologyVersion topology = SURFACE_TOPOLOGY_CUBE_V2;
     WorldSurfaceSnapshot snapshot = Snapshot(WORLD_SURFACE_HOME,topology,0,DEFAULT_WORLD_SEED,0,0);
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
     assert(ctx);
+    TestFarCoast(ctx);
     // A straight flight 560 m above the datum enters, crosses the
     // gallery and emerges on the opposite side. Include both portals.
     int entrances = 0, exits = 0, covered = 0;
@@ -622,7 +665,7 @@ static void TestThroughArch(void)
         TerrainCubeColumn col;
         FarCell far;
         assert(TerrainCubeSampleColumn(ctx,a,&col));
-        assert(FarSampleCell(ctx,a,&far));
+        assert(FarSampleCell(ctx,a,1,&far));
         BlockType block;
         assert(TerrainCubeBlock(ctx,&col,560,&block) && block==BLOCK_AIR);
         assert(FarMaterial(far,560)==BLOCK_AIR);
@@ -652,7 +695,7 @@ static void TestThroughArch(void)
         assert(SurfaceCubeCellNeighbor(a,SURFACE_CUBE_U_MINUS,&b,NULL));
         assert(b.face==SURFACE_FACE_NEG_Z);
         FarCell left, right;
-        assert(FarSampleCell(ctx,a,&left) && FarSampleCell(ctx,b,&right));
+        assert(FarSampleCell(ctx,a,1,&left) && FarSampleCell(ctx,b,1,&right));
         assert(left.voidTop-left.voidBottom > 250);
         assert(right.voidTop-right.voidBottom > 250);
         int floorStep = abs(left.voidBottom-right.voidBottom);
@@ -765,7 +808,7 @@ static void TestCubeContract(void)
     TestCubeHydrologySamples();
     TestLodSnapshot(contract);
     TestFarCaves(SurfaceCubeContractTerrain(contract));
-    TestThroughArch();
+    TestLargeLandforms();
     TestLodTopology();
 
     SurfaceAddress address = SurfaceAddressFromMapCoordinates(

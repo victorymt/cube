@@ -64,6 +64,8 @@ V32 的 `FLIGHT01` 记录驾驶、巡航、制动与母星飞船停靠姿态。`
 
 [TerrainCubeContextCreate](../src/world/terrain_cube.c) 在创建上下文时读取 `TerrainGenerationVersion()`，据此设置 `historyEnabled`。采样期间这个值保持不变。切换地形版本前要排空任务并重建上下文，避免旧任务继续使用原版本的输入。
 
+[远景采样](../src/world/surface_lod.c) 使用面上步长选择格和物理宽度。相邻面片跨边查询时使用对方的步长。近海岩柱的起伏在 8 至 30 米宽的采样范围内逐渐衰减，海床、火山岛与水系仍参与计算。缓存版本由 [SAMPLE_REVISION](../src/world/surface_far.c) 标识。这条渲染路径不改变单格地形、碰撞、地图和存档。
+
 ## 4. 容量契约（C 表）
 
 | 预算 | 值 | 来源 | 行为 |

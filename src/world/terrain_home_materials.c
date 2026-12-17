@@ -10,6 +10,40 @@
 #include <math.h>
 #include <stdbool.h>
 
+const char *BathymetryZoneName(BathymetryZone zone)
+{
+    switch (zone) {
+    case BATHYMETRY_ZONE_COAST: return "coast";
+    case BATHYMETRY_ZONE_SHELF: return "shelf";
+    case BATHYMETRY_ZONE_SLOPE: return "slope";
+    case BATHYMETRY_ZONE_ABYSSAL_PLAIN: return "abyssal_plain";
+    case BATHYMETRY_ZONE_TRENCH: return "trench";
+    case BATHYMETRY_ZONE_SEAMOUNT: return "seamount";
+    case BATHYMETRY_ZONE_LAND:
+    default: return "land";
+    }
+}
+
+const char *BathymetryMaterialName(BathymetryMaterial material)
+{
+    switch (material) {
+    case BATHYMETRY_MATERIAL_SAND: return "sand";
+    case BATHYMETRY_MATERIAL_SEDIMENT: return "sediment";
+    case BATHYMETRY_MATERIAL_ROCK:
+    default: return "rock";
+    }
+}
+
+BlockType BathymetryMaterialBlock(BathymetryMaterial material)
+{
+    switch (material) {
+    case BATHYMETRY_MATERIAL_SAND: return BLOCK_SAND;
+    case BATHYMETRY_MATERIAL_SEDIMENT: return BLOCK_MUD;
+    case BATHYMETRY_MATERIAL_ROCK:
+    default: return BLOCK_GRAVEL;
+    }
+}
+
 static bool HomeRedSandAt(int worldX, int worldZ)
 {
     return HomeSurfaceNoiseAt(worldX, worldZ, 0.10f, 947u) > 0.67f;
