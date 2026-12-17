@@ -19,6 +19,12 @@
 #define DEBUG_CONTROL_STREAM_WAIT_DEFAULT_FRAMES 300u
 #define DEBUG_CONTROL_STREAM_WAIT_MAX_FRAMES 3600u
 
+typedef enum DebugShaderAction {
+    DEBUG_SHADER_EXPORT,
+    DEBUG_SHADER_RELOAD,
+    DEBUG_SHADER_BUILTIN
+} DebugShaderAction;
+
 typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_NONE = 0,
     DEBUG_CONTROL_COMMAND_START,
@@ -124,6 +130,7 @@ typedef enum DebugControlCommand {
     DEBUG_CONTROL_COMMAND_VIEW_DISTANCE,
     DEBUG_CONTROL_COMMAND_RENDER_PICK,
     DEBUG_CONTROL_COMMAND_RENDER_DEBUG,
+    DEBUG_CONTROL_COMMAND_RENDER_SHADER,
     DEBUG_CONTROL_COMMAND_RENDER_FAR,
     DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY,
     DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL,
@@ -235,6 +242,7 @@ typedef struct DebugControl {
     int farDistance, farDetail;
     int lodDelayFrames;
     RenderDebugMode renderDebugMode;
+    DebugShaderAction shaderAction;
     bool subvoxelGallery, subvoxelCarve;
     int subvoxelBox[6];
     RockExperiment rock;

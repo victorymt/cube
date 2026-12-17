@@ -934,6 +934,18 @@ int main(void)
     assert(DebugControlParseText(&geology, "render pick 640 360") ==
            DEBUG_CONTROL_COMMAND_RENDER_PICK);
     assert(geology.renderPickX == 640 && geology.renderPickY == 360);
+    assert(DebugControlParseText(&geology, "render shader export") ==
+           DEBUG_CONTROL_COMMAND_RENDER_SHADER && geology.shaderAction == DEBUG_SHADER_EXPORT);
+    assert(DebugControlParseText(&geology, "render shader reload") ==
+           DEBUG_CONTROL_COMMAND_RENDER_SHADER && geology.shaderAction == DEBUG_SHADER_RELOAD);
+    assert(DebugControlParseText(&geology, "render shader builtin") ==
+           DEBUG_CONTROL_COMMAND_RENDER_SHADER && geology.shaderAction == DEBUG_SHADER_BUILTIN);
+    const char *invalidShader[] = {
+        "render shader", "render shader preview", "render shader reload other.frag",
+        "render shader export ../", "render shader builtin extra", "render shaderx reload"
+    };
+    for (unsigned i = 0; i < sizeof(invalidShader) / sizeof(invalidShader[0]); i++)
+        assert(DebugControlParseText(&geology, invalidShader[i]) == DEBUG_CONTROL_COMMAND_INVALID);
     const char *invalidPick[] = {
         "render pick", "render pick 1", "render pick -1 2",
         "render pick 1 -2", "render pick 16385 2",

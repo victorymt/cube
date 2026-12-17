@@ -1239,6 +1239,13 @@ static DebugControlCommand DebugControlParseRender(DebugControl *control,
     }
     if (!strncmp(line, "render subvoxel", 15)) return DEBUG_CONTROL_COMMAND_INVALID;
     if (!strncmp(line, "render rock ", 12u)) return ParseRockExperiment(control, line);
+    if (!strncmp(line, "render shader", 13u)) {
+        if (!strcmp(line, "render shader export")) control->shaderAction = DEBUG_SHADER_EXPORT;
+        else if (!strcmp(line, "render shader reload")) control->shaderAction = DEBUG_SHADER_RELOAD;
+        else if (!strcmp(line, "render shader builtin")) control->shaderAction = DEBUG_SHADER_BUILTIN;
+        else return DEBUG_CONTROL_COMMAND_INVALID;
+        return DEBUG_CONTROL_COMMAND_RENDER_SHADER;
+    }
     if (sscanf(line, "render debug %31s %c", modeName, &trailing) == 1) {
         RenderDebugMode mode = RENDER_DEBUG_MODE_FINAL;
         if (!RenderDebugModeParse(modeName, &mode))

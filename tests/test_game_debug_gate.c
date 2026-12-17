@@ -37,8 +37,10 @@ int main(void)
                   "not_playing") == 0);
 
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_SHADER));
     game.screen = SCREEN_PLAYING;
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_SHADER));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LOADOUT));
@@ -55,6 +57,7 @@ int main(void)
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SCREENSHOT));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_DEBUG));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_RENDER_SHADER));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_LOOK));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_MOUSE_LEFT));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_HUD_SHOW));

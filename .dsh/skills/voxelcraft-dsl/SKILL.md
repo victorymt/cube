@@ -45,6 +45,8 @@ metadata:
 
 母星初次加载时用 `wait until render.coverage.far_published > 0 timeout 7200` 等首套远景。比较最终细节时还要等 `render.coverage.far_pending`、`render.coverage.far_tickets` 与 `render.coverage.live_pending` 都为零。
 
+在单独的运行目录用 `render shader export` 导出内置片元程序，编辑可信的 `world.frag` 和 `water.frag` 后用 `render shader reload` 检查。失败时读完整个 `DEBUG_SCRIPT error` 再重试。用 `render shader builtin` 恢复内置程序。
+
 检查穿洞时先等 `stream.surface_ready`，再用 `wait until player.input_frames == 0 || camera.inside_solid timeout 660` 监测移动，接着断言 `assert !camera.inside_solid`。字段与截图报告共用碰撞查询。还要检查终点位移，排除被挡在入口外的情况。
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。

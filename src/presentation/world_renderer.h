@@ -31,6 +31,14 @@ bool WorldRendererSetQuality(GraphicsQuality quality);
 GraphicsQuality WorldRendererQuality(void);
 void WorldRendererSetDebugMode(RenderDebugMode mode);
 RenderDebugMode WorldRendererDebugMode(void);
+typedef struct WorldShaderSources {
+    const char *world, *water;
+} WorldShaderSources;
+WorldShaderSources WorldRendererBuiltinSources(void);
+// Main thread, between frames. NULL restores the builtins. Returns NULL on success.
+const char *WorldRendererSetShaderPreview(const WorldShaderSources *preview);
+bool WorldRendererShaderPreviewActive(void);
+unsigned WorldRendererShaderRevision(void);
 // Cloud layers in the last prepared local lighting, including fading layers.
 int WorldRendererCloudLayerCount(void);
 int WorldRendererShadowChunkRadius(void);

@@ -141,6 +141,14 @@ static void TestNoContextFallback(void)
     assert(!WorldRendererIsReady());
     assert(!WorldRendererShadowsReady());
     assert(WorldRendererTextureBytes() == 0);
+    WorldShaderSources builtin = WorldRendererBuiltinSources();
+    assert(!strncmp(builtin.world, "#version 330\n", 13));
+    assert(!strncmp(builtin.water, "#version 330\n", 13));
+    assert(strstr(builtin.world, "MONUMENT"));
+    assert(strstr(builtin.water, "depthProjection"));
+    assert(WorldRendererSetShaderPreview(&builtin));
+    assert(WorldRendererSetShaderPreview(NULL));
+    assert(!WorldRendererShaderPreviewActive() && WorldRendererShaderRevision() == 0);
     assert(!WorldRendererInit(GRAPHICS_QUALITY_MEDIUM));
     Camera3D camera = { .projection = CAMERA_PERSPECTIVE };
     WorldLightingState orbit = { .seaRadius = 167000 };

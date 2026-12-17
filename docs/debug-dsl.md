@@ -1140,6 +1140,7 @@ render subvoxel on|off
 render subvoxel carve X0 Y0 Z0 X1 Y1 Z1
 render rock PATH VIEW X Y Z SIZE COUNT
 render rock off
+render shader export|reload|builtin
 render debug final|off|albedo|normal|ao|diffuse|specular|shadow|clay
 render debug lod-reference|lod-depth|lod-material|lod-root|lod-owner
 render debug lod-2|lod-4|lod-8|lod-adaptive|lod-level
@@ -1230,6 +1231,25 @@ The window covers up to 12 chunks on varied Homeworld terrain. At cruise speed t
 view distance controls which resident columns may take over. Wait for both `live_pending` and `far_pending` to reach zero before comparing views.
 Fully published windows have `live_local + live_backup == live_requested > 0`. These are
 ownership counts before visibility tests. They do not measure pixel coverage.
+
+`render shader export` writes the expanded built-in GLSL to `world.frag`
+and `water.frag` in the game's working directory. Use an isolated directory
+and trusted edits only. Export never overwrites a file. While playing,
+including in photo mode, `render shader reload` reads both regular files
+(1 byte through 256 KiB each, no symlinks or NUL bytes). Keep the exact
+`#version 330` first line with an LF ending, active uniform names and
+types, vertex inputs and `finalColor` output. The renderer compiles the
+surface, `MONUMENT` variant and water before switching all three together.
+A read, compile, link or binding error keeps the last working set. Driver
+hangs and faulty shader logic cannot be detected this way. `render shader
+builtin` restores the original programs without recreating the world,
+textures or geometry. Commands accept no paths or source text.
+
+Replies carry `action`, `active=builtin|preview` and `revision`. Only a
+successful reload increments `revision`. Reinitializing the renderer
+(for example on a quality change) resets these to `builtin` and `0`.
+On failure the reply adds `reason` and the script block fails. Send shader
+commands as separate `--debug-stdin` blocks to retry in the same process.
 
 `render debug MODE` selects a world-surface diagnostic view for subsequent
 frames. `final` restores the normal exposure/fog pipeline and `off` is its alias.

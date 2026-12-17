@@ -54,6 +54,10 @@ typedef struct LandscapeShadow {
     bool dirty, pending;
 } LandscapeShadow;
 
+typedef struct SurfacePrograms {
+    Shader surface, monument, water;
+} SurfacePrograms;
+
 typedef struct WorldRendererResources {
     LandscapeShadow landscape;
     float shadowHalfSpan, shadowDistance, shadowDepth;
@@ -63,6 +67,8 @@ typedef struct WorldRendererResources {
     Shader surfaceShader;
     Shader monumentShader;
     Shader waterShader;
+    SurfacePrograms builtin;
+    unsigned shaderRevision;
     Shader shadowShader;
     Texture2D materialAtlas;
     Texture2D normalAtlas;
@@ -867,7 +873,7 @@ static void BindNatureMotion(Shader shader, const WorldLightingState *state)
 
 static void ConfigureShaderLocations(Shader *shader)
 {
-    if (!shader || shader->id == 0 || !shader->locs) return;
+    if (!shader || !shader->id || shader->id == rlGetShaderIdDefault() || !shader->locs) return;
     shader->locs[SHADER_LOC_VERTEX_TEXCOORD02] =
         GetShaderLocationAttrib(*shader, "vertexTexCoord2");
     // DrawMesh uses the roughness slot for the shadow map in the opaque
@@ -895,6 +901,60 @@ static void UnloadWorldShader(Shader shader)
     }
 }
 
+static SurfacePrograms CurrentPrograms(void)
+{
+    return (SurfacePrograms){resources.surfaceShader, resources.monumentShader, resources.waterShader};
+}
+
+static void UsePrograms(SurfacePrograms set)
+{
+    resources.surfaceShader = set.surface;
+    resources.monumentShader = set.monument;
+    resources.waterShader = set.water;
+}
+
+static void UnloadPrograms(SurfacePrograms set)
+{
+    UnloadWorldShader(set.surface);
+    UnloadWorldShader(set.monument);
+    UnloadWorldShader(set.water);
+}
+
+// raylib can leave the vertex object allocated if fragment compilation fails.
+// Preflight editable fragments only. Keep the normal startup path unchanged.
+static Shader LoadProgram(const char *vertex, const char *fragment, bool preview)
+{
+    if (preview) {
+        unsigned id = rlLoadShader(fragment, RL_FRAGMENT_SHADER);
+        if (!id) return (Shader){0};
+        rlUnloadShader(id);
+    }
+    Shader shader = LoadShaderFromMemory(vertex, fragment);
+    ConfigureShaderLocations(&shader);
+    return shader;
+}
+
+static Shader LoadMonumentProgram(const char *world, bool preview)
+{
+    const char *vertexBody = strchr(worldVertexShader, '\n');
+    const char *body = strchr(world, '\n');
+    const char prefix[] = "#version 330\n#define MONUMENT 1\n";
+    Shader shader = {0};
+    if (!body || !vertexBody) return shader;
+    char *fragment = MemAlloc(sizeof(prefix) + strlen(body));
+    char *vertex = MemAlloc(sizeof(prefix) + strlen(vertexBody));
+    if (fragment && vertex) {
+        memcpy(fragment, prefix, sizeof(prefix) - 1);
+        strcpy(fragment + sizeof(prefix) - 1, body);
+        memcpy(vertex, prefix, sizeof(prefix) - 1);
+        strcpy(vertex + sizeof(prefix) - 1, vertexBody);
+        shader = LoadProgram(vertex, fragment, preview);
+    }
+    MemFree(vertex);
+    MemFree(fragment);
+    return shader;
+}
+
 void WorldRendererShutdown(void)
 {
     if (resources.opaqueScene.id) UnloadRenderTexture(resources.opaqueScene);
@@ -903,9 +963,8 @@ void WorldRendererShutdown(void)
     if (resources.materialAtlas.id != 0) UnloadTexture(resources.materialAtlas);
     if (resources.normalAtlas.id != 0) UnloadTexture(resources.normalAtlas);
     UnloadWorldShader(resources.airShader);
-    UnloadWorldShader(resources.surfaceShader);
-    UnloadWorldShader(resources.monumentShader);
-    UnloadWorldShader(resources.waterShader);
+    UnloadPrograms(CurrentPrograms());
+    UnloadPrograms(resources.builtin);
     UnloadWorldShader(resources.shadowShader);
     resources = (WorldRendererResources){ 0 };
 }
@@ -919,32 +978,12 @@ bool WorldRendererInit(GraphicsQuality quality)
     resources.quality = quality;
     resources.qualityProfile = GraphicsQualityProfileFor(quality);
     resources.airShader = LoadShaderFromMemory(NULL, airFragmentShader);
-    resources.surfaceShader = LoadShaderFromMemory(worldVertexShader,
-                                                    worldFragmentShader);
-    const char *vertexBody = strchr(worldVertexShader,'\n');
-    const char *body = strchr(worldFragmentShader,'\n');
-    const char prefix[] = "#version 330\n#define MONUMENT 1\n";
-    if (body && vertexBody) {
-        char *fragment = MemAlloc(sizeof(prefix)+strlen(body));
-        char *vertex = MemAlloc(sizeof(prefix)+strlen(vertexBody));
-        if (fragment && vertex) {
-            memcpy(fragment,prefix,sizeof(prefix)-1);
-            strcpy(fragment+sizeof(prefix)-1,body);
-            memcpy(vertex,prefix,sizeof(prefix)-1);
-            strcpy(vertex+sizeof(prefix)-1,vertexBody);
-            resources.monumentShader = LoadShaderFromMemory(vertex,fragment);
-        }
-        MemFree(vertex);
-        MemFree(fragment);
-    }
-    resources.waterShader = LoadShaderFromMemory(worldVertexShader,
-                                                  waterFragmentShader);
+    resources.surfaceShader = LoadProgram(worldVertexShader, worldFragmentShader, false);
+    resources.monumentShader = LoadMonumentProgram(worldFragmentShader, false);
+    resources.waterShader = LoadProgram(worldVertexShader, waterFragmentShader, false);
     resources.shadowShader = LoadShaderFromMemory(shadowVertexShader,
                                                    shadowFragmentShader);
-    ConfigureShaderLocations(&resources.surfaceShader);
-    ConfigureShaderLocations(&resources.monumentShader);
     ConfigureShaderLocations(&resources.shadowShader);
-    ConfigureShaderLocations(&resources.waterShader);
     resources.materialAtlas = MakeMaterialAtlas(false);
     resources.normalAtlas = MakeMaterialAtlas(true);
     resources.surfaceReady = RequiredLocationsPresent(resources.surfaceShader) &&
@@ -1246,6 +1285,91 @@ static void ReleaseSurfaceBindings(void)
     rlActiveTextureSlot(0);
     rlDisableShader();
     surfaceBatch.shader = 0;
+}
+
+WorldShaderSources WorldRendererBuiltinSources(void)
+{
+    return (WorldShaderSources){worldFragmentShader, waterFragmentShader};
+}
+
+bool WorldRendererShaderPreviewActive(void) { return resources.builtin.surface.id != 0; }
+unsigned WorldRendererShaderRevision(void) { return resources.shaderRevision; }
+
+// The same uniforms are uploaded to each program every frame. Compare active
+// bindings by name and type, since a successful relink can reorder locations.
+static bool CompatibleProgram(Shader original, Shader candidate)
+{
+    if (!candidate.id || candidate.id == rlGetShaderIdDefault() || !candidate.locs) return false;
+    typedef void (*ProgramInfo)(unsigned, unsigned, int *);
+    typedef void (*UniformInfo)(unsigned, unsigned, int, int *, int *, unsigned *, char *);
+    typedef void (*UniformIndices)(unsigned, int, const char *const *, unsigned *);
+    typedef int (*OutputLocation)(unsigned, const char *);
+    ProgramInfo info = (ProgramInfo)rlGetProcAddress("glGetProgramiv");
+    UniformInfo uniform = (UniformInfo)rlGetProcAddress("glGetActiveUniform");
+    UniformIndices indices = (UniformIndices)rlGetProcAddress("glGetUniformIndices");
+    OutputLocation output = (OutputLocation)rlGetProcAddress("glGetFragDataLocation");
+    if (!info || !uniform || !indices || !output || output(candidate.id, "finalColor") != 0)
+        return false;
+    int count = 0, expected = 0;
+    const unsigned activeUniforms = 0x8B86; // GL_ACTIVE_UNIFORMS
+    info(original.id, activeUniforms, &expected);
+    info(candidate.id, activeUniforms, &count);
+    if (count != expected || count <= 0) return false;
+    for (int i = 0; i < count; i++) {
+        char name[128], check[128];
+        int size, actualSize;
+        unsigned type, actualType, index = ~0u;
+        uniform(original.id, i, sizeof(name), NULL, &size, &type, name);
+        const char *key = name;
+        indices(candidate.id, 1, &key, &index);
+        if (index >= (unsigned)count || GetShaderLocation(candidate, name) < 0) return false;
+        uniform(candidate.id, index, sizeof(check), NULL, &actualSize, &actualType, check);
+        if (actualSize != size || actualType != type || strcmp(name, check)) return false;
+    }
+    for (int i = SHADER_LOC_VERTEX_POSITION; i <= SHADER_LOC_VERTEX_COLOR; i++) {
+        if (original.locs[i] != candidate.locs[i]) return false;
+    }
+    return true;
+}
+
+const char *WorldRendererSetShaderPreview(const WorldShaderSources *preview)
+{
+    if (!resources.surfaceReady || !resources.waterReady || !resources.monumentShader.id ||
+        resources.monumentShader.id == rlGetShaderIdDefault() || surfaceBatch.active ||
+        resources.shadowPassActive || resources.landscapePass) return "shader_unavailable";
+    if (!preview) {
+        if (WorldRendererShaderPreviewActive()) {
+            UnloadPrograms(CurrentPrograms());
+            UsePrograms(resources.builtin);
+            resources.builtin = (SurfacePrograms){0};
+        }
+        return NULL;
+    }
+    const char version[] = "#version 330\n";
+    if (!preview->world || !preview->water ||
+        strncmp(preview->world, version, sizeof(version) - 1) ||
+        strncmp(preview->water, version, sizeof(version) - 1)) return "shader_version";
+
+    SurfacePrograms builtin = WorldRendererShaderPreviewActive() ? resources.builtin : CurrentPrograms();
+    SurfacePrograms next = {0};
+    const char *error = "shader_world";
+    next.surface = LoadProgram(worldVertexShader, preview->world, true);
+    if (!CompatibleProgram(builtin.surface, next.surface)) goto reject;
+    error = "shader_monument";
+    next.monument = LoadMonumentProgram(preview->world, true);
+    if (!CompatibleProgram(builtin.monument, next.monument)) goto reject;
+    error = "shader_water";
+    next.water = LoadProgram(worldVertexShader, preview->water, true);
+    if (!CompatibleProgram(builtin.water, next.water)) goto reject;
+
+    if (WorldRendererShaderPreviewActive()) UnloadPrograms(CurrentPrograms());
+    resources.builtin = builtin;
+    UsePrograms(next);
+    resources.shaderRevision++;
+    return NULL;
+reject:
+    UnloadPrograms(next);
+    return error;
 }
 
 void WorldRendererSetLodCoverage(bool shadow, float exactFraction, int pass)

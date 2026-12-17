@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "world/subvoxel_scene.h"
 #include "presentation/render_lod_live.h"
 #include "presentation/render_horizon.h"
@@ -18,15 +19,78 @@
 #include "presentation/micro_rock.h"
 
 #include "raymath.h"
+#include <fcntl.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static void RenderCommandError(GameRuntime *game, const char *reason)
 {
     game->debugCommandFailed = true;
     snprintf(game->debugCommandFailure, sizeof(game->debugCommandFailure),
              "%s", reason);
+}
+
+// The DSL never accepts a filename. Each debug process owns its working directory.
+static const char worldFile[] = "world.frag", waterFile[] = "water.frag";
+
+static bool ExportFragment(const char *path, const char *source)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    size_t length = strlen(source);
+    bool ok = write(fd, source, length) == (ssize_t)length;
+    if (close(fd) != 0) ok = false;
+    if (!ok) unlink(path);
+    return ok;
+}
+
+static char *ReadFragment(const char *path)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return NULL;
+    struct stat info;
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode) ||
+        info.st_size <= 0 || info.st_size > 256 * 1024) {
+        close(fd);
+        return NULL;
+    }
+    size_t size = (size_t)info.st_size;
+    char *source = malloc(size + 1);
+    // Reject truncated, growing or binary files before handing anything to GL.
+    bool ok = source && read(fd, source, size + 1) == (ssize_t)size &&
+              !memchr(source, '\0', size);
+    if (close(fd) != 0 || !ok) {
+        free(source);
+        return NULL;
+    }
+    source[size] = '\0';
+    return source;
+}
+
+static const char *ApplyShaderAction(DebugShaderAction action)
+{
+    if (action == DEBUG_SHADER_BUILTIN) return WorldRendererSetShaderPreview(NULL);
+    if (action == DEBUG_SHADER_EXPORT) {
+        WorldShaderSources sources = WorldRendererBuiltinSources();
+        if (!ExportFragment(worldFile, sources.world)) return "shader_export_world";
+        if (!ExportFragment(waterFile, sources.water)) {
+            unlink(worldFile);
+            return "shader_export_water";
+        }
+        return NULL;
+    }
+    char *world = ReadFragment(worldFile);
+    if (!world) return "shader_read_world";
+    char *water = ReadFragment(waterFile);
+    const char *error = water ? WorldRendererSetShaderPreview(&(WorldShaderSources){world, water})
+                              : "shader_read_water";
+    free(water);
+    free(world);
+    return error;
 }
 
 static const char *RenderFloraKindName(FloraStructureKind kind)
@@ -250,6 +314,19 @@ bool GameDebugRenderDispatch(GameRuntime *game, DebugControlCommand command)
         DebugControlReply(&game->debugControl,
                           "DEBUG_CONTROL render debug ok mode=%s\n",
                           RenderDebugModeName(WorldRendererDebugMode()));
+        return true;
+    }
+    if (command == DEBUG_CONTROL_COMMAND_RENDER_SHADER) {
+        DebugShaderAction action = game->debugControl.shaderAction;
+        const char *error = ApplyShaderAction(action);
+        if (error) RenderCommandError(game, error);
+        DebugControlReply(&game->debugControl,
+                          "DEBUG_CONTROL render shader %s action=%s active=%s revision=%u%s%s\n",
+                          error ? "error" : "ok",
+                          action == DEBUG_SHADER_EXPORT ? "export" :
+                          action == DEBUG_SHADER_RELOAD ? "reload" : "builtin",
+                          WorldRendererShaderPreviewActive() ? "preview" : "builtin",
+                          WorldRendererShaderRevision(), error ? " reason=" : "", error ? error : "");
         return true;
     }
     return false;
