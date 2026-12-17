@@ -28,10 +28,14 @@ uint64_t TerrainCubeContextSampleIdentity(const TerrainCubeContext *context);
 bool TerrainCubeColumnsPrime(const TerrainCubeContext *context, SurfaceCubeChunkKey key);
 void TerrainCubeColumnsDrop(void);
 
+// Extra visibility spans only. This never overrides generated voxel contents.
+bool TerrainCubeCliffPassages(const TerrainCubeContext *terrain, const TerrainCubeColumn *column,
+                              int step, TerrainLayers *layers);
+
 typedef struct RockColumn {
     int top, liquid;
     TerrainLayers layers;
-    bool river;
+    bool river, chamber;
 } RockColumn;
 
 // Mark the sections needed for one local wall and its cross-chunk halo.

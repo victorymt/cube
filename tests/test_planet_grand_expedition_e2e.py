@@ -91,6 +91,19 @@ def verify_pair(report, clay, path):
         assert ImageStat.Stat(r).stddev[0] > 5, path
 
 
+def verify_valley_wall(path):
+    # At the gorge entrance the saddle occludes the entire lower half of
+    # the sky. The open sides of the chamber look into rock, not daylight.
+    with Image.open(path.with_suffix('.png')) as image:
+        clay = image.convert('L')
+        w, h = clay.size
+        sky = clay.crop((7*w//16, 0, 9*w//16, h//32)).getextrema()
+        assert sky[0] == sky[1], (path, 'no clear sky above the gorge', sky)
+        below = clay.crop((0, h//2, w, h))
+        leaks = below.histogram()[sky[0]]
+        assert leaks == 0, (path, 'sky visible through the gorge wall', leaks)
+
+
 def verify(run):
     report_paths = sorted((run / "screenshots").glob("*.txt"))
     assert len(report_paths) == 79 + len(PAIR_FRAMES), (run, len(report_paths))
@@ -117,6 +130,8 @@ def verify(run):
         if s["render.debug_mode"] == "clay":
             paired.append(len(reports))
             verify_pair(reports[-1], s, path)
+            if len(reports) == 18:
+                verify_valley_wall(path)
         else:
             assert s["render.debug_mode"] == "final", path
             reports.append(s)

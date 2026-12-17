@@ -28,6 +28,8 @@ The [distant terrain cache](src/world/surface_far_cache.c) checks which generato
 
 Below a floating island the [streamer](src/world/chunks_cube.c) can publish an empty section when that entire section fits between the highest ground or water and the lowest slab. It restores edits and water before exposing the section. The [generation test](tests/test_cube_generation.c) unloads and revisits the gap and checks the rock above it.
 
+The [gorge check](tests/test_planet_grand_expedition_e2e.py) looks for sky-coloured pixels below the saddle in the clay view. The [cliff sampler](src/world/terrain_cube.c) follows deep dry passages in steep ground when the column has no explicit layers. It can miss a thin rock partition or a narrow tunnel between samples.
+
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.

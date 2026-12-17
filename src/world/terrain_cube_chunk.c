@@ -156,30 +156,44 @@ enum { WATER_SURFACE_DEPTH = 6 * SURFACE_SECTION_HEIGHT };
 // A chunk that intersects a hollow ridge can have several disjoint
 // surfaces at one horizontal coordinate. Record sections on both sides
 // of each exposed face, leaving the buried interior and open air sparse.
-static RockColumn Profile(const SurfaceTerrainSample *s)
+static bool Profile(const TerrainCubeContext *context, const TerrainCubeColumn *column, RockColumn *out)
 {
+    const SurfaceTerrainSample *s = &column->terrain;
     int liquid = (int)s->seaLevel;
     if (s->landform.hasWater && s->landform.waterLevel > liquid)
         liquid = (int)floorf(s->landform.waterLevel);
-    return (RockColumn){(int)lroundf(s->elevation),liquid,s->strata.layers,
-                        s->landform.kind == LANDFORM_RIVER};
+    *out = (RockColumn){(int)lroundf(s->elevation),liquid,s->strata.layers,
+                        s->landform.kind == LANDFORM_RIVER, false};
+    if (!TerrainCubeCliffPassages(context,column,1,&out->layers)) return false;
+    out->chamber = out->layers.cavities > s->strata.layers.cavities;
+    return true;
 }
 
-static void Expose(bool *sections, int bottom, int top)
+// The normal streaming shell includes one full section above and below
+// the exposed surface. Deep chamber walls need only the cells on either
+// side of the face and its one-cell ambient-occlusion halo.
+static void ExposeRange(bool *sections, int bottom, int top, bool chamber)
 {
-    if (top < bottom || bottom >= SURFACE_MAX_Y_EXCLUSIVE || top < SURFACE_MIN_Y) return;
+    if (top < bottom) return;
+    if (chamber) { --bottom; ++top; }
+    if (bottom >= SURFACE_MAX_Y_EXCLUSIVE || top < SURFACE_MIN_Y) return;
     if (top >= SURFACE_MAX_Y_EXCLUSIVE) top = SURFACE_MAX_Y_EXCLUSIVE-1;
     if (bottom < SURFACE_MIN_Y) bottom = SURFACE_MIN_Y;
     int a = SurfaceSectionYFromBlockY(bottom)-SURFACE_SECTION_MIN_Y;
     int b = SurfaceSectionYFromBlockY(top)-SURFACE_SECTION_MIN_Y;
-    if (a > 0) --a;
-    if (b+1 < SURFACE_SECTION_COUNT) ++b;
+    if (!chamber && a > 0) --a;
+    if (!chamber && b+1 < SURFACE_SECTION_COUNT) ++b;
     memset(sections+a,1,(size_t)(b-a+1)*sizeof(*sections));
+}
+
+static void Expose(bool *sections, int bottom, int top)
+{
+    ExposeRange(sections,bottom,top,false);
 }
 
 // The neighbouring column exposes [low,high] of this ground wall. Skip
 // the empty interiors and include a pool only where it borders dry air.
-static void ExposeGround(bool *sections, const RockColumn *c, int low, int high, int dry)
+static void ExposeGround(bool *sections, const RockColumn *c, int low, int high, int dry, bool chamber)
 {
     if (high > c->top) high = c->top;
     if (high < low) return;
@@ -187,13 +201,13 @@ static void ExposeGround(bool *sections, const RockColumn *c, int low, int high,
         TerrainLayer s = c->layers.spans[i];
         if (s.high <= low) continue;
         if (s.low > high) break;
-        Expose(sections,low,s.low-1);
+        ExposeRange(sections,low,s.low-1,chamber);
         int start = low > s.low ? low : s.low;
         if (start < dry) start = dry;
         if (start < s.waterEnd) Expose(sections,start,high<s.waterEnd?high:s.waterEnd-1);
         low = s.high;
     }
-    Expose(sections,low,high);
+    ExposeRange(sections,low,high,chamber);
 }
 
 // A detached slab only needs its exposed sides. Infer solid overlap from
@@ -222,10 +236,10 @@ static void ExposeSide(bool *sections, const RockColumn *c, const RockColumn *n)
     int low = n->top+1;
     if (c->liquid>=0 && low<c->liquid-WATER_SURFACE_DEPTH+1)
         low = c->liquid-WATER_SURFACE_DEPTH+1;
-    if (low <= c->top) ExposeGround(sections,c,low,c->top,n->liquid+1);
+    if (low <= c->top) ExposeGround(sections,c,low,c->top,n->liquid+1,false);
     for (int i=0; i<n->layers.cavities; ++i) {
         TerrainLayer s = n->layers.spans[i];
-        ExposeGround(sections,c,s.low,s.high-1,s.waterEnd);
+        ExposeGround(sections,c,s.low,s.high-1,s.waterEnd,n->chamber);
     }
     for (int i=c->layers.cavities; i<c->layers.count; ++i)
         ExposeSlab(sections,c->layers.spans[i],n);
@@ -250,7 +264,7 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
         cell.v += v;
         TerrainCubeColumn column;
         if (!TerrainCubeSampleColumn(context, cell, &column)) return false;
-        columns[u+1][v+1] = Profile(&column.terrain);
+        if (!Profile(context,&column,&columns[u+1][v+1])) return false;
         if (u && v && u != CHUNK_SIZE-1 && v != CHUNK_SIZE-1) continue;
         // Integer transport gives the four edges, including face folds.
         for (int side = 0; side < 4; ++side) {
@@ -259,7 +273,7 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
             if (!SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &other, NULL) ||
                 !TerrainCubeSampleColumn(context,other,&column)) return false;
             int du = (side == 1)-(side == 0), dv = (side == 3)-(side == 2);
-            columns[u+1+du][v+1+dv] = Profile(&column.terrain);
+            if (!Profile(context,&column,&columns[u+1+du][v+1+dv])) return false;
         }
     }
     // Intersect the free interval of every column in this chunk. Include
@@ -272,8 +286,8 @@ static bool GenerateExposedShell(const TerrainCubeContext *context, Chunk *stagi
         for (int i=0; i<c.layers.count; ++i) {
             TerrainLayer s = c.layers.spans[i];
             if (i >= c.layers.cavities && s.low < ceiling) ceiling = s.low;
-            Expose(sections,s.low-1,s.low);
-            Expose(sections,s.high-1,s.high);
+            ExposeRange(sections,s.low-1,s.low,c.chamber);
+            ExposeRange(sections,s.high-1,s.high,c.chamber);
             if (s.waterEnd > s.low && s.waterEnd < s.high)
                 Expose(sections,s.waterEnd-1,s.waterEnd);
         }

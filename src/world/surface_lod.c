@@ -3,6 +3,7 @@
 #include "world/chunks_internal.h"
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 #include "world/world_cube.h"
 
 #include <stdlib.h>
@@ -300,7 +301,7 @@ bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address,
         if (block == BLOCK_AIR) cell->air |= UINT32_C(1) << d;
         if (block == BLOCK_WATER) cell->flooded |= UINT32_C(1) << d;
     }
-    return true;
+    return TerrainCubeCliffPassages(terrain,&column,step,&cell->layers);
 }
 
 BlockType FarMaterial(FarCell cell, int y)

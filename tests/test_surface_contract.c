@@ -811,6 +811,70 @@ static void TestFarCaves(const TerrainCubeContext *context)
     assert(!FarWalls(valley,cliff,walls));
 }
 
+// The gorge cuts through a natural chamber that descends out of the
+// shallow mask. A solid neighbour must emit the back wall even if both
+// beds stand hundreds of metres above the line of sight.
+static void TestCliffPassage(const TerrainCubeContext *ctx)
+{
+    SurfaceAddress mouth = {0,2,102867,195423,1698};
+    SurfaceAddress deep = {0,2,102876,195327,1703};
+    SurfaceAddress before = {0,2,102878,195299,1705};
+    SurfaceAddress wall = {0,2,102878,195298,1705};
+    SurfaceAddress cells[] = {mouth,deep,before,wall};
+    FarCell cave[4];
+    for (int i=0; i<4; ++i) {
+        SurfaceAddress a = cells[i];
+        TerrainCubeColumn col;
+        BlockType block;
+        assert(TerrainCubeSampleColumn(ctx,a,&col) && TerrainCubeBlock(ctx,&col,a.radial,&block));
+        assert((block == BLOCK_AIR) == (i != 3));
+        assert(FarSampleCell(ctx,a,1,&cave[i]));
+        assert(cave[i].bed-a.radial > (i ? 250 : 0));
+        assert((FarMaterial(cave[i],a.radial) == BLOCK_AIR) == (i != 3));
+        assert(TerrainLayersFit(&cave[i].layers,cave[i].bed,cave[i].water));
+    }
+    // Approach the same gallery at a lower angle. The connected tunnel
+    // crosses a chunk edge before it ends at a different rock face.
+    SurfaceAddress tunnel = {0,2,102852,195296,1712};
+    SurfaceAddress end = {0,2,102852,195295,1712};
+    SurfaceAddress pair[] = {tunnel,end};
+    for (int i=0; i<2; ++i) {
+        SurfaceCubeChunkKey k;
+        TerrainCubeColumn col;
+        BlockType actual;
+        Chunk side = {0};
+        SurfaceAddress a = pair[i];
+        assert(TerrainCubeSampleColumn(ctx,a,&col) && TerrainCubeBlock(ctx,&col,a.radial,&actual));
+        assert((actual == BLOCK_AIR) == !i);
+        assert(SurfaceCubeChunkAt(a,&k) && TerrainCubeGenerateChunk(ctx,k,&side));
+        assert(ChunkTerrainSectionIsResolved(&side,SurfaceSectionYFromBlockY(a.radial)));
+        assert(ChunkGetLocalBlock(&side,a.u%CHUNK_SIZE,a.radial,a.v%CHUNK_SIZE) == actual);
+        ChunkClearBlockStorage(&side);
+    }
+    SurfaceCubeChunkKey key;
+    Chunk chunk = {0};
+    assert(SurfaceCubeChunkAt(wall,&key));
+    assert(TerrainCubeGenerateChunk(ctx,key,&chunk));
+    assert(ChunkTerrainSectionIsResolved(&chunk,SurfaceSectionYFromBlockY(wall.radial)));
+    assert(ChunkGetLocalBlock(&chunk,before.u%CHUNK_SIZE,before.radial,before.v%CHUNK_SIZE) == BLOCK_AIR);
+    assert(ChunkGetLocalBlock(&chunk,wall.u%CHUNK_SIZE,wall.radial,wall.v%CHUNK_SIZE) != BLOCK_AIR);
+    ChunkClearBlockStorage(&chunk);
+    FarWall walls[FAR_MAX_WALLS];
+    int n = FarWalls(cave[3],cave[2],walls), hits = 0;
+    for (int i=0; i<n; ++i)
+        hits += walls[i].low <= wall.radial && wall.radial < walls[i].high;
+    assert(hits == 1);
+    CheckWalls(cave[3],cave[2]);
+    CheckWalls(cave[2],cave[3]);
+    for (int step=2; step<=8; step*=2) {
+        FarCell coarse;
+        assert(FarSampleCell(ctx,deep,step,&coarse));
+        assert(FarMaterial(coarse,deep.radial) == BLOCK_AIR);
+        CheckWalls(coarse,cave[1]);
+        CheckWalls(cave[1],coarse);
+    }
+}
+
 static void TestFarCoast(const TerrainCubeContext *ctx)
 {
     FarCell rock, channel, coarse, edge;
@@ -931,6 +995,7 @@ static void TestLargeLandforms(void)
     TerrainCubeContextRelease(second);
     TestFlightSky(&snapshot);
     TestFarCoast(ctx);
+    TestCliffPassage(ctx);
     // A straight flight 560 m above the datum enters, crosses the
     // gallery and emerges on the opposite side. Include both portals.
     int entrances = 0, exits = 0, covered = 0;

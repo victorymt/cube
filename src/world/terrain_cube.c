@@ -467,6 +467,54 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
     return true;
 }
 
+// A cliff can expose the side of an otherwise buried chamber. The surface
+// mask follows the bed and loses that chamber as the roof rises. On steep
+// ground search for dry passages at the nearest horizon strides. Retain
+// complete runs in the unused layer slots. Explicit galleries, pools and
+// detached rocks keep their original representation and take priority.
+bool TerrainCubeCliffPassages(const TerrainCubeContext *terrain, const TerrainCubeColumn *column,
+                              int step, TerrainLayers *layers)
+{
+    enum { SEARCH = 32*SURFACE_SECTION_HEIGHT, STRIDE = SURFACE_SECTION_HEIGHT };
+    const SurfaceTerrainSample *s = &column->terrain;
+    int top = (int)lroundf(s->elevation), start = top-2*SURFACE_SECTION_HEIGHT;
+    if (step > CHUNK_SIZE/2 || layers->count || s->slope < .25f ||
+        terrain->snapshot.context.kind != WORLD_SURFACE_HOME ||
+        start <= HOME_SEA_LEVEL || s->landform.hasWater || s->strata.iceDepth ||
+        s->strata.kind == PROVINCE_VOLCANO || s->strata.kind == PROVINCE_KARST ||
+        (s->strata.kind == PROVINCE_RIFT && top > 240)) return true;
+    // Only chambers big enough to occupy a full section need the extra
+    // exposure pass. Resolve the rims back to actual radial cells.
+    int limit = top-SEARCH;
+    TerrainLayer runs[TERRAIN_LAYER_LIMIT];
+    int count = 0, high = start;
+    BlockType block;
+    if (!TerrainCubeBlock(terrain,column,start,&block)) return false;
+    bool open = block == BLOCK_AIR;
+    for (int y=start; count<TERRAIN_LAYER_LIMIT && y>HOME_SEA_LEVEL &&
+         (y>limit || (open && y>limit-SEARCH)); y-=STRIDE) {
+        int lo = y-STRIDE, hi = y;
+        if (!TerrainCubeBlock(terrain,column,lo,&block)) return false;
+        if (open == (block == BLOCK_AIR)) continue;
+        while (hi > lo+1) {
+            int mid = lo + (hi-lo)/2;
+            if (!TerrainCubeBlock(terrain,column,mid,&block)) return false;
+            if (open == (block == BLOCK_AIR)) hi = mid;
+            else lo = mid;
+        }
+        if (!open) high = hi;
+        else if (high-hi >= STRIDE) runs[count++] = (TerrainLayer){hi,high,hi};
+        open = !open;
+    }
+    // Never invent a floor at the depth limit. Unfinished intervals
+    // remain available to the on-demand voxel generator.
+    while (count) {
+        TerrainLayer run = runs[--count];
+        if (!TerrainLayersAddCavity(layers,run.low,run.high,run.low)) return false;
+    }
+    return true;
+}
+
 bool TerrainCubeGenerateSection(const TerrainCubeContext *context,
                                  SurfaceCubeChunkKey key, int sectionY,
                                  unsigned short blocks[CHUNK_SIZE][SURFACE_SECTION_HEIGHT][CHUNK_SIZE])
