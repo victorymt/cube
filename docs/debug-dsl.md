@@ -1396,6 +1396,12 @@ returns to the original clearing. Run all 76 checkpoints with
 Pass the resulting run directory to `python3 tests/test_planet_expedition_e2e.py`
 to check positions, contacts, fuel and coverage at the recorded frames.
 
+The [mountain detour](visual/planet-grand-expedition.dsl) passes under a
+floating shelf, crosses a valley and climbs above a snowy peak before
+entering the ring. It uses the same ship for both legs. Run
+`python3 tests/test_planet_grand_expedition_e2e.py` to capture 76 views and
+12 matching clay views. Supply a run directory to check an existing replay.
+
 `mouse left` and `mouse right` inject one button-press edge through their normal
 interaction paths. For `mouse left`, the `status` reply includes the debug frame
 at which the edge was queued, handled, committed with `SetBlock`, and observed
