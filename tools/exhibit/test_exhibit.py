@@ -32,13 +32,24 @@ class ExhibitTest(unittest.TestCase):
 
     def test_levels_and_linear_filter(self):
         # Black/white stripes integrate to sRGB 188 in linear light.
-        im = Image.fromarray(np.tile(np.uint8([0, 255]), (1080, 960))).convert("RGB")
+        im = Image.fromarray(np.tile(np.uint8([0, 0, 0, 255, 255, 255]), (2160, 640))).convert("RGB")
+        expected = ex.webp(ex.resize(ex.planes(im), 1280), 97, 5)
+        master, direct = ex.photo_levels(im)
         source = self.work / "v1.webp"
-        source.write_bytes(ex.webp(im, 95, 6))
-        with patch.dict(ex.ALTITUDES, {"v1": 2145}, clear=True), patch.dict(ex.COVERS, clear=True), \
+        source.write_bytes(ex.webp(master, 95, 6))
+        preview = self.work / "v1@1280.webp"
+        preview.write_bytes(direct)
+        cover = self.work / "peak.png"
+        im.save(cover)
+        with Image.open(source) as lossy:
+            self.assertNotEqual(expected, ex.webp(ex.resize(ex.planes(lossy), 1280), 97, 5))
+        with patch.dict(ex.ALTITUDES, {"v1": 2145}, clear=True), \
+                patch.dict(ex.COVERS, {"ring": ("peak", 13)}, clear=True), \
                 patch.dict(ex.SECONDS, clear=True):
-            html = b"".join(ex.assemble({"v1": source}))
+            html = b"".join(ex.assemble({"v1": source, "v1@1280": preview, "peak": cover}))
         catalog = json.loads(html.split(b'type="application/json">')[1].split(b"</script>")[0])
+        for key in ("v1@1280", "peak@1280"):
+            self.assertEqual(base64.b64decode(catalog["assets"][key][1]), expected)
         for width, name in catalog["levels"]["v1"]:
             mime, payload = catalog["assets"][name]
             self.assertEqual(mime, "image/webp")
@@ -99,6 +110,13 @@ class ExhibitTest(unittest.TestCase):
                 ex.main()
             self.assertEqual(ex.digest(folder / "take.json"), before)
             ex.verify_take(folder, ex.plan()["stills/dock"], ex.digest(Path(__file__)))
+            preview = folder / "a54@1280.webp"
+            preview.write_bytes(b"truncated")
+            with self.assertRaisesRegex(ValueError, "bad media digest"):
+                ex.verify_take(folder, ex.plan()["stills/dock"])
+            preview.unlink()
+            with self.assertRaisesRegex(ValueError, "missing media, use --retake"):
+                ex.verify_take(folder, ex.plan()["stills/dock"])
 
     def test_video_checkpoint(self):
         scene = self.work / "caves.dsl"

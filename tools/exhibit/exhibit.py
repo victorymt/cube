@@ -116,8 +116,7 @@ def planes(image):
 
 
 def resize(channels, width):
-    # Average in linear light before converting to sRGB. Each size starts at
-    # the master so that the browser never has to shrink a 4K image to a card.
+    # Average in linear light before converting to sRGB.
     bands = []
     for channel in channels:
         small = channel.resize((width, width * 9 // 16), Image.Resampling.LANCZOS)
@@ -131,6 +130,12 @@ def webp(image, quality, method=5):
     buf = io.BytesIO()
     image.save(buf, format="WEBP", method=method, quality=quality)
     return buf.getvalue()
+
+
+def photo_levels(image):
+    # Keep the 720p variant independent of the lossy 1080p checkpoint.
+    channels = planes(image)
+    return resize(channels, 1920), webp(resize(channels, 1280), 97)
 
 
 def encode_video(images, fps, output):
@@ -164,7 +169,7 @@ def probe(path, frames, fps):
 
 def outputs(scene, tags):
     if tags:
-        return [f"{key}.webp" for key in tags]
+        return [f"{key}{suffix}.webp" for key in tags for suffix in ("", "@1280")]
     names = [f"{scene.stem}.webm"]
     if scene.stem in COVERS:
         names.append(COVERS[scene.stem][0] + ".png")
@@ -181,6 +186,7 @@ def verify_take(folder, job, engine=None):
     for index, record in enumerate(meta["records"]):
         check_coverage(record, f"{folder} frame {index}, use --retake")
     for name in outputs(scene, tags):
+        check(name in meta["files"] and (folder / name).is_file(), "missing media, use --retake", name)
         check(digest(folder / name) == meta["files"][name], "bad media digest", name)
     if fps:
         probe(folder / f"{scene.stem}.webm", count, fps)
@@ -221,7 +227,9 @@ def record(folder, job, binary, engine, cache):
         else:
             for key, png in zip(tags, images):
                 with Image.open(png) as image:
-                    (stage / f"{key}.webp").write_bytes(webp(resize(planes(image), 1920), 95, 6))
+                    master, direct = photo_levels(image)
+                    (stage / f"{key}.webp").write_bytes(webp(master, 95, 6))
+                    (stage / f"{key}@1280.webp").write_bytes(direct)
         files = {name: digest(stage / name) for name in outputs(scene, tags)}
         info = dict(engine=engine, dsl=digest(scene), fps=fps, files=files, records=records)
         (stage / "take.json").write_text(json.dumps(info, indent=2) + "\n")
@@ -248,14 +256,18 @@ def assets(media, levels):
     for key, sizes in levels.items():
         with Image.open(media[key]) as image:
             if key not in ALTITUDES:
-                master = resize(planes(image), 1920)
+                master, direct = photo_levels(image)
                 data = webp(master, 95)
             else:
                 check(image.format == "WEBP" and image.size == (1920, 1080), "bad still", key)
                 master, data = image, media[key].read_bytes()
+                direct = media[f"{key}@1280"].read_bytes()
+                with Image.open(io.BytesIO(direct)) as preview:
+                    check(preview.format == "WEBP" and preview.size == (1280, 720), "bad 720p still", key)
             channels = planes(master)
         for width, variant in sizes[:-1]:
-            yield variant, "image/webp", webp(resize(channels, width), 89 if width < 640 else 92)
+            encoded = direct if width == 1280 else webp(resize(channels, width), 89 if width < 640 else 92)
+            yield variant, "image/webp", encoded
         yield key, "image/webp", data
     for key in SECONDS:
         yield key, "video/webm", media[key].read_bytes()

@@ -34,7 +34,11 @@ python3 tools/exhibit/exhibit.py pack
 
 所有机位都在种子 `1448040515` 的母星上。`stills/` 使用 [林地至轨道往返](../../docs/visual/planet-grand-expedition.dsl)、[穿云](../../docs/visual/planet-cloud-flight.dsl)、[浮岛](../../docs/visual/planet-archipelago.dsl)、[裂谷](../../docs/visual/planet-rift-flight.dsl)、[洞湖](../../docs/visual/planet-cavern-bank.dsl) 和 [环柱内部](../../docs/visual/planet-modules.dsl) 的机位。为便于独立重录，部分镜头通过 `teleport` 或 `surface` 定位。连续飞行与碰撞验收请运行原航线。`sites.json` 的照片编号对应 `screenshot` 前的注释，海拔按玩家的径向高度标注。
 
-`films/` 每段单独运行。裂谷短片由飞船巡航拍摄，其余五段使用自由摄影。封面取巨环第 14 帧、浮岛第 63 帧和洞湖第 1 帧。短片用 Spline36 缩到 1280×720，输出 BT.709 VP9。静态图在线性光空间用 Lanczos 缩至 1920×1080，再从母图生成各档 WebP。网页按设备像素比和实际显示尺寸从九档中选图。
+`films/` 每段单独运行。裂谷短片由飞船巡航拍摄，其余五段使用自由摄影。封面取巨环第 14 帧、浮岛第 63 帧和洞湖第 1 帧。短片用 Spline36 缩到 1280×720，输出 BT.709 VP9。
+
+照片和封面在线性光空间用 Lanczos 从 4K 原图分别缩到 1920×1080 与 1280×720。1280 档直接编码为质量 97 的 WebP，避免细密的地形纹理经过两次有损压缩。其余七档从 1920 档缩放。网页按设备像素比和实际显示尺寸从九档中选图。
+
+照片拍摄完成后会同时保存两档 WebP。旧照片组缺少 `@1280.webp` 时需用 `--retake` 重拍对应组。短片组已保留封面原图，封装时会从原图生成这两档。
 
 ## 离线自检
 
