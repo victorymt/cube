@@ -824,7 +824,7 @@ Runtime values are sampled when an expression is evaluated:
 | `flora.near_count` | number | Unique loaded flora roots within the latest `flora near` radius |
 | `flora.near_nearest_kind` | string | Structure kind of the nearest flora root, or `none` when the result is empty |
 | `flora.near_nearest_taxon` | string | Taxon common name of the nearest flora root, or `none` |
-| `flora.near_nearest_root` | vec3 | Legacy world X/Y/Z or cube local surface X/Y/Z of the nearest generated root |
+| `flora.near_nearest_root` | vec3 | Nearest root in world or cube-local map coordinates. For native trees Y is the ground, one block below the first log |
 | `flora.near_nearest_bounds_min` | vec3 | Minimum legacy world-space or cube-local bounds of the nearest structure |
 | `flora.near_nearest_bounds_max` | vec3 | Maximum legacy world-space or cube-local bounds of the nearest structure |
 | `flora.near_nearest_distance` | number | Horizontal distance from the player to the nearest structure bounds, or -1 when none |
@@ -870,7 +870,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.pick.flora_kind` | string | Flora structure kind at the pick, or `none` |
 | `render.pick.flora_taxon` | string | Flora taxon common name at the pick, or `none` |
 
-| `render.pick.flora_root` | vec3 | Root position of the picked flora structure |
+| `render.pick.flora_root` | vec3 | Root position of the picked flora structure. Cube-native trees report `(u, groundY, v)` on `render.pick.address.face` |
 | `render.water_debug` | bool | Water section bounds are enabled |
 | `render.water_debug_through` | bool | Water bounds draw through terrain |
 | `render.water_triangles` | number | Water debug pass triangle count |
@@ -1831,9 +1831,11 @@ local distance and address. This separates duplicate seam copies from unique
 roots when diagnosing cube content.
 
 The deterministic Hyprland tree route is
-`make test-cube-tree-generation-e2e`. It reaches the Scots Pine at cube address
-`0,1884,1762`, confirms native root diagnostics, and requires a non-empty flora
-draw/triangle submission in the capture report.
+`make test-cube-tree-generation-e2e`. It samples the ground at `0,156930,147781`
+on seed `1448040515` and checks that the first Scots pine log is at
+`site.ground_y + 1`. The scanner and a screen pick must identify the same tree.
+The capture report must include flora draws and triangles. Two further stops
+check waterlogged moss and dry leaf litter against their own local ground.
 
 Run `python3 tests/test_home_tree_wood_e2e.py` for the [Pine Bay harvest and
 return flight](visual/pine-bay-tree.dsl). A natural wood hit has both

@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "49f53fdb1afa60c880cf7cdfbd55cac36f83544c",
+        "commit": "32684f405d952ac167b8fe20f6cf36c1972329e8",
         "date": "2026-12-17"
       }
     },
@@ -477,7 +477,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
+        "commit": "32684f405d952ac167b8fe20f6cf36c1972329e8",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "49f53fdb1afa60c880cf7cdfbd55cac36f83544c",
+        "commit": "32684f405d952ac167b8fe20f6cf36c1972329e8",
         "date": "2026-12-17"
       }
     },

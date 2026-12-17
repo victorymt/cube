@@ -20,7 +20,7 @@ images=$(find "$run_dir/screenshots" -name '*.png' | wc -l | tr -d ' ')
     echo 'expected one cube-tree capture' >&2
     exit 1
 }
-grep -q 'surface address ok face=0 u=1884 v=1762' "$run_dir/game.log" || {
+grep -Fq 'surface address ok face=0 u=156930 v=147781 ' "$run_dir/game.log" || {
     echo 'the deterministic tree address was not reached' >&2
     exit 1
 }
@@ -28,7 +28,12 @@ grep -Eq 'flora near ok .* count=[1-9][0-9]* ' "$run_dir/game.log" || {
     echo 'no cube-native flora roots were reported' >&2
     exit 1
 }
-grep -q 'flora near item .* root_address=0,1884,1762,111 ' \
+# The first inspected cell is one block above the terrain sampled at the tree.
+# Compare the scanner's root against it instead of baking in an old elevation.
+root=$(sed -n 's/^DEBUG_CONTROL cell inspect ok address=\([^ ]*\) .*/\1/p' \
+    "$run_dir/game.log" | head -n 1)
+[ -n "$root" ] && grep -Fq \
+    "flora near item index=0 kind=home_tree taxon=\"Scots Pine\" root_address=$root " \
     "$run_dir/game.log" || {
     echo 'the expected Scots Pine root was not reported' >&2
     exit 1
