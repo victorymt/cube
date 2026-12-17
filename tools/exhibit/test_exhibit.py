@@ -48,6 +48,20 @@ class ExhibitTest(unittest.TestCase):
                     self.assertAlmostEqual(variant.convert("L").getpixel((56, 31)), 188, delta=3)
         self.assertEqual([row[0] for row in catalog["levels"]["v1"]], list(ex.WIDTHS))
 
+    def test_visible_coverage(self):
+        state = dict.fromkeys(ex.VISIBLE_COVERAGE, "0")
+        state["render.coverage.target_missing_sections"] = "12"
+        ex.check_coverage(state, "v6")
+        for key in ex.VISIBLE_COVERAGE:
+            with self.subTest(field=key), self.assertRaisesRegex(ValueError, key):
+                ex.check_coverage({**state, key: "1"}, "v6")
+        for key in state:
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, key):
+                ex.check_coverage({k: v for k, v in state.items() if k != key}, "v6")
+        state[ex.GLOBAL_MISSING] = "unknown"
+        with self.assertRaisesRegex(ValueError, ex.GLOBAL_MISSING):
+            ex.check_coverage(state, "v6")
+
     def test_resume_and_reject_faulty_retake(self):
         def fake_runner(cmd, **kwargs):
             run = Path(cmd[cmd.index("--run-dir") + 1])
@@ -61,7 +75,10 @@ class ExhibitTest(unittest.TestCase):
             Image.new("RGB", (3840, 2160), "indigo").save(run / "screenshots/a.png")
             (run / "screenshots/a.txt").write_text(
                 "image.path=screenshots/a.png\nworld.seed=1448040515\nrender.debug_mode=final\n"
+                "render.coverage.target_missing_sections=12\n"
                 "render.coverage.live_missing=0\nrender.coverage.far_missing=0\n"
+                "render.coverage.live_duplicates=0\nrender.coverage.main_target_lod_missing_sections=0\n"
+                "render.coverage.shadow_target_lod_missing_sections=0\n"
                 "render.coverage.monument_missing=0\ncapture.frame_id=5\nplayer.position=0,1232,0\n"
                 "camera.position=0,1233,0\ncamera.target=1,1233,0\ncamera.fov_y_degrees=90\n"
                 f"weather.cloud_genus=None\nworld.day_time=0.4\ncamera.inside_solid={inside}\n")
@@ -72,6 +89,8 @@ class ExhibitTest(unittest.TestCase):
         with patch("sys.argv", args), patch.object(ex.subprocess, "run", side_effect=fake_runner) as runner:
             ex.main()
             before = ex.digest(folder / "take.json")
+            record = json.loads((folder / "take.json").read_text())["records"][0]
+            self.assertEqual(record["render.coverage.target_missing_sections"], "12")
             ex.main()
             self.assertEqual(runner.call_count, 1)
             inside = "true"
@@ -91,12 +110,20 @@ class ExhibitTest(unittest.TestCase):
         ex.encode_video(frames, 20, video)
         job = scene, [], 2, 20
         files = {path.name: ex.digest(path) for path in (frames[0], video)}
-        records = [dict(png_sha256=ex.digest(path)) for path in frames]
+        coverage = dict.fromkeys((*ex.VISIBLE_COVERAGE, ex.GLOBAL_MISSING), "0")
+        records = [dict(coverage, png_sha256=ex.digest(path)) for path in frames]
         info = dict(engine="0" * 64, dsl=ex.digest(scene), files=files, records=records, fps=20)
         (self.work / "take.json").write_text(json.dumps(info))
         self.assertEqual(ex.verify_take(self.work, job), info["engine"])
         with self.assertRaisesRegex(ValueError, "different binary"):
             ex.verify_take(self.work, job, "1" * 64)
+        field = "render.coverage.main_target_lod_missing_sections"
+        records[-1][field] = "1"
+        (self.work / "take.json").write_text(json.dumps(info))
+        with self.assertRaisesRegex(ValueError, field):
+            ex.verify_take(self.work, job)
+        records[-1][field] = "0"
+        (self.work / "take.json").write_text(json.dumps(info))
         with self.assertRaisesRegex(ValueError, "video mismatch"):
             ex.probe(video, 3, 20)
         video.write_bytes(b"truncated")

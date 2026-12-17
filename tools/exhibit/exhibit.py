@@ -25,6 +25,11 @@ COVERS = {"ring": ("peak", 13), "islands": ("skylands", 62), "caves": ("lake", 0
 WIDTHS = (112, 160, 224, 320, 448, 640, 896, 1280, 1920)
 RESOLUTION = "3840x2160"
 OUTPUT = "voxelcraft-motherworld-aa.html"
+# This counter includes terrain outside the view. Record it separately.
+GLOBAL_MISSING = "render.coverage.target_missing_sections"
+VISIBLE_COVERAGE = tuple("render.coverage." + field for field in (
+    "live_missing", "live_duplicates", "far_missing", "monument_missing",
+    "main_target_lod_missing_sections", "shadow_target_lod_missing_sections"))
 LINEAR = np.arange(256, dtype=np.float32) / 255.0
 LINEAR = np.where(LINEAR <= .04045, LINEAR / 12.92, ((LINEAR + .055) / 1.055) ** 2.4)
 
@@ -63,6 +68,13 @@ def fields(path):
     return dict(row.split("=", 1) for row in path.read_text().splitlines() if "=" in row)
 
 
+def check_coverage(report, image):
+    total = report.get(GLOBAL_MISSING)
+    check(isinstance(total, str) and total.isdecimal(), "invalid counter", GLOBAL_MISSING, image)
+    for field in VISIBLE_COVERAGE:
+        check(report.get(field) == "0", "incomplete coverage", field, image)
+
+
 def inspect_run(run, tags, count):
     manifest = fields(run / "manifest.txt")
     check(manifest["ok"] == "true" and manifest["resolution"] == manifest["framebuffer"] == RESOLUTION,
@@ -80,17 +92,17 @@ def inspect_run(run, tags, count):
               "image/report mismatch", png)
         check(state["world.seed"] == "1448040515" and state["camera.inside_solid"] == "false"
               and state["render.debug_mode"] == "final", "invalid frame", png)
+        check_coverage(state, png)
         if tags:
             check(abs(float(state["player.position"].split(",")[1]) - ALTITUDES[tags[i]]) < 1,
                   "caption altitude changed", tags[i])
-            for layer in ("live", "far", "monument"):
-                check(state[f"render.coverage.{layer}_missing"] == "0", "incomplete", layer, png)
         else:
             check(state["ship.waits"] == state["ship.contacts"] == "0", "flight interrupted", png)
         with Image.open(image) as im:
             check(im.format == "PNG" and im.size == (3840, 2160), "unexpected PNG", image)
-        record = {key: state[key] for key in ("camera.position", "camera.target", "camera.fov_y_degrees",
-                                              "world.day_time", "weather.cloud_genus")}
+        record = {key: state[key] for key in (
+            "camera.position", "camera.target", "camera.fov_y_degrees", "world.day_time",
+            "weather.cloud_genus", GLOBAL_MISSING, *VISIBLE_COVERAGE)}
         record.update(frame=int(state["capture.frame_id"]), png_sha256=digest(image))
         check(not records or record["frame"] > records[-1]["frame"], "frame order", png)
         records.append(record)
@@ -166,6 +178,8 @@ def verify_take(folder, job, engine=None):
           "different binary, choose a fresh --work directory", folder)
     check(meta["dsl"] == digest(scene) and len(meta["records"]) == count and meta["fps"] == fps,
           "recording plan changed, use --retake", folder)
+    for index, record in enumerate(meta["records"]):
+        check_coverage(record, f"{folder} frame {index}, use --retake")
     for name in outputs(scene, tags):
         check(digest(folder / name) == meta["files"][name], "bad media digest", name)
     if fps:
