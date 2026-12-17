@@ -1,4 +1,4 @@
-# Hold the camera over the bay, then inspect an edited bridge beyond 12 chunks.
+# Compare three horizon settings above a ridge, then reload a remote bridge over deep water.
 terrain varied
 world seed 1448040515
 start
@@ -65,6 +65,7 @@ wait until stream.surface_ready && stream.cube.available timeout 7200
 wait frames 100
 wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 7200
 assert render.coverage.far_edited > 0 && render.coverage.far_missing == 0
+assert render.coverage.far_water > 0 && render.coverage.main_solid_triangles > 0
 screenshot
 save
 load
@@ -72,6 +73,7 @@ wait until game.screen == "playing" && stream.surface_ready timeout 7200
 wait frames 100
 wait until render.coverage.far_pending == 0 && render.coverage.live_pending == 0 timeout 7200
 assert render.coverage.far_edited > 0 && render.coverage.live_missing == 0
+assert render.coverage.far_water > 0 && render.coverage.main_solid_triangles > 0
 screenshot
 surface address 0 0 0 48 0 -0.55
 wait until stream.surface_ready && stream.cube.available timeout 7200

@@ -14,7 +14,9 @@ def captures(directory):
         coverage = {k.removeprefix('render.coverage.'): int(v) for k, v in report.items()
                     if k.startswith(('render.coverage.live_', 'render.coverage.far_'))}
         assert coverage['far_pending'] == coverage['live_pending'] == 0, path
-        assert coverage['far_draws'] > 0 and coverage['far_missing'] == 0, path
+        assert coverage['far_missing'] == 0 and coverage['far_patches'] > 0, path
+        assert report['camera.inside_solid'] == 'false', path
+        assert coverage['far_draws'] + coverage['far_water'] > 0, path
         assert coverage['live_requested'] == coverage['live_local'] + coverage['live_backup'] > 0, path
         assert coverage['live_missing'] == coverage['live_duplicates'] == 0, path
         with Image.open(path.with_suffix('.png')) as image:
@@ -25,11 +27,19 @@ def captures(directory):
 def verify(rows):
     assert len(rows) == 6
     normal, small, large, before, after, corner = rows
+    assert all(row[0]['far_draws'] > 0 for row in (normal, small, large, corner))
     assert small[0]['far_patches'] < normal[0]['far_patches'] < large[0]['far_patches']
     assert large[0]['far_faces'] == 63 and corner[0]['far_faces'].bit_count() >= 3
     assert len({r[1]['render.distance_chunks'] for r in rows[:3]}) == 1
     assert before[1]['camera.position'] == after[1]['camera.position']
+    assert before[1]['camera.target'] == after[1]['camera.target']
     assert before[0]['far_edited'] == after[0]['far_edited'] > 0
+
+    # Only the distant water surface and exact edited columns are required
+    # here. The seabed can be outside the frustum on both visits.
+    for coverage, report, _ in (before, after):
+        assert coverage['far_water'] > 0
+        assert int(report['render.coverage.main_solid_triangles']) > 0
 
     def bridge(row):
         # The deck crosses the reticle. Require red fragments on both sides.
