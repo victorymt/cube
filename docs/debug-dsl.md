@@ -233,6 +233,7 @@ There are two entry points:
 
 ```sh
 build/normal/voxelcraft --debug-stdin
+build/normal/voxelcraft --debug-script PATH --debug-stdin --debug-on-demand
 build/normal/voxelcraft --debug-script PATH
 build/normal/voxelcraft --debug-script=PATH
 build/normal/voxelcraft --debug-resolution 1920x1080 --debug-script PATH
@@ -247,6 +248,28 @@ path, a path that is too long, or a repeated option is a startup error. The
 file is loaded before the first frame. `--debug-stdin` reads complete DSL
 blocks from standard input. The options can be combined; the file is loaded
 first and stdin is then available.
+
+Add `--debug-on-demand` once to keep a hidden stdin session open between
+requests. An initial script can set up a world and camera. Omit `exit` in
+that file, wait for `DEBUG_SCRIPT complete`, then submit one block at a time.
+Pending waits, screenshots and stream audits run to completion. Between
+blocks the main thread sleeps until more input arrives. An unfinished line
+or open `repeat` block costs no frames while idle. Existing worker jobs may
+finish. World state, GPU resources and DSL variables stay live.
+
+Active steps use the usual 1/60 second debug interval. Idle wall time adds
+no simulation steps. Two consecutive single-line `status` blocks normally
+differ by two `debug_frame` counts, one for the command and one for its
+completion. Use `wait frames` or `wait until` to advance loading explicitly.
+For every `screenshot`, require `DEBUG_CONTROL capture ok` with both paths
+before accepting the terminal block reply. A failed write can still leave
+the script itself complete. Send `exit 0` or close stdin to end the session.
+
+The option requires `--debug-stdin`. Combining it with `--debug-visible`,
+`--perf`, `--perf-report` or `--perf-baseline` exits with code 2. Use fresh
+processes for cold starts, save recovery and performance comparisons. To
+check pause and resume on a real GPU, run
+`bash tests/test_debug_on_demand_e2e.sh build/normal/voxelcraft`.
 
 `--debug-resolution WIDTHxHEIGHT` sets the initial window size before the
 first frame; the `--debug-resolution=WIDTHxHEIGHT` form is equivalent. Width

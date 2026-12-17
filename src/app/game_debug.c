@@ -1941,11 +1941,12 @@ static void GameDebugDslResetInput(GameRuntime *game)
     DebugDslStdinReset(&game->debugDslStdin);
 }
 
-static void GameDebugDslConsumeStdin(GameRuntime *game)
+static void GameDebugDslConsumeStdin(GameRuntime *game, bool block)
 {
     char line[DEBUG_CONTROL_BUFFER_SIZE];
-    DebugControlReadResult result = DebugControlReadLine(
-        &game->debugControl, line, sizeof(line));
+    DebugControlReadResult result = block
+        ? DebugControlAwaitLine(&game->debugControl, line, sizeof(line))
+        : DebugControlReadLine(&game->debugControl, line, sizeof(line));
     if (result == DEBUG_CONTROL_READ_NONE) {
         return;
     }
@@ -2055,12 +2056,25 @@ static bool GameDebugDslStep(GameRuntime *game)
     return startRequested;
 }
 
+bool GameDebugAwaitWork(GameRuntime *game)
+{
+    // A partial line or an open repeat block should cost no game frames.
+    // Let deferred operations keep advancing until they issue their replies.
+    while (!game->debugDslExecutor && !game->screenshotPending &&
+           !game->streamAudit.wait.active && !game->streamAudit.active &&
+           !game->streamProfiling) {
+        GameDebugDslConsumeStdin(game, true);
+        if (game->quitRequested) return false;
+    }
+    return true;
+}
+
 bool GameDispatchDebugCommand(GameRuntime *game)
 {
     if (!game || !game->debugControlEnabled) return false;
     if (game->streamAudit.wait.active) return false;
     if (!game->debugDslExecutor && game->debugStdinEnabled) {
-        GameDebugDslConsumeStdin(game);
+        GameDebugDslConsumeStdin(game, false);
     }
     return GameDebugDslStep(game);
 }

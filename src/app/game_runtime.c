@@ -138,6 +138,20 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
     fprintf(stderr, "Choose --debug-hidden or --debug-visible once, without a value.\n");
     return false;
   }
+  const char option[] = "--debug-on-demand";
+  bool demandSeen = false;
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], option) != 0 && strncmp(argv[i], "--debug-on-demand=",
+                                              sizeof(option)) != 0) continue;
+    if (demandSeen || strcmp(argv[i], option) != 0 ||
+        !runtime->debugStdinEnabled || runtime->windowMode != GAME_WINDOW_HIDDEN ||
+        runtime->perfMode) {
+      fprintf(stderr, "Use --debug-on-demand once without a value, with "
+                      "--debug-stdin in hidden mode and without performance options.\n");
+      return false;
+    }
+    demandSeen = true;
+  }
   if (runtime->debugResolutionInvalid) {
     fprintf(stderr,
             "Invalid or repeated --debug-resolution option; expected "
@@ -180,7 +194,7 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
 static const char *const kKnownOptions[] = {
     "--perf", "--perf-report", "--perf-baseline",
     "--debug-hidden", "--debug-visible",
-    "--debug-stdin", "--debug-script", "--debug-trace",
+    "--debug-stdin", "--debug-on-demand", "--debug-script", "--debug-trace",
     "--debug-trace-frames", "--debug-resolution", "--plugin-dir",
     "--chunk-workers"
 };
@@ -430,6 +444,7 @@ void GameRuntimeInit(GameRuntime *runtime, int argc, char **argv) {
       runtime->perfBaselinePath, sizeof(runtime->perfBaselinePath),
       &runtime->perfPathInvalid);
   runtime->debugStdinEnabled = CommandLineHasFlag(argc, argv, "--debug-stdin");
+  runtime->debugOnDemand = CommandLineHasFlag(argc, argv, "--debug-on-demand");
   runtime->debugScriptEnabled = ParseDebugScriptArgs(
       argc, argv, runtime->debugScriptPath, sizeof(runtime->debugScriptPath),
       &runtime->debugScriptPathInvalid);

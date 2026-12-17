@@ -80,6 +80,8 @@ assert 'coverage.cube.local_terrain_ready=true' in image.with_suffix('.txt').rea
 run('stdin', '--debug-stdin', source='assert render.window_isolated\nexit 7\n', expected=7)
 run('eof', '--debug-hidden', '--debug-stdin', source='assert render.window_isolated\n')
 run('broken-block', '--debug-stdin', source='repeat 2 {\n', expected=3)
+run('demand-eof', '--debug-stdin', '--debug-on-demand', source='assert debug.frame == 1')
+run('demand-broken', '--debug-stdin', '--debug-on-demand', source='repeat 2 {\n', expected=3)
 run('no-display', '--debug-stdin', broken_display=True, expected=1)
 scene.write_text('assert false\n')
 run('failure', '--debug-script', scene, expected=3)

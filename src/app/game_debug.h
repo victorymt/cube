@@ -18,5 +18,6 @@ void GameDebugMarkCommandError(struct GameRuntime *game, const char *reason);
 
 bool GameDebugScriptLoad(struct GameRuntime *game);
 void GameDebugScriptStop(struct GameRuntime *game);
+bool GameDebugAwaitWork(struct GameRuntime *game);
 bool GameDispatchDebugCommand(struct GameRuntime *game);
 #endif

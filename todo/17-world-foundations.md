@@ -296,3 +296,7 @@
 [空缓存回放](../docs/visual/planet-first-cover.dsl)分别观察出生、跨区跳转和读档。`render.coverage.far_missing` 只统计本帧的生成失败。即使没有失败，只完成部分瓦片也会留下缺口。新增的 `render.coverage.far_published` 统计上一套完整网格的瓦片。母星首次加载时先交付完整的粗网格，随后按需替换为精细网格。
 
 [逐帧检查](../tests/test_planet_first_cover_e2e.py)核对八张截图、地形计数与飞船轨迹。三处区域分别检查近海水面和两片悬岩是否露出大片天空。这个检查不能排除细裂缝、首帧停顿或其他机位的遮挡问题。
+
+## V10.4 常驻按需调试
+
+`--debug-script PATH --debug-stdin --debug-on-demand` 先执行初始化脚本，再从标准输入接收指令。没有待处理操作时主线程停止推进和绘制。后台仍可完成已经提交的工作。一次请求应等到整块完成，截图还要核对图像和报告路径。[实机检查](../tests/test_debug_on_demand_e2e.sh)覆盖空闲、分段输入、断言失败后的恢复和指定退出码。冷启动、存档与正式性能对照单独启动进程。

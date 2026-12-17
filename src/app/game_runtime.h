@@ -189,6 +189,7 @@ typedef struct GameRuntime {
   bool debugControlEnabled;
   bool manualInputEnabled;
   bool debugStdinEnabled;
+  bool debugOnDemand;
   bool debugScriptEnabled;
   bool debugScriptPathInvalid;
   bool debugDslBatch;

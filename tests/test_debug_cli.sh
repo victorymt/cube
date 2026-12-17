@@ -47,6 +47,13 @@ assert_output_contains "available options" "--debug-resolution" --help
 
 assert_output_contains "hidden mode help" "--debug-hidden" --help
 assert_output_contains "visible mode help" "--debug-visible" --help
+assert_output_contains "on-demand help" "--debug-on-demand" --help
+run_case 2 "on-demand needs stdin" --debug-hidden --debug-on-demand
+run_case 2 "on-demand needs hidden" --debug-on-demand --debug-stdin --debug-visible
+run_case 2 "on-demand and perf" --perf --debug-on-demand --debug-stdin
+run_case 2 "on-demand and perf path" --debug-stdin --debug-on-demand --perf-report x
+run_case 2 "on-demand flag repeated" --debug-stdin --debug-on-demand --debug-on-demand
+run_case 2 "on-demand flag with value" --debug-stdin --debug-on-demand=false
 run_case 2 "conflicting window modes" --debug-visible --debug-hidden
 run_case 2 "repeated window mode" --debug-hidden --debug-hidden
 run_case 2 "unexpected window mode value" --debug-hidden=false

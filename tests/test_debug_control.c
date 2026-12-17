@@ -789,6 +789,40 @@ static void TestFinalCommandWithoutNewline(void)
     close(inputPipe[0]);
 }
 
+static void TestAwaitLine(void)
+{
+    int input[2], output[2];
+    assert(pipe(input) == 0 && pipe(output) == 0);
+    DebugControl control;
+    DebugControlInitFds(&control, true, input[0], output[1]);
+    char line[64];
+    // The second call must consume the read-ahead, even with the writer
+    // open and no more bytes in the kernel pipe.
+    const char batch[] = "status\nwait frames 2\nex";
+    assert(write(input[1], batch, sizeof(batch)-1) == (ssize_t)sizeof(batch)-1);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_LINE);
+    assert(strcmp(line, "status") == 0);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_LINE);
+    assert(strcmp(line, "wait frames 2") == 0);
+    assert(DebugControlReadLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_NONE);
+    assert(write(input[1], "it 6", 4) == 4);
+    close(input[1]);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_LINE);
+    assert(strcmp(line, "exit 6") == 0);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_EOF);
+    close(input[0]);
+
+    // A client can stop listening before it closes the input pipe.
+    assert(pipe(input) == 0);
+    DebugControlInitFds(&control, true, input[0], output[1]);
+    close(output[0]);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_ERROR);
+    assert(DebugControlAwaitLine(&control, line, sizeof(line)) == DEBUG_CONTROL_READ_EOF);
+    close(input[0]);
+    close(input[1]);
+    close(output[1]);
+}
+
 /* The ready line advertises command groups. Every advertised probe must parse
  * to a real command, every advertised name must appear in the joined list, and
  * `quit` must stay out of it because the DSL rejects it in favour of `exit`. */
@@ -1153,6 +1187,7 @@ int main(void)
     TestTerrainMapCommands();
     TestEvolutionPreviewCommand();
     TestFinalCommandWithoutNewline();
+    TestAwaitLine();
     TestInvalidParameterizedCommands();
     TestEvolutionCommands();
     TestWeatherCommands();

@@ -128,4 +128,6 @@ For paired screenshots of the live landscape with and without surface colours, r
 
 To compare the normal view with a fixed voxel reference, replay the [Pine Bay scene](docs/visual/pine-bay-lod-sample.dsl) using the [debug DSL](docs/debug-dsl.md).
 
+For repeated visual checks, `build/normal/voxelcraft --debug-stdin --debug-on-demand` keeps one hidden session ready and suspends the frame loop between requests.
+
 The source tree includes the [architecture overview](docs/architecture-overview.md), [decision records](docs/decisions/README.md), [debug DSL](docs/debug-dsl.md), [performance records](docs/performance/README.md) and [roadmap](todo/00-roadmap.md). The [documentation index](docs/README.md) groups references by task. See [asset credits](assets/LICENSES.md) for licenses.

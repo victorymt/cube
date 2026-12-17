@@ -154,6 +154,8 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 ## Developer tools
 
+The [on-demand test](tests/test_debug_on_demand_e2e.sh) keeps a hidden session open across pauses, partial lines and a split command block. It checks frame and simulation counters, recovers from a failed assertion and verifies the requested exit code.
+
 The [developer CLI](docs/development.md#developer-cli) checked all 89 shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.

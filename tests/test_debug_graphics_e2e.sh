@@ -22,6 +22,7 @@ if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ||
 fi
 
 python3 tests/test_hidden_window_e2e.py "$game_binary"
+bash tests/test_debug_on_demand_e2e.sh "$game_binary"
 
 runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-graphics-e2e-runtime.XXXXXX")
 ln -s "$(pwd)/assets" "$runtime_dir/assets"

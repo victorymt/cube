@@ -349,6 +349,9 @@ DebugControlCommand DebugControlParseText(DebugControl *control,
                                            const char *text);
 DebugControlReadResult DebugControlReadLine(DebugControl *control,
                                              char *line, size_t lineSize);
+/* Drain buffered lines first, then sleep until a complete line or disconnect. */
+DebugControlReadResult DebugControlAwaitLine(DebugControl *control,
+                                             char *line, size_t lineSize);
 DebugControlCommand DebugControlPoll(DebugControl *control);
 bool DebugControlReply(DebugControl *control, const char *format, ...);
 

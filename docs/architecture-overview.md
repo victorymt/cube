@@ -109,6 +109,8 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 `GameRun` 的主循环在 `src/app/game.c`。每次迭代先取帧时长与调试命令（`GameDispatchDebugCommand`），再调用 `GameUpdateFrame`。顺序本身就是契约：模拟不能看到本帧还没准备好的区块，渲染不能看到半上传的网格。
 
+常驻调试可在隐藏的 `--debug-stdin` 会话中启用 `--debug-on-demand`。没有脚本和待完成的调试操作时，`GameDebugAwaitWork` 在递增帧号前读完缓冲输入，再阻塞等待指令。工作线程仍可完成已有任务。恢复后每步仍按 1/60 秒推进，空闲期间不补帧。
+
 1. `InputSourceCaptureFrame` 采集本帧输入。区域地图的点击和拖动使用这份 `InputFrame`，调试回放和鼠标操作共用图钉拾取与缩放路径。随后应用待生效的 worker 重配置，性能路线按帧号驱动玩家。
 2. 更新世界流式：提交生成与网格任务，消费已完成的生成结果，在预算内上传网格。
 3. 推进固定步模拟：`GameAdvanceSimulationFrame` 经 `SimulationClock` 消费固定步；`GameWorldSimulationUserPaused` 覆盖的暂停、相册、图片导入、背包、地图、着陆过渡与生物图鉴都不消费模拟步。

@@ -5,6 +5,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1396,6 +1397,39 @@ DebugControlReadResult DebugControlReadLine(DebugControl *control,
     }
     return control->inputClosed ? DEBUG_CONTROL_READ_EOF
                                 : DEBUG_CONTROL_READ_NONE;
+}
+
+DebugControlReadResult DebugControlAwaitLine(DebugControl *control,
+                                             char *line, size_t lineSize)
+{
+    if (!control || !control->enabled || !line || !lineSize)
+        return DEBUG_CONTROL_READ_ERROR;
+    if (control->inputFd < 0 || control->inputFd >= FD_SETSIZE) {
+        if (control->inputClosed) return DEBUG_CONTROL_READ_EOF;
+        control->inputClosed = true;
+        return DEBUG_CONTROL_READ_ERROR;
+    }
+
+    for (;;) {
+        // A single pipe read may have supplied several complete lines.
+        DebugControlReadResult result = DebugControlReadLine(control, line, lineSize);
+        if (result != DEBUG_CONTROL_READ_NONE) return result;
+
+        // Watch the reply pipe for a reader disconnect even if the client
+        // left its stdin writer open. A hangup on stdin still needs a read
+        // to deliver the final line without a trailing newline.
+        struct pollfd channels[] = {
+            { .fd = control->inputFd, .events = POLLIN },
+            { .fd = control->outputFd }
+        };
+        int ready = poll(channels, 2, -1);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0 || (channels[0].revents & (POLLERR | POLLNVAL)) ||
+            channels[1].revents) {
+            control->inputClosed = true;
+            return DEBUG_CONTROL_READ_ERROR;
+        }
+    }
 }
 
 DebugControlCommand DebugControlPoll(DebugControl *control)

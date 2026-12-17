@@ -1462,6 +1462,7 @@ int GameRun(int argc, char **argv)
     }
 
     while (!game.quitRequested && !WindowShouldClose()) {
+        if (game.debugOnDemand && !GameDebugAwaitWork(&game)) break;
         game.debugFrame++;
         PerfBeginFrame();
         float dt = (game.perfMode || game.debugControlEnabled) ?
