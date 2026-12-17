@@ -239,8 +239,79 @@ grep -q 'draw.ms *2.000' "$scratch/result" || fail 'metric lookup was not litera
 echo 'draw.ms=3' >>"$scratch/precise/1.keyvalue"
 expect_status 2 "$scratch/precise" "$scratch/precise" --metric draw.ms
 
+# A paired workflow measures the cost of completing a verified replay.
+gpu="$scratch/gpu-replay"
+cpu="$scratch/cpu-replay"
+mkdir "$gpu" "$cpu"
+for run in 1 2 3; do
+    for side in "$gpu" "$cpu"; do
+        {
+            printf 'workflow_version=1\nrun_id=%s\nworkload=flight\n' "$run"
+            printf 'binary_sha256=%064d\nscene_sha256=%064d\n' 10 11
+            printf 'chunk_workers=2\ntrace_frames=1\nstatus=0\nparity_ok=true\nsimulation_ticks=428\n'
+            printf 'first_tick_ms=4\npost_first_ms=8\ntrace_elapsed_ms=12\ncpu_total_ms=40\n'
+            if [ "$side" = "$gpu" ]; then
+                printf 'window_mode=hidden\nrender_environment=hardware\nbackend=wayland\n'
+                printf 'renderer=Test GPU\nframebuffer=1280x720\ndelivery_ms=3%s\npeak_rss_mib=100\n' "$run"
+            else
+                printf 'window_mode=simulate\nrender_environment=none\nbackend=none\n'
+                printf 'renderer=none\nframebuffer=0x0\ndelivery_ms=2%s\npeak_rss_mib=101\n' "$run"
+            fi
+        } > "$side/$run.keyvalue"
+    done
+done
+expect_status 0 "$gpu" "$cpu" --workflow
+grep -q 'hidden.*Test GPU.*simulate' "$scratch/result" || fail 'workflow environment missing'
+grep -q 'delivery_ms *32.000 *2.000 *22.000 *-10.000 *improvement.*3/3,3/3' "$scratch/result" ||
+    fail 'workflow delivery spread or verdict changed'
+grep -q 'peak_rss_mib.*regression' "$scratch/result" || fail 'workflow RSS missing'
+expect_status 0 "$gpu" "$cpu" --workflow --metric cpu_total_ms --metric trace_elapsed_ms \
+    --metric first_tick_ms --metric post_first_ms
+grep -q '4 metric(s) compared' "$scratch/result" || fail 'workflow phase metrics missing'
+expect_status 2 "$gpu" "$gpu" --metric delivery_ms
+expect_status 2 "$gpu" "$cpu" --metric peak_rss_mib
+expect_status 2 "$cpu" "$gpu" --workflow
+expect_status 2 "$gpu" "$cpu" --workflow --fail-on-regression
+expect_status 2 "$gpu" "$cpu" --workflow --budget delivery_ms=30
+expect_status 2 "$gpu" "$cpu" --workflow --metric gpu_frame_p95_ms
+expect_status 2 "$gpu" "$cpu" --workflow --metric cpu_frame_p95_ms
+mv "$cpu/3.keyvalue" "$scratch/third"
+expect_status 2 "$gpu" "$cpu" --workflow
+for change in '/^binary_sha256=/d' 's/^scene_sha256=0/scene_sha256=a/' \
+              's/^workload=.*/workload=ecology/' 's/^run_id=3/run_id=2/' 's/^run_id=3/run_id=4/' \
+              's/^simulation_ticks=428/simulation_ticks=427/' 's/^workflow_version=1/workflow_version=2/' \
+              's/^chunk_workers=2/chunk_workers=4/' 's/^trace_frames=1/trace_frames=2/' \
+              's/^parity_ok=true/parity_ok=false/' 's/^status=0/status=1/' \
+              's/^renderer=none/renderer=llvmpipe/' '/^window_mode=/d' \
+              '/^peak_rss_mib=/d' 's/^delivery_ms=.*/delivery_ms=-1/'; do
+    sed "$change" "$scratch/third" > "$cpu/3.keyvalue"
+    expect_status 2 "$gpu" "$cpu" --workflow
+done
+mv "$scratch/third" "$cpu/3.keyvalue"
+cp "$gpu/3.keyvalue" "$scratch/third"
+for change in 's/^render_environment=hardware/render_environment=software/' \
+              's/^renderer=.*/renderer=Another GPU/' 's/^framebuffer=.*/framebuffer=0x0/' \
+              's/^backend=.*/backend=unknown/' 's/^window_mode=hidden/window_mode=visible/'; do
+    sed "$change" "$scratch/third" > "$gpu/3.keyvalue"
+    expect_status 2 "$gpu" "$cpu" --workflow
+done
+mv "$scratch/third" "$gpu/3.keyvalue"
+echo 'window_mode=hidden' > "$gpu/unmarked.keyvalue"
+expect_status 2 "$gpu" "$cpu" --workflow
+mv "$gpu/unmarked.keyvalue" "$scratch/unmarked"
+echo 'window_mode=simulate' > "$scratch/base/replay.keyvalue"
+expect_status 2 "$scratch/base" "$scratch/better" --fail-on-regression
+mv "$scratch/base/replay.keyvalue" "$scratch/removed"
+echo 'gpu_frame_p95_ms=0' >> "$cpu/3.keyvalue"
+expect_status 2 "$gpu" "$cpu" --workflow
+sed '/^gpu_frame_p95_ms=/d' "$cpu/3.keyvalue" > "$scratch/restored"
+mv "$scratch/restored" "$cpu/3.keyvalue"
+expect_status 0 "$gpu" "$cpu" --workflow
+echo 'renderer=Test GPU' >> "$gpu/3.keyvalue"
+expect_status 2 "$gpu" "$cpu" --workflow
+
 if [ "$failures" -gt 0 ]; then
     printf 'test_perf_compare: %d failure(s)\n' "$failures" >&2
     exit 1
 fi
-printf 'test_perf_compare: noise, regression, improvement and budget verdicts hold\n'
+printf 'test_perf_compare: frame timing gates and replay workflow checks passed\n'

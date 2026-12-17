@@ -23,6 +23,8 @@
 
 [飞行](../docs/visual/planet-simulation-flight.dsl)和[生态回访](../docs/visual/planet-ecology-return.dsl)各完成三组独立的无窗口与隐藏窗口回放。2026 年 12 月 17 日在 RTX 5060 Laptop GPU 上，以相同的游戏程序和两个地形工作线程[逐步核对](../tests/test_simulation_parity.py)。飞行共 428 步，第 227 步船体接触岩壁。生态回访共 107 步，另有 1 帧等待地形、8 帧等待生态补算和 9 帧主动暂停。两条路线均有 29 个字段逐步一致。首轮每条路线的 12 份[故障对照](../tests/test_simulation_parity_controls.py)均被拒绝。
 
+[回放比较器](../docs/performance-comparison.md#replay-delivery-and-memory)用 `--workflow` 单独比较交付时间和进程峰值内存。先核验每对回放的实际结果，再保存度量。每条路线至少需要三对独立进程。排队时间单列，图形帧率仍由渲染测试衡量。
+
 ## 结果的适用范围
 
 - CPU 和 GPU 回放可能在不同的绘制帧数后达到同一个模拟刻。保留等待原因、玩家输入与进度，不能只对比最终位置。没有图形上下文时无法验证屏幕遮挡、视觉细节等级、材质或着色器。

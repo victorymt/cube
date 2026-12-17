@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "b992b6f1726278e57da94b3423e2e58621fa7ff7",
+        "commit": "7c88581970ce2b8210567b23d062e3982248cc3a",
         "date": "2026-12-17"
       }
     },
@@ -1813,8 +1813,8 @@
         "make test-perf-compare"
       ],
       "verifiedAt": {
-        "commit": "2987d8f159c3067f69796769e4de28c928a3d19f",
-        "date": "2026-12-03"
+        "commit": "7c88581970ce2b8210567b23d062e3982248cc3a",
+        "date": "2026-12-17"
       }
     }
   }

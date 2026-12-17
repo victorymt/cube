@@ -49,12 +49,49 @@ The shell entry point uses Python 3 and its standard library. It searches each d
 | `--budget NAME=VALUE` | show a separate budget verdict (repeatable) |
 | `--fail-on-regression` | exit 1 when any metric regresses beyond the noise band |
 | `--label TEXT` | print a heading above the table |
+| `--workflow` | compare verified hidden hardware and windowless simulation replays |
 
 ```sh
 scripts/perf-compare.sh \
     docs/performance/homeworld-seam-2026-12-01 \
     .review/candidate --budget cpu_draw_p95_ms=8.0
 ```
+
+## Replay delivery and memory
+
+Use a separate directory per scene. Run the same binary and DSL in independent
+processes and check each pair with `python3 tests/test_simulation_parity.py
+<simulate-run> <hidden-run>`. Keep the manifests, logs, traces, parity result
+and device readings alongside the measurement directories. Write one
+`scene-perf.keyvalue` per successful run. The comparator reads those summaries
+and relies on the producer to verify parity before writing them.
+
+```sh
+scripts/perf-compare.sh metrics/flight/gpu metrics/flight/cpu --workflow
+```
+
+The hidden hardware replay is the baseline. The `--debug-simulate` replay skips
+rendering. The default metrics measure runner launch through exit (`delivery_ms`,
+excluding queue wait and subsequent validation) and Linux `wait4` peak RSS
+(`peak_rss_mib`, the largest process in the reaped tree). `--metric` also
+accepts `cpu_total_ms` for user plus system CPU time, `trace_elapsed_ms` from
+trace start through stop, `first_tick_ms` through the first active tick and
+`post_first_ms` for the remaining trace time. Each requested metric must be
+present in every report. Frame timing metrics, budgets and regression gates
+are unavailable here. Ordinary comparisons reject workflow reports.
+
+Every `*.keyvalue` in either workflow directory must satisfy these checks.
+
+- Set `workflow_version=1`, `status=0`, `parity_ok=true` and `trace_frames=1`.
+  Use matching sets of at least three unique positive integer `run_id` values.
+- Keep `workload`, `binary_sha256`, `scene_sha256`, `chunk_workers` and
+  `simulation_ticks` identical across all reports. Supply lowercase hexadecimal
+  hashes, an explicit worker count from 1 to 8 and a positive active tick count.
+- Copy `window_mode`, `render_environment`, `backend`, `framebuffer` and
+  `renderer` from each manifest. The baseline requires `hidden`, `hardware`,
+  `wayland` or `x11`, a nonzero resolution and the same hardware renderer
+  throughout. The candidate requires `simulate`, `none`, `none`, `0x0` and `none`
+  in that order.
 
 ## What it prints
 

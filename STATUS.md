@@ -174,6 +174,8 @@ The [scene runner](scripts/run-scene.sh) accepts `--simulate` for logic checks. 
 
 The [flight](docs/visual/planet-simulation-flight.dsl) and [ecology](docs/visual/planet-ecology-return.dsl) replays compare [every completed step](tests/test_simulation_parity.py) between windowless simulation and a hidden hardware window. The [negative controls](tests/test_simulation_parity_controls.py) check that the comparison catches damaged runs and divergent state.
 
+The [workflow comparison](docs/performance-comparison.md#replay-delivery-and-memory) reports delivery time and peak memory for matched replay pairs. Its [tests](tests/test_perf_compare.sh) reject missing runs, mismatched workloads and unverified comparisons.
+
 The [CPU queue](docs/development.md#cpu-scheduling) assigns separate logical CPUs to foreground jobs across checkouts. The [budget tests](tests/test_cpu_budget.py) cover Linux pressure readings and cgroup limits. The [process tests](tests/test_cpu_queue_e2e.py) check CPU affinity, cancellation and independent GPU reservations with simulated resource limits.
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) use real file locks and a simulated resource budget to check queue order, interruption and timeouts. They check that a waiting queue head can join the kernel lock waiters while status stays available.
