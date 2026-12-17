@@ -21,7 +21,9 @@
 
 [场景运行器](../scripts/run-scene.sh)可在 [CPU 预约](../docs/development.md#cpu-scheduling)内使用 `--simulate`，继承地形工作线程上限并记录启动和退出状态。需要截图或视觉字段的场景仍走 GPU 队列。
 
-[飞行](../docs/visual/planet-simulation-flight.dsl)和[生态回访](../docs/visual/planet-ecology-return.dsl)各完成三组独立的无窗口与隐藏窗口回放。2026 年 12 月 17 日在 RTX 5060 Laptop GPU 上，以相同的游戏程序和两个地形工作线程[逐步核对](../tests/test_simulation_parity.py)。飞行共 428 步，第 227 步船体接触岩壁。生态回访共 107 步，另有 1 帧等待地形、8 帧等待生态补算和 9 帧主动暂停。两条路线均有 29 个字段逐步一致。首轮每条路线的 12 份[故障对照](../tests/test_simulation_parity_controls.py)均被拒绝。
+[飞行](../docs/visual/planet-simulation-flight.dsl)和[生态回访](../docs/visual/planet-ecology-return.dsl)各完成三组独立的无窗口与隐藏窗口回放。2026 年 12 月 17 日在 RTX 5060 Laptop GPU 上，以相同的游戏程序和两个地形工作线程[逐步核对](../tests/test_simulation_parity.py)。飞行共 428 步，第 227 步船体接触岩壁。修复输入前，生态回访共 107 步，另有 1 帧等待地形、8 帧等待生态补算和 9 帧主动暂停。两条路线均有 29 个字段逐步一致。首轮每条路线的 12 份[故障对照](../tests/test_simulation_parity_controls.py)均被拒绝。
+
+首次对照中，两种模式都在生态补算结束后空走了一步。[回访检查](../tests/test_planet_ecology_return_e2e.py)现在逐步核对剩余输入和位移。修复后，无窗口回放第 80 步开始移动，剩余输入从 20 降到 19。全程共 106 步，等待和暂停帧数不变。
 
 [回放比较器](../docs/performance-comparison.md#replay-delivery-and-memory)用 `--workflow` 单独比较交付时间和进程峰值内存。先核验每对回放的实际结果，再保存度量。每条路线至少需要三对独立进程。排队时间单列，图形帧率仍由渲染测试衡量。
 

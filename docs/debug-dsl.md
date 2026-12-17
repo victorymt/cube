@@ -517,7 +517,9 @@ loading frames as travel time.
 `render.paused` observes the state after drawing and can differ from the
 decision at update time. `ecology_population.batch_count` describes the most
 recent population call. Use `simulation.pause_reason` to count blocked frames.
-`player.input_frames` records remaining scripted input. Frame traces also
+`player.input_frames` records remaining scripted input. An ecology wait
+preserves the count. Once walking is allowed again, the first active step
+consumes one pending input frame. Frame traces also
 include `flight.mode`, `flight.speed`, `flight.fuel` and `flight.input_frames`,
 matching the corresponding `ship.*` fields.
 
@@ -701,7 +703,7 @@ Runtime values are sampled when an expression is evaluated:
 | `game.paused` | bool | Whether the pause menu is open |
 | `debug.frame` | number | Monotonic debug-frame index; useful for waiting out compositor window-size settling |
 | `debug.simulate` | bool | True in a `--debug-simulate` session. |
-| `debug.simulation_tick` | number | Completed fixed simulation steps. Pauses and the initial wait for local terrain hold this counter. |
+| `debug.simulation_tick` | number | Completed fixed simulation steps. Pauses, terrain waits and ecology catch-up hold this counter. |
 | `ui.pointer_x`, `ui.pointer_y` | number | Pointer position used by the latest start-screen UI frame |
 | `ui.pointer_injected` | bool | Whether that pointer came from `ui click` instead of the physical mouse |
 | `ui.start_hovered`, `ui.start_pressed` | bool | Whether the latest start-screen frame hit the Start button and injected or received a primary press there |

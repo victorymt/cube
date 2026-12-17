@@ -39,6 +39,12 @@ def verify(run: Path):
                     assert row['player'][field] == previous['player'][field], (number, field)
                 if before['pause_reason'] == reason:
                     assert s['elapsed_seconds'] == before['elapsed_seconds'], (number, s)
+            elif previous['player']['input_frames']:
+                # A repeated count is legitimate only while the clock is held.
+                # In particular, the first resumed tick must move the player.
+                remaining = previous['player']['input_frames']
+                assert row['player']['input_frames'] == remaining - 1, (number, remaining)
+                assert row['player']['position'][0] != previous['player']['position'][0], number
         if reason == 'ecology':
             waits += 1
             assert row['ecology_population']['batch_count'] > 0, number

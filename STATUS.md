@@ -172,7 +172,7 @@ The [cube scheduler](src/world/chunks_cube.c) temporarily moves distant terrain 
 
 The [scene runner](scripts/run-scene.sh) accepts `--simulate` for logic checks. Its [tests](tests/test_run_scene.py) check CPU worker limits, startup and shutdown records, and rejection of capture requests. The runner also checks the trace path and its first and last records. A trace I/O failure preserves any nonzero script status and otherwise sets status 1.
 
-The [flight](docs/visual/planet-simulation-flight.dsl) and [ecology](docs/visual/planet-ecology-return.dsl) replays compare [every completed step](tests/test_simulation_parity.py) between windowless simulation and a hidden hardware window. The [negative controls](tests/test_simulation_parity_controls.py) check that the comparison catches damaged runs and divergent state.
+The [flight](docs/visual/planet-simulation-flight.dsl) and [ecology](docs/visual/planet-ecology-return.dsl) replays compare [every completed step](tests/test_simulation_parity.py) between windowless simulation and a hidden hardware window. The [negative controls](tests/test_simulation_parity_controls.py) check that the comparison catches damaged runs and divergent state. The [ecology check](tests/test_planet_ecology_return_e2e.py) verifies that walking resumes on the first active step and consumes one scripted input frame.
 
 The [workflow comparison](docs/performance-comparison.md#replay-delivery-and-memory) reports delivery time and peak memory for matched replay pairs. Its [tests](tests/test_perf_compare.sh) reject missing runs, mismatched workloads and unverified comparisons.
 

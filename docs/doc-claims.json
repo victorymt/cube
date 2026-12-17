@@ -51,7 +51,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "5bab8783eddf100bffc09c826463416dee00259e",
+        "commit": "99b808a22f85dbc8d3e182913f262dbbc02f3a6c",
         "date": "2026-12-17"
       }
     },
@@ -69,7 +69,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "5bab8783eddf100bffc09c826463416dee00259e",
+        "commit": "99b808a22f85dbc8d3e182913f262dbbc02f3a6c",
         "date": "2026-12-17"
       }
     },
@@ -236,7 +236,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "5bab8783eddf100bffc09c826463416dee00259e",
+        "commit": "99b808a22f85dbc8d3e182913f262dbbc02f3a6c",
         "date": "2026-12-17"
       }
     },
@@ -626,7 +626,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "5bab8783eddf100bffc09c826463416dee00259e",
+        "commit": "99b808a22f85dbc8d3e182913f262dbbc02f3a6c",
         "date": "2026-12-17"
       }
     },

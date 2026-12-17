@@ -643,7 +643,11 @@ void GameUpdatePlayerMotion(GameRuntime *game, float dt, double simulationTime,
             game->scriptedShipInputFrameCarry = 0;
             game->wasInSpace = true;
         }
-    } else if (!game->perfMode && !inputBlocked) {
+    } else if (!game->perfMode && (!inputBlocked || !GameInputBlocked(game))) {
+        /* Ecology preparation can finish between staging and this first
+         * fixed step. Recheck all blockers before reading the current frame.
+         * Staging clears the block for later steps of this same frame. */
+        if (inputBlocked) GameStagePlayerInput(game, false);
         PlayerInput tickInput = GamePlayerInputConsumeFixed(
             &game->stagedPlayerInput, &game->playerInputEdgesPending);
         game->appliedPlayerInput = tickInput;

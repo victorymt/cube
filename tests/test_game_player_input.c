@@ -57,9 +57,39 @@ static void TestFixedStepInputStaging(void)
     assert(secondTick.lookDelta.x == 0.0f && secondTick.lookDelta.y == 0.0f);
 }
 
+static void TestCurrentFrameAfterBlockedInput(void)
+{
+    static GameRuntime game;
+    InputSource *source = &game.inputSource;
+    InputSourceInit(source);
+    source->injectedOnly = true;
+
+    /* Held movement survives the wait. A key released during the wait and
+     * an old edge must not be replayed when the first tick becomes eligible. */
+    assert(InputSourceInjectKey(source, INPUT_KEY_W, true));
+    assert(InputSourceInjectKey(source, INPUT_KEY_D, true));
+    assert(InputSourceInjectKey(source, INPUT_KEY_F, true));
+    InputSourceCaptureFrame(source, 1u);
+    assert(InputSourceInjectKey(source, INPUT_KEY_D, false));
+    assert(InputSourceInjectKey(source, INPUT_KEY_F, false));
+    InputSourceCaptureFrame(source, 2u);
+
+    assert(InputSourceInjectKey(source, INPUT_KEY_SPACE, true));
+    InputSourceCaptureFrame(source, 3u);
+    PlayerInput frame = GameReadPlayerInput(&game);
+    GamePlayerInputStageFixed(&game.stagedPlayerInput, &game.playerInputEdgesPending, &frame);
+    for (unsigned tick = 0; tick < 2; ++tick) {
+        PlayerInput command = GamePlayerInputConsumeFixed(
+            &game.stagedPlayerInput, &game.playerInputEdgesPending);
+        assert(command.forward == 1 && command.strafe == 0 && command.vertical == 1);
+        assert(!command.toggleFloating && command.jumpPressed == (tick == 0));
+    }
+}
+
 int main(void)
 {
     TestFixedStepInputStaging();
+    TestCurrentFrameAfterBlockedInput();
     static GameRuntime game;
     SetPhysicalFrame(&game);
 
