@@ -10,6 +10,10 @@ import threading
 import time
 
 
+class ShaderRejected(RuntimeError):
+    """A complete reload failure with the previous program still active."""
+
+
 class Engine:
     def __init__(self, binary: Path, root: Path, run_dir: Path, resolution: str,
                  startup: str, timeout: float):
@@ -18,6 +22,7 @@ class Engine:
         self._events = queue.Queue()
         self._lock = threading.Lock()
         self._seen = set()
+        self._shader = ('builtin', 0)
         (self.directory / 'assets').symlink_to(root.resolve() / 'assets', target_is_directory=True)
         startup = startup.rstrip() + '\n'
         (self.directory / 'start.dsl').write_text(startup)
@@ -47,7 +52,7 @@ class Engine:
             with (self.directory / 'game.log').open('xb', buffering=0) as log:
                 for line in self._child.stdout:
                     log.write(line)
-                    if line.startswith((b'DEBUG_SCRIPT ', b'DEBUG_CONTROL capture ',
+                    if line.startswith((b'DEBUG_SCRIPT ', b'DEBUG_CONTROL capture ', b'DEBUG_CONTROL render shader ',
                                         b'DEBUG_CONTROL screenshot error ')):
                         self._events.put(line.decode(errors='replace').rstrip())
         except OSError as error:
@@ -55,11 +60,8 @@ class Engine:
         finally:
             self._events.put(None)
 
-    def _wait(self, source):
-        # A deferred capture can finish on either side of the terminal reply.
-        deadline = time.monotonic() + self.timeout
-        done, paths = False, None
-        while not done or (source == 'stdin' and not paths):
+    def _reply(self, deadline, source='stdin'):
+        while True:
             try:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -71,6 +73,15 @@ class Engine:
                 raise RuntimeError('游戏输出已关闭，请检查 game.log')
             if isinstance(line, OSError):
                 raise line
+            if not line.startswith('DEBUG_SCRIPT loaded '):
+                return line
+
+    def _wait(self, source):
+        # A deferred capture can finish on either side of the terminal reply.
+        deadline = time.monotonic() + self.timeout
+        done, paths = False, None
+        while not done or (source == 'stdin' and not paths):
+            line = self._reply(deadline, source)
             if line == f'DEBUG_SCRIPT complete source={source}' and not done:
                 done = True
             elif line.startswith('DEBUG_CONTROL capture '):
@@ -90,9 +101,52 @@ class Engine:
                     png.seek(-12, os.SEEK_END)
                     if png.read() != b'\x00\x00\x00\x00IEND\xaeB`\x82':
                         raise RuntimeError('截图未写完')
-            elif not line.startswith('DEBUG_SCRIPT loaded '):
+            else:
                 raise RuntimeError(line)
         return paths
+
+    def _send(self, block):
+        with self._lock:
+            if not self.alive:
+                raise RuntimeError('游戏已关闭')
+            with self._replay.open('ab') as replay:
+                replay.write(block)
+            # PIPE_BUF bounds one atomic write, including when a child hangs.
+            if os.write(self._child.stdin.fileno(), block) != len(block):
+                raise RuntimeError('调试块写入不完整')
+
+    def shader(self, action: str) -> dict:
+        """Run before any camera changes. Only an acknowledged rollback is recoverable."""
+        if action not in ('export', 'builtin', 'reload'):
+            raise ValueError('unknown shader action')
+        active, revision = self._shader
+        try:
+            self._send(f'repeat 1 {{\nrender shader {action}\n}}\n'.encode())
+            deadline = time.monotonic() + self.timeout
+            reply = self._reply(deadline)
+            if action == 'reload':
+                failure = re.fullmatch(
+                    rf'DEBUG_CONTROL render shader error action=reload active={active} '
+                    rf'revision={revision} reason=([a-z][a-z0-9_]*)', reply)
+                if failure:
+                    if re.fullmatch(r'DEBUG_SCRIPT error source=stdin line=\d+ column=\d+ '
+                                    rf'code=callback message=debug command failed: {failure[1]}',
+                                    self._reply(deadline)):
+                        raise ShaderRejected(f'重载失败（{failure[1]}）。已保留原着色器，请检查 game.log 后重试')
+                    raise RuntimeError('着色器重载失败回执异常，请检查 game.log')
+                active, revision = 'preview', revision + 1
+            elif action == 'builtin':
+                active = 'builtin'
+            expected = f'DEBUG_CONTROL render shader ok action={action} active={active} revision={revision}'
+            if reply != expected or self._reply(deadline) != 'DEBUG_SCRIPT complete source=stdin':
+                raise RuntimeError(f'着色器 {action} 回执异常，请检查 game.log')
+            self._shader = active, revision
+            return dict(active=active, revision=revision)
+        except ShaderRejected:
+            raise
+        except BaseException:
+            self.close()
+            raise
 
     def capture(self, dsl: str) -> tuple[Path, Path]:
         """Send a generated scene as one stdin block. Discard a desynced process."""
@@ -102,14 +156,7 @@ class Engine:
                 or sum(line.strip() == 'screenshot' for line in dsl.splitlines()) != 1):
             raise RuntimeError('需要单张截图的有效调试块')
         try:
-            with self._lock:
-                if not self.alive:
-                    raise RuntimeError('游戏已关闭')
-                with self._replay.open('ab') as replay:
-                    replay.write(block)
-                # PIPE_BUF bounds one atomic write, including when a child hangs.
-                if os.write(self._child.stdin.fileno(), block) != len(block):
-                    raise RuntimeError('调试块写入不完整')
+            self._send(block)
             return self._wait('stdin')
         except BaseException:
             self.close()

@@ -160,6 +160,8 @@ The [Debug View panel](docs/development.md#debug-view) and CLI share one hidden 
 
 The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to edit local fragment shaders, reject invalid files, compare a visible colour change and switch back to the built-in programs.
 
+A server started with `--shader-preview` can [reload local fragment shaders](docs/development.md#debug-view) for a single capture. The [panel checks](tests/debug_view_panel.cjs) cover a rejected edit and a later successful retry.
+
 The [developer CLI](docs/development.md#developer-cli) checks the shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.

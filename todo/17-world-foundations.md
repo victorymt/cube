@@ -326,3 +326,7 @@
 在独立调试目录中用 `render shader export` 导出内置片元程序，编辑后执行 `render shader reload`。地表、巨构和水面全部编译并通过接口检查才会同时切换。失败保留上一组，`render shader builtin` 切回内置程序。仅在本地使用可信代码，错误的渲染逻辑或驱动挂起无法靠编译检查排除。
 
 [热重载回放](../tests/test_shader_preview_e2e.py)保持同一镜头，对比颜色变化、错误输入后的画面与恢复结果。
+
+## V10.4 面板中的着色器对照
+
+用 `./dev debug-view serve --shader-preview` 启动，先拍内置程序的画面。编辑会话目录的片元文件后，在面板选择重载本地副本，或运行 `./dev debug-view capture canyon --shader reload`。省略 `--shader` 时选用内置程序。重载失败后保留上一张图，修正文件即可在原进程继续。历史记录包含启用的程序与版本号，重放时需自行保留编辑过的文件。

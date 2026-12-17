@@ -63,7 +63,12 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 <aside class="box">
   <div><h2>机位</h2><div class="group" id="scenes"></div><hr>
     <h2>渲染视图</h2><div class="group" id="modes"></div>
-    <p id="modeNote" hidden>只显示近景，远处可能为空。</p></div><hr>
+    <p id="modeNote" hidden>只显示近景，远处可能为空。</p>
+    <div id="shaderPanel" hidden><hr>
+      <label><span>片元着色器</span><select id="shader"><option value="builtin">内建</option><option value="reload">重载本地副本</option></select></label>
+      <p class="muted">在会话目录编辑 world.frag 和 water.frag。选择重载后，每次采集都会读取最新副本。</p>
+    </div>
+  </div><hr>
   <div><div class="row"><h2>镜头参数</h2><button class="subtle" id="reset" disabled>恢复默认</button></div>
     <div id="sliders"></div>
     <label id="autoLabel" class="muted"><input id="auto" type="checkbox">松手后自动采集</label>
@@ -82,7 +87,8 @@ const records = new Map(), left = $('left'), right = $('right');
 let config, settings, busy = false, timer, pending = false, alive = false;
 let pictures = [], zoom = 0, panX = 0, panY = 0, split = .5, drag, revision = 0, navigation = 0;
 const millis = n => n < 1000 ? Math.round(n)+' ms' : (n/1000).toFixed(2)+' s';
-const name = r => `#${r.id} ${scenes[r.settings.scene]} · ${modes[r.settings.mode]}`;
+const program = r => !r.shader ? '' : r.shader.active === 'preview' ? ` · 预览 ${r.shader.revision}` : ' · 内建';
+const name = r => `#${r.id} ${scenes[r.settings.scene]} · ${modes[r.settings.mode]}${program(r)}`;
 function error(message) {
   $('error').textContent = message;
   $('error').hidden = !message;
@@ -110,6 +116,10 @@ function schedule() {
 const nearOnly = mode => !['final','clay','shadow'].includes(mode);
 function controls(s) {
   settings = {...s};
+  if (config.shader_preview) {
+    settings.shader ??= 'builtin';
+    $('shader').value = settings.shader;
+  }
   $('modeNote').hidden = !nearOnly(settings.mode);
   for (const [id,key] of [['scenes','scene'],['modes','mode']]) {
     for (const btn of $(id).children) btn.setAttribute('aria-pressed', btn.value === settings[key]);
@@ -127,6 +137,14 @@ function reset(scene) {
 }
 function init(data) {
   config = data;
+  if (data.shader_preview) {
+    $('shaderPanel').hidden = false;
+    $('shader').onchange = () => {
+      settings.shader = $('shader').value;
+      markDraft();
+      schedule();
+    };
+  }
   for (const [id,key,values,names] of [['scenes','scene',Object.keys(data.scenes),scenes], ['modes','mode',data.modes,modes]]) {
     for (const value of values) {
       const btn = document.createElement('button');
@@ -186,7 +204,8 @@ async function poll() {
     }
     if (first && records.size && !busy) {
       right.value = data.history.at(-1).id;
-      controls(records.get(+right.value).settings);
+      const initial = records.get(+right.value).settings;
+      controls(config.shader_preview ? {...initial, shader:'builtin'} : initial);
       show();
     }
   } catch {

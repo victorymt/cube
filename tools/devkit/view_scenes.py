@@ -25,12 +25,13 @@ _ENTRY = {
 }
 _HORIZON = ('final', 'clay', 'shadow')
 MODES = _HORIZON + ('albedo', 'normal', 'ao', 'diffuse', 'specular')
+SHADERS = ('builtin', 'reload')
 LIMITS = {'light': (0, 2, 1), 'fog': (0, 2, 0), 'exposure': (-1, 1, 0), 'fov': (5, 120, 70)}
 
 
 def options(payload: dict) -> dict:
     """Expand every setting before dispatch so one caller cannot inherit another's tuning."""
-    if not isinstance(payload, dict) or payload.keys() - {'scene', 'mode', *LIMITS}:
+    if not isinstance(payload, dict) or payload.keys() - {'scene', 'mode', 'shader', *LIMITS}:
         raise ValueError('unknown debug view fields')
     scene, mode = payload.get('scene'), payload.get('mode', 'final')
     if not isinstance(scene, str) or scene not in SCENES:
@@ -38,6 +39,10 @@ def options(payload: dict) -> dict:
     if mode not in MODES:
         raise ValueError('unknown debug view mode')
     settings = {'scene': scene, 'mode': mode}
+    if 'shader' in payload:
+        if payload['shader'] not in SHADERS:
+            raise ValueError('unknown debug view shader')
+        settings['shader'] = payload['shader']
     for name, (low, high, default) in LIMITS.items():
         value = payload.get(name, SCENES[scene] if name == 'fov' else default)
         if type(value) not in (int, float) or not low <= value <= high:

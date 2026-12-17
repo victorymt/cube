@@ -16,7 +16,7 @@ from time import monotonic
 
 from . import view_scenes as scenes
 from .common import HOME, ROOT, fields
-from .view_engine import Engine
+from .view_engine import Engine, ShaderRejected
 
 
 DEFAULT = HOME / 'debug-view'
@@ -33,10 +33,12 @@ def configure(top, leaf):
     start.add_argument('--port', type=int, default=0, help='默认选择空闲本机端口')
     start.add_argument('--gpu-lock', type=Path, help='仅启动和拍摄时与其他渲染进程共享的锁文件')
     start.add_argument('--timeout', type=int, default=420, help='每个调试块的超时秒数')
+    start.add_argument('--shader-preview', action='store_true', help='导出地表与水面着色器，在本地编辑后重载')
     status = leaf(sub, 'status', '查看队列和历史，不唤醒游戏', client)
     capture = leaf(sub, 'capture', '用一组完整参数拍摄一张照片', client)
     capture.add_argument('scene', choices=scenes.SCENES)
     capture.add_argument('--mode', choices=scenes.MODES)
+    capture.add_argument('--shader', choices=scenes.SHADERS, help='默认使用内建着色器，reload 需要启用 --shader-preview')
     for key, (low, high, _) in scenes.LIMITS.items():
         capture.add_argument('--' + key, type=float, help=f'{low} 至 {high}')
     for command in (start, status, capture):
@@ -58,9 +60,10 @@ def gpu(lock):
 
 
 class Session:
-    def __init__(self, directory, engine, startup_ms, resolution, gpu_lock):
+    def __init__(self, directory, engine, startup_ms, resolution, gpu_lock, shader_preview=False):
         self.root, self.engine, self.gpu_lock = directory, engine, gpu_lock
-        self.info = dict(pid=engine.pid, startup_ms=startup_ms, resolution=resolution)
+        self.info = dict(pid=engine.pid, startup_ms=startup_ms, resolution=resolution,
+                         shader_preview=shader_preview)
         self.pending = deque()
         self.history = deque(maxlen=48)
         self.changed = Condition()
@@ -74,6 +77,10 @@ class Session:
 
     def capture(self, payload):
         settings = scenes.options(payload)
+        if self.info['shader_preview']:
+            settings.setdefault('shader', 'builtin')
+        elif settings.get('shader') == 'reload':
+            raise ValueError('请使用 --shader-preview 启动服务')
         received, ticket = monotonic(), object()
         with self.changed:
             if len(self.pending) >= 16:
@@ -88,6 +95,9 @@ class Session:
             block = scenes.script(settings, scene)
             with gpu(self.gpu_lock):
                 queue_ms, start = elapsed(received), monotonic()
+                # Changing programs and capturing the scene share the same queue
+                # ticket and GPU lease. A rejection cannot move the camera.
+                shader = self.engine.shader(settings['shader']) if self.info['shader_preview'] else None
                 image, report = self.engine.capture(block)
                 capture_ms = elapsed(start)
             values = fields(report)
@@ -101,6 +111,8 @@ class Session:
                           image=f'shots/{index}.png', report=f'shots/{index}.txt',
                           fields={k: v for k, v in values.items()
                                   if k.startswith(('camera.', 'capture.', 'render.coverage.'))})
+            if shader:
+                record['shader'] = shader
             # Keep the game's originals in place. Names there are allocated by
             # looking for unused slots in the current second.
             for key, path in (('image', image), ('report', report)):
@@ -110,6 +122,8 @@ class Session:
             with self.changed:
                 self.history.append(record)
             return record
+        except ShaderRejected:
+            raise
         except (OSError, RuntimeError, ValueError):
             # After an incomplete block the camera and the published state may differ.
             self.engine.close()
@@ -174,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {'error': '请提交一组 JSON 参数'})
         try:
             record = self.server.view.capture(json.loads(self.rfile.read(int(size))))
+        except ShaderRejected as error:
+            return self.send(422, {'error': str(error)})
         except (ValueError, RecursionError) as error:
             return self.send(400, {'error': str(error)})
         except (OSError, RuntimeError) as error:
@@ -212,11 +228,14 @@ def serve(args):
                     digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
                     start = monotonic()
                     engine = Engine(args.binary, ROOT, directory, args.resolution, scenes.STARTUP, args.timeout)
+                    if args.shader_preview:
+                        engine.shader('export')
                     startup_ms = elapsed(start)
             except RuntimeError as error:
                 raise ValueError(error) from error
             with closing(engine):
-                server.view = Session(directory, engine, startup_ms, args.resolution, args.gpu_lock)
+                server.view = Session(directory, engine, startup_ms, args.resolution, args.gpu_lock,
+                                      args.shader_preview)
                 server.view.info.update(binary_sha256=digest, startup_queue_ms=startup_queue_ms)
                 info = dict(server.view.info, url=url, directory=str(directory), binary=str(args.binary.resolve()))
                 publish(directory / 'session.json', info)
@@ -240,7 +259,8 @@ def client(args):
             if args.action == 'status':
                 http.request('GET', route)
             else:
-                payload = {k: vars(args)[k] for k in ('scene', 'mode', *scenes.LIMITS) if vars(args)[k] is not None}
+                payload = {k: vars(args)[k] for k in ('scene', 'mode', 'shader', *scenes.LIMITS)
+                           if vars(args)[k] is not None}
                 http.request('POST', route, json.dumps(scenes.options(payload)), {'Content-Type': 'application/json'})
             response = http.getresponse()
             data = json.loads(response.read())

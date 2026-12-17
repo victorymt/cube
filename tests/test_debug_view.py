@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.devkit import debug_view as view
+from tools.devkit import cli, debug_view as view
 
 
 class DebugView(unittest.TestCase):
@@ -62,6 +62,55 @@ class DebugView(unittest.TestCase):
             self.fetch('/private/api/capture', body, status=400)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.fetch('/private/api/status')['history'], [])
+
+    @patch.object(view.scenes, 'verify')
+    def test_shader_reload_is_private_and_recoverable(self, verify):
+        def submit(**values):
+            return self.fetch('/private/api/capture', json.dumps({'scene': 'ring', **values}))
+
+        def shader(action):
+            with self.lock.open('a') as handle, self.assertRaises(BlockingIOError):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            actions.append((action, len(self.calls)))
+            if len(actions) == 2:
+                raise view.ShaderRejected('shader_compile')
+            return dict(active='preview' if action == 'reload' else 'builtin', revision=1)
+
+        reload = '{"scene":"canyon","shader":"reload"}'
+        self.fetch('/private/api/capture', reload, status=400)
+        self.assertFalse(self.fetch('/private/api/status')['shader_preview'])
+        self.session.info['shader_preview'] = True
+        actions, self.shader = [], shader
+        for key, value in [('shader', 'export'), ('shader', 'reload\nexit 0'), ('shader', None),
+                           ('source', 'void main(){}'), ('path', 'world.frag')]:
+            self.fetch('/private/api/capture', json.dumps({'scene': 'ring', key: value}), status=400)
+        for name in ('world.frag', 'water.frag'):
+            (self.root / name).write_text('local only')
+            self.fetch('/private/' + name, status=404)
+        first = submit(shader='reload')
+        self.assertEqual(first['shader'], dict(active='preview', revision=1))
+        self.assertEqual(self.fetch('/private/api/capture', reload, status=422), {'error': 'shader_compile'})
+        status = self.fetch('/private/api/status')
+        self.assertTrue(status['alive'] and status['shader_preview'])
+        self.assertFalse(status['busy'])
+        self.assertEqual(status['history'], [first])
+        second = submit()
+        self.assertEqual(second['settings']['shader'], 'builtin')
+        self.assertEqual(second['shader'], dict(active='builtin', revision=1))
+        self.assertEqual(actions, [('reload', 0), ('reload', 1), ('builtin', 1)])
+        self.assertNotIn('photo on', self.calls[-1])
+        self.assertEqual(verify.call_count, 2)
+
+    def test_shader_cli(self):
+        parse = cli.parser().parse_args
+        self.assertTrue(parse(['debug-view', 'serve', '--shader-preview']).shader_preview)
+        self.server.prefix = '/' + 'a' * 32 + '/'
+        url = f'http://127.0.0.1:{self.server.server_port}{self.server.prefix}'
+        view.publish(self.root / 'session.json', dict(url=url))
+        args = parse(['debug-view', 'capture', 'canyon', '--run-dir', str(self.root), '--shader', 'reload'])
+        with self.assertRaisesRegex(ValueError, '--shader-preview'):
+            view.client(args)
+        self.assertEqual(self.calls, [])
 
     @patch.object(view.scenes, 'verify')
     def test_fifo_and_gpu_lease(self, verify):

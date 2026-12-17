@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.devkit.view_engine import Engine
+from tools.devkit.view_engine import Engine, ShaderRejected
 
 
 GAME = r'''
@@ -26,9 +26,30 @@ print('DEBUG_SCRIPT loaded path=start.dsl batch=0')
 print('DEBUG_SCRIPT complete source=start.dsl', flush=True)
 Path('screenshots').mkdir()
 done = 'DEBUG_SCRIPT complete source=stdin'
+active, revision = 'builtin', 0
 for index, line in enumerate(sys.stdin):
     assert line == 'repeat 1 {\n'
     action = next(sys.stdin).strip()
+    if action.startswith('render shader '):
+        assert next(sys.stdin) == '}\n'
+        op = action.split()[-1]
+        fault = Path('fault').read_text() if Path('fault').exists() else ''
+        if fault in ('reject', 'changed', 'no-terminal', 'bad-terminal'):
+            print(f'DEBUG_CONTROL render shader error action={op} active={active} '
+                  f'revision={revision + (fault == "changed")} reason=shader_compile', flush=True)
+            if fault == 'no-terminal': continue
+            reason = 'wrong' if fault == 'bad-terminal' else 'shader_compile'
+            print('DEBUG_SCRIPT error source=stdin line=2 column=1 code=callback '
+                  f'message=debug command failed: {reason}', flush=True)
+        else:
+            if op == 'reload': active, revision = 'preview', revision + 1
+            if op == 'builtin': active = 'builtin'
+            if fault == 'wrong-action': op = 'export'
+            if fault == 'wrong-mode': active = 'builtin'
+            if fault == 'reversed': print(done)
+            print(f'DEBUG_CONTROL render shader ok action={op} active={active} revision={revision}')
+            print(done, flush=True)
+        continue
     assert next(sys.stdin) == 'screenshot\n' and next(sys.stdin) == '}\n'
     if action == 'break': sys.exit(4)
     if action == 'wait': sys.stdin.read(); break
@@ -110,6 +131,35 @@ class ViewEngineTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pending.result(timeout=3)
         self.assertFalse(Path(f'/proc/{game.pid}').exists())
+
+    def test_rejected_reload_keeps_program_and_next_frame(self):
+        game = self.start()
+        with self.assertRaises(ValueError):
+            game.shader('reload\nexit 0')
+        self.assertEqual(game.shader('export'), dict(active='builtin', revision=0))
+        fault = self.run_dir / 'fault'
+        for revision in (1, 2):
+            fault.write_text('reject')
+            with self.assertRaisesRegex(ShaderRejected, 'shader_compile'):
+                game.shader('reload')
+            self.assertTrue(game.alive)
+            fault.write_text('')
+            self.assertEqual(game.shader('reload'), dict(active='preview', revision=revision))
+            self.assertEqual(game.capture('ready\nscreenshot')[1].read_text(), 'ready')
+        for _ in range(2):
+            self.assertEqual(game.shader('builtin'), dict(active='builtin', revision=2))
+        self.assertEqual((self.run_dir / 'replay.dsl').read_text().count('render shader reload'), 4)
+
+    def test_incomplete_or_wrong_shader_ack_closes_session(self):
+        for fault in ('changed', 'no-terminal', 'bad-terminal', 'wrong-action', 'wrong-mode', 'reversed'):
+            with self.subTest(fault=fault):
+                game = self.start()
+                (self.run_dir / 'fault').write_text(fault)
+                game.timeout = .2
+                with self.assertRaises(RuntimeError) as error:
+                    game.shader('reload')
+                self.assertNotIsInstance(error.exception, ShaderRejected)
+                self.assertFalse(game.alive)
 
 
 if __name__ == '__main__':
