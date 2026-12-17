@@ -21,7 +21,7 @@ typedef struct SampleRecord {
 } SampleRecord;
 
 // Record layout only. The build fingerprints the generator independently.
-enum { SAMPLE_REVISION = 28 };
+enum { SAMPLE_REVISION = 29 };
 
 static uint32_t Hash(const void *data, size_t n)
 {

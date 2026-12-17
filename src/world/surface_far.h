@@ -33,8 +33,9 @@ static inline SurfaceAddress FarSampleAddress(SurfaceAddress a, int step)
 // Heights describe the outer boundary of a cell. A dry bed has water == bed.
 typedef struct FarCell {
     int16_t bed, water;
-    BlockType block;
-    uint16_t iceDepth;
+    uint16_t block, iceDepth;
+    // One plus the radial shift of the exposed beds, zero elsewhere.
+    uint8_t cliffShift;
     TerrainLayers layers;
     // Bit zero denotes the first block below the bed's top solid block.
     uint32_t air, flooded;
@@ -42,7 +43,8 @@ typedef struct FarCell {
 
 // Per column the two masks share 32 positions, plus the surface, ice,
 // water and three boundaries (floor, waterline, roof) for each override.
-enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * (FAR_DEPTH + 5 + 3 * TERRAIN_LAYER_LIMIT) };
+// The exposed side can also cross three cycles of three cliff beds.
+enum { FAR_DEPTH = 32, FAR_MAX_WALLS = 2 * (FAR_DEPTH + 5 + 3 * TERRAIN_LAYER_LIMIT) + 10 };
 typedef struct FarWall {
     int low, high;
     BlockType block;

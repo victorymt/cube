@@ -31,7 +31,11 @@ bool FarSampleCell(const TerrainCubeContext *context, SurfaceAddress address,
 {
     assert(address.face == 0 && step == 16);
     ++calls;
-    *cell = (FarCell){.bed=context->bed, .water=context->bed, .block=BLOCK_STONE};
+    // Distinct sentinels exercise both bytes of the block and ice depth
+    // beside the cliff offset, even when the record size stays unchanged.
+    int slot = address.u / step + 2 * (address.v / step);
+    *cell = (FarCell){.bed=context->bed, .water=context->bed, .block=BLOCK_COLOR_END-slot,
+                      .iceDepth=340+slot, .cliffShift=13+slot};
     return true;
 }
 
@@ -48,7 +52,12 @@ static void Check(const char *sampler, uint64_t identity, int bed, bool hit)
         FarPatch patch = {.size=32, .step=16};
         assert(FarSamplePatch(&patch, &ctx, sampler));
         assert(patch.cached == hit && calls == (hit ? 0 : 4));
-        for (int i = 0; i < 4; ++i) assert(patch.cells[i].bed == ctx.bed);
+        for (int i = 0; i < 4; ++i) {
+            const FarCell *cell = &patch.cells[i];
+            assert(cell->bed == ctx.bed && cell->water == ctx.bed);
+            assert(cell->block == BLOCK_COLOR_END-i);
+            assert(cell->iceDepth == 340+i && cell->cliffShift == 13+i);
+        }
         _exit(0);
     }
     int status = 0;

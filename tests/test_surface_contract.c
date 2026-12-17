@@ -936,6 +936,41 @@ static void TestCliffPassage(const TerrainCubeContext *ctx)
     }
 }
 
+static void TestFarCliffBeds(const TerrainCubeContext *ctx)
+{
+    // In the rift a single four-cell step exposes granite, shale and
+    // limestone. The surface sample alone used to colour all forty metres.
+    SurfaceAddress cliff = {0,0,76414,129202,0}, foot = cliff;
+    foot.v += 4;
+    FarCell rock, below;
+    assert(FarSampleCell(ctx,cliff,4,&rock) && FarSampleCell(ctx,foot,4,&below));
+    assert(rock.bed == 2799 && below.bed == 2759);
+    FarWall walls[FAR_MAX_WALLS];
+    int count = FarWalls(rock,below,walls);
+    assert(count == 3);
+    CheckWalls(rock,below);
+    for (int step=1; step<=32; step*=2) {
+        TerrainCubeColumn col;
+        assert(TerrainCubeSampleColumnAtStep(ctx,FarSampleAddress(cliff,step),step,&col));
+        assert(FarSampleCell(ctx,cliff,step,&rock));
+        assert(col.terrain.strata.kind == PROVINCE_RIFT);
+        for (int y=rock.bed-320; y<rock.bed; ++y) {
+            BlockType block;
+            assert(TerrainCubeBlock(ctx,&col,y,&block));
+            assert(FarMaterial(rock,y) == block);
+        }
+        // Test the full sequence and its transition into deep rock, then
+        // interrupt a bed with a neighbour's cave and detached rock.
+        FarCell low = {.bed=rock.bed-481,.water=rock.bed-411,.block=BLOCK_STONE};
+        CheckWalls(rock,low);
+        assert(TerrainLayersAddRock(&low.layers,rock.bed-189,rock.bed-33));
+        CheckWalls(rock,low);
+        FarCell ridge = {.bed=rock.bed+3,.water=rock.bed+3,.block=BLOCK_STONE};
+        assert(TerrainLayersAddCavity(&ridge.layers,rock.bed-210,rock.bed-40,rock.bed-60));
+        CheckWalls(rock,ridge);
+    }
+}
+
 static void TestFarCoast(const TerrainCubeContext *ctx)
 {
     FarCell rock, channel, coarse, edge;
@@ -1055,6 +1090,7 @@ static void TestLargeLandforms(void)
     TestKarstProfile(second,(SurfaceAddress){0,0,43601,24157,0},false);
     TerrainCubeContextRelease(second);
     TestFlightSky(&snapshot);
+    TestFarCliffBeds(ctx);
     TestFarCoast(ctx);
     TestCliffPassage(ctx);
     TestFarCaps(ctx);

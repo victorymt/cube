@@ -5,6 +5,7 @@
 #include "world/terrain_geology_internal.h"
 #include "world/terrain_littoral_internal.h"
 #include "world/terrain_mountains_internal.h"
+#include "world/terrain_province_internal.h"
 #include "world/subsurface.h"
 #include "world/volcano_history_cache.h"
 #include "world/terrain_generation.h"
@@ -411,9 +412,8 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
                radial >= HOME_SEA_LEVEL - 16) {
         type = TerrainHeadlandRock(s, radial);
     } else if (home && (s->strata.kind == PROVINCE_HEADLAND ||
-                       (s->strata.kind == PROVINCE_RIFT && height > 240)) && depth < 320) {
-        int bed = (radial + (int)(s->erosion*18)) % 121;
-        type = bed < 17 ? BLOCK_SHALE : bed < 94 ? BLOCK_LIMESTONE : BLOCK_GRANITE;
+                       (s->strata.kind == PROVINCE_RIFT && height > 240)) && depth < CLIFF_ROCK_DEPTH) {
+        type = TerrainCliffRock(radial,TerrainCliffShift(s),NULL);
     } else if (home && s->bathymetry.material == BATHYMETRY_MATERIAL_ROCK &&
                radial >= HOME_SEA_LEVEL - 16) {
         /* Follow one tilted bed across the waterline. Keep the exposed

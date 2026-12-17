@@ -4,6 +4,7 @@
 #include "world/surface_cube_contract.h"
 #include "world/terrain_cube.h"
 #include "world/terrain_cube_internal.h"
+#include "world/terrain_province_internal.h"
 #include "world/world_cube.h"
 
 #include <stdlib.h>
@@ -292,6 +293,10 @@ bool FarSampleCell(const TerrainCubeContext *terrain, SurfaceAddress address,
     if (cell->layers.count && !TerrainLayersFit(&cell->layers,cell->bed,cell->water)) return false;
     if (y == lroundf(s->elevation)) {
         cell->iceDepth = s->strata.iceDepth;
+        if (((s->strata.kind == PROVINCE_RIFT && y > 240) ||
+             (s->strata.kind == PROVINCE_HEADLAND && s->continentalness > .516f)) &&
+            !cell->iceDepth && !s->historicalDepth && s->landform.sedimentDepth <= 0)
+            cell->cliffShift = TerrainCliffShift(s) + 1;
         if (cell->iceDepth > FAR_DEPTH || s->strata.kind == PROVINCE_VOLCANO ||
             s->strata.kind == PROVINCE_KARST ||
             (s->strata.kind == PROVINCE_RIFT && y > 240)) return true;
@@ -317,6 +322,8 @@ BlockType FarMaterial(FarCell cell, int y)
         if (cell.air & bit) return BLOCK_AIR;
         if (cell.flooded & bit) return BLOCK_WATER;
     }
+    if (cell.cliffShift && y >= cell.bed-CLIFF_ROCK_DEPTH)
+        return TerrainCliffRock(y,cell.cliffShift-1,NULL);
     return y >= cell.bed-cell.iceDepth ? BLOCK_PACKED_ICE : BLOCK_STONE;
 }
 
@@ -329,6 +336,10 @@ static int LayerBase(const FarCell *c, int y)
     else if (y >= c->bed) base = c->bed;
     else if (y == c->bed-1 || ((c->air || c->flooded) && y >= c->bed-1-FAR_DEPTH)) base = y;
     else if (y >= c->bed-c->iceDepth) base = c->bed-c->iceDepth;
+    else if (c->cliffShift && y >= c->bed-CLIFF_ROCK_DEPTH) {
+        TerrainCliffRock(y,c->cliffShift-1,&base);
+        if (base < c->bed-CLIFF_ROCK_DEPTH) base = c->bed-CLIFF_ROCK_DEPTH;
+    }
     for (int i=c->layers.count-1; i>=0; --i) {
         TerrainLayer s = c->layers.spans[i];
         if (y < s.low) continue;
@@ -342,7 +353,7 @@ int FarWalls(FarCell cell, FarCell neighbor, FarWall walls[FAR_MAX_WALLS])
 {
     int count = 0;
     if (!(cell.air | cell.flooded | neighbor.air | neighbor.flooded | cell.iceDepth) &&
-        !cell.layers.count && !neighbor.layers.count) {
+        !cell.layers.count && !neighbor.layers.count && !cell.cliffShift) {
         if (cell.bed > neighbor.bed) {
             // Match FarMaterial's single snow cap even when both cave masks are empty.
             int base = neighbor.bed;
