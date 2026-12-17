@@ -13,7 +13,6 @@
 #include "app/game_internal.h"
 #include "world/world_surface_snapshot.h"
 #include "world/surface_contract.h"
-#include "world/surface_cube.h"
 #include "world/surface_pose.h"
 #include "world/monument.h"
 
@@ -187,11 +186,11 @@ bool GameDebugTopologyDslResolve(const GameRuntime *game, const char *name,
         Vector3 cell = {-1, -1, -1};
         SurfacePose pose;
         SurfaceAddress address;
-        WorldSurfaceContext context = WorldCurrentSurfaceContext();
+        const SurfaceContract *contract = WorldCurrentSurfaceContract();
         if (WorldIsSurfaceDimension(WorldCurrentDimension()) &&
-            context.topology.kind == SURFACE_TOPOLOGY_CUBE_GRID &&
+            SurfaceContractSupportsPhysicalPose(contract) &&
             PlayerSurfacePoseFromLocal(game->player.position, &pose) &&
-            SurfaceCellFromPoint(context.bodyId, pose.position, &address)) {
+            SurfaceCellFromPoint(SurfaceContractBodyId(contract), pose.position, &address)) {
             cell = (Vector3){(float)address.face, (float)address.u, (float)address.v};
         }
         return DslVec3(outValue, cell);
