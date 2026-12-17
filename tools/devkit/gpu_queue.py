@@ -19,8 +19,12 @@ _MODES = {'exclusive': fcntl.LOCK_EX, 'preview': fcntl.LOCK_SH}
 _inside = ContextVar('gpu_lease', default=False)
 
 
+def lock_path(lock=None):
+    return Path(lock or os.environ.get('CUBE_GPU_LOCK') or '/tmp/planet-gpu.lock').resolve()
+
+
 def _paths(lock):
-    path = Path(lock or os.environ.get('CUBE_GPU_LOCK') or '/tmp/planet-gpu.lock').resolve()
+    path = lock_path(lock)
     folder = path.with_name(path.name + '.queue')
     folder.mkdir(mode=0o700, exist_ok=True)
     info = folder.lstat()
@@ -46,23 +50,22 @@ def _try(stream, mode):
         return False
 
 
-def _inherited_lock(path):
+def check_inherited_lock(path):
     # A legacy `flock FILE ./dev ...` hands its locked descriptor to us.
     # A second open of FILE would conflict with our own parent indefinitely.
     try:
         target = path.stat()
         descriptors = list(Path('/proc/self/fdinfo').iterdir())
     except OSError:
-        return False
+        return
     for info in descriptors:
         try:
             fd = int(info.name)
             if (os.get_inheritable(fd) and os.path.samestat(target, os.fstat(fd))
                     and ' FLOCK ' in info.read_text()):
-                return True
+                raise ValueError('已继承同一 GPU 锁，请移除外层 flock')
         except OSError:
             continue  # A concurrent thread may have closed its descriptor.
-    return False
 
 
 def _jobs(folder):
@@ -190,8 +193,7 @@ def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None):
     if timeout is not None and (not math.isfinite(timeout) or timeout < 0):
         raise ValueError('GPU 排队超时须为非负有限秒数')
     path, folder = _paths(lock)
-    if _inherited_lock(path):
-        raise ValueError('已继承同一 GPU 锁，请移除外层 flock')
+    check_inherited_lock(path)
     with _gate(folder):
         ticket = tempfile.NamedTemporaryFile(mode='w+', dir=folder, suffix='.job', delete=False)
         fcntl.flock(ticket, fcntl.LOCK_EX)

@@ -60,7 +60,10 @@ class ViewQueue(unittest.TestCase):
 
         def serve():
             self.assertEqual(view.gpu_queue.snapshot()['jobs'], [])
-            self.assertTrue(json.loads((folder / 'session.json').read_text())['gpu_scheduled'])
+            metadata = json.loads((folder / 'session.json').read_text())
+            self.assertTrue(metadata['gpu_scheduled'])
+            self.assertEqual(metadata['gpu_lock'], str(self.lock.resolve()))
+            self.assertNotIn('gpu_lock', listener.view.status())
 
         folder = self.root / 'run'
         engine.side_effect = start
@@ -74,6 +77,51 @@ class ViewQueue(unittest.TestCase):
         engine.assert_called_once()
         listener.serve_forever.assert_called_once()
         self.game.close.assert_called_once()
+
+    @unittest.skipUnless(Path('/proc/self/fdinfo').exists(), 'requires Linux fdinfo')
+    def test_server_refuses_inherited_flock_before_startup(self):
+        dev = Path(__file__).resolve().parents[1] / 'dev'
+        for flags in (['--gpu-queue'], ['--gpu-lock', str(self.lock)]):
+            folder = self.root / 'nested'
+            result = subprocess.run(['flock', '--no-fork', self.lock, sys.executable, '-B', dev,
+                                     'debug-view', 'serve', '--run-dir', folder, *flags],
+                                    capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b'flock', result.stderr)
+            self.assertFalse(folder.exists())
+
+    @unittest.skipUnless(Path('/proc/self/fdinfo').exists(), 'requires Linux fdinfo')
+    @patch.object(view, 'HTTPConnection')
+    @patch.object(view, 'signal')
+    @patch.object(view, 'ThreadingHTTPServer')
+    @patch.object(view, 'Engine')
+    def test_capture_checks_server_lock_before_sending(self, engine, server, signal, http):
+        engine.return_value = self.game
+        listener = server.return_value.__enter__.return_value
+        listener.server_port = 8000
+        response = http.return_value.getresponse.return_value
+        response.status, response.read.return_value = 200, '{}'
+        alias = self.root / 'alias'
+        other = self.root / 'other'
+        run = ['--run-dir', str(self.root / 'local')]
+        with contextlib.redirect_stdout(io.StringIO()), patch.dict(os.environ, CUBE_GPU_LOCK=str(other)):
+            view.serve(self.parse(['debug-view', 'serve', '--gpu-lock', str(self.lock),
+                                   '--binary', sys.executable, *run]))
+            self.assertNotIn(str(self.lock), json.dumps(listener.view.status()))
+            alias.hardlink_to(self.lock)
+            capture = self.parse(['debug-view', 'capture', 'ring', *run])
+            with alias.open('ab') as held:
+                os.set_inheritable(held.fileno(), True)
+                fcntl.flock(held, fcntl.LOCK_EX)
+                with self.assertRaisesRegex(ValueError, 'flock'):
+                    view.client(capture)
+                http.assert_not_called()
+                view.client(self.parse(['debug-view', 'status', *run]))
+            with other.open('ab') as held:
+                os.set_inheritable(held.fileno(), True)
+                fcntl.flock(held, fcntl.LOCK_EX)
+                view.client(capture)
+        self.assertEqual([call.args[0] for call in http.return_value.request.call_args_list], ['GET', 'POST'])
 
     @patch.object(view.scenes, 'verify')
     def test_one_ticket_for_shader_and_capture(self, verify):

@@ -168,7 +168,7 @@ A server started with `--shader-preview` can [reload local fragment shaders](doc
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) check real file locks, a waiting exclusive job, interruption and timeout using a simulated resource budget.
 
-The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each capture take separate GPU reservations. Status polling leaves the game idle and hides other jobs’ labels and paths.
+The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each capture take separate GPU reservations. They also check that a client holding the server’s GPU lock can read status and gets an immediate error if it tries to capture. Status polling leaves the game idle and hides other jobs’ labels and paths.
 
 Use the ring hall or canyon wall for local material passes. The [camera tests](tests/test_view_scenes.py) check which passes each camera can draw, and the [panel](tests/debug_view_panel.cjs) checks how switching views affects the selection.
 

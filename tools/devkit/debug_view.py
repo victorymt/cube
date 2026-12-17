@@ -252,6 +252,9 @@ def serve(args):
     if os.environ.get('CUBE_GPU_LEASE'):
         raise ValueError('常驻面板会长期占用外层队列，请直接运行 ./dev debug-view serve --gpu-queue')
     mode = queue_mode(args.resolution) if args.gpu_queue else None
+    lock = gpu_queue.lock_path(args.gpu_lock) if mode or args.gpu_lock else None
+    if lock is not None:
+        gpu_queue.check_inherited_lock(lock)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     home = (args.run_dir or DEFAULT).resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -285,6 +288,9 @@ def serve(args):
                 server.view.info.update(binary_sha256=digest, startup_queue_ms=startup_queue_ms,
                                         gpu_scheduled=bool(mode or args.gpu_lock))
                 info = dict(server.view.info, url=url, directory=str(directory), binary=str(args.binary.resolve()))
+                if lock is not None:
+                    # Only local clients need the server's path. Keep it out of HTTP status.
+                    info['gpu_lock'] = str(lock)
                 publish(directory / 'session.json', info)
                 if not args.run_dir:
                     publish(home / 'session.json', info)
@@ -297,8 +303,11 @@ def client(args):
     if not path.is_file():
         raise ValueError('请先运行 ./dev debug-view serve 或指定已有 --run-dir')
     info = json.loads(path.read_text())
-    if args.action != 'status' and info.get('gpu_scheduled') and os.environ.get('CUBE_GPU_LEASE'):
-        raise ValueError('面板已负责 GPU 排队，请直接提交采集请求')
+    if args.action != 'status' and info.get('gpu_scheduled'):
+        if os.environ.get('CUBE_GPU_LEASE'):
+            raise ValueError('面板已负责 GPU 排队，请直接提交采集请求')
+        if info.get('gpu_lock'):
+            gpu_queue.check_inherited_lock(Path(info['gpu_lock']))
     endpoint = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})(/[a-f0-9]{32}/)', info['url'])
     if not endpoint or int(endpoint[1]) > 65535:
         raise ValueError('无效会话地址')

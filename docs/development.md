@@ -107,7 +107,7 @@ The first preview runs alone for at least 2.5 s. Three consecutive samples at le
 
 Run `python3 tests/test_gpu_budget.py`, `python3 tests/test_gpu_queue.py` and `python3 tests/test_gpu_queue_e2e.py` to check the policy and local lock behavior without a game or GPU.
 
-For repeated shots, start `./dev debug-view serve --gpu-queue` once. Add `--shader-preview` to compare local shaders. Other clients in the same checkout can use `./dev debug-view status` and `./dev debug-view capture ring --mode clay`. To share across checkouts, use the same explicit `--run-dir PATH` for the server and every client. Give requests to the server directly. An outer `gpu run` or `flock` can keep the GPU reserved for the whole session or block the server.
+For repeated shots, start `./dev debug-view serve --gpu-queue` once. Add `--shader-preview` to compare local shaders. Other clients in the same checkout can use `./dev debug-view status` and `./dev debug-view capture ring --mode clay`. To share across checkouts, use the same explicit `--run-dir PATH` for the server and every client. Give requests to the server directly. Avoid an outer `gpu run` or `flock`. On Linux, the CLI rejects an inherited `flock` on the same file before startup or capture. You can still read `status` while holding that lock.
 
 The server joins the queue during startup and once per capture, including any shader change. At 1280×720 pixels or fewer it requests `preview`. Above that pixel count it requests `exclusive`. Between requests the process keeps its RAM and GPU resources while releasing the queue. Choose either `--gpu-queue` or the older `--gpu-lock PATH` for exclusive access. With neither option the server runs independently.
 
