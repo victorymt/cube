@@ -88,6 +88,25 @@ Use `./dev artifacts list` to see age, status and file sizes for completed CLI r
 
 Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](debug-dsl.md#offline-checks) to generate a local VS Code extension.
 
+### GPU scheduling
+
+Use the same queue across checkouts when several people or agents share a Linux workstation. Build and check scripts before joining the queue. Keep image analysis and encoding outside it. The default lock is `/tmp/planet-gpu.lock`. Set `CUBE_GPU_LOCK` in every checkout or pass `--lock PATH` to select another file. Existing exclusive `flock` jobs on that file still work. Acquire the lock once per foreground job.
+
+```sh
+./dev gpu status
+./dev gpu status --json
+./dev gpu run --mode preview --label moire --wait-timeout 300 -- scripts/run-scene.sh --scene-file docs/visual/planet-moire.dsl --resolution 1280x720
+./dev gpu run -- scripts/run-scene.sh volcano_menu
+```
+
+Use the default `exclusive` mode for cold starts, saves, large images and [performance comparisons](performance-comparison.md). Run each of those checks in its own process. Choose `preview` only for ordinary previews up to 1280×720 pixels. The command accepts arbitrary arguments and trusts that choice. Keep the command in the foreground with its inherited lock descriptors open. Its exit code passes through. `--wait-timeout` limits waiting in seconds and returns 124 on expiry. The command receives its mode in `CUBE_GPU_LEASE` and its queue time in `CUBE_GPU_WAIT_MS`.
+
+Jobs enter in submission order. An exclusive job in line blocks later previews. The [admission check](../tools/devkit/gpu_budget.py) allows at most two previews. To admit a second, it checks a single GPU through `nvidia-smi` and reads Linux memory pressure, swap and available memory. Missing or ambiguous readings keep jobs serial. `status` shows the active jobs and why a request is waiting. JSON includes the most recent admission sample while its ticket is live. Checking status does not start a new sample.
+
+The first preview runs alone for at least 2.5 s. Three consecutive samples at least 0.5 s apart must show GPU utilization below 65%, memory stalls at most 2%, swap traffic at most 32 MiB/s and no drop in available RAM or VRAM faster than 256 MiB/s. Until the first preview has run for eight seconds, require 6144 MiB of available RAM and 5120 MiB of free VRAM. Then require 3584 and 3072 MiB respectively. These thresholds guide admission. Running jobs can still allocate more memory.
+
+Run `python3 tests/test_gpu_budget.py`, `python3 tests/test_gpu_queue.py` and `python3 tests/test_gpu_queue_e2e.py` to check the policy and local lock behavior without a game or GPU.
+
 ### Debug View
 
 For day-to-day camera and material checks, build the game and start `./dev debug-view serve` once in your Wayland session. Open the printed loopback URL or send requests from other terminals in the checkout. The local panel and CLI share one hidden game process and one queue. Keep the URL private. Use Ctrl-C in the serving terminal to close the game.

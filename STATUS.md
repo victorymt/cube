@@ -164,6 +164,8 @@ The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to
 
 A server started with `--shader-preview` can [reload local fragment shaders](docs/development.md#debug-view) for a single capture. The [panel checks](tests/debug_view_panel.cjs) cover a rejected edit and a later successful retry.
 
+The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) check real file locks, a waiting exclusive job, interruption and timeout using a simulated resource budget.
+
 The [developer CLI](docs/development.md#developer-cli) checks the shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.
