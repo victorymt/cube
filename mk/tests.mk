@@ -59,6 +59,7 @@ $(eval $(call define_test,VOLCANO_TERRAIN_TEST_TARGET,test_volcano_terrain,src/w
 $(eval $(call define_test,SURFACE_CUBE_TEST_TARGET,test_surface_cube,src/world/surface_cube.c src/world/surface_topology.c,,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,SURFACE_POSE_TEST_TARGET,test_surface_pose,src/world/surface_pose.c src/world/world_location.c src/world/surface_cube.c src/world/surface_topology.c $(WORLD_SURFACE_SNAPSHOT_SRC),,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,CUBE_POSE_ROUNDTRIP_TEST_TARGET,test_cube_pose_roundtrip,src/world/surface_pose.c src/world/surface_cube.c src/world/surface_topology.c,,,, -lm,$(RAYLIB_CFLAGS),))
+$(eval $(call define_test,MOVING_FRAME_TEST_TARGET,test_moving_frame,src/world/moving_frame.c $(TEST_SOURCES_test_cube_pose_roundtrip),,,, -lm,$(RAYLIB_CFLAGS),))
 $(eval $(call define_test,SUBVOXEL_TEST_TARGET,test_subvoxel,src/world/subvoxel.c src/world/subvoxel_shapes.c,,,, -lm,,))
 SUBVOXEL_SCENE_SRC := $(TEST_SOURCES_test_subvoxel) src/world/subvoxel_scene.c
 SUBVOXEL_QUERY_SRC := $(SUBVOXEL_SCENE_SRC) src/world/subvoxel_query.c src/world/surface_geometry.c

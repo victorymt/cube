@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "5dadf0c1a11f22fd0ac7f50542c725a169b61683",
+        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
         "date": "2026-12-17"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "5dadf0c1a11f22fd0ac7f50542c725a169b61683",
+        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
         "date": "2026-12-17"
       }
     },
@@ -612,7 +612,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "5dadf0c1a11f22fd0ac7f50542c725a169b61683",
+        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
         "date": "2026-12-17"
       }
     },
@@ -870,8 +870,8 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "b2f8a345efb2e9725fa83d250b0e60c7b731ccf7",
-        "date": "2026-12-16"
+        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
+        "date": "2026-12-17"
       }
     },
     "docs/performance/flat-rotation-baseline.md": {
@@ -1440,8 +1440,8 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "b2f8a345efb2e9725fa83d250b0e60c7b731ccf7",
-        "date": "2026-12-16"
+        "commit": "77689e0aefc2462cf4526626e7a7e2d30685797f",
+        "date": "2026-12-17"
       }
     },
     "docs/architecture/28-camera-refactor-implementation-2026-11-13.md": {

@@ -7,6 +7,8 @@ host and one session.
 
 `benchmark-chunks` runs without a window. It excludes pilot collision and docking. For live flight, check `ship.waits` and `ship.contacts` with `ship.travelled` to distinguish a loading stop from a landing. For live GPU measurements, keep hidden and visible `window_mode` reports in separate directories.
 
+The chunk benchmark samples fixed sections in terrain coordinates. Use `make test-one TEST=test_moving_frame` for a rotating deck or a change of reference frame. Its checks cover relative motion and precision, which the fixed section samples cannot measure.
+
 The `lod-` diagnostic views synchronously generate a separate frozen sample. Exclude these frames from gameplay timings. The normal terrain counters do not describe this pass.
 
 The chunk benchmark excludes the rolling backup window and distant terrain drawn by the presentation layer. Check `render.coverage.live_pending` and `render.coverage.far_pending` before measuring a settled view. Measure it with the Pine Bay scenes and include the GPU samples and instrumented draw counts.
