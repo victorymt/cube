@@ -344,6 +344,17 @@
         "make check-docs"
       ]
     },
+    "todo/18-simulation-and-survey.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "src/app/game.c",
+        "src/app/game_ecology.c",
+        "tools/probe/terrain_preview.c",
+        "tools/devkit/gpu_queue.py"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "todo/17-world-foundations.md": {
       "tier": "plan",
       "trackCode": false,
