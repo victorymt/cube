@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.devkit import dsl
-from tools.devkit.view_scenes import LIMITS, MODES, SCENES, STARTUP, options, script, verify
+from tools.devkit.view_scenes import LIMITS, MODES, NEARBY, SCENES, STARTUP, SUPPORTED, options, script, verify
 
 
 class ViewSceneTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class ViewSceneTests(unittest.TestCase):
             names = dsl.catalog()
             self.assertFalse(list(dsl.diagnostics(checker, STARTUP.encode(), names)))
             for scene in SCENES:
-                for mode in MODES:
+                for mode in SUPPORTED[scene]:
                     for previous in (None, *SCENES):
                         commands = script({'scene': scene, 'mode': mode}, previous)
                         self.assertEqual('photo on\n' in commands, previous != scene)
@@ -49,6 +49,16 @@ class ViewSceneTests(unittest.TestCase):
                         self.assertLess(len(block), 4000)
                         self.assertLess(max(map(len, block.splitlines())), 500)
                         self.assertEqual(list(dsl.diagnostics(checker, block, names)), [])
+
+    def test_ranges(self):
+        self.assertEqual(NEARBY, {'ring': 'hall', 'canyon': 'cliff'})
+        self.assertEqual(set(SCENES), {*NEARBY, *NEARBY.values(), 'forest'})
+        for scene in SCENES:
+            allowed = ('final', 'clay', 'shadow') if scene in NEARBY else MODES
+            self.assertEqual(SUPPORTED[scene], allowed)
+            for mode in set(MODES) - set(allowed):
+                with self.assertRaisesRegex(ValueError, NEARBY[scene]):
+                    script({'scene': scene, 'mode': mode}, None)
 
     def test_capture(self):
         settings = options({'scene': 'forest', 'mode': 'clay', 'exposure': -0.5})

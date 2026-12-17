@@ -122,12 +122,25 @@ For day-to-day camera and material checks, build the game and start `./dev debug
 ./dev debug-view capture ring
 ./dev debug-view capture ring --mode clay
 ./dev debug-view capture canyon --light 0.5 --fog 0.125 --exposure -1 --fov 90
+./dev debug-view capture hall --mode normal
+./dev debug-view capture cliff --mode albedo
 ./dev debug-view capture forest
 ```
 
-Select a picture as A, adjust the camera or the light and capture B. Drag the divider or use the arrow keys on the canvas. Use 1∶1 to inspect individual source pixels. When automatic capture is enabled, releasing a slider schedules a request. Further changes replace the pending local request. The panel warns when the lens, pose or simulation tick differs. Full colour, clay and shadow include the horizon. The other five debug passes show nearby geometry and can be empty at altitude.
+Select a picture as A, adjust the camera or the light and capture B. Drag the divider or use the arrow keys on the canvas. Use 1∶1 to inspect individual source pixels. When automatic capture is enabled, releasing a slider schedules a request. Further changes replace the pending local request. The panel warns when the lens, pose or simulation tick differs.
 
-Each request specifies one of three [fixed views](../tools/devkit/view_scenes.py). Omitted settings use that view's defaults. Repeating a view holds the camera and simulation tick. Changing views resumes the simulation while terrain loads, so a return visit can show different clouds or wind. The panel reports queue and capture times separately. Startup includes entering the world. The first capture also positions the camera and waits for coverage. Use independent processes for cold starts, saves, executable changes and [performance comparisons](performance-comparison.md).
+Choose a [fixed view](../tools/devkit/view_scenes.py) for the pass you need. `status` lists the available passes in `supported` and the corresponding local cameras in `nearby`.
+
+| View | Passes |
+| --- | --- |
+| `ring` (ridge) and `canyon` (lake) | `final`, `clay`, `shadow` |
+| `hall` (ring interior), `cliff` (canyon wall) and `forest` | The three above plus `albedo`, `normal`, `ao`, `diffuse`, `specular` |
+
+The five material passes only draw nearby geometry. The panel disables them for distant cameras and selects `final` if the current pass is unavailable after a camera change. The CLI and API reject unsupported combinations before queuing. The interior and wall are in shade, so their shadow and specular passes can look nearly black. Use `forest` for sunlit surfaces.
+
+Omitted settings use the selected view's defaults. Repeating a view holds the camera and simulation tick. Changing views resumes the simulation while terrain loads, so a return visit can show different clouds or wind. In `canyon` the camera moves 500 m ahead of the player. The script checks `camera.surface_ready` and render coverage there. The player's `coverage.cube.local_terrain_ready` can remain false. Use a separate gameplay scene to check landing or collision.
+
+The panel reports queue and capture times separately. Startup includes entering the world. The first capture also positions the camera and waits for coverage. Use independent processes for cold starts, saves, executable changes and [performance comparisons](performance-comparison.md).
 
 The default session writes a new directory under `.cubetest/debug-view` or `$CUBE_DEV_HOME/debug-view`. To share a different directory pass the same `--run-dir PATH` to `serve`, `status` and `capture`. Start with an empty or new directory. Set `--binary PATH`, `--resolution 1280x720` or `--timeout SECONDS` on `serve` before starting the game. If other jobs coordinate GPU access with `flock`, pass `--gpu-lock PATH` to `serve` for the same file. It holds the lock during startup and each capture, releasing it between requests. Avoid wrapping that server in another acquisition of the same lock. Idle sessions keep resources resident.
 

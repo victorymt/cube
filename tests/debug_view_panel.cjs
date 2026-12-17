@@ -7,6 +7,7 @@ function mock() {
   const preview = location.search === '?preview';
   sample.width = 1280; sample.height = 720;
   const g = sample.getContext('2d');
+  const far = ['final','clay','shadow'], modes = [...far,'albedo','normal','ao','diffuse','specular'];
   const wait = n => new Promise(resolve => setTimeout(resolve,n));
   window.captures = captures;
   window.fetch = async (url,opt) => {
@@ -14,7 +15,8 @@ function mock() {
       shader_preview:preview,
       gpu:preview ? {mode:'preview', state:'waiting', running:1, waiting:2, reason:'可用内存不足', wait_ms:4880,
         legacy_busy:false, legacy_waiting:2, sample:{age_ms:300, gpu_busy_pct:62, vram_free_mib:3711,mem_available_mib:3121}} : null,
-      scenes:{ring:70,canyon:102,forest:78}, modes:['final','clay','albedo','normal','ao','diffuse','specular','shadow'],
+      scenes:{ring:70,canyon:102,hall:80,cliff:76,forest:78}, modes, nearby:{ring:'hall',canyon:'cliff'},
+      supported:{ring:far,canyon:far,hall:modes,cliff:modes,forest:modes},
       limits:{light:[0,2,1],fog:[0,2,0],exposure:[-1,1,0],fov:[5,120,70]},history:ledger});
     if (url!=='api/capture' || opt.method!=='POST' || opt.headers['Content-Type']!=='application/json') throw Error('unexpected request');
     const settings = JSON.parse(opt.body), id = captures.push(settings);
@@ -64,8 +66,20 @@ async function check() {
     const pixels = target.getContext('2d').getImageData(Math.round(target.width/2)+41,Math.round(target.height/2)+8,3,1).data;
     assert(pixels[1]===0 && pixels[5]===255 && pixels[9]===0,'1:1 single-pixel detail');
     assert(document.documentElement.scrollWidth<=innerWidth,'page overflow');
+    const mode = name => document.querySelector(`#modes button[value="${name}"]`);
+    assert(mode('normal').disabled && !mode('shadow').disabled && $('modeNote').textContent.includes('巨环内廊'),'ring limits');
     button('normal');
+    assert($('draft').hidden && captures.length===2,'disabled pass cannot change draft');
+    button('hall'); button('normal');
+    assert(!mode('normal').disabled && $('fov').value==='80','hall close-up');
     assert(!$('draft').hidden && !$('modeNote').hidden,'preview caveat');
+    button('cliff');
+    assert(mode('normal').getAttribute('aria-pressed')==='true' && $('fov').value==='76','preserve valid pass');
+    button('specular');
+    assert($('modeNote').textContent.includes('背光') && !mode('specular').disabled,'backlit material warning');
+    button('canyon');
+    assert(mode('normal').disabled && mode('final').getAttribute('aria-pressed')==='true','switch to final');
+    assert($('modeNote').textContent.includes('已切至实景') && $('modeNote').textContent.includes('裂谷近壁'),'canyon limits');
     $('light').value='0.53'; $('light').dispatchEvent(new Event('input'));
     assert($('lightValue').value==='0.53×','light slider');
     click('reset'); button('canyon');

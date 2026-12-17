@@ -370,3 +370,7 @@
 在共享工作站启动 `./dev debug-view serve --gpu-queue`，想改片元程序时再加 `--shader-preview`。其他工作目录用相同的 `--run-dir PATH` 请求同一会话。服务在启动和每次出图时排队，换程序与截图共用一次授权，空闲时让出队列。会话仍保留内存和显存，正式测量前关闭无关会话。
 
 `./dev debug-view status` 可以查看当前等待原因。历史中的 `local_queue_ms` 记录面板内等待，`gpu_wait_ms` 记录跨进程等待，`capture_ms` 记录拍摄。高于 1280×720 像素总量时自动独占。不要在服务或拍摄命令外再套同一把锁。
+
+## V10.4 巨环内廊和裂谷近壁
+
+`ring` 和 `canyon` 用于实景、灰模和阴影远景。检查材质时用 `./dev debug-view capture hall --mode normal` 或 `./dev debug-view capture cliff --mode albedo`。内廊和近壁背光，镜面与阴影通道可能接近纯黑。对照林地 `forest` 可以检查受光表面。远景机位会在排队前拒绝没有近景几何的材质通道，面板切换机位时会提示并选择可用通道。

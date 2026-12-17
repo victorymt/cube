@@ -60,7 +60,15 @@ class DebugView(unittest.TestCase):
         self.fetch('/private/api/capture', '{}', status=404, Origin='null')
         for body in ('{', '{"scene":"ring","dsl":"exit 0"}', ' ' * 1025, '{"scene":"ring","fov":900}'):
             self.fetch('/private/api/capture', body, status=400)
+        status = self.fetch('/private/api/status')
+        for scene, close in {'ring': 'hall', 'canyon': 'cliff'}.items():
+            self.assertEqual(status['nearby'][scene], close)
+            self.assertNotIn('normal', status['supported'][scene])
+            self.assertIn('normal', status['supported'][close])
+            body = json.dumps({'scene': scene, 'mode': 'normal'})
+            self.assertIn(close, self.fetch('/private/api/capture', body, status=400)['error'])
         self.assertEqual(self.calls, [])
+        self.assertFalse(self.lock.exists())
         self.assertEqual(self.fetch('/private/api/status')['history'], [])
 
     @patch.object(view.scenes, 'verify')

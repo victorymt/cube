@@ -26,6 +26,9 @@ canvas{display:block;width:100%;height:100%;position:absolute;inset:0}canvas:foc
 #pair{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;padding:14px 16px 8px}#pair label{min-width:0;flex-wrap:nowrap}#pair select{min-width:0;flex:1;font-size:13px;padding:4px}
 #note{padding:0 16px 13px;font-size:13px;color:var(--sub)}#note.warn,#error,#modeNote,#state.warn{color:var(--gold)}
 aside{padding:18px}aside .row{padding:0 0 14px}aside h2{margin-bottom:10px}.row h2{margin-bottom:0}
+#scenes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+#scenes button{grid-column:span 2}#scenes .far{grid-column:span 3}
+#modeNote{margin-top:7px;font-size:13px}
 #modes{display:grid;grid-template-columns:repeat(4,1fr)}hr{margin:17px 0;border:none;border-top:1px solid var(--line)}
 #sliders label{gap:2px;margin-bottom:12px}output{color:var(--mint);font:14px ui-monospace,monospace}
 input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=checkbox]{margin:0}#autoLabel{gap:7px}
@@ -69,7 +72,7 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 <aside class="box">
   <div><h2>机位</h2><div class="group" id="scenes"></div><hr>
     <h2>渲染视图</h2><div class="group" id="modes"></div>
-    <p id="modeNote" hidden>只显示近景，远处可能为空。</p>
+    <p id="modeNote" aria-live="polite" hidden></p>
     <div id="shaderPanel" hidden><hr>
       <label><span>片元着色器</span><select id="shader"><option value="builtin">内建</option><option value="reload">重载本地副本</option></select></label>
       <p class="muted">在会话目录编辑 world.frag 和 water.frag。选择重载后，每次采集都会读取最新副本。</p>
@@ -85,7 +88,7 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 <script>
 'use strict';
 const $ = id => document.getElementById(id), canvas = $('photo'), ctx = canvas.getContext('2d');
-const scenes = {ring:'巨环山脊', canyon:'裂谷湖', forest:'林地'};
+const scenes = {ring:'巨环山脊', canyon:'裂谷湖', hall:'巨环内廊', cliff:'裂谷近壁', forest:'林地'};
 const modes = {final:'实景', clay:'灰模', albedo:'底色', normal:'法线', ao:'遮蔽', diffuse:'漫反射', specular:'镜面', shadow:'阴影'};
 const labels = {fov:'垂直视野', light:'直射光', fog:'附加雾 / 千米', exposure:'曝光补偿'};
 const units = {fov:'°', light:'×', fog:'', exposure:' EV'};
@@ -126,9 +129,22 @@ function controls(s) {
     settings.shader ??= 'builtin';
     $('shader').value = settings.shader;
   }
-  $('modeNote').hidden = !nearOnly(settings.mode);
+  const allowed = config.supported[settings.scene], close = config.nearby[settings.scene];
+  const fallback = !allowed.includes(settings.mode);
+  if (fallback) settings.mode = 'final';
+  let message = nearOnly(settings.mode) ? '此视图只绘制近景，远处可能为空。' : '';
+  if (close) {
+    message = `${fallback ? '已切至实景。' : ''}远景只支持实景、灰模和阴影。其他视图请选${scenes[close]}或林地。`;
+  } else if (['hall','cliff'].includes(settings.scene) && ['shadow','specular'].includes(settings.mode)) {
+    message = '此机位背光，阴影和镜面视图可能接近黑色。可切到林地查看受光面。';
+  }
+  $('modeNote').textContent = message;
+  $('modeNote').hidden = !message;
   for (const [id,key] of [['scenes','scene'],['modes','mode']]) {
-    for (const btn of $(id).children) btn.setAttribute('aria-pressed', btn.value === settings[key]);
+    for (const btn of $(id).children) {
+      if (key === 'mode') btn.disabled = !allowed.includes(btn.value);
+      btn.setAttribute('aria-pressed', btn.value === settings[key]);
+    }
   }
   for (const key of Object.keys(labels)) {
     $(key).value = settings[key];
@@ -154,7 +170,9 @@ function init(data) {
   for (const [id,key,values,names] of [['scenes','scene',Object.keys(data.scenes),scenes], ['modes','mode',data.modes,modes]]) {
     for (const value of values) {
       const btn = document.createElement('button');
-      btn.textContent = names[value];
+      const far = key === 'scene' && data.nearby[value];
+      if (far) btn.className = 'far';
+      btn.textContent = (far ? '远景 · ' : '') + names[value];
       btn.value = value;
       btn.onclick = () => {
         if (settings[key] === value) return;

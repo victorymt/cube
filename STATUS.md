@@ -168,6 +168,8 @@ The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs 
 
 The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each capture take separate GPU reservations. Status polling leaves the game idle and hides other jobs’ labels and paths.
 
+Use the ring hall or canyon wall for local material passes. The [camera tests](tests/test_view_scenes.py) check which passes each camera can draw, and the [panel](tests/debug_view_panel.cjs) checks how switching views affects the selection.
+
 The [developer CLI](docs/development.md#developer-cli) checks the shipped scene files offline. A hidden Wayland `volcano_menu` replay produced two capture pairs, a frame trace and a reproduction bundle.
 
 The batch runner replayed `volcano_menu` by name and by path in separate directories. CLI tests cover retry selection, test recommendations, cube edge transport and read-only V32 edit comparisons.

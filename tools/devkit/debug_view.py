@@ -41,7 +41,8 @@ def configure(top, leaf):
     status = leaf(sub, 'status', '查看队列和历史，不唤醒游戏', client)
     capture = leaf(sub, 'capture', '用一组完整参数拍摄一张照片', client)
     capture.add_argument('scene', choices=scenes.SCENES)
-    capture.add_argument('--mode', choices=scenes.MODES)
+    capture.add_argument('--mode', choices=scenes.MODES,
+                         help='ring、canyon 仅支持 final、clay、shadow，近景材质请用 hall、cliff 或 forest')
     capture.add_argument('--shader', choices=scenes.SHADERS, help='默认使用内建着色器，reload 需要启用 --shader-preview')
     for key, (low, high, _) in scenes.LIMITS.items():
         capture.add_argument('--' + key, type=float, help=f'{low} 至 {high}')
@@ -107,7 +108,8 @@ class Session:
         with self.changed:
             return dict(self.info, alive=self.engine.alive, busy=bool(self.pending),
                         queued=max(0, len(self.pending)-1), history=list(self.history), gpu=gpu,
-                        scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS)
+                        scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS,
+                        supported=scenes.SUPPORTED, nearby=scenes.NEARBY)
 
     def capture(self, payload):
         settings = scenes.options(payload)
