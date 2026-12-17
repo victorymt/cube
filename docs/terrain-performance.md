@@ -37,6 +37,8 @@ The [remote budget replay](visual/planet-far-budget.dsl) holds range and camera 
 
 For [vertical descent](visual/planet-landassist.dsl), compare views at matching `ship.approach.clearance` and `ship.land.phase`. A terrain wait can stop the ship above the pad. Check `ship.waits`, `ship.contacts` and `ship.approach.landing` together before counting a touchdown.
 
+Record `ship.loadout` and `ship.mass_kg` when comparing flights. The [loadout replay](visual/planet-loadout.dsl) restores the same starting point before changing payload. Compare `ship.travelled` from brake application to rest at the same initial speed. Both starts wait for the terrain queues to drain. To check cold starts, capture before this wait and inspect the image alongside `render.coverage.far_pending` and `render.coverage.far_tickets`. The view can still have gaps while `render.coverage.far_missing` reads zero.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

@@ -147,6 +147,10 @@ static DebugControlCommand DebugControlParseShip(DebugControl *control,
     }
 
     if (strcmp(line, "ship brake") == 0) return DEBUG_CONTROL_COMMAND_SHIP_BRAKE;
+    if (!strcmp(line, "ship loadout explorer") || !strcmp(line, "ship loadout laden")) {
+        control->shipLaden = !strcmp(line, "ship loadout laden");
+        return DEBUG_CONTROL_COMMAND_SHIP_LOADOUT;
+    }
     if (!strcmp(line, "ship autopilot on") || !strcmp(line, "ship autopilot off")) {
         control->shipAutopilot = !strcmp(line, "ship autopilot on");
         return DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT;

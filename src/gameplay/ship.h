@@ -43,6 +43,10 @@ typedef struct ParkedShip {
 
 bool ShipTryEnter(int x, int y, int z, ActorBody *player);
 bool ShipBeginDebugFlight(ActorBody *player);
+// Test a payload on the existing hull while stationary on Homeworld.
+bool ShipSetDebugLoadout(const ActorBody *pilot, bool laden);
+const char *ShipLoadoutName(void);
+const struct ShipSurfaceDrive *ShipCurrentSurfaceDrive(void);
 ShipDirection ShipDirectionFromYaw(float yaw);
 BlockType ShipCoreBlockForDirection(ShipDirection direction);
 bool ShipBlockIsParkedCore(BlockType type);

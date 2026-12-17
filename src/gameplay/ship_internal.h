@@ -2,6 +2,7 @@
 #define VOXELCRAFT_SHIP_INTERNAL_H
 
 #include "gameplay/ship.h"
+#include "gameplay/ship_flight_controller.h"
 #include "world/actor_motion.h"
 #include "space/space_types.h"
 
@@ -54,6 +55,8 @@ typedef struct ShipAutopilot {
 
 typedef struct ShipRuntime {
     ShipAutopilot autopilot;
+    ShipBrakeCarry brakeCarry;
+    bool laden;
     bool driving;
     ShipDriveMode driveMode;
     bool flightAssist;

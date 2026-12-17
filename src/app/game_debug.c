@@ -920,6 +920,18 @@ static GameDebugDispatchResult GameDebugDispatchShipCommand(
                           ok ? "ok" : "blocked");
         return GAME_DEBUG_DISPATCH_HANDLED;
     }
+    case DEBUG_CONTROL_COMMAND_SHIP_LOADOUT: {
+        ActorBody pilot = PlayerActorBody(&game->player);
+        if (!game->scriptedShipInputFrames && ShipSetDebugLoadout(&pilot, game->debugControl.shipLaden)) {
+            DebugControlReply(&game->debugControl, "DEBUG_CONTROL ship loadout %s ok\n",
+                              ShipLoadoutName());
+        } else {
+            GameDebugMarkCommandError(game, "loadout_unavailable");
+            DebugControlReply(&game->debugControl,
+                              "DEBUG_CONTROL ship loadout error reason=loadout_unavailable\n");
+        }
+        return GAME_DEBUG_DISPATCH_HANDLED;
+    }
     case DEBUG_CONTROL_COMMAND_SHIP_LAND:
     case DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT: {
         ActorBody body = PlayerActorBody(&game->player);

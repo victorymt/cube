@@ -18,6 +18,8 @@ The [waypoint replay](docs/visual/planet-autopilot.dsl) exercises automated asce
 
 The [island landing replay](docs/visual/planet-landassist.dsl) checks that `U` respects pointer capture. The pilot cancels twice, descends vertically and stays aboard until touchdown. The [collision tests](tests/test_player_collision.c) cover gaps under the hull, liquids in the descent path and water at the exit.
 
+The [loadout replay](docs/visual/planet-loadout.dsl) compares the 12-tonne explorer with a 48-tonne test configuration on the same hull. It checks acceleration, turning, stopping and the return to a missed pin. The [laden landing](docs/visual/planet-landassist-laden.dsl) repeats the island descent with the extra payload. Loadout selection is available through the debug DSL.
+
 The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high envelope over the physical Homeworld. The [pier replay](docs/visual/planet-hull.dsl) tests a collision, reverse thrust and touchdown. The [cave replay](docs/visual/planet-vault.dsl) checks the ledge over a wing. The [coastal descent](docs/visual/planet-coast-perf.dsl) checks a 174 m/s flight ahead of terrain workers. In an unpublished column the ship can cross a cell if the generated terrain and decoration limits guarantee clear air. Otherwise an unknown cell stops flight.
 
 The [single-worker departure](tests/test_planet_departure_e2e.py) repeats the forest climb at 148 m/s. The hull and camera check nearby tree roots, including crowns from a neighbouring face, when a column below 2,304 m has yet to arrive.

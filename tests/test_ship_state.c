@@ -3,6 +3,7 @@
 #include "world/world_surface_snapshot.h"
 #include "gameplay/ship_docking.h"
 #include "gameplay/ship_approach.h"
+#include "gameplay/ship_flight_controller.h"
 #include "gameplay/ship_navigation.h"
 #include "world/flight_motion.h"
 #include "gameplay/player_types.h"
@@ -66,6 +67,7 @@ ShipApproach ShipScanApproach(const ActorBody *pilot)
     };
 }
 static SurfaceContractSample testTerrain;
+static int courseSamples;
 static bool testSphericalTravel;
 static Vector2 mouseDelta;
 WorldSurfaceContext WorldCurrentSurfaceContext(void)
@@ -78,6 +80,7 @@ bool SurfaceContractSampleAt(const SurfaceContract *contract, SurfaceAddress cel
 {
     (void)contract;
     assert(SurfaceAddressIsValid(cell));
+    ++courseSamples;
     *out = testTerrain;
     return testTerrain.openSkyRadial != 0;
 }
@@ -872,6 +875,128 @@ static void SelectWaypoint(float x, float z)
     assert(MapMarkersSetTarget(id));
 }
 
+static void TestFlightLoadouts(void)
+{
+    const float dt = 1.f / 60;
+    const ShipControlInput neutral = {0}, forward = {.forward=1};
+    float launch[2], sideways[2], drift[2], stop[2];
+    ResetTestWorld();
+    surfaceFlight = true;
+    simulatedContact = FLIGHT_CLEAR;
+    for (int laden = 0; laden <= 1; ++laden) {
+        ShipReset();
+        ActorBody pilot = {.position={0,1800,0}};
+        assert(!ShipSetDebugLoadout(&pilot, true));
+        assert(ShipBeginDebugFlight(&pilot));
+        assert(ShipCurrentSurfaceDrive() == &ShipExplorerDrive);
+        assert(ShipSetDebugLoadout(&pilot, laden));
+        assert(ShipCurrentSurfaceDrive() == (laden ? &ShipLadenDrive : &ShipExplorerDrive));
+        for (int i=0; i<60; ++i) ShipUpdateWithInput(&pilot, dt, &forward);
+        launch[laden] = ShipRelativeSpeed();
+        assert(!ShipSetDebugLoadout(&pilot, !laden));
+        assert(ShipSetSurfaceCruise(150));
+        for (int i=0; i<840; ++i) ShipUpdateWithInput(&pilot, dt, &neutral);
+        assert(fabsf(ShipRelativeSpeed() - 150) < .001f);
+        float start = ShipSurfaceDistance(), forecast = ShipTargetBrakingDistance();
+        MapMarkersReset();
+        SelectWaypoint(0, pilot.position.z + 500);
+        MapFlightGuidance nav = MapMarkersFlightGuidance(WorldCurrentSurfaceContext(), &pilot, forecast);
+        assert(nav.hasBearing && nav.brakeNow == laden);
+        assert(ShipBrake());
+        for (int i=0; i<900 && ShipSurfaceBraking(); ++i)
+            ShipUpdateWithInput(&pilot, dt, &neutral);
+        assert(ShipRelativeSpeed() == 0 && !ShipSurfaceBraking());
+        stop[laden] = ShipSurfaceDistance() - start;
+        assert(fabsf(forecast - stop[laden]) < 2);
+
+        assert(ShipSetSurfaceCruise(60));
+        assert(!ShipSetDebugLoadout(&pilot, !laden));
+        for (int i=0; i<360; ++i) ShipUpdateWithInput(&pilot, dt, &neutral);
+        assert(fabsf(ShipRelativeSpeed() - 60) < .001f);
+        pilot.yaw = PI / 2;
+        for (int i=0; i<60; ++i) ShipUpdateWithInput(&pilot, dt, &neutral);
+        sideways[laden] = pilot.velocity.x;
+        drift[laden] = pilot.velocity.z;
+
+        FILE *save = tmpfile();
+        assert(save && ShipSaveState(save));
+        assert(ShipIsCruising() && !ShipSurfaceBraking());
+        rewind(save);
+        assert(ShipLoadState(save));
+        fclose(save);
+        assert(ShipCurrentSurfaceDrive() == &ShipExplorerDrive);
+        assert(ShipSurfaceBraking() == laden && ShipIsCruising() == !laden);
+        if (laden) {
+            for (int i=0; i<120; ++i) ShipUpdateWithInput(&pilot, dt, &neutral);
+            assert(ShipRelativeSpeed() == 0 && !ShipSurfaceBraking());
+            assert(ShipSetDebugLoadout(&pilot, true));
+            ShipChangeFlightFrame();
+            assert(!strcmp(ShipLoadoutName(), "explorer"));
+            surfaceFlight = false;
+            assert(!ShipSetDebugLoadout(&pilot, true));
+        }
+    }
+    assert(launch[0] > 3.5f * launch[1] && launch[1] > 7);
+    assert(sideways[0] > 30 && sideways[1] > 3 && sideways[1] < 6);
+    assert(drift[0] < 30 && drift[1] > 50);
+    assert(stop[0] > 232 && stop[0] < 234 && stop[1] > 934 && stop[1] < 936);
+    MapMarkersReset();
+    ShipReset();
+}
+
+static void TestLadenAutopilot(void)
+{
+    ResetTestWorld();
+    ShipReset();
+    MapMarkersReset();
+    surfaceFlight = testSphericalTravel = true;
+    testTerrain = (SurfaceContractSample){.openSkyRadial = 220};
+    ActorBody pilot = {.position={0,1800,0}, .yaw=1};
+    assert(ShipBeginDebugFlight(&pilot));
+    assert(ShipSetDebugLoadout(&pilot, true));
+    SelectWaypoint(0, 6200);
+    assert(ShipSetAutopilot(&pilot, true));
+    courseSamples = 0;
+    ShipUpdateWithInput(&pilot, .1f, &(ShipControlInput){0});
+    assert(pilot.yaw > .9f && pilot.yaw < .92f);
+    assert(courseSamples >= 25 && !ShipSetDebugLoadout(&pilot, false));
+    float firstBrake = 0;
+    for (int i=0; i<4000 && ShipAutopilotActive(); ++i) {
+        ShipUpdateWithInput(&pilot, 1.f / 60, &(ShipControlInput){0});
+        if (!firstBrake && !strcmp(ShipAutopilotPhase(), "brake"))
+            firstBrake = ShipTargetBrakingDistance();
+    }
+    assert(firstBrake > 2400 && firstBrake < 2500);
+    assert(!ShipAutopilotActive() && ShipRelativeSpeed() == 0);
+    assert(MapMarkersFlightGuidance(WorldCurrentSurfaceContext(), &pilot, 0).overhead);
+    assert(ShipCurrentSurfaceDrive() == &ShipLadenDrive);
+    surfaceFlight = testSphericalTravel = false;
+    testTerrain = (SurfaceContractSample){0};
+    MapMarkersReset();
+    ShipReset();
+    assert(ShipCurrentSurfaceDrive() == &ShipExplorerDrive);
+}
+
+static void TestLadenDescent(void)
+{
+    ResetTestWorld();
+    ShipReset();
+    surfaceFlight = true;
+    ActorBody pilot = {.position={0,250000,0}};
+    assert(ShipBeginDebugFlight(&pilot) && ShipSetDebugLoadout(&pilot, true));
+    assert(ShipSetSurfaceCruise(0));
+    float peak = 0;
+    for (int i=0; i<6000 && pilot.position.y>10000; ++i) {
+        ShipUpdateWithInput(&pilot, .05f, &(ShipControlInput){.vertical=-1});
+        peak = fmaxf(peak, ShipRelativeSpeed());
+    }
+    assert(peak > 1500 && pilot.position.y <= 10000);
+    assert(fabsf(pilot.velocity.y + 280) < .01f);
+    assert(ShipGetFuel() > 0 && ShipSurfaceContacts() == 0);
+    surfaceFlight = false;
+    ShipReset();
+}
+
 static void FlyToWaypoint(Vector3 from, float x, float z, float dt)
 {
     MapMarkersReset();
@@ -1058,11 +1183,15 @@ static void TestLandingAssist(void)
     assert(!ShipAutomaticFlight() && ShipSurfaceBraking() && ShipGetFuel()==0);
     assert(!ShipSetLandingAssist(&pilot,true));
     const float ticks[]={1.0f/120,1.0f/60,.1f,.25f};
-    for (unsigned i=0;i<sizeof(ticks)/sizeof(*ticks);++i) {
+    for (unsigned i=0;i<2*sizeof(ticks)/sizeof(*ticks);++i) {
         ShipReset();
         pilot=(ActorBody){.position={50,3577,33}, .pitch=.42f, .yaw=.7f};
-        assert(ShipBeginDebugFlight(&pilot) && ShipSetLandingAssist(&pilot,true));
-        float dt=ticks[i];
+        assert(ShipBeginDebugFlight(&pilot));
+        bool laden=i%2!=0;
+        assert(ShipSetDebugLoadout(&pilot,laden));
+        assert(ShipSetLandingAssist(&pilot,true));
+        assert(!ShipSetDebugLoadout(&pilot,!laden));
+        float dt=ticks[i/2];
         bool flare=false;
         touchdownSpeed=0;
         testTouchdownBursts=0;
@@ -1088,6 +1217,9 @@ static void TestLandingAssist(void)
 int main(void)
 {
     TestLandingAssist();
+    TestFlightLoadouts();
+    TestLadenAutopilot();
+    TestLadenDescent();
     TestAutopilot();
     TestFuelConsumptionContract();
     TestScriptedFlightUpdateContract();

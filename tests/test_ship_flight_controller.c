@@ -68,9 +68,10 @@ static void TestSurfaceBraking(void)
     assert(ShipFlightStopDistance(&fixed, 150) == 1875);
     assert(ShipFlightStopDistance(&carrier, 150) == 1800);
     assert(ShipFlightStopDistance(&ShipExplorerDrive, 150) == 234);
-    const ShipSurfaceDrive *drives[] = {&ShipExplorerDrive, &carrier, &fixed};
+    assert(ShipFlightStopDistance(&ShipLadenDrive, 150) == 936);
+    const ShipSurfaceDrive *drives[] = {&ShipExplorerDrive, &ShipLadenDrive, &carrier, &fixed};
     const float speeds[] = {30, 120, 144, 150, 280, 3200};
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 6; ++j) {
             float speed = speeds[j];
             double estimate = ShipFlightStopDistance(drives[i], speed);

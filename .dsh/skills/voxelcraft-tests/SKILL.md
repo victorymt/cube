@@ -32,6 +32,8 @@ metadata:
 
 `make test-one TEST=test_player_collision` 检查落点支撑、液体和出口。`make test-one TEST=test_ship_state` 检查降落中断和读档制动。`docs/visual/planet-landassist.dsl` 在悬岛上验证取消、接地和离舱。
 
+`make test-one TEST=test_ship_flight_controller` 核对两种载荷的停车距离。用 `docs/visual/planet-loadout.dsl` 验证实飞制动和返航，用 `docs/visual/planet-landassist-laden.dsl` 验证重载降落。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

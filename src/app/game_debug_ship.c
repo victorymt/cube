@@ -4,6 +4,7 @@
 #include "app/game_internal.h"
 #include "gameplay/map_markers.h"
 #include "gameplay/ship.h"
+#include "gameplay/ship_flight_controller.h"
 #include "gameplay/ship_docking.h"
 #include "gameplay/ship_approach.h"
 #include "world/landed_hull.h"
@@ -75,6 +76,8 @@ bool GameDebugShipResolve(GameRuntime *game, const char *name, DebugDslValue *ou
     if (!strcmp(field, "land.phase")) return GameDebugDslString(outValue, ShipLandingAssistPhase());
     if (!strcmp(field, "driving")) return GameDebugDslBool(outValue, ShipIsDriving());
     if (!strcmp(field, "mode")) return GameDebugDslString(outValue, ShipDriveModeName());
+    if (!strcmp(field, "loadout")) return GameDebugDslString(outValue, ShipLoadoutName());
+    if (!strcmp(field, "mass_kg")) return GameDebugDslNumber(outValue, ShipCurrentSurfaceDrive()->massKg);
     if (!strcmp(field, "docked")) return GameDebugDslBool(outValue, WorldLandedHull() != NULL);
     if (!strcmp(field, "dock_distance")) {
         ShipLocatorTarget target;

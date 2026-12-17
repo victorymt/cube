@@ -31,11 +31,14 @@ static bool ValidDock(const LandedHull *hull)
 bool ShipSaveState(FILE *file)
 {
     const LandedHull *hull=WorldStoredHull();
+    // Test payloads last one flight. On restore the explorer must brake
+    // before the pilot starts a fresh cruise with the lighter dynamics.
+    bool stopOnLoad=ShipAutomaticFlight() || shipRuntime.laden;
     bool cruise=shipRuntime.driving && WorldFlightActive() &&
-                shipRuntime.driveMode==SHIP_DRIVE_MANUAL_CRUISE && !ShipAutomaticFlight();
+                shipRuntime.driveMode==SHIP_DRIVE_MANUAL_CRUISE && !stopOnLoad;
     uint8_t flags=(shipRuntime.driving ? PILOT : 0) |
                   (shipRuntime.flightAssist ? ASSIST : 0) | (cruise ? CRUISE : 0) |
-                  ((ShipSurfaceBraking() || ShipAutomaticFlight()) ? BRAKING : 0) |
+                  ((ShipSurfaceBraking() || stopOnLoad) ? BRAKING : 0) |
                   (hull ? PARKED : 0);
     float speed=cruise ? shipRuntime.cruiseSetSpeed : 0;
     uint32_t counts[]={shipRuntime.contacts,shipRuntime.waits};

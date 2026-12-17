@@ -71,6 +71,14 @@ const ShipSurfaceDrive ShipExplorerDrive = {
     .dragNPerMps = 780, .vectoring = 1
 };
 
+// Same hull and main engines, with 36 tonnes of payload and reduced
+// authority on the lateral thrusters. Both drives fly through ShipHull.
+const ShipSurfaceDrive ShipLadenDrive = {
+    .massKg = 48000, .maneuverN = 360000, .cruiseN = 384000,
+    .boostNPerMps = 660, .reverseN = 576000, .brakeNPerMps = 4000,
+    .dragNPerMps = 780, .vectoring = .4f
+};
+
 typedef struct SurfaceBrake {
     float reverse, tau;
 } SurfaceBrake;

@@ -83,7 +83,8 @@ bool ShipSetAutopilot(const ActorBody *pilot, bool enabled)
 // This plans the climb. Actual edits, fine colliders and pending cells still
 // go through the ordinary hull sweep on every frame, including ascent.
 static bool SurveyCourse(ShipAutopilot *ap, const ActorBody *pilot,
-                         WorldSurfaceContext surface, float bearing, float range)
+                         WorldSurfaceContext surface, float bearing, float range,
+                         float speedLimit)
 {
     if (pilot->position.y >= SURFACE_MAX_Y_EXCLUSIVE || shipRuntime.travelled < ap->nextSurvey)
         return true;
@@ -93,9 +94,11 @@ static bool SurveyCourse(ShipAutopilot *ap, const ActorBody *pilot,
     SurfacePose start;
     if (!SurfacePoseFromGeographic(surface.bodyId, point.longitude, point.latitude,
                                    0, bearing, 0, &start)) return false;
-    // At the low-altitude limit of 280 m/s a full stop takes 624 m.
-    // Resurvey after 64 m, leaving a margin before a newly seen ridge.
-    for (int i = 0; i <= 8; ++i) {
+    // Preserve the 112 m spacing and the explorer's minimum lookahead.
+    // Reserve a resurvey interval and one maximum tick before braking.
+    float stop = ShipFlightStopDistance(ShipCurrentSurfaceDrive(), speedLimit);
+    int samples = (int)ceilf(fmaxf(896, stop + 64 + .25f * speedLimit) / 112);
+    for (int i = 0; i <= samples; ++i) {
         float ahead = fminf(range, i * 112.0f);
         SurfacePose sample;
         SurfaceAddress cell;
@@ -122,11 +125,12 @@ static bool SurveyCourse(ShipAutopilot *ap, const ActorBody *pilot,
 static float ApproachSpeed(float distance, float limit, float dt)
 {
     if (distance <= 0) return 0;
+    const ShipSurfaceDrive *drive = ShipCurrentSurfaceDrive();
     float low = 0, high = limit;
-    if (ShipFlightStopDistance(&ShipExplorerDrive, limit) + dt * limit <= distance) return limit;
+    if (ShipFlightStopDistance(drive, limit) + dt * limit <= distance) return limit;
     for (int i = 0; i < 20; ++i) {
         float v = (low + high) * .5f;
-        if (ShipFlightStopDistance(&ShipExplorerDrive, v) + dt * v <= distance) low = v;
+        if (ShipFlightStopDistance(drive, v) + dt * v <= distance) low = v;
         else high = v;
     }
     return low;
@@ -144,7 +148,7 @@ static const char *LandingObstacle(const ShipApproach *scan)
     if (scan->below != FLIGHT_SOLID) return "Move within 64 m of a landing site.";
     if (scan->drift != 0 || scan->descent < 0) return "Brake to a hover before landing.";
     if (scan->descent > settleSpeed &&
-        ShipFlightStopDistance(&ShipExplorerDrive, scan->descent) + .15f > scan->clearance)
+        ShipFlightStopDistance(ShipCurrentSurfaceDrive(), scan->descent) + .15f > scan->clearance)
         return "Descent too fast. Brake now.";
     if (scan->pad == FLIGHT_PAD_WET) return "Landing path contains liquid.";
     if (scan->pad != FLIGHT_PAD_READY) return "Need level ground and a safe exit.";
@@ -244,12 +248,13 @@ void ShipPrepareAutopilot(ActorBody *pilot, float dt, float speedLimit)
         return;
     }
     float bearing = pilot->yaw - nav.turnRadians;
-    float step = 2.2f * dt;
+    float step = 2.2f * ShipCurrentSurfaceDrive()->vectoring * dt;
     pilot->yaw -= Clamp(nav.turnRadians, -step, step);
     pilot->pitch -= Clamp(pilot->pitch, -step, step);
     // Settle any incoming drift before sampling the route or lifting off.
     if (ap->phase == SHIP_PILOT_ALIGN && speed > 0) return;
-    if (ap->phase != SHIP_PILOT_CLIMB && !SurveyCourse(ap, pilot, surface, bearing, nav.distance)) {
+    if (ap->phase != SHIP_PILOT_CLIMB &&
+        !SurveyCourse(ap, pilot, surface, bearing, nav.distance, speedLimit)) {
         ShipBrake();
         GameNoticePost("Route terrain unavailable. Braking.");
         return;

@@ -14,6 +14,7 @@
 #include "world/fluid.h"
 #include "gameplay/ship.h"
 #include "gameplay/ship_approach.h"
+#include "gameplay/ship_internal.h"
 #include "world/block_types.h"
 #include "world/block_edits.h"
 #include "world/environment_query.h"
@@ -57,7 +58,7 @@ static bool groundEnabled = false;
 static BlockType ecologyPlant = BLOCK_AIR;
 static bool proceduralWaterEnabled = false;
 static bool surfaceReady = true;
-static bool shipDriving = false;
+ShipRuntime shipRuntime;
 static TornadoForceSample testTornadoForce;
 static Vector3 testTornadoSamplePosition;
 
@@ -381,7 +382,7 @@ bool SurfaceBlockReadyAt(int x, int y, int z)
 
 bool ShipIsDriving(void)
 {
-    return shipDriving;
+    return shipRuntime.driving;
 }
 
 static void ResetCollisionWorld(void)
@@ -394,7 +395,7 @@ static void ResetCollisionWorld(void)
     ecologyPlant = BLOCK_AIR;
     proceduralWaterEnabled = false;
     surfaceReady = true;
-    shipDriving = false;
+    shipRuntime = (ShipRuntime){0};
     proceduralWaterSurface = 0.0f;
     waterMinY = 1;
     waterMaxY = 5;
@@ -433,7 +434,7 @@ static void TestShipMayCrossSurfaceStreamingFrontier(void)
 {
     ResetCollisionWorld();
     surfaceReady = false;
-    shipDriving = true;
+    shipRuntime.driving = true;
     Player player = {
         .position = { 0.5f, 10.0f, 0.5f },
         .floating = true
@@ -1710,7 +1711,7 @@ static void TestShipApproach(void)
     cubeGroundRadial = 10;
     ActorBody pilot = {.position={0,40,0}, .velocity={0,-12,0}, .surfaceRemainder={0,.01f,0}};
     assert(!ShipScanApproach(&pilot).active);
-    shipDriving = true;
+    shipRuntime.driving = true;
     unsigned char original[sizeof(pilot)];
     memcpy(original, &pilot, sizeof(pilot));
     ShipApproach scan = ShipScanApproach(&pilot);
@@ -1718,6 +1719,15 @@ static void TestShipApproach(void)
     assert(fabsf(scan.clearance - 29.01f) < .005f && !scan.brakeNow);
     assert(scan.descent == 12 && scan.drift == 0 && fabsf(scan.impactSeconds - 2.417f) < .002f);
     assert(memcmp(&pilot, original, sizeof(pilot)) == 0 && !WorldLandedHull());
+    // Same 29 m gap, same descent, only the 48 t load needs to brake now.
+    pilot.velocity.y = -24;
+    assert(!ShipScanApproach(&pilot).brakeNow);
+    pilot.velocity.y = 0;
+    assert(ShipSetDebugLoadout(&pilot, true));
+    pilot.velocity.y = -24;
+    assert(ShipScanApproach(&pilot).brakeNow);
+    pilot.velocity.y = 0;
+    assert(ShipSetDebugLoadout(&pilot, false));
     pilot.velocity.y = -40;
     assert(ShipScanApproach(&pilot).brakeNow);
 
@@ -1775,7 +1785,7 @@ static void TestShipApproach(void)
     scan = ShipScanApproach(&pilot);
     assert(fabsf(scan.clearance - 14.8f) < .005f && scan.landing == SHIP_LANDING_OUT_OF_RANGE);
     assert(!WorldLandedHull());
-    shipDriving = cubeSurface = false;
+    shipRuntime.driving = cubeSurface = false;
 }
 
 static void TestPhysicalLanding(void)
@@ -1836,7 +1846,7 @@ static void TestPhysicalLanding(void)
 
 static void TestAssistedLandingSurvey(void)
 {
-    shipDriving = cubeSurface = cubeTerrainKnown = true;
+    shipRuntime.driving = cubeSurface = cubeTerrainKnown = true;
     cubeGroundRadial = 10;
     ActorBody pilot = {.position={0,40,0}};
     ShipApproach scan = ShipScanApproach(&pilot);
@@ -1892,7 +1902,7 @@ static void TestAssistedLandingSurvey(void)
     cubeTerrainKnown = true;
     pilot.position.x = SURFACE_EQUATOR_BLOCKS * .5f - 1;
     assert(ShipScanApproach(&pilot).pad == FLIGHT_PAD_READY);
-    shipDriving = cubeSurface = false;
+    shipRuntime.driving = cubeSurface = false;
 }
 
 static void TestCameraCubePointUsesPhysicalCell(void)

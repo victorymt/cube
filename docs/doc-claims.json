@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "c251d42df1b232c48e64e5c6820a1f2f5c4ccd54",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "32684f405d952ac167b8fe20f6cf36c1972329e8",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "c251d42df1b232c48e64e5c6820a1f2f5c4ccd54",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -514,7 +514,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "c251d42df1b232c48e64e5c6820a1f2f5c4ccd54",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "32684f405d952ac167b8fe20f6cf36c1972329e8",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -870,7 +870,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "c251d42df1b232c48e64e5c6820a1f2f5c4ccd54",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },
@@ -1440,7 +1440,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "c251d42df1b232c48e64e5c6820a1f2f5c4ccd54",
+        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
         "date": "2026-12-17"
       }
     },

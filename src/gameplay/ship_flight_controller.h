@@ -19,6 +19,7 @@ typedef struct ShipSurfaceDrive {
 } ShipSurfaceDrive;
 
 extern const ShipSurfaceDrive ShipExplorerDrive;
+extern const ShipSurfaceDrive ShipLadenDrive;
 
 typedef enum ShipSurfaceMode {
     SHIP_SURFACE_MANEUVER, // command is the requested thrust vector, length <= 1

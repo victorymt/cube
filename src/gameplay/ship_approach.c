@@ -52,7 +52,7 @@ ShipApproach ShipScanApproach(const ActorBody *pilot)
 
     // Allow half a second for pilot reaction, then preview another second
     // beyond that warning. A radial descent can reuse the entire down scan.
-    float warning = ShipFlightStopDistance(&ShipExplorerDrive, speed) + .5f * speed;
+    float warning = ShipFlightStopDistance(ShipCurrentSurfaceDrive(), speed) + .5f * speed;
     if (v.y < 0 && v.x == 0 && v.z == 0) {
         scan.pathRange = SHIP_SCAN_METRES;
         scan.path = scan.below;

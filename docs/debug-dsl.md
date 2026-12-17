@@ -834,6 +834,7 @@ Runtime values are sampled when an expression is evaluated:
 | `ship.docked`, `ship.dock_distance` | bool, number | A parked hull on the active Homeworld and its distance in metres, or -1 when absent |
 | `ship.driving` | bool | Player is driving a ship |
 | `ship.mode` | string | Current ship drive mode |
+| `ship.loadout`, `ship.mass_kg` | string, number | Homeworld drive configuration and total mass. `explorer` weighs 12000 kg and `laden` weighs 48000 kg. |
 | `ship.speed`, `ship.target_speed` | number | Relative speed and forward cruise setting after the altitude limit, in m/s on spherical Homeworld |
 | `ship.braking_distance`, `ship.travelled` | number | Predicted stop distance and actual surface flight path in metres |
 | `ship.autopilot.active`, `ship.autopilot.phase` | bool, string | Automatic flight to the selected pin is engaged. Phase is `off`, `align`, `climb`, `cruise` or `brake`. |
@@ -2382,6 +2383,7 @@ geology stop ${vent}
 ship begin
 ship enter
 ship exit
+ship loadout explorer|laden
 ship cruise METRES_PER_SECOND
 ship autopilot on|off
 ship land on|off
@@ -2396,6 +2398,25 @@ Use `ui key 0` to select the starter ship in the last hotbar slot. During gamepl
 In the [Homeworld transfer replay](visual/planet-transfer.dsl), `ui key e` uses the same input as the pilot. In space near Earth it starts orbital alignment. `ui key e` or `ui key escape` during alignment finishes it. Both paths return control at 396 km with zero relative velocity above the original map coordinates. Wait for `world.dimension == "home"` and check `ship.driving` before applying thrust. The 400 km launch and the 396 km return use different thresholds to avoid repeated switches. The ship panel and `ship.speed` use the active frame's units.
 
 On the surface, `ship exit` tries the same exit as the E key. It cannot initiate a world transfer. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
+
+Use `ship loadout laden` to test 36 tonnes of extra payload on the existing
+explorer hull. The main thrust and collision geometry stay the same. Lateral
+thrust is limited to 40% of the main thrust. `look` still turns the view
+immediately. Check `player.velocity` to see how quickly the flight path turns.
+At 60 m/s the predicted stop grows from 37.5 m to 150 m. The waypoint,
+approach warnings and automatic pilot use the selected braking curve. The
+64 m approach scan can only warn about hazards within its range.
+
+Switch while piloting on spherical Homeworld with the ship stopped, cruise
+off, no active braking and no pending `ship input`. Otherwise the command
+reports `loadout_unavailable` while driving. `ship loadout explorer` restores
+the default. Disembarking, changing flight frames, resetting or loading also
+restores the explorer. A save taken while laden resumes under braking and
+clears cruise. The [loadout replay](visual/planet-loadout.dsl) repeats the
+same controls from one save and compares acceleration, turning and actual
+braking travel before flying back to the missed pin.
+
+The [laden landing replay](visual/planet-landassist-laden.dsl) repeats the island descent with `ship loadout laden`. Compare it with the [standard landing](visual/planet-landassist.dsl) at the same site. Both runs check that cancelling leaves enough height to stop and that the pilot can disembark after a single touchdown.
 
 On spherical Homeworld select a map marker and press G or issue `ship autopilot on` while piloting. A pin within 5 m, an antipodal pin, missing fuel or no valid target gives `autopilot_unavailable`. The ship brakes any incoming drift, climbs if needed, follows the short great-circle route and stops within 5 m of the pin on the map. It stays aloft until the pilot chooses where to land. Route samples allow 96 m above the sampled sky and detached rock ceilings. Actual hull sweeps still stop at obstacles, and thrust uses cruise fuel. A long route can exhaust the tank.
 

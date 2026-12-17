@@ -8,12 +8,33 @@
 
 const ActorCollider ShipHull = { .radius=2.2f, .height=1.8f };
 
+const ShipSurfaceDrive *ShipCurrentSurfaceDrive(void)
+{
+    return shipRuntime.laden ? &ShipLadenDrive : &ShipExplorerDrive;
+}
+
+const char *ShipLoadoutName(void) { return shipRuntime.laden ? "laden" : "explorer"; }
+
+bool ShipSetDebugLoadout(const ActorBody *pilot, bool laden)
+{
+    if (!pilot || !WorldFlightActive() || !shipRuntime.driving ||
+        shipRuntime.driveMode != SHIP_DRIVE_MANEUVER || shipRuntime.braking ||
+        pilot->velocity.x != 0 || pilot->velocity.y != 0 || pilot->velocity.z != 0)
+        return false;
+    shipRuntime.laden = laden;
+    shipRuntime.brakeCarry = (ShipBrakeCarry){0};
+    return true;
+}
+
 // Metres, seconds, reference-sphere altitude. Accelerate into the
 // thin upper atmosphere and leave enough height to brake on descent.
 static float SpeedLimit(float height)
 {
     float rise=fmaxf(height-11000,0);
-    return fminf(3200,sqrtf(280*280+2*55*rise));
+    const ShipSurfaceDrive *drive = ShipCurrentSurfaceDrive();
+    // Above 280 m/s the available braking force only increases.
+    float brake = fmaxf(drive->reverseN, 280 * drive->brakeNPerMps) / drive->massKg;
+    return fminf(3200,sqrtf(280*280+2*fminf(55,brake)*rise));
 }
 
 bool ShipSetSurfaceCruise(float metresPerSecond)
@@ -50,6 +71,8 @@ unsigned ShipSurfaceWaits(void) { return shipRuntime.waits; }
 void ShipChangeFlightFrame(void)
 {
     ShipReleaseAutopilot();
+    shipRuntime.laden=false;
+    shipRuntime.brakeCarry=(ShipBrakeCarry){0};
     shipRuntime.driveMode=SHIP_DRIVE_MANEUVER;
     shipRuntime.braking=shipRuntime.hullContact=shipRuntime.awaitingTerrain=false;
     shipRuntime.cruiseSetSpeed=shipRuntime.relativeSpeed=shipRuntime.targetSpeed=0;
@@ -92,9 +115,10 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
                                    Vector3Scale(RightFromYaw(body->yaw),strafe*55));
         input.command.y += lift*limit;
     }
-    const ShipSurfaceDrive *drive = &ShipExplorerDrive;
+    const ShipSurfaceDrive *drive = ShipCurrentSurfaceDrive();
     // Keep the explorer's native per-tick rounding for recorded flights.
-    if (!ShipFlightSurfaceStep(drive, &input, NULL, &body->velocity)) return;
+    ShipBrakeCarry *carry = shipRuntime.laden ? &shipRuntime.brakeCarry : NULL;
+    if (!ShipFlightSurfaceStep(drive, &input, carry, &body->velocity)) return;
     if (stop && Vector3LengthSqr(body->velocity)==0) shipRuntime.braking=false;
     shipRuntime.targetSpeed=set;
     shipRuntime.targetClosingSpeed=0;
@@ -111,6 +135,7 @@ void ShipFlySurface(ActorBody *body, float dt, float density, Vector3 forward,
         shipRuntime.hullContact=contact==FLIGHT_SOLID;
         if (contact!=FLIGHT_CLEAR) {
             body->velocity=Vector3Zero();
+            shipRuntime.brakeCarry=(ShipBrakeCarry){0};
             if (ShipLandingAssistActive()) ShipLandingContact(body,descent);
             if (!shipRuntime.awaitingTerrain) {
                 ShipReleaseAutopilot();

@@ -41,12 +41,15 @@ int main(void)
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PHOTO));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LOADOUT));
     driving = true;
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LOADOUT));
     game.photoActive = true;
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_AUTOPILOT));
     assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LAND));
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SHIP_LOADOUT));
     driving = false;
     AssertUiCommandsAllowed(&game);
     assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_SCREENSHOT));
