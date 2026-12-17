@@ -965,6 +965,11 @@ RenderDebugMode WorldRendererDebugMode(void)
     return worldRendererDebugMode;
 }
 
+int WorldRendererCloudLayerCount(void)
+{
+    return CloudFieldLayerCount(&resources.state);
+}
+
 int WorldRendererShadowChunkRadius(void)
 {
     return resources.qualityProfile.shadowChunkRadius;

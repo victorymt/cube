@@ -33,6 +33,8 @@ metadata:
 
 在球形母星驾驶时先用 `ship brake`，等 `!ship.braking && ship.speed == 0 && ship.input_frames == 0` 后执行 `ship loadout laden`。读档会恢复 `explorer`。比较转弯时看 `player.velocity`，视线可以先于航向转动。
 
+母星上强制晴天后，等 `weather.cloud_layers == 0 && render.cloud_layers == 0` 再拍晴空。前者统计天气选定的云层，后者包括上次准备本地画面时仍在淡出的云层。
+
 检查穿洞时先等 `stream.surface_ready`，再用 `wait until player.input_frames == 0 || camera.inside_solid timeout 660` 监测移动，接着断言 `assert !camera.inside_solid`。字段与截图报告共用碰撞查询。还要检查终点位移，排除被挡在入口外的情况。
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。

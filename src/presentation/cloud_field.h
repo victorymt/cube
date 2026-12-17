@@ -3,10 +3,15 @@
 
 #include "world/world_lighting.h"
 
-static inline void BindCloudField(Shader shader, const WorldLightingState *state)
+static inline int CloudFieldLayerCount(const WorldLightingState *state)
 {
     int count = state->seaRadius > 0 ? state->clouds.count : 0;
-    if (count < 0 || count > WORLD_CLOUD_LAYER_LIMIT) count = 0;
+    return count >= 0 && count <= WORLD_CLOUD_LAYER_LIMIT ? count : 0;
+}
+
+static inline void BindCloudField(Shader shader, const WorldLightingState *state)
+{
+    int count = CloudFieldLayerCount(state);
     SetShaderValue(shader, GetShaderLocation(shader, "deckCount"), &count, SHADER_UNIFORM_INT);
     if (!count) return;
     const WorldCloudField *clouds = &state->clouds;

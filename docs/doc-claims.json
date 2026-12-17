@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
+        "commit": "2819897f86e37bc354db6672606bc9bfcc165234",
         "date": "2026-12-17"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
+        "commit": "2819897f86e37bc354db6672606bc9bfcc165234",
         "date": "2026-12-17"
       }
     },
@@ -514,7 +514,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
+        "commit": "2819897f86e37bc354db6672606bc9bfcc165234",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "037df5b34a1806dc12677961f70c0610c2f0f12c",
+        "commit": "2819897f86e37bc354db6672606bc9bfcc165234",
         "date": "2026-12-17"
       }
     },
@@ -660,7 +660,7 @@
         "make build/normal/tests/test_weather_model && ./build/normal/tests/test_weather_model"
       ],
       "verifiedAt": {
-        "commit": "7521717e1215bb142eb87178e44e12d14639bf50",
+        "commit": "2819897f86e37bc354db6672606bc9bfcc165234",
         "date": "2026-12-17"
       }
     },

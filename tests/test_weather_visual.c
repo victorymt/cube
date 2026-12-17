@@ -268,6 +268,12 @@ static void TestCloudGenusTransitionsCrossFade(void)
                                  &layers);
     current = FindRenderedCloudLayer(&layers, WEATHER_CLOUD_GENUS_STRATOCUMULUS);
     assert(current && current->opacity < 0.66f);
+    for (int frame = 2; frame <= 1200; frame++) {
+        WeatherCloudTransitionAdvance(&transition, &clear,
+                                      24.1 + (double)frame / 60.0,
+                                      1.0f / 60.0f, &layers);
+    }
+    assert(layers.count == 0u);
 }
 
 static void TestCloudLayerParametersFollowSmoothly(void)

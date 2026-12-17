@@ -44,7 +44,7 @@ The [shadow replay](docs/visual/planet-shadows.dsl) pairs seven daylit views wit
 
 The [vertical flight](docs/visual/planet-cloud-flight.dsl) checks the cloud shadow, distant ridges and the ship on both legs. The [island flight](docs/visual/planet-horizon-flight.dsl) samples consecutive frames during acceleration and cruise. Its [image test](tests/test_planet_horizon_flight_e2e.py) checks for holes, flashes and coarse steps as the remote mesh takes over.
 
-The [cloud replay](docs/visual/planet-clouds.dsl) follows a cumulus deck from below to above, then looks down at altocumulus from 26 and 180 km. [The flight test](tests/test_cloud_flight_e2e.py) compares seven views of the forest approach. The coast replay uses a tidal shelf on the new grid.
+The [cloud replay](docs/visual/planet-clouds.dsl) follows a cumulus deck from below to above, then looks down at altocumulus from 26 and 180 km. The [forest replay](docs/visual/pine-bay-cloud-flight.dsl) waits for the last fading cloud to clear before taking the first of [seven views](tests/test_cloud_flight_e2e.py). It then checks a single cumulus layer from below, inside and above, followed by the same ridge in heavy rain. The coast replay uses a tidal shelf on the new grid.
 
 The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable layer at 16,384 m in both directions and moves at 50 km. The [cascade replay](docs/visual/planet-cascades.dsl) follows a river over two ledges. The [generated chunk test](tests/test_cube_generation.c) checks the falling water column and clearance above the upstream channel.
 

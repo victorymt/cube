@@ -402,6 +402,9 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         return RenderDslString(outValue,
                                RenderDebugModeName(WorldRendererDebugMode()));
     }
+    if (strcmp(name, "render.cloud_layers") == 0) {
+        return RenderDslNumber(outValue, WorldRendererCloudLayerCount());
+    }
     if (strcmp(name, "render.pick.active") == 0) {
         return RenderDslBool(outValue, game->renderPickActive);
     }

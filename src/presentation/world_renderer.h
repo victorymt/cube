@@ -31,6 +31,8 @@ bool WorldRendererSetQuality(GraphicsQuality quality);
 GraphicsQuality WorldRendererQuality(void);
 void WorldRendererSetDebugMode(RenderDebugMode mode);
 RenderDebugMode WorldRendererDebugMode(void);
+// Cloud layers in the last prepared local lighting, including fading layers.
+int WorldRendererCloudLayerCount(void);
 int WorldRendererShadowChunkRadius(void);
 void WorldRendererShutdown(void);
 bool WorldRendererIsReady(void);

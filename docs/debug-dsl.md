@@ -701,7 +701,7 @@ Runtime values are sampled when an expression is evaluated:
 | `weather.cloud_genus` | string | Dominant WMO cloud genus, or `None` |
 | `weather.cloud_cover` | number | Aggregate cloud cover from 0 to 1 |
 | `weather.cloud_flags` | number | Bit mask of all WMO cloud genera currently present |
-| `weather.cloud_layers` | number | Number of bounded renderer cloud layers (0-3) |
+| `weather.cloud_layers` | number | Target cloud layers selected by the weather system before visual transitions (0-3) |
 | `weather.cloud_reference_y` | number | Fixed cloud datum: active surface sea level, or Y=12 on a dry/flat world; 0 outside a valid atmosphere |
 | `weather.cloud_bottom_y` | number | World Y of the lowest selected cloud base (datum plus layer offset), or 0 when no layer is selected |
 | `weather.cloud_forced_frames` | number | Remaining forced-cloud update frames |
@@ -788,6 +788,7 @@ Runtime values are sampled when an expression is evaluated:
 | `target.address.face`, `target.address.u`, `target.address.v`, `target.address.radial` | number | Authoritative cube cell address for the current solid hit; values are `-1` without an address |
 | `target.block` | string | Target block name, or `air` when there is no hit |
 | `render.debug_mode` | string | Active world-surface render debug mode, `final` by default |
+| `render.cloud_layers` | number | Cloud layers in the last prepared local spherical cloud field, including fading layers (0-6). Zero without a local spherical cloud field. |
 | `render.monitor_refresh_hz` | number | Current monitor refresh rate reported by the window backend |
 | `render.window_isolated` | bool | Hidden native window with no focus, normal cursor mode and no active audio device |
 | `render.vsync` | bool | Whether the window backend accepted the VSync window flag |
@@ -1944,6 +1945,13 @@ level from temperature and dew point before applying the genus limits.
 cumulus and heavy rain. The debug HUD shows the same world Y as
 `weather.cloud_bottom_y`. In screenshot reports, `weather.cloud_base_height`
 is the lowest layer's offset above `weather.cloud_reference_y`.
+
+Forcing clear weather changes the target immediately. Clouds from the previous
+weather can still fade across the sky after terrain streaming finishes. The
+[forest cloud flight](visual/pine-bay-cloud-flight.dsl) waits for both
+`weather.cloud_layers == 0 && render.cloud_layers == 0` before capturing the
+clear skyline. The render count excludes compressed cloud layers and distant
+planets seen from space.
 
 `weather tornado force` creates a deterministic tornado downwind of the player
 without weakening natural formation thresholds. `INTENSITY` is 0-1, `FRAMES`

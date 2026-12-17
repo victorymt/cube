@@ -152,6 +152,27 @@ static void TestNoContextFallback(void)
     WorldRendererShutdown();
 }
 
+static void TestPreparedCloudLayers(void)
+{
+    WorldRendererShutdown();
+    assert(WorldRendererCloudLayerCount() == 0);
+    WorldLightingState state = { .seaRadius = 167000, .clouds.count = 2 };
+    WorldRendererPrepare(&state, Vector3Zero());
+    assert(WorldRendererCloudLayerCount() == 2);
+    state.clouds.count = WORLD_CLOUD_LAYER_LIMIT + 1;
+    WorldRendererPrepare(&state, Vector3Zero());
+    assert(WorldRendererCloudLayerCount() == 0);
+    state.clouds.count = 1;
+    state.seaRadius = 0;
+    WorldRendererPrepare(&state, Vector3Zero());
+    assert(WorldRendererCloudLayerCount() == 0);
+    state.seaRadius = 167000;
+    WorldRendererPrepare(&state, Vector3Zero());
+    assert(WorldRendererCloudLayerCount() == 1);
+    WorldRendererShutdown();
+    assert(WorldRendererCloudLayerCount() == 0);
+}
+
 static void TestShadowBounds(void)
 {
     Vector3 target = { 0.0f, 0.0f, 0.0f };
@@ -318,6 +339,7 @@ int main(void)
     TestLandscapeShadow();
     TestRenderDebugModes();
     TestNoContextFallback();
+    TestPreparedCloudLayers();
     puts("world renderer tests passed");
     return 0;
 }

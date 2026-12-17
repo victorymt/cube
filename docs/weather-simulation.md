@@ -128,6 +128,8 @@ The compressed atmosphere used on other surfaces maps cloud bases at 0,
 Rain and storms can lower a low deck by up to 20 blocks. Cumulus grows upward
 from its base with a thickness multiplier of 1.75 and a cap of 48 blocks.
 
+When the weather changes to clear, `weather.cloud_layers` drops to zero. The local spherical renderer can still draw the previous layers as they fade. Wait for `render.cloud_layers` to reach zero as well before comparing clear skies. This count covers the most recently prepared local cloud field. It excludes the compressed atmosphere and distant planets.
+
 Run `python3 tests/test_cloud_flight_e2e.py` for the [flight replay](visual/pine-bay-cloud-flight.dsl)
 and compare [views below, inside and above the cloud](visual/pine-bay-cloud-flight.jpg).
 

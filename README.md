@@ -37,7 +37,7 @@ Choose **Varied** for forests, glacial peaks and coastal cliffs or **Flat** for 
 | `C`, `J` on the map | Toggle contours, open the field log. Use `N` to record a site, `Enter` to navigate and `E` to edit. |
 | `N`, `B` | Lock or release an organism for scanning, open or close the Biology Atlas. |
 | `C` | Toggle the planetary scanner on a planet. |
-| `F6`, `F7` | Pause or resume the day cycle, cycle the weather. |
+| `F6`, `F7` | Pause or resume the day cycle, cycle the weather. Clouds fade gradually after a change. |
 | `Esc` | Pause the world. Resume, save, change graphics and audio, return to the menu or save and quit. |
 | `-` / `+` | Adjust master volume. |
 | `F3`, `F10` | Toggle the debug display, capture a PNG and matching text report in `screenshots/`. |
