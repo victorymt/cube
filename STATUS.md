@@ -166,7 +166,7 @@ The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to
 
 A server started with `--shader-preview` can [reload local fragment shaders](docs/development.md#debug-view) for a single capture. The [panel checks](tests/debug_view_panel.cjs) cover a rejected edit and a later successful retry.
 
-The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) check real file locks, a waiting exclusive job, interruption and timeout using a simulated resource budget.
+The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) use real file locks and a simulated resource budget to check queue order, interruption and timeouts. They check that a waiting queue head can join the kernel lock waiters while status stays available.
 
 The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each request take separate GPU reservations, with one reservation covering both shots of a comparison. They also check that a client holding the server’s GPU lock can read status and gets an immediate error if it tries to capture. Status polling leaves the game idle and hides other jobs’ labels and paths.
 

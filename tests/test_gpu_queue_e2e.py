@@ -156,6 +156,27 @@ class GpuQueueCli(unittest.TestCase):
                 fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.finish('survivor', survivor)
 
+    @unittest.skipUnless(os.access('/proc/locks', os.R_OK), 'requires Linux lock visibility')
+    def test_head_joins_kernel_waiters_without_blocking_status(self):
+        # Observe the waiting lock, not an acquisition order Linux cannot guarantee.
+        with self.lock.open('ab') as legacy:
+            fcntl.flock(legacy, fcntl.LOCK_EX)
+            inode = f':{os.fstat(legacy.fileno()).st_ino} '
+            for mode, access in (('preview', 'READ'), ('exclusive', 'WRITE')):
+                job = self.start(mode, mode)
+                self.expect(mode, 'waiting')
+                key = f' {access} {job.pid} '
+                deadline = time.monotonic() + 2
+                while not any('-> FLOCK' in line and key in line and inode in line
+                              for line in Path('/proc/locks').read_text().splitlines()):
+                    if time.monotonic() >= deadline:
+                        self.fail(f'{mode} did not join the kernel wait queue')
+                    time.sleep(.02)
+                self.assertEqual(self.status()['legacy_waiting'], 0)
+                job.send_signal(signal.SIGINT)
+                self.assertEqual(job.wait(timeout=LIMIT), 130)
+                self.assertEqual(self.status()['jobs'], [])
+
     def test_slow_probe_cannot_grant_an_expired_request(self):
         first = self.start('first')
         self.expect('first')

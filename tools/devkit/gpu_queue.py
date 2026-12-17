@@ -88,14 +88,14 @@ def _write(ticket, row):
     ticket.flush()
 
 
-def _legacy_waiting(stream):
-    # Our own attempts are non-blocking. Older scripts can already be
-    # sleeping inside flock(LOCK_EX). Avoid extending a shared lock forever.
+def _legacy_waiting(stream, head_pid=None):
+    # Exclude the one queue head that can sleep in flock alongside older scripts.
     info = os.fstat(stream.fileno())
     key = f' {os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x}:{info.st_ino} '
     try:
         with open('/proc/locks') as locks:
-            return sum('-> FLOCK' in line and ' WRITE ' in line and key in line for line in locks)
+            return sum('-> FLOCK' in line and ' WRITE ' in line and key in line
+                       and line.split()[-4] != str(head_pid) for line in locks)
     except OSError:
         return None
 
@@ -106,7 +106,8 @@ def snapshot(lock=None):
     with _gate(folder), path.open('ab') as gpu:
         jobs = _jobs(folder)
         legacy = not any(j['started'] for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
-        waiting = _legacy_waiting(gpu)
+        head = next((j['pid'] for j in jobs if not j['started']), None)
+        waiting = _legacy_waiting(gpu, head)
     now = monotonic()
     samples = []
     for job in jobs:
@@ -147,6 +148,7 @@ def _acquire(folder, ticket, row, gpu, timeout):
     decision = ''
     first = True
     while True:
+        join = False
         with _gate(folder):
             if not first and monotonic() >= deadline:
                 raise TimeoutError(f'GPU 排队超时，{row["label"]}，{row["reason"]}')
@@ -162,9 +164,15 @@ def _acquire(folder, ticket, row, gpu, timeout):
                     _write(ticket, row)
                     return (row['started'] - row['submitted']) * 1000
                 reason = '等待原有 GPU 锁'
+                join = timeout is None and leader is None
             if reason and (row['reason'] != reason or checked is not None):
                 row.update(reason=reason)
                 _write(ticket, row)
+        if join:
+            # Only the first unbounded request with no active queue job can
+            # join legacy waiters. Never hold the metadata gate while waiting.
+            fcntl.flock(gpu, _MODES[row['mode']])
+            continue
         remaining = deadline - monotonic()
         if remaining <= 0:
             raise TimeoutError(f'GPU 排队超时，{row["label"]}，{row["reason"]}')
