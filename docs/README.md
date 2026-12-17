@@ -9,6 +9,7 @@
 | 编译或打包 | [构建参数和离线依赖](development.md#build-options)、[测试与发布](development.md#choosing-tests) |
 | 复现画面问题 | [隔离回放场景](development.md#graphics-and-scene-replay)、[调试脚本示例](debug-dsl.md#complete-example)、[排错](debug-dsl.md#troubleshooting) |
 | 编写调试脚本 | [命令表](debug-dsl.md#command-catalog)、[运行时字段](debug-dsl.md#runtime-namespaces)、[回复协议](debug-dsl.md#reply-protocol) |
+| 多种子勘探与选景 | [地形采样、剖面和摄影机位](../tools/survey/README.md) |
 | 排查区块缺失或性能回退 | [流送诊断](debug-dsl.md#streaming)、[探针用法](../tools/probe/README.md)、[比较方法](performance-comparison.md)、[性能档案](performance/README.md) |
 | 修改模型或声音 | [母星模型生成与验证](development.md#homeworld-assets)、[中式大殿模型](../assets/models/chinese_hall/README.md)、[资源许可](../assets/LICENSES.md) |
 | 添加插件 | [编译和加载](development.md#components-and-plugins)、[插件接口](../plugins/README.md) |

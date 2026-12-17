@@ -69,7 +69,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
+        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
         "date": "2026-12-17"
       }
     },
@@ -122,7 +122,27 @@
         "make check-docs"
       ],
       "verifiedAt": {
-        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
+        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
+        "date": "2026-12-17"
+      }
+    },
+    "tools/survey/README.md": {
+      "tier": "contract",
+      "trackCode": true,
+      "anchors": [
+        "tools/survey/sample.py",
+        "tools/survey/survey.py",
+        "tools/survey/rank.py",
+        "tools/survey/maps.py",
+        "tools/survey/photography.py",
+        "tools/survey/verify.py"
+      ],
+      "recipes": [
+        "./dev test survey",
+        "make check-docs"
+      ],
+      "verifiedAt": {
+        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
         "date": "2026-12-17"
       }
     },
@@ -152,7 +172,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "995d08f268c33de71f9ff95d44ccb44ac8700219",
+        "commit": "a1f20686208879e1f39a44dea015f9299f29ffdd",
         "date": "2026-12-17"
       }
     },

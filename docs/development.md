@@ -93,6 +93,8 @@ Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](
 
 ### CPU scheduling
 
+For a [multi-seed survey](../tools/survey/README.md), start with `python3 tools/survey/survey.py scan --out build/atlas --dry-run` to inspect the sampling budget. A completed scan saves camera scripts, a terrain map and a geological section for each selected site. Use `verify` to check the published files offline.
+
 Run short simulations and offline terrain surveys while another terminal waits for a GPU. The CPU queue works across checkouts on one Linux host and needs no service or display. Build the modules before running the [terrain preview](../tools/probe/README.md#offline-homeworld-terrain-preview).
 
 ```sh

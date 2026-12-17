@@ -62,7 +62,8 @@ narrow passage. Every sampled column still uses full resolution.
 
 ## Landscape survey grids
 
-The sampler calls the same `@terrain` probe once per grid. For a standalone
+`python3 tools/survey/survey.py scan --help` describes the multi-seed survey.
+The survey calls the same `@terrain` probe once per grid. For a small standalone
 example with a single address and seed, run these commands from the project root
 after `make modules`.
 

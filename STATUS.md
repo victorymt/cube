@@ -178,6 +178,8 @@ The [workflow comparison](docs/performance-comparison.md#replay-delivery-and-mem
 
 The [terrain probe](tools/probe/README.md#landscape-survey-grids) reports the engine address and Cartesian position of each sampled column. Its [tests](tests/test_survey_sample.py) cover cube seams and reject reuse after the probe inputs change.
 
+The [survey tool](tools/survey/README.md) ranks sites across seeds and cube faces, plans cameras, and saves a map and section for each selected site. The [offline audit](tests/test_survey_verify.py) checks probe positions, terrain layers and camera scripts against the sampled columns.
+
 The [CPU queue](docs/development.md#cpu-scheduling) assigns separate logical CPUs to foreground jobs across checkouts. The [budget tests](tests/test_cpu_budget.py) cover Linux pressure readings and cgroup limits. The [process tests](tests/test_cpu_queue_e2e.py) check CPU affinity, cancellation and independent GPU reservations with simulated resource limits.
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) use real file locks and a simulated resource budget to check queue order, interruption and timeouts. They check that a waiting queue head can join the kernel lock waiters while status stays available.
