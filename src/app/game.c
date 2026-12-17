@@ -348,7 +348,7 @@ static float GameSurfaceMapDaylight(const GameRuntime *game)
     return daylight;
 }
 
-static void GameUpdateViewModes(GameRuntime *game)
+static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed)
 {
     if (game->inventoryOpen) return;
     GameUpdateAlbum(game);
@@ -364,9 +364,11 @@ static void GameUpdateViewModes(GameRuntime *game)
             GameWindowCaptureCursor(game->windowMode, true);
         }
     }
-    if (!game->landingTransition.active && !HomeWorldMapIsOpen() &&
-        ShipIsDriving() &&
-        IsKeyPressed(KEY_E)) {
+    if (!game->landingTransition.active && !landingSkipPressed &&
+        !HomeWorldMapIsOpen() && !StarMapIsOpen() && !game->paused &&
+        !game->albumOpen && !game->importDialog.open && ShipIsDriving() &&
+        InputFrameKeyPressed(InputSourceFrame(&game->inputSource),
+                             &game->inputEvents, INPUT_KEY_E, true)) {
         if (!WorldIsSpaceActive() ||
             !LandingTransitionBegin(&game->landingTransition,
                                     &game->player)) {
@@ -1117,7 +1119,12 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
     GameRuntimeApplyPendingChunkWorkerReconfigure(game);
     if (game->perfMode) GameApplyPerfRoute(&game->player, PerfFrameIndex());
 
-    bool landingSkipPressed = LandingTransitionUpdate(&game->landingTransition, &game->player, dt);
+    const InputFrame *landingInput = InputSourceFrame(&game->inputSource);
+    bool skip = game->landingTransition.active &&
+        (InputFrameKeyPressed(landingInput, NULL, INPUT_KEY_E, false) ||
+         InputFrameKeyPressed(landingInput, NULL, INPUT_KEY_ESCAPE, false));
+    bool landingSkipPressed = LandingTransitionUpdate(
+        &game->landingTransition, &game->player, dt, skip);
 
     if (GameUpdateStartScreen(game, dt, debugStartRequested)) return false;
 
@@ -1143,7 +1150,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
             .hotbarKey = HotbarKeyToIndex()
         });
     }
-    GameUpdateViewModes(game);
+    GameUpdateViewModes(game, landingSkipPressed);
     bool inputBlocked = GameInputBlocked(game);
     GameUpdateGameplayShortcuts(game, inputBlocked);
     GameNoticeTick(dt);
@@ -1355,7 +1362,7 @@ static void GameStopSimulationAndSave(GameRuntime *game)
         if (game->landingTransition.active) {
             game->landingTransition.elapsed = game->landingTransition.duration;
             LandingTransitionUpdate(&game->landingTransition, &game->player,
-                                    0.0f);
+                                    0.0f, false);
         }
         if (!game->quitSaveDone) {
             GameSyncHomeDaylight(game);

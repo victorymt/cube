@@ -7,6 +7,7 @@
 #include "space/space_system_physics.h"
 #include "space/space_units.h"
 #include "world/weather_model.h"
+#include "world/surface_types.h"
 
 #include <assert.h>
 #include <float.h>
@@ -2454,6 +2455,8 @@ static void TestWorldTransitionContracts(void)
         .pitch = 0.1f
     };
     SpaceTravelPose homeSpace = { 0 };
+    Vector3 lastOrbit = { 0.0f, SPACE_ENTER_Y - 2.0f, 0.0f };
+    assert(HomeWorldSpaceFade(lastOrbit) == 0.0f);
     assert(HomeWorldLaunchTarget(&homeSurface, &homeSpace));
     assert(HomeWorldSurfaceIsActive());
     assert(isfinite(homeSpace.position.x));
@@ -2467,9 +2470,18 @@ static void TestWorldTransitionContracts(void)
 
     HomeWorldLeaveSurface(homeSurface.position);
     assert(!HomeWorldSurfaceIsActive());
+    assert(HomeWorldSpaceFade(homeSpace.position) == 1.0f);
+    assert(HomeWorldCanEnter(homeSpace.position));
+    Vector3 center = HomeWorldCenter();
+    double distance = homeSpace.position.y - center.y;
+    double earth = SpaceUnitsKilometersToGameDistance(SPACE_UNITS_EARTH_RADIUS_KM);
+    assert(fabs(earth / distance - SURFACE_MAP_RADIUS /
+                (SURFACE_MAP_RADIUS + SPACE_ENTER_Y)) < 0.0001);
+    assert(HomeWorldOrbitDistanceGame(SPACE_EXIT_Y) < distance);
     AssertVectorFloatNear(HomeWorldSurfaceReturnPosition(),
                           homeSurface.position);
     assert(HomeWorldEnterSurface());
+    assert(HomeWorldSpaceFade(lastOrbit) == 0.0f);
 }
 
 static void TestClearSpaceQueryCaches(void)

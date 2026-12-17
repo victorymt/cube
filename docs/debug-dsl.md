@@ -2089,7 +2089,9 @@ ship dust
 
 Use `ui key 0` to select the starter ship in the last hotbar slot. During gameplay, `ui key 1` through `ui key 9` select the other nine slots in order. Aim at a clear spot and use `mouse right` to deploy, then aim at the hull and repeat to board. `target.block` reports `Spaceship`. See the [forest departure](visual/planet-deploy.dsl) and [polar lake](visual/planet-ice-port.dsl).
 
-`ship exit` tries the same landing as the E key. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
+In the [Homeworld transfer replay](visual/planet-transfer.dsl), `ui key e` uses the same input as the pilot. In space near Earth it starts orbital alignment. `ui key e` or `ui key escape` during alignment finishes it. Both paths return control at 396 km with zero relative velocity above the original map coordinates. Wait for `world.dimension == "home"` and check `ship.driving` before applying thrust. The 400 km launch and the 396 km return use different thresholds to avoid repeated switches. The ship panel and `ship.speed` use the active frame's units.
+
+On the surface, `ship exit` tries the same exit as the E key. It cannot initiate a world transfer. It replies `ok` or `blocked`. A blocked exit retains control so scripts can test `ship.driving` and make another attempt. The ship needs to be nearly stationary, within 1.5 metres of a supported surface and beside a clear exit path. The [docking replay](visual/planet-docking.dsl) saves and loads both a parked hull and a piloted craft.
 
 On spherical Homeworld while driving, `ship cruise` accepts 0 to 3200 m/s with fuel. Use `ship cruise 0` and vertical input to fly radially. `ship brake` cancels cruise and pending scripted thrust. Wait for `!ship.braking && ship.speed == 0` before measuring travel. An unavailable drive returns `surface_drive_unavailable`. See the [arch crossing](visual/planet-cruise.dsl).
 

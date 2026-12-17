@@ -2,6 +2,7 @@
 
 #include "core/simulation_time.h"
 #include "space/space_units.h"
+#include "world/surface_types.h"
 
 static Vector3 PlanetReturnPosition(Vector3 center, float parkingRadius,
                                     Vector3 outward)
@@ -46,6 +47,15 @@ bool PlanetWorldLandingTarget(Vector3 position, SpaceBodyInfo *out)
     return found;
 }
 
+float HomeWorldOrbitDistanceGame(float altitudeMeters)
+{
+    // Match the angular radius across reference frames without changing
+    // the mass, radius or orbit of Earth in the solar system model.
+    double radii = 1.0 + (double)altitudeMeters / SURFACE_MAP_RADIUS;
+    return (float)SpaceUnitsKilometersToGameDistance(
+        SPACE_UNITS_EARTH_RADIUS_KM * radii);
+}
+
 bool HomeWorldLaunchTarget(const SpaceTravelPose *surfacePose,
                            SpaceTravelPose *outSpacePose)
 {
@@ -58,7 +68,7 @@ bool HomeWorldLaunchTarget(const SpaceTravelPose *surfacePose,
         (float)SpaceGlobalToLocalX(0), HOME_WORLD_CENTER_Y,
         (float)SpaceGlobalToLocalZ(0)
     };
-    float parkingRadius = HomeWorldParkingRadiusGame();
+    float orbitDistance = HomeWorldOrbitDistanceGame(SPACE_ENTER_Y);
     Vector3 orbitalVelocity = Vector3Zero();
     SolarSystemDef sol;
     if (StarSystemAt(0, 0, &sol) && sol.planetCount > 2) {
@@ -72,14 +82,11 @@ bool HomeWorldLaunchTarget(const SpaceTravelPose *surfacePose,
             orbitalVelocity = earthState.velocity;
         }
     }
-    Vector3 forward = Vector3Normalize((Vector3){
-        sinf(surfacePose->yaw) * cosf(surfacePose->pitch),
-        sinf(surfacePose->pitch),
-        cosf(surfacePose->yaw) * cosf(surfacePose->pitch)
-    });
+    // Surface velocity and view use a local tangent frame with +Y up.
+    // Looking away at launch must not move the planet into the crosshair.
     *outSpacePose = *surfacePose;
-    outSpacePose->position = Vector3Subtract(
-        homeCenter, Vector3Scale(forward, parkingRadius));
+    outSpacePose->position = homeCenter;
+    outSpacePose->position.y += orbitDistance;
     float unit = (float)SpaceUnitsKilometersPerSecondToGameVelocity(.001);
     outSpacePose->velocity = Vector3Add(Vector3Scale(surfacePose->velocity, unit),
                                         orbitalVelocity);

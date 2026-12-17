@@ -5,6 +5,7 @@
 #include "world/actor_body.h"
 
 bool HomeWorldCanEnter(Vector3 position);
+float HomeWorldOrbitDistanceGame(float altitudeMeters);
 Vector3 HomeWorldSurfaceReturnPosition(void);
 bool HomeWorldLaunchTarget(const SpaceTravelPose *surfacePose,
                            SpaceTravelPose *outSpacePose);

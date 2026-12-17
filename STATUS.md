@@ -20,6 +20,8 @@ The [moving horizon test](tests/test_render_horizon.c) checks coverage while wor
 
 The [62-view expedition](tests/test_planet_expedition_e2e.py) walks out of the forest, crosses the ring, lands in its pier, lets the pilot walk away and return, then flies to 306 km and back above the same pier. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle and no repositioning commands.
 
+The [transfer replay](docs/visual/planet-transfer.dsl) starts at 394 km for a separate boundary test. It enters the solar system twice, checks both timed and skipped alignment and returns under pilot control to the same pier. The [14-view check](tests/test_planet_transfer_e2e.py) compares altitude, distance, fuel, coverage and the original fractional coordinates. The solar system still draws a different Earth surface and lighting at the hand-off.
+
 The [continuous ascent](docs/visual/planet-ascent.dsl) starts beside a ring, brakes above 285 km and returns to a streamed footprint. A published column can answer queries above the highest generated surface without waiting for workers. Edits and separate monument collisions still apply.
 
 The [polar replay](docs/visual/planet-pack-ice.dsl) checks water beneath the ice on a lake and the ocean, then observes the ice margin from 3 km and the polar cap from 330 km. The static ice cover follows latitude and seeded temperature variation. River channels remain open. The [coast replay](docs/visual/planet-coast-perf.dsl) also checks the view from 6 km up, where a few metres of rock once filled an entire offshore patch. The [sampling regression](tests/test_surface_contract.c) checks the navigable channel, the rock at full resolution and a distant caldera.

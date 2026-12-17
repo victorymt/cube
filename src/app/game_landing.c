@@ -112,7 +112,8 @@ bool LandingTransitionBegin(LandingTransition *transition, Player *player)
     if (startDistance < 0.001f) outward = (Vector3){ 0.0f, 1.0f, 0.0f };
     else outward = Vector3Scale(outward, 1.0f / startDistance);
     Vector3 inward = Vector3Negate(outward);
-    float targetDistance = radius +
+    float targetDistance = homeWorldTarget ?
+        HomeWorldOrbitDistanceGame(SPACE_EXIT_Y) : radius +
         fmaxf(radius * 12.0f, LANDING_MIN_APPROACH_DISTANCE);
 
     *transition = (LandingTransition){
@@ -121,7 +122,8 @@ bool LandingTransitionBegin(LandingTransition *transition, Player *player)
         .landed = false,
         .homeWorldTarget = homeWorldTarget,
         .elapsed = 0.0f,
-        .duration = LANDING_TRANSITION_DURATION,
+        .duration = homeWorldTarget ? LANDING_TRANSITION_COMMIT_TIME :
+                                      LANDING_TRANSITION_DURATION,
         .summaryRemaining = 0.0f,
         .targetGravity = fmaxf(gravity, 0.05f),
         .targetRadius = radius,
@@ -129,7 +131,8 @@ bool LandingTransitionBegin(LandingTransition *transition, Player *player)
         .targetDistance = targetDistance,
         .startYaw = player->yaw,
         .startPitch = player->pitch,
-        .targetYaw = atan2f(inward.x, inward.z),
+        .targetYaw = fabsf(inward.y) > 0.9999f ? player->yaw :
+                     atan2f(inward.x, inward.z),
         .targetPitch = asinf(Clamp(inward.y, -1.0f, 1.0f)),
         .atmosphereDensity = homeWorldTarget ? 0.85f : body.profile.atmosphereDensity,
         .atmosphereType = homeWorldTarget ? PLANET_ATMOSPHERE_BREATHABLE :
@@ -213,6 +216,11 @@ static bool LandingTransitionCommit(LandingTransition *transition, Player *playe
     transition->committed = true;
     transition->atmosphereStart = player->position;
     transition->landingPosition = landingPosition;
+    if (transition->homeWorldTarget) {
+        // The rest of the trip uses normal swept flight and fuel costs.
+        transition->active = false;
+        ShipResetVisualEffects();
+    }
     return true;
 }
 
@@ -261,7 +269,7 @@ static void LandingTransitionFinishLanding(LandingTransition *transition, Player
 }
 
 bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
-                             float dt)
+                             float dt, bool skipPressed)
 {
     if (!transition->active) {
         if (transition->summaryRemaining > 0.0f) {
@@ -280,7 +288,6 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
         return false;
     }
 
-    bool skipPressed = IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ESCAPE);
     if (skipPressed) transition->elapsed = transition->duration;
     else transition->elapsed += dt;
 
@@ -308,7 +315,7 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
             velocity, yaw, pitch, false, player->floating);
 
         if (transition->elapsed >= LANDING_TRANSITION_COMMIT_TIME) {
-            if (!LandingTransitionCommit(transition, player)) {
+            if (!LandingTransitionCommit(transition, player) || !transition->active) {
                 return skipPressed;
             }
         } else {
@@ -344,7 +351,8 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
     }
 
     if (transition->elapsed >= transition->duration) {
-        if (!transition->committed && !LandingTransitionCommit(transition, player)) {
+        if (!transition->committed &&
+            (!LandingTransitionCommit(transition, player) || !transition->active)) {
             return skipPressed;
         }
         if (!transition->landed) LandingTransitionFinishLanding(transition, player);
@@ -366,6 +374,15 @@ void DrawLandingTransitionOverlay(const LandingTransition *transition)
     if (transition->active) {
         float t = transition->elapsed;
         float progress = Clamp(t / transition->duration, 0.0f, 1.0f);
+        if (transition->homeWorldTarget) {
+            int width = 320;
+            int x = (sw - width) / 2;
+            UiDrawText("ALIGNING WITH HOME ORBIT", x, sh - 142, 18, RAYWHITE);
+            DrawRectangle(x, sh - 114, width, 3, Fade(WHITE, 0.28f));
+            DrawRectangle(x, sh - 114, (int)(width * progress), 3, SKYBLUE);
+            UiDrawText("E / ESC  finish approach", x, sh - 100, 14, RAYWHITE);
+            return;
+        }
         float switchCover = LandingEase(1.0f - Clamp(fabsf(t - LANDING_TRANSITION_COMMIT_TIME) /
                                                        0.82f, 0.0f, 1.0f));
         float blackout = 0.08f + switchCover * 0.24f;

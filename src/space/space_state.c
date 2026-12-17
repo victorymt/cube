@@ -221,10 +221,9 @@ float HomeWorldProxyRadius(void)
 float HomeWorldSpaceFade(Vector3 position)
 {
     if (!SpaceVectorIsFinite(position)) return 0.0f;
-    if (planetWorld.active) return 0.0f;
-    if (!homeWorld.surfaceActive) return 1.0f;
-    return Clamp((position.y - SPACE_EXIT_Y) / (SPACE_ENTER_Y - SPACE_EXIT_Y),
-                 0.0f, 1.0f);
+    // The surface and solar system use different origins. Keep the actual
+    // terrain until the frame changes. The sky fades independently.
+    return homeWorld.surfaceActive || planetWorld.active ? 0.0f : 1.0f;
 }
 
 float PlanetAtmosphereDepth(const PlanetProfile *profile)

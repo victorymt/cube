@@ -5,7 +5,7 @@
 
 bool LandingTransitionBegin(LandingTransition *transition, Player *player);
 bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
-                             float dt);
+                             float dt, bool skipPressed);
 void DrawLandingTransitionOverlay(const LandingTransition *transition);
 
 #endif

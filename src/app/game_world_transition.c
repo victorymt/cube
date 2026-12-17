@@ -229,23 +229,6 @@ static void GameWorldTransitionFinishSurfaceActivation(void)
     HydrologyRuntimeGlobalReset(NULL);
 }
 
-static Vector3 GameWorldTransitionHomeLandingPosition(void)
-{
-    Vector3 returnPosition = HomeWorldSurfaceReturnPosition();
-    int landingX = (int)floorf(returnPosition.x);
-    int landingZ = (int)floorf(returnPosition.z);
-    int groundY = 0;
-    if (!FindSafeSurfaceLanding(landingX, landingZ, 128, 2,
-                                &landingX, &landingZ, &groundY)) {
-        groundY = WorldSurfaceHeightAt(landingX, landingZ);
-    }
-    return (Vector3){
-        (float)landingX + 0.5f,
-        (float)groundY + 3.0f,
-        (float)landingZ + 0.5f
-    };
-}
-
 static Vector3 GameWorldTransitionPlanetLandingPosition(void)
 {
     int shipX = PlanetWorldOriginX();
@@ -282,14 +265,13 @@ bool GameWorldTransitionBeginDescent(Player *player, bool homeWorldTarget,
         GameWorldTransitionUnloadSurfaceData();
         if (!HomeWorldEnterSurface()) return false;
         GameWorldTransitionFinishSurfaceActivation();
-        landing = GameWorldTransitionHomeLandingPosition();
-
-        Vector3 entryPosition = (Vector3){
-            landing.x, SPACE_ENTER_Y - 2.0f, landing.z - 96.0f
-        };
-        PlayerPlaceAt(player, entryPosition, Vector3Zero(), 0.0f, -0.62f,
+        // Retain the fractional map position. Only the pilot knows which
+        // deck, valley or cave to approach at this longitude and latitude.
+        landing = HomeWorldSurfaceReturnPosition();
+        landing.y = SPACE_EXIT_Y;
+        PlayerPlaceAt(player, landing, Vector3Zero(), player->yaw, -1.45f,
                       false, true);
-        GameNoticePost("Crossing Homeworld upper atmosphere.");
+        GameNoticePost("Home orbit reached. Pilot control restored.");
     } else {
         if (PlanetWorldIsActive() || HomeWorldSurfaceIsActive()) return false;
         SpaceBodyInfo body;
