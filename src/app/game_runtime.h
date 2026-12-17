@@ -124,6 +124,7 @@ typedef struct GameRuntime {
   // Keep the pending shot's copy even if the executor finishes before drawing.
   double debugBlockStarted;
   double debugCaptureBlockStarted;
+  struct PendingScreenshot *pendingScreenshot;
   ChunkDiagnostics debugChunkDiagnostics;
   uint64_t debugChunkDiagnosticsFrame;
   bool debugChunkDiagnosticsValid;
@@ -196,6 +197,7 @@ typedef struct GameRuntime {
   bool manualInputEnabled;
   bool debugStdinEnabled;
   bool debugOnDemand;
+  bool debugIdlePng;
   bool debugScriptEnabled;
   bool debugScriptPathInvalid;
   bool debugDslBatch;

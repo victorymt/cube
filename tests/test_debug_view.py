@@ -21,6 +21,7 @@ class DebugView(unittest.TestCase):
         self.root = Path(temp.name)
         self.lock = self.root / 'gpu'
         self.pid, self.alive, self.calls = 101, True, []
+        self.idle_png = False
         self.session = view.Session(self.root, self, 10, '1280x720', self.lock)
         self.server = view.ThreadingHTTPServer(('127.0.0.1', 0), view.Handler)
         self.server.view, self.server.prefix = self.session, '/private/'
@@ -30,10 +31,14 @@ class DebugView(unittest.TestCase):
         self.addCleanup(self.thread.join)
         self.addCleanup(self.server.shutdown)
 
-    def capture(self, script):
+    def capture(self, script, *, on_cpu=None):
         with self.lock.open('a') as handle, self.assertRaises(BlockingIOError):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.calls.append(script)
+        if on_cpu:
+            on_cpu()
+            with self.lock.open('a') as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         image, report = [self.root / f'frame{len(self.calls)}.{ext}' for ext in ('png', 'txt')]
         image.write_bytes(str(len(self.calls)).encode())
         report.write_text(f'capture.frame_id={len(self.calls)}\ncapture.simulation_tick=42\n'
@@ -73,6 +78,7 @@ class DebugView(unittest.TestCase):
         self.assertFalse(self.lock.exists())
         self.assertEqual(self.fetch('/private/api/status')['history'], [])
         self.assertEqual(status['batch_stats'], dict(completed=0, failed=0, shots=0))
+        self.assertIsNone(status['last_batch'])
         self.assertFalse((self.root / 'batches.jsonl').exists())
 
     @patch.object(view.scenes, 'verify')
@@ -118,11 +124,21 @@ class DebugView(unittest.TestCase):
         started, resume = threading.Event(), threading.Event()
         original = self.capture
 
-        def pause(script):
-            started.set()
-            if not resume.wait(3):
-                raise RuntimeError('missing second client')
-            return original(script)
+        self.session.info['idle_png'] = True
+
+        def pause(script, *, on_cpu=None):
+            if not self.calls:
+                self.assertIsNone(on_cpu)
+                return original(script)
+            self.assertIsNotNone(on_cpu)
+
+            def release():
+                on_cpu()
+                if len(self.calls) == 2:
+                    started.set()
+                    if not resume.wait(3):
+                        raise RuntimeError('missing second client')
+            return original(script, on_cpu=release)
 
         body = json.dumps(dict(scene='ring', mode='clay', light=.5, fog=1, exposure=-1, fov=50))
         with (patch.object(self, 'capture', pause), patch.object(view, 'gpu', wraps=view.gpu) as lease,
@@ -132,7 +148,12 @@ class DebugView(unittest.TestCase):
                 self.assertTrue(started.wait(2))
                 single = pool.submit(self.fetch, '/private/api/capture', '{"scene":"forest"}')
                 for _ in range(100):
-                    if self.fetch('/private/api/status')['queued'] == 1:
+                    state = self.fetch('/private/api/status')
+                    if state['queued'] == 1:
+                        self.assertEqual(state['history'], [])
+                        self.assertEqual(len(self.calls), 2)
+                        with self.lock.open('a') as handle:
+                            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                         break
                     time.sleep(.01)
                 else:
@@ -150,6 +171,9 @@ class DebugView(unittest.TestCase):
         self.assertNotIn('photo on', self.calls[1])
         self.assertIn('render debug clay', self.calls[1])
         self.assertEqual(verify.call_count, 3)
+        batches = [json.loads(line) for line in (self.root / 'batches.jsonl').read_text().splitlines()]
+        self.assertEqual([b['released_on_cpu'] for b in batches], [True, True])
+        self.assertEqual(self.fetch('/private/api/status')['last_batch'], batches[-1])
 
     @patch.object(view.scenes, 'verify')
     def test_compare_rejects_invalid_b_before_a_and_keeps_a_on_reload_failure(self, verify):

@@ -2042,6 +2042,8 @@ static bool GameDebugDslStep(GameRuntime *game)
     }
     bool startRequested = game->debugDslStartRequested;
     if (result == DEBUG_DSL_STEP_RUNNING) return startRequested;
+    if (game->pendingScreenshot && result != DEBUG_DSL_STEP_COMPLETE)
+        GameFinishPendingScreenshot(game, false);
 
     bool finishScript = game->windowMode == GAME_WINDOW_HIDDEN && !game->debugStdinEnabled;
     bool batch = (game->debugDslBatch || finishScript) && !game->debugDslFromStdin;
@@ -2077,11 +2079,11 @@ static bool GameDebugDslStep(GameRuntime *game)
 
 bool GameDebugAwaitWork(GameRuntime *game)
 {
-    // A partial line or an open repeat block should cost no game frames.
-    // Let deferred operations keep advancing until they issue their replies.
+    // Only hand off the GPU after the last frame and all deferred work.
     while (!game->debugDslExecutor && !game->screenshotPending &&
            !game->streamAudit.wait.active && !game->streamAudit.active &&
            !game->streamProfiling) {
+        if (game->pendingScreenshot) GameFinishPendingScreenshot(game, true);
         GameDebugDslConsumeStdin(game, true);
         if (game->quitRequested) return false;
     }
@@ -2090,10 +2092,8 @@ bool GameDebugAwaitWork(GameRuntime *game)
 
 bool GameDispatchDebugCommand(GameRuntime *game)
 {
-    if (!game || !game->debugControlEnabled) return false;
-    if (game->streamAudit.wait.active) return false;
-    if (!game->debugDslExecutor && game->debugStdinEnabled) {
+    if (!game || !game->debugControlEnabled || game->streamAudit.wait.active) return false;
+    if (!game->debugDslExecutor && game->debugStdinEnabled && !game->pendingScreenshot)
         GameDebugDslConsumeStdin(game, false);
-    }
     return GameDebugDslStep(game);
 }

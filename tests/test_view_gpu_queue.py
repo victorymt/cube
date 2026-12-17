@@ -26,7 +26,7 @@ class ViewQueue(unittest.TestCase):
         environment = patch.dict(os.environ, CUBE_GPU_LEASE='', CUBE_GPU_LOCK=str(self.lock))
         environment.start()
         self.addCleanup(environment.stop)
-        self.game = Mock(pid=123, alive=True)
+        self.game = Mock(pid=123, alive=True, idle_png=True)
         self.session = view.Session(self.root, self.game, 42, '1280x720', None, gpu_mode='preview')
         self.parse = cli.parser().parse_args
 
@@ -53,7 +53,8 @@ class ViewQueue(unittest.TestCase):
     @patch.object(view, 'ThreadingHTTPServer')
     @patch.object(view, 'Engine')
     def test_startup_releases_before_serving(self, engine, server, signal):
-        def start(*args):
+        def start(*args, **kwargs):
+            self.assertTrue(kwargs['idle_png'])
             job, = view.gpu_queue.snapshot()['jobs']
             self.assertEqual((job['label'], job['mode']), ('debug-view-start', 'exclusive'))
             return self.game
@@ -62,6 +63,7 @@ class ViewQueue(unittest.TestCase):
             self.assertEqual(view.gpu_queue.snapshot()['jobs'], [])
             metadata = json.loads((folder / 'session.json').read_text())
             self.assertTrue(metadata['gpu_scheduled'])
+            self.assertTrue(metadata['idle_png'])
             self.assertEqual(metadata['startup_min_free_vram_mib'], 3072)
             self.assertEqual(metadata['startup_vram_free_mib'], 4096)
             self.assertEqual(metadata['gpu_lock'], str(self.lock.resolve()))
@@ -93,8 +95,10 @@ class ViewQueue(unittest.TestCase):
         self.game.capture.assert_not_called()
         self.game.close.assert_not_called()
 
-        def capture(block):
+        def capture(block, *, on_cpu=None):
             frame = self.game.capture.call_count
+            if on_cpu:
+                on_cpu()
             image, report = folder / f'{frame}.png', folder / f'{frame}.txt'
             image.write_bytes(b'frame')
             report.write_text(f'capture.frame_id={frame}\ncapture.simulation_tick=42\n'
@@ -115,6 +119,7 @@ class ViewQueue(unittest.TestCase):
         self.assertEqual(failed['error'], 'TimeoutError')
         self.assertNotIn('service_ms', failed)
         self.assertTrue(success['ok'])
+        self.assertEqual(session.status()['last_batch'], success)
         self.assertEqual(success['shots'], [1, 2])
         self.assertEqual(success['gpu_wait_ms'], pair['a']['gpu_wait_ms'])
 
@@ -173,7 +178,13 @@ class ViewQueue(unittest.TestCase):
         report.write_text('capture.frame_id=1\n')
         self.session.info['shader_preview'] = True
         self.game.shader.side_effect = assert_running
-        self.game.capture.side_effect = lambda block: (assert_running() or (image, report))
+        def capture(block, *, on_cpu):
+            assert_running()
+            on_cpu()
+            self.assertEqual(self.session.status()['gpu']['state'], 'idle')
+            return image, report
+
+        self.game.capture.side_effect = capture
         verify.side_effect = lambda *args: self.assertEqual(self.session.status()['gpu']['state'], 'idle')
         hold = 'import sys; print("locked", flush=True); sys.stdin.readline()'
         with ThreadPoolExecutor(1) as pool, subprocess.Popen(
@@ -204,9 +215,14 @@ class ViewQueue(unittest.TestCase):
 
     @patch.object(view.scenes, 'verify')
     def test_compare_charges_one_real_lease(self, verify):
-        def capture(block):
+        def capture(block, *, on_cpu=None):
             self.assertEqual(self.session.status()['gpu']['state'], 'running')
             frame = self.game.capture.call_count
+            if frame == 1:
+                self.assertIsNone(on_cpu)
+            else:
+                on_cpu()
+                self.assertEqual(view.gpu_queue.snapshot()['jobs'], [])
             image, report = self.root / f'{frame}.png', self.root / f'{frame}.txt'
             image.write_bytes(b'frame')
             report.write_text(f'capture.frame_id={frame}\ncapture.simulation_tick=42\n'
@@ -228,6 +244,33 @@ class ViewQueue(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in (self.root / 'history.jsonl').read_text().splitlines()], [a, b])
         self.assertEqual(verify.call_count, 2)
         self.assertEqual(self.session.status()['batch_stats'], dict(completed=1, failed=0, shots=2))
+
+    @patch.object(view.scenes, 'verify')
+    def test_late_failure_keeps_a_without_publishing_or_reusing_b(self, verify):
+        def capture(block, *, on_cpu=None):
+            if on_cpu:
+                on_cpu()
+                self.assertFalse(view.gpu_queue.snapshot()['jobs'])
+                raise RuntimeError('PNG failed')
+            image, report = self.root / 'a.png', self.root / 'a.txt'
+            image.write_bytes(b'frame')
+            report.write_text('capture.frame_id=1\n')
+            return image, report
+
+        self.game.capture.side_effect = capture
+        self.game.close.side_effect = lambda: setattr(self.game, 'alive', False)
+        with self.assertRaises(view.ComparisonFailed):
+            self.session.capture(dict(scene='ring', mode='clay'), compare=True)
+        with self.assertRaisesRegex(RuntimeError, '游戏已退出'):
+            self.session.capture(dict(scene='forest'))
+        self.assertEqual(self.game.capture.call_count, 2)
+        self.assertEqual(self.session.status()['batch_stats'], dict(completed=0, failed=2, shots=1))
+        failed, closed = map(json.loads, (self.root / 'batches.jsonl').read_text().splitlines())
+        self.assertTrue(failed['released_on_cpu'])
+        self.assertEqual(failed['shots'], [1])
+        self.assertEqual(closed['shots'], [])
+        self.assertEqual(closed['gpu_wait_ms'], 0)
+        self.assertEqual(self.session.status()['last_batch'], closed)
 
     def test_snapshot_is_private_and_lightweight(self):
         jobs = [dict(pid=os.getpid(), label='private', state='waiting', wait_ms=10, reason='可用内存不足'),

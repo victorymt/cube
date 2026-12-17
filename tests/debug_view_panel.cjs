@@ -11,10 +11,13 @@ function mock() {
   const wait = n => new Promise(resolve => setTimeout(resolve,n));
   window.captures = captures;
   window.compares = [];
+  window.recent = large ? {scene:'ring',compare:false,ok:false,shots:[],total_ms:1700} :
+    location.search==='?first' ? null : {scene:'canyon',compare:true,ok:true,shots:[55,56],released_on_cpu:true,service_ms:115,total_ms:318};
   window.fetch = async (url,opt) => {
     if (url==='api/status') return Response.json({pid:12,alive:true,queued:0,busy:false,resolution:large ? '3840x2160' : '1280x720',startup_ms:750,
       startup_queue_ms:preview ? 1340 : undefined,
       startup_min_free_vram_mib:large ? 4096 : 0, startup_vram_free_mib:large ? 5120 : null,
+      idle_png:preview || large || location.search==='?first',last_batch:window.recent,
       batch_stats:preview ? {completed:3,failed:1,shots:5} : undefined, shader_preview:preview,
       gpu:preview ? {mode:'preview', state:'waiting', running:1, waiting:2, reason:'可用内存不足', wait_ms:4880,
         legacy_busy:false, legacy_waiting:2, sample:{age_ms:300, gpu_busy_pct:62, vram_free_mib:3711,mem_available_mib:3121}} :
@@ -75,6 +78,13 @@ async function check() {
     await until(()=>!$('capture').disabled,'configuration');
     assert($('gpuTime').hidden && $('session').textContent.includes('进入世界 750 ms'),'startup before capture');
     const large = location.search==='?4k';
+    if (location.search==='?preview') {
+      assert(!$('lastBatch').hidden && $('lastShots').textContent.includes('裂谷湖对照　#55 / #56'),'batch IDs');
+      assert($('handoff').textContent.includes('已交接') && $('lockTime').textContent==='持锁 115 ms　整批 318 ms','batch release');
+    } else if (large) {
+      assert($('lastShots').textContent.includes('失败　未出图') && $('lockTime').textContent==='持锁 —　整批 1.70 s','failed before lease');
+      assert($('handoff').textContent==='交接 —','unknown handoff');
+    } else assert($('lastBatch').hidden,'idle PNG disabled or no batch');
     if (large) assert(!$('vram').hidden && $('vram').textContent.includes('启动时空闲 5120 MiB'),'startup VRAM');
     else assert($('vram').hidden,'no VRAM warning outside 4K');
     if (location.search==='?first') {
@@ -85,6 +95,9 @@ async function check() {
       await until(()=>!$('error').hidden && sample(.3)[0]===255,'first pair partially failed');
       assert($('left').value==='' && $('right').value==='102' && $('divider').hidden,'only A available');
       assert($('error').textContent.includes('#102') && !$('draft').hidden,'baseline differs from draft');
+      window.recent = {scene:'ring',compare:true,ok:false,shots:[102],released_on_cpu:false,service_ms:355,total_ms:901};
+      await until(()=>!$('lastBatch').hidden,'poll partial failure');
+      assert($('lastShots').textContent.includes('对照失败　#102') && $('handoff').textContent.includes('未提前交接'),'no early release');
       document.title = 'PANEL_OK';
       return;
     }
@@ -93,6 +106,7 @@ async function check() {
     assert(!$('gpuTime').hidden && timings().join()==='B #1/2 ms/69 ms/84 ms/15 ms/2.863 ms/94 ms/0.049 ms/200 ms','single capture phases');
     if (location.search === '?preview') {
       assert($('session').textContent.includes('启动排队 1.34 s'),'startup wait');
+      assert($('lastShots').textContent.includes('#55 / #56') && $('right').value==='1','latest batch independent of selected shots');
       assert(!$('batches').hidden && $('batches').textContent.includes('成功 3 批　失败 1 批　已出图 5 张'),'session batches');
       assert($('state').textContent.includes('等待 GPU'),'waiting state');
       assert(!$('gpu').hidden && $('gpuMode').textContent.includes('预览'),'queue open');

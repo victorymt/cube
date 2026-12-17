@@ -323,14 +323,36 @@ no simulation steps. Two consecutive single-line `status` blocks normally
 differ by two `debug_frame` counts, one for the command and one for its
 completion. Use `wait frames` or `wait until` to advance loading explicitly.
 For every `screenshot`, require `DEBUG_CONTROL capture ok` with both paths
-before accepting the terminal block reply. A failed write can still leave
-the script itself complete. Send `exit 0` or close stdin to end the session.
+as well as the terminal block reply. A failed write can still leave the
+script itself complete. Send `exit 0` or close stdin to end the session.
 
 The option requires `--debug-stdin`. Combining it with `--debug-visible`,
 `--perf`, `--perf-report` or `--perf-baseline` exits with code 2. Use fresh
 processes for cold starts, save recovery and performance comparisons. To
 check pause and resume on a real GPU, run
 `bash tests/test_debug_on_demand_e2e.sh build/normal/voxelcraft`.
+
+With a hidden `--debug-stdin --debug-on-demand` renderer, add
+`--debug-idle-png` once to let another process use the GPU during PNG
+compression. Simulation sessions reject this flag. Send one block at a
+time. For a successful single-shot stdin block, expect these replies in order.
+
+```text
+DEBUG_CONTROL screenshot scheduled
+DEBUG_SCRIPT complete source=stdin
+DEBUG_CONTROL capture cpu png=PATH
+DEBUG_CONTROL capture ok png=PATH report=REPORT
+```
+
+The game reads back the pixels and copies the report fields on the
+capture frame. It finishes the remaining script frames and deferred work
+before sending `capture cpu` at the idle boundary. At this point a client
+can release its GPU lock. Wait for `capture ok` with the same PNG path
+before reading files or submitting more work. Treat a partial or error
+reply as a failed capture. The initial script, earlier screenshots in one
+block and pending shots on script error or exit finish synchronously.
+Check the handoff, multi-shot ordering and error recovery with
+`bash tests/test_debug_on_demand_e2e.sh build/normal/voxelcraft --debug-idle-png`.
 
 `--debug-resolution WIDTHxHEIGHT` sets the initial window size before the
 first frame; the `--debug-resolution=WIDTHxHEIGHT` form is equivalent. Width

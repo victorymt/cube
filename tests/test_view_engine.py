@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,6 +14,8 @@ from tools.devkit.view_engine import Engine, ShaderRejected
 GAME = r'''
 import os, sys
 from pathlib import Path
+idle = sys.argv[-1] == '--debug-idle-png'
+if idle: sys.argv.pop()
 assert sys.argv[1:] == ['--debug-resolution', '1280x720', '--debug-script', 'start.dsl',
                         '--debug-stdin', '--debug-on-demand']
 assert Path('assets').is_dir()
@@ -57,7 +60,23 @@ for index, line in enumerate(sys.stdin):
     if action == 'menu': print('DEBUG_CONTROL screenshot error reason=not_playing', flush=True)
     if action == 'partial': print('DEBUG_CONTROL capture partial png=x', flush=True)
     p = Path('screenshots') / str(0 if action == 'reuse' else index)
-    if index % 2 and action != 'no-terminal': print(done, flush=True)
+    if idle or action == 'unexpected-cpu':
+        if action != 'early-cpu': print(done, flush=True)
+        stem = {'bad-path': 'screenshots/../other', 'wrong-png': 'screenshots/other'}.get(action, p)
+        marker = f'DEBUG_CONTROL capture cpu png={stem}.png'
+        if action == 'bad-marker': marker += ' '
+        if action != 'skip-cpu': print(marker, flush=True)
+        if action == 'duplicate': print(marker, flush=True)
+        if action == 'gate':
+            import time
+            deadline = time.monotonic() + 3
+            while not Path('release').exists():
+                assert time.monotonic() < deadline
+                time.sleep(.005)
+        if action == 'encode-error':
+            print('DEBUG_CONTROL capture error reason=write_failed', flush=True)
+            continue
+    elif index % 2 and action != 'no-terminal': print(done, flush=True)
     if action == 'no-image': continue
     if action != 'reuse':
         data = b'\x89PNG\r\n\x1a\n' + action.encode()
@@ -66,7 +85,7 @@ for index, line in enumerate(sys.stdin):
         if action != 'missing': p.with_suffix('.txt').write_text(action)
     report = 'screenshots/other' if action == 'mismatch' else str(p)
     print(f'DEBUG_CONTROL capture ok png={p}.png report={report}.txt', flush=True)
-    if not index % 2 and action != 'no-terminal': print(done, flush=True)
+    if not idle and not index % 2 and action != 'no-terminal': print(done, flush=True)
 '''
 
 
@@ -80,9 +99,9 @@ class ViewEngineTests(unittest.TestCase):
         self.binary.write_text(f'#!{sys.executable}\n' + GAME)
         self.binary.chmod(0o700)
 
-    def start(self, startup='start'):
+    def start(self, startup='start', *, idle_png=False):
         self.run_dir = Path(tempfile.mkdtemp(dir=self.root))
-        engine = Engine(self.binary, self.root, self.run_dir, '1280x720', startup, 5)
+        engine = Engine(self.binary, self.root, self.run_dir, '1280x720', startup, 5, idle_png=idle_png)
         self.addCleanup(engine.close)
         return engine
 
@@ -131,6 +150,56 @@ class ViewEngineTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pending.result(timeout=3)
         self.assertFalse(Path(f'/proc/{game.pid}').exists())
+
+    def test_idle_handoff_on_calling_thread_before_encoding_finishes(self):
+        game = self.start(idle_png=True)
+        self.assertEqual(game.capture('baseline\nscreenshot')[1].read_text(), 'baseline')
+        calls = []
+
+        def release():
+            calls.append(threading.get_ident())
+            self.assertFalse((self.run_dir / 'screenshots/1.png').exists())
+            (self.run_dir / 'release').touch()
+
+        png, report = game.capture('gate\nscreenshot', on_cpu=release)
+        self.assertEqual(calls, [threading.get_ident()])
+        self.assertEqual(png.name, '1.png')
+        self.assertEqual(report.read_text(), 'gate')
+        self.assertTrue(game.alive)
+
+    def test_bad_idle_replies_close_session_without_a_second_handoff(self):
+        before = ('early-cpu', 'skip-cpu', 'reuse', 'bad-marker', 'bad-path', 'symlink')
+        after = ('duplicate', 'wrong-png', 'mismatch', 'encode-error', 'truncated', 'missing', 'no-image')
+        for action in before + after:
+            with self.subTest(action=action):
+                game = self.start(idle_png=True)
+                game.capture('first\nscreenshot')
+                if action == 'no-image':
+                    game.timeout = .2
+                if action == 'symlink':
+                    (self.run_dir / 'screenshots/1.png').symlink_to(self.run_dir / 'wrong.png')
+                calls = []
+                with self.assertRaises(RuntimeError):
+                    game.capture(action + '\nscreenshot', on_cpu=lambda: calls.append(True))
+                self.assertEqual(len(calls), int(action in after))
+                self.assertFalse(game.alive)
+
+    def test_legacy_never_hands_off_and_callback_error_stops_idle_game(self):
+        legacy = self.start()
+        calls = []
+        legacy.capture('first\nscreenshot', on_cpu=lambda: calls.append(True))
+        with self.assertRaises(RuntimeError):
+            legacy.capture('unexpected-cpu\nscreenshot', on_cpu=lambda: calls.append(True))
+        self.assertFalse(legacy.alive)
+        self.assertFalse(calls)
+
+        def failed():
+            raise OSError('handoff failed')
+
+        game = self.start(idle_png=True)
+        with self.assertRaisesRegex(OSError, 'handoff failed'):
+            game.capture('valid\nscreenshot', on_cpu=failed)
+        self.assertFalse(game.alive)
 
     def test_rejected_reload_keeps_program_and_next_frame(self):
         game = self.start()

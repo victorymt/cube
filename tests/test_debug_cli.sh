@@ -48,6 +48,7 @@ assert_output_contains "available options" "--debug-resolution" --help
 assert_output_contains "hidden mode help" "--debug-hidden" --help
 assert_output_contains "visible mode help" "--debug-visible" --help
 assert_output_contains "on-demand help" "--debug-on-demand" --help
+assert_output_contains "idle PNG help" "--debug-idle-png" --help
 assert_output_contains "simulate help" "--debug-simulate" --help
 run_case 2 "simulate needs script or stdin" --debug-simulate
 run_case 2 "simulate flag with value" --debug-stdin --debug-simulate=true
@@ -66,6 +67,14 @@ run_case 2 "on-demand and perf" --perf --debug-on-demand --debug-stdin
 run_case 2 "on-demand and perf path" --debug-stdin --debug-on-demand --perf-report x
 run_case 2 "on-demand flag repeated" --debug-stdin --debug-on-demand --debug-on-demand
 run_case 2 "on-demand flag with value" --debug-stdin --debug-on-demand=false
+run_case 2 "idle PNG needs on-demand" --debug-stdin --debug-idle-png
+run_case 2 "idle PNG needs stdin" --debug-hidden --debug-idle-png --debug-on-demand
+run_case 2 "idle PNG needs hidden" --debug-stdin --debug-on-demand --debug-idle-png --debug-visible
+run_case 2 "idle PNG needs graphics" --debug-idle-png --debug-on-demand --debug-stdin --debug-simulate
+run_case 2 "idle PNG and perf" --debug-stdin --debug-on-demand --debug-idle-png --perf
+run_case 2 "idle PNG flag repeated" --debug-stdin --debug-idle-png --debug-on-demand --debug-idle-png
+run_case 2 "idle PNG flag with value" --debug-stdin --debug-on-demand --debug-idle-png=false
+run_case 2 "idle PNG flag with separate value" --debug-stdin --debug-on-demand --debug-idle-png false
 run_case 2 "conflicting window modes" --debug-visible --debug-hidden
 run_case 2 "repeated window mode" --debug-hidden --debug-hidden
 run_case 2 "unexpected window mode value" --debug-hidden=false
@@ -125,6 +134,8 @@ run_case 2 "overlong plugin directory" \
 bad_script="$runtime_dir/bad.dsl"
 printf '%s\n' 'assert (' 'exit 0' >"$bad_script"
 run_case 3 "batch parse failure" --debug-script "$bad_script"
+# A valid request reaches the script parser before opening a window.
+run_case 3 "idle PNG flag accepted" --debug-idle-png --debug-stdin --debug-on-demand --debug-script "$bad_script"
 
 large_script="$runtime_dir/large.dsl"
 perl -e 'print "# filler\n" x 131073' >"$large_script"

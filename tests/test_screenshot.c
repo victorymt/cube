@@ -30,7 +30,7 @@ static void TestInvalidArguments(void)
     char tiny[8];
     assert(ScreenshotNextPath("/tmp", time(NULL), tiny, sizeof(tiny)) ==
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
-    assert(ScreenshotCaptureFrame("/tmp", time(NULL), path, sizeof(path), NULL) ==
+    assert(ScreenshotCaptureFrame("/tmp", time(NULL), NULL, NULL) ==
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
 
     char reportPath[256];
@@ -41,9 +41,7 @@ static void TestInvalidArguments(void)
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
     assert(ScreenshotDebugReportPath("capture.png", tiny, sizeof(tiny)) ==
            SCREENSHOT_RESULT_INVALID_ARGUMENT);
-    assert(ScreenshotWriteDebugReport("capture.png", time(NULL), NULL,
-                                      reportPath, sizeof(reportPath)) ==
-           SCREENSHOT_RESULT_INVALID_ARGUMENT);
+    assert(!ScreenshotFreezeReport(NULL, time(NULL), NULL));
 }
 
 static void TestPngWrite(void)
@@ -138,8 +136,9 @@ static void TestDebugReport(void)
              "/tmp/voxelcraft_screenshot_report_%ld", (long)getpid());
     if (!DirectoryExists(directory)) assert(MakeDirectory(directory) == 0);
 
-    char imagePath[256];
-    snprintf(imagePath, sizeof(imagePath), "%s/capture.png", directory);
+    PendingScreenshot shot = { .image = GenImageColor(2, 2, RED) };
+    snprintf(shot.imagePath, sizeof(shot.imagePath), "%s/capture.png", directory);
+    char dimension[] = "planet";
     ScreenshotDebugInfo info = {
         .identity = {
             .captureId = 11u,
@@ -151,8 +150,8 @@ static void TestDebugReport(void)
             .prepareMs = 100.25,
             .renderMs = 15.5,
             .readbackMs = 4.75,
-            .encodeMs = 75.125,
-            .writeMs = 1.375
+            .encodeMs = -1.0,
+            .writeMs = -1.0
         },
         .chunks = {
             .status = CHUNK_DIAGNOSTICS_VALID,
@@ -185,7 +184,7 @@ static void TestDebugReport(void)
         .world = {
             .seed = 424242u,
             .surfaceId = 17u,
-            .dimension = "planet",
+            .dimension = dimension,
             .dayTime = 0.625f,
             .daylight = 0.75f,
             .dayCycleEnabled = true
@@ -458,15 +457,20 @@ static void TestDebugReport(void)
         }
     };
 
-    char reportPath[256];
     time_t timestamp = (time_t)1700000000;
-    assert(ScreenshotWriteDebugReport(imagePath, timestamp, &info,
-                                      reportPath, sizeof(reportPath)) ==
-           SCREENSHOT_RESULT_OK);
-    assert(strstr(reportPath, "/capture.txt") != NULL);
+    assert(ScreenshotFreezeReport(&shot, timestamp, &info));
+    assert(strstr(shot.reportPath, "/capture.txt") != NULL);
+    assert(!FileExists(shot.reportPath) && !FileExists(shot.imagePath));
+    assert(!strstr(shot.fields, "capture.encode_ms="));
+    assert(!strstr(shot.fields, "capture.write_ms="));
+    dimension[0] = 'x';
+    info.identity.frameId++;
+    assert(!ScreenshotFreezeReport(&shot, timestamp, &info));
+    assert(ScreenshotFinishFrame(&shot) == SCREENSHOT_RESULT_OK);
+    assert(!shot.image.data && !shot.fields && !shot.fieldsSize);
 
     char contents[65536];
-    assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
+    assert(ReadFile(shot.reportPath, contents, sizeof(contents)) > 0);
     assert(strstr(contents, "format.version=20\n"));
     assert(strstr(contents, "ship.travelled=0.000000\n"));
     assert(strstr(contents, "ship.contact=false\n"));
@@ -496,8 +500,13 @@ static void TestDebugReport(void)
     assert(strstr(contents, "capture.prepare_ms=100.250000\n"));
     assert(strstr(contents, "capture.render_ms=15.500000\n"));
     assert(strstr(contents, "capture.readback_ms=4.750000\n"));
-    assert(strstr(contents, "capture.encode_ms=75.125000\n"));
-    assert(strstr(contents, "capture.write_ms=1.375000\n"));
+    const char *encode = strstr(contents, "capture.encode_ms=");
+    const char *write = strstr(contents, "capture.write_ms=");
+    double encodeMs, writeMs;
+    assert(encode && sscanf(encode, "capture.encode_ms=%lf", &encodeMs) == 1 && encodeMs >= 0);
+    assert(write && sscanf(write, "capture.write_ms=%lf", &writeMs) == 1 && writeMs >= 0);
+    assert(!strstr(encode + 1, "capture.encode_ms="));
+    assert(!strstr(write + 1, "capture.write_ms="));
     assert(strstr(contents, "chunks.status=valid\n"));
     assert(strstr(contents, "chunks.capture_sequence=9\n"));
     assert(strstr(contents, "chunks.capture_id=11\n"));
@@ -627,35 +636,42 @@ static void TestDebugReport(void)
     assert(strstr(contents, "evolution.locomotion=flight\n"));
     assert(strstr(contents, "evolution.bootstrap_complete=true\n"));
 
+    assert(unlink(shot.reportPath) == 0 && unlink(shot.imagePath) == 0);
     info.timing.prepareMs = 0.0;
-    assert(ScreenshotWriteDebugReport(imagePath, timestamp, &info,
-                                      reportPath, sizeof(reportPath)) ==
-           SCREENSHOT_RESULT_OK);
-    assert(ReadFile(reportPath, contents, sizeof(contents)) > 0);
+    shot.image = GenImageColor(2, 2, BLUE);
+    assert(ScreenshotFreezeReport(&shot, timestamp, &info));
+    assert(ScreenshotFinishFrame(&shot) == SCREENSHOT_RESULT_OK);
+    assert(ReadFile(shot.reportPath, contents, sizeof(contents)) > 0);
     assert(!strstr(contents, "capture.prepare_ms="));
     assert(strstr(contents, "capture.render_ms=15.500000\n"));
 
-    unlink(reportPath);
+    assert(unlink(shot.reportPath) == 0 && unlink(shot.imagePath) == 0);
     rmdir(directory);
 }
 
 static void TestDebugReportFailure(void)
 {
-    char filePath[160];
-    snprintf(filePath, sizeof(filePath),
-             "/tmp/voxelcraft_screenshot_report_file_%ld", (long)getpid());
-    FILE *file = fopen(filePath, "wb");
-    assert(file);
-    fclose(file);
-
-    char imagePath[256];
-    snprintf(imagePath, sizeof(imagePath), "%s/capture.png", filePath);
-    char reportPath[256];
+    PendingScreenshot shot = { .image = GenImageColor(2, 2, WHITE) };
+    snprintf(shot.imagePath, sizeof(shot.imagePath),
+             "/tmp/voxelcraft_screenshot_report_file_%ld.png", (long)getpid());
     ScreenshotDebugInfo info = { 0 };
-    assert(ScreenshotWriteDebugReport(imagePath, time(NULL), &info,
-                                      reportPath, sizeof(reportPath)) ==
-           SCREENSHOT_RESULT_REPORT_WRITE_FAILED);
-    unlink(filePath);
+    assert(ScreenshotFreezeReport(&shot, time(NULL), &info));
+    FILE *file = fopen(shot.reportPath, "wbx");
+    assert(file);
+    fputs("original", file);
+    fclose(file);
+    assert(ScreenshotFinishFrame(&shot) == SCREENSHOT_RESULT_REPORT_WRITE_FAILED);
+    assert(!shot.image.data && !shot.fields && !shot.fieldsSize);
+    char original[16];
+    assert(ReadFile(shot.reportPath, original, sizeof(original)) == 8);
+    assert(strcmp(original, "original") == 0);
+    assert(unlink(shot.reportPath) == 0);
+    shot.image = GenImageColor(2, 2, BLACK);
+    assert(ScreenshotFreezeReport(&shot, time(NULL), &info));
+    assert(ScreenshotFinishFrame(&shot) == SCREENSHOT_RESULT_WRITE_FAILED);
+    assert(!shot.image.data && !shot.fields && !shot.fieldsSize);
+    assert(!FileExists(shot.reportPath));
+    assert(unlink(shot.imagePath) == 0);
 }
 
 static void TestDirectoryFailure(void)

@@ -105,6 +105,7 @@ void GameCloseDebugInput(GameRuntime *game)
 
 int GameCloseSession(GameRuntime *game)
 {
+    if (game->pendingScreenshot) GameFinishPendingScreenshot(game, false);
     bool perfPassed = PerfReportPassed();
     PerfShutdown();
     if (!game->debugSimulate) CloseWindow();

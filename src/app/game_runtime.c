@@ -144,7 +144,7 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
     fprintf(stderr, "Choose --debug-hidden or --debug-visible once, without a value.\n");
     return false;
   }
-  bool demandSeen = false, simulateSeen = false;
+  bool demandSeen = false, simulateSeen = false, idlePngSeen = false;
   for (int i = 1; i < argc; i++) {
     if (OptionPresent(argv[i], "--debug-simulate")) {
       if (simulateSeen || strcmp(argv[i], "--debug-simulate") ||
@@ -162,6 +162,16 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
     if (runtime->debugSimulate && OptionPresent(argv[i], "--debug-resolution")) {
       fprintf(stderr, "--debug-simulate cannot set --debug-resolution.\n");
       return false;
+    }
+    if (OptionPresent(argv[i], "--debug-idle-png")) {
+      if (idlePngSeen || strcmp(argv[i], "--debug-idle-png") ||
+          (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) ||
+          !runtime->debugOnDemand || runtime->debugSimulate) {
+        fprintf(stderr, "Use --debug-idle-png once without a value, with "
+                        "--debug-on-demand in hidden mode and without --debug-simulate.\n");
+        return false;
+      }
+      idlePngSeen = true;
     }
     if (!OptionPresent(argv[i], "--debug-on-demand")) continue;
     if (demandSeen || strcmp(argv[i], "--debug-on-demand") != 0 ||
@@ -215,7 +225,7 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
 static const char *const kKnownOptions[] = {
     "--perf", "--perf-report", "--perf-baseline",
     "--debug-hidden", "--debug-visible",
-    "--debug-stdin", "--debug-on-demand", "--debug-simulate",
+    "--debug-stdin", "--debug-on-demand", "--debug-idle-png", "--debug-simulate",
     "--debug-script", "--debug-trace",
     "--debug-trace-frames", "--debug-resolution", "--plugin-dir",
     "--chunk-workers"
@@ -461,6 +471,7 @@ void GameRuntimeInit(GameRuntime *runtime, int argc, char **argv) {
       &runtime->perfPathInvalid);
   runtime->debugStdinEnabled = CommandLineHasFlag(argc, argv, "--debug-stdin");
   runtime->debugOnDemand = CommandLineHasFlag(argc, argv, "--debug-on-demand");
+  runtime->debugIdlePng = CommandLineHasFlag(argc, argv, "--debug-idle-png");
   runtime->debugSimulate = CommandLineHasFlag(argc, argv, "--debug-simulate");
   runtime->inputSource.injectedOnly = runtime->debugSimulate;
   runtime->debugScriptEnabled = ParseDebugScriptArgs(

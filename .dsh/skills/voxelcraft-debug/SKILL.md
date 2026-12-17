@@ -23,6 +23,8 @@ metadata:
 
 多个终端共用显卡时，用 `./dev jobs` 检查队列。日常复拍可启动 `./dev debug-view serve --gpu-queue`，随后直接运行 `./dev debug-view compare ring --mode clay`。用 `batches.jsonl` 查一次请求的排队和结果，用 `history.jsonl` 按图号查每个阶段的耗时。
 
+`released_on_cpu=true` 表示该批最后一张图在游戏发出空闲信号时交还了 GPU。看持锁时间用 `service_ms`，看交图时间用 `total_ms`。交还后仍可能写盘失败，须核对 `ok` 和 `shots`。
+
 复查母星松树时，先看 `site.ground_y`，从天然地面上方一格取样。用 `cube_tree_generation` 验证拾取与扫描结果，再用 `docs/visual/pine-bay-tree.dsl` 复验采伐、返航与读档。
 
 穿拱往返用 `docs/visual/planet-cruise.dsl`。同一航次对照 `ship.travelled`、`ship.waits`、`ship.contacts` 和 `camera.inside_solid`。移动中和停稳后的截图都要看，核对洞壁和地面是否连续。

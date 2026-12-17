@@ -31,6 +31,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <time.h>
 
 static ScreenshotVector3 ScreenshotVector(Vector3 value)
@@ -51,12 +52,47 @@ static const char *ScreenshotBiomeName(Biome biome)
     }
 }
 
-void GameCaptureScreenshot(GameRuntime *game,
-                                  const GameFrameView *frame)
+static void GameScreenshotFailed(GameRuntime *game, ScreenshotResult result)
+{
+    GameNoticePost(ScreenshotResultMessage(result));
+    DebugControlReply(&game->debugControl, "DEBUG_CONTROL capture error reason=%s\n",
+                      ScreenshotResultMessage(result));
+}
+
+void GameFinishPendingScreenshot(GameRuntime *game, bool idle)
+{
+    PendingScreenshot *shot = game->pendingScreenshot;
+    if (!shot) return;
+    game->pendingScreenshot = NULL;
+    if (idle) {
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL capture cpu png=%s\n",
+                          shot->imagePath);
+    }
+    ScreenshotResult result = ScreenshotFinishFrame(shot);
+    if (result == SCREENSHOT_RESULT_OK) {
+        GameNoticePost(TextFormat("Debug capture saved: %s (+ .txt)", shot->imagePath));
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL capture ok png=%s report=%s\n",
+                          shot->imagePath, shot->reportPath);
+    } else if (result == SCREENSHOT_RESULT_REPORT_WRITE_FAILED) {
+        GameNoticePost(TextFormat("Screenshot saved; %s", ScreenshotResultMessage(result)));
+        DebugControlReply(&game->debugControl, "DEBUG_CONTROL capture partial png=%s error=%s\n",
+                          shot->imagePath, ScreenshotResultMessage(result));
+    } else {
+        GameScreenshotFailed(game, result);
+    }
+    free(shot);
+}
+
+void GameCaptureScreenshot(GameRuntime *game, const GameFrameView *frame)
 {
     if (game->screenshotPending) {
-        char screenshotPath[512];
-        char debugReportPath[512];
+        // A script can request another shot before reaching its idle boundary.
+        // Finish the previous one under the lease before selecting a new path.
+        GameFinishPendingScreenshot(game, false);
+        bool defer = game->debugIdlePng && game->debugOnDemand &&
+                     game->debugCaptureBlockStarted > 0.0;
+        game->debugCaptureBlockStarted = 0.0;
+        game->screenshotPending = false;
         time_t screenshotTime = time(NULL);
         DiagnosticsCaptureIdentity identity =
             GameRuntimeCaptureDiagnosticsIdentity(game);
@@ -491,36 +527,16 @@ void GameCaptureScreenshot(GameRuntime *game,
                 .render = ChunksGetRenderCoverageStats()
             }
         };
-        ScreenshotResult screenshotResult = ScreenshotCaptureFrame(
-            SCREENSHOT_DIRECTORY, screenshotTime, screenshotPath,
-            sizeof(screenshotPath), &debugInfo.timing);
-        if (screenshotResult == SCREENSHOT_RESULT_OK) {
-            ScreenshotResult reportResult = ScreenshotWriteDebugReport(
-                screenshotPath, screenshotTime, &debugInfo, debugReportPath,
-                sizeof(debugReportPath));
-            if (reportResult == SCREENSHOT_RESULT_OK) {
-                GameNoticePost(TextFormat(
-                    "Debug capture saved: %s (+ .txt)", screenshotPath));
-                DebugControlReply(
-                    &game->debugControl,
-                    "DEBUG_CONTROL capture ok png=%s report=%s\n",
-                    screenshotPath, debugReportPath);
-            } else {
-                GameNoticePost(TextFormat(
-                    "Screenshot saved; %s",
-                    ScreenshotResultMessage(reportResult)));
-                DebugControlReply(
-                    &game->debugControl,
-                    "DEBUG_CONTROL capture partial png=%s error=%s\n",
-                    screenshotPath, ScreenshotResultMessage(reportResult));
-            }
-        } else {
-            GameNoticePost(ScreenshotResultMessage(screenshotResult));
-            DebugControlReply(
-                &game->debugControl,
-                "DEBUG_CONTROL capture error reason=%s\n",
-                ScreenshotResultMessage(screenshotResult));
+        PendingScreenshot *shot = calloc(1, sizeof(*shot));
+        ScreenshotResult result = shot ? ScreenshotCaptureFrame(
+            SCREENSHOT_DIRECTORY, screenshotTime, shot, &debugInfo)
+            : SCREENSHOT_RESULT_WRITE_FAILED;
+        if (result != SCREENSHOT_RESULT_OK) {
+            free(shot);
+            GameScreenshotFailed(game, result);
+            return;
         }
-        game->screenshotPending = false;
+        game->pendingScreenshot = shot;
+        if (!defer) GameFinishPendingScreenshot(game, false);
     }
 }

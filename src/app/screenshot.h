@@ -378,19 +378,30 @@ typedef struct ScreenshotDebugInfo {
     ScreenshotCoverageDebugInfo coverage;
 } ScreenshotDebugInfo;
 
+// Owns one framebuffer readback and the fields serialized at the same frame.
+typedef struct PendingScreenshot {
+    char imagePath[512];
+    char reportPath[512];
+    Image image;
+    char *fields;
+    size_t fieldsSize;
+} PendingScreenshot;
+
 ScreenshotResult ScreenshotNextPath(
     const char *directory, time_t timestamp, char *path, size_t pathSize);
 // CPU-only stage. The caller owns the RGBA8 image and supplies a new path.
 ScreenshotResult ScreenshotWritePng(
     const char *path, Image image, ScreenshotTiming *timing);
 ScreenshotResult ScreenshotCaptureFrame(
-    const char *directory, time_t timestamp, char *path, size_t pathSize,
-    ScreenshotTiming *timing);
+    const char *directory, time_t timestamp, PendingScreenshot *shot,
+    ScreenshotDebugInfo *info);
 ScreenshotResult ScreenshotDebugReportPath(
     const char *imagePath, char *reportPath, size_t reportPathSize);
-ScreenshotResult ScreenshotWriteDebugReport(
-    const char *imagePath, time_t timestamp, const ScreenshotDebugInfo *info,
-    char *reportPath, size_t reportPathSize);
+// Freeze any borrowed strings before returning from the capture frame.
+bool ScreenshotFreezeReport(PendingScreenshot *shot, time_t timestamp,
+                            const ScreenshotDebugInfo *info);
+// Consumes the pixels and fields on every outcome. Keeps both paths for replies.
+ScreenshotResult ScreenshotFinishFrame(PendingScreenshot *shot);
 const char *ScreenshotResultMessage(ScreenshotResult result);
 
 #endif

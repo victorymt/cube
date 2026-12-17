@@ -1,9 +1,11 @@
+#define _POSIX_C_SOURCE 200809L
 #include "app/screenshot.h"
 
 #include "raylib.h"
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SCREENSHOT_NAMES_PER_SECOND 1000
@@ -96,23 +98,28 @@ ScreenshotResult ScreenshotWritePng(
 }
 
 ScreenshotResult ScreenshotCaptureFrame(
-    const char *directory, time_t timestamp, char *path, size_t pathSize,
-    ScreenshotTiming *timing)
+    const char *directory, time_t timestamp, PendingScreenshot *shot,
+    ScreenshotDebugInfo *info)
 {
-    if (!timing) return SCREENSHOT_RESULT_INVALID_ARGUMENT;
+    if (!shot || !info || shot->image.data || shot->fields)
+        return SCREENSHOT_RESULT_INVALID_ARGUMENT;
     ScreenshotResult result = ScreenshotNextPath(
-        directory, timestamp, path, pathSize);
+        directory, timestamp, shot->imagePath, sizeof(shot->imagePath));
     if (result != SCREENSHOT_RESULT_OK) return result;
 
     // GameWindowFlags leaves high DPI scaling off. The framebuffer dimensions
     // and raylib's vertical flip and opaque alpha match TakeScreenshot.
     double started = ScreenshotNowMs();
-    Image image = LoadImageFromScreen();
-    timing->readbackMs = ScreenshotNowMs() - started;
-    result = IsImageValid(image) ? ScreenshotWritePng(path, image, timing)
-                                 : SCREENSHOT_RESULT_WRITE_FAILED;
-    UnloadImage(image);
-    return result;
+    shot->image = LoadImageFromScreen();
+    info->timing.readbackMs = ScreenshotNowMs() - started;
+    if (!IsImageValid(shot->image)) {
+        UnloadImage(shot->image);
+        shot->image = (Image){ 0 };
+        return SCREENSHOT_RESULT_WRITE_FAILED;
+    }
+    // Even if the report fails, save the PNG and issue the usual partial reply.
+    ScreenshotFreezeReport(shot, timestamp, info);
+    return SCREENSHOT_RESULT_OK;
 }
 
 ScreenshotResult ScreenshotDebugReportPath(
@@ -294,8 +301,6 @@ static bool ScreenshotWriteDebugFields(
     }
     REPORT_LINE("capture.render_ms=%.6f\n", info->timing.renderMs);
     REPORT_LINE("capture.readback_ms=%.6f\n", info->timing.readbackMs);
-    REPORT_LINE("capture.encode_ms=%.6f\n", info->timing.encodeMs);
-    REPORT_LINE("capture.write_ms=%.6f\n", info->timing.writeMs);
 
     REPORT_LINE("world.seed=%" PRIu32 "\n", info->world.seed);
     REPORT_LINE("world.surface_id=%" PRIu32 "\n", info->world.surfaceId);
@@ -929,30 +934,58 @@ static bool ScreenshotWriteDebugFields(
     return true;
 }
 
-ScreenshotResult ScreenshotWriteDebugReport(
-    const char *imagePath, time_t timestamp, const ScreenshotDebugInfo *info,
-    char *reportPath, size_t reportPathSize)
+bool ScreenshotFreezeReport(PendingScreenshot *shot, time_t timestamp,
+                            const ScreenshotDebugInfo *info)
 {
-    if (!info) return SCREENSHOT_RESULT_INVALID_ARGUMENT;
-    ScreenshotResult pathResult = ScreenshotDebugReportPath(
-        imagePath, reportPath, reportPathSize);
-    if (pathResult != SCREENSHOT_RESULT_OK) return pathResult;
-
+    if (!shot || shot->fields || !info ||
+        ScreenshotDebugReportPath(shot->imagePath, shot->reportPath,
+                                  sizeof(shot->reportPath)) != SCREENSHOT_RESULT_OK)
+        return false;
     struct tm *local = localtime(&timestamp);
-    if (!local) return SCREENSHOT_RESULT_INVALID_ARGUMENT;
+    if (!local) return false;
     struct tm localTime = *local;
 
-    FILE *file = fopen(reportPath, "wb");
-    if (!file) return SCREENSHOT_RESULT_REPORT_WRITE_FAILED;
+    FILE *file = open_memstream(&shot->fields, &shot->fieldsSize);
+    if (!file) return false;
     bool written = ScreenshotWriteDebugFields(
-        file, imagePath, timestamp, &localTime, info);
-    if (fflush(file) != 0) written = false;
+        file, shot->imagePath, timestamp, &localTime, info);
     if (fclose(file) != 0) written = false;
     if (!written) {
-        remove(reportPath);
-        return SCREENSHOT_RESULT_REPORT_WRITE_FAILED;
+        free(shot->fields);
+        shot->fields = NULL;
+        shot->fieldsSize = 0;
     }
-    return SCREENSHOT_RESULT_OK;
+    return written;
+}
+
+static bool ScreenshotWriteDebugReport(
+    const PendingScreenshot *shot, const ScreenshotTiming *timing)
+{
+    if (!shot->fields) return false;
+    FILE *file = fopen(shot->reportPath, "wbx");
+    if (!file) return false;
+    bool written = fwrite(shot->fields, 1, shot->fieldsSize, file) == shot->fieldsSize &&
+        fprintf(file, "capture.encode_ms=%.6f\ncapture.write_ms=%.6f\n",
+                timing->encodeMs, timing->writeMs) >= 0;
+    if (fflush(file) != 0 || ferror(file)) written = false;
+    if (fclose(file) != 0) written = false;
+    if (!written) remove(shot->reportPath);
+    return written;
+}
+
+ScreenshotResult ScreenshotFinishFrame(PendingScreenshot *shot)
+{
+    if (!shot) return SCREENSHOT_RESULT_INVALID_ARGUMENT;
+    ScreenshotTiming timing = { 0 };
+    ScreenshotResult result = ScreenshotWritePng(shot->imagePath, shot->image, &timing);
+    if (result == SCREENSHOT_RESULT_OK && !ScreenshotWriteDebugReport(shot, &timing))
+        result = SCREENSHOT_RESULT_REPORT_WRITE_FAILED;
+    UnloadImage(shot->image);
+    shot->image = (Image){ 0 };
+    free(shot->fields);
+    shot->fields = NULL;
+    shot->fieldsSize = 0;
+    return result;
 }
 
 const char *ScreenshotResultMessage(ScreenshotResult result)

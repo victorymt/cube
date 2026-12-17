@@ -113,6 +113,8 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 常驻调试可在隐藏的 `--debug-stdin` 会话中启用 `--debug-on-demand`。没有脚本和待完成的调试操作时，`GameDebugAwaitWork` 在递增帧号前读完缓冲输入，再阻塞等待指令。工作线程仍可完成已有任务。恢复后每步仍按 1/60 秒推进，空闲期间不补帧。
 
+调度中的 Debug View 另启用 `--debug-idle-png`。`GameCaptureScreenshot` 在截图帧回读像素并序列化报告，最多暂存一张图。`GameDebugAwaitWork` 确认后续帧和延迟操作已完成后发出 `capture cpu`，由客户端释放 GPU 锁。游戏主线程随后编码并写盘。会话内的下一批仍须等待当前批次校验和发布完成。
+
 [Debug View](development.md#debug-view) 分开记录会话内等待、跨进程 GPU 排队与实机采集时间。引擎从当前输入块开始计量场景准备时间，在 `GameRenderFrame` 前后测量截图帧的绘制时间，随后分别计量像素回读、PNG 编码和文件写入。同镜对照只申请一次 GPU，释放后再核对两张报告和发布照片。
 
 母星首次进入和读档时，`GameTerrainArrivalPending` 在第一帧绘制之前就阻止模拟前进。远距离跳转则要等绘制端发现原有网格已失效。等待期间地形任务继续，步行和飞船的输入时窗保留剩余帧数。第一套网格交付后恢复，模拟时钟不追赶加载用时。

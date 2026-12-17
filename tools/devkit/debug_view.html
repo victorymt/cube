@@ -40,6 +40,8 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
 #activity{margin-top:10px;padding:12px 15px;font-size:13px;overflow-wrap:anywhere;container-type:inline-size;display:grid;gap:7px}
 #activity:not(:has(> :not([hidden]))){display:none}
 #gpu strong{margin-right:12px;color:var(--mint)}#gpuReason{color:var(--gold)}
+#lastBatch{display:flex;gap:2px 14px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:7px}
+#lastBatch.warn strong{color:var(--gold)}
 #timings{width:100%;border-collapse:collapse;line-height:1.9}
 #timings th,#timings td{padding:0;text-align:right;white-space:nowrap}
 #timings th{color:var(--sub);font-weight:400}#timings tr>:first-child{text-align:left}
@@ -85,6 +87,7 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
     </table>
     <p id="sharedWait" class="muted" hidden></p>
   </div>
+  <p id="lastBatch" hidden><strong id="lastShots"></strong><span id="handoff"></span><span id="lockTime"></span></p>
   <p id="batches" class="muted" hidden></p>
 </div>
 </section>
@@ -270,6 +273,17 @@ function vramInfo(a,b) {
   $('vram').hidden = false;
   $('vram').textContent = parts.join('　');
 }
+function lastBatchInfo(batch) {
+  $('lastBatch').hidden = !batch;
+  if (!batch) return;
+  const shots = batch.shots.map(id => `#${id}`).join(' / ') || '未出图';
+  const kind = batch.compare ? '对照' : '单张';
+  $('lastBatch').classList.toggle('warn',!batch.ok);
+  $('lastShots').textContent = `最近一批 · ${scenes[batch.scene]}${kind}${batch.ok ? '' : '失败'}　${shots}`;
+  $('handoff').textContent = batch.released_on_cpu == null ? '交接 —' :
+    batch.released_on_cpu ? '回读后已交接 GPU' : '未提前交接 GPU';
+  $('lockTime').textContent = `持锁 ${millis(batch.service_ms)}　整批 ${millis(batch.total_ms)}`;
+}
 async function poll() {
   try {
     const data = await request('status');
@@ -281,6 +295,7 @@ async function poll() {
     const wait = data.startup_queue_ms == null ? '' : `启动排队 ${millis(data.startup_queue_ms)}　`;
     $('session').textContent = `进程 ${data.pid}　${data.resolution}　${wait}进入世界 ${millis(data.startup_ms)}　面板排队 ${data.queued}`;
     const stats = data.batch_stats;
+    lastBatchInfo(data.idle_png && data.last_batch);
     $('batches').hidden = !stats;
     if (stats) $('batches').textContent = `本次会话　成功 ${stats.completed} 批　失败 ${stats.failed} 批　已出图 ${stats.shots} 张`;
     const first = !records.size;

@@ -1,6 +1,6 @@
 """Local Debug View. One live game, a FIFO of complete views and a read-only gallery."""
 from collections import deque
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import fcntl
 import hashlib
 from http.client import HTTPConnection, HTTPException
@@ -119,10 +119,11 @@ class Session:
         self.gpu_mode = gpu_mode
         self.large = bool(gpu_mode and pixel_count(resolution) >= UHD_PIXELS)
         self.info = dict(pid=engine.pid, startup_ms=startup_ms, resolution=resolution,
-                         shader_preview=shader_preview)
+                         shader_preview=shader_preview, idle_png=engine.idle_png)
         self.pending = deque()
         self.history = deque(maxlen=48)
         self.batch_stats = dict(completed=0, failed=0, shots=0)
+        self.last_batch = None
         self.origin = monotonic()
         self.changed = Condition()
         (directory / 'shots').mkdir()
@@ -132,15 +133,36 @@ class Session:
         with self.changed:
             return dict(self.info, alive=self.engine.alive, busy=bool(self.pending),
                         queued=max(0, len(self.pending)-1), history=list(self.history), gpu=gpu,
-                        batch_stats=self.batch_stats.copy(),
+                        batch_stats=self.batch_stats.copy(), last_batch=self.last_batch,
                         scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS,
                         supported=scenes.SUPPORTED, nearby=scenes.NEARBY)
 
-    def _shoot(self, settings, scene):
+    @contextmanager
+    def _slot(self, batch, received):
+        # The engine can confirm that all draws and the readback are finished
+        # before it writes the PNG. Keep the local FIFO ticket until publication.
+        with ExitStack() as slot:
+            lease = slot.enter_context(gpu(self.gpu_lock, self.gpu_mode, batch['scene'],
+                                           RESIDENT_VRAM_MIB if self.large else 0))
+            acquired = monotonic()
+            batch['queue_ms'] = round((acquired - received) * 1000, 3)
+
+            def on_cpu():
+                slot.close()
+                batch.update(service_ms=elapsed(acquired), released_on_cpu=True)
+
+            try:
+                yield lease, on_cpu if self.info['idle_png'] else None
+            finally:
+                if 'service_ms' not in batch:
+                    slot.close()
+                    batch.update(service_ms=elapsed(acquired), released_on_cpu=False)
+
+    def _shoot(self, settings, scene, on_cpu=None):
         block = scenes.script(settings, scene)
         start = monotonic()
         shader = self.engine.shader(settings['shader']) if self.info['shader_preview'] else None
-        image, report = self.engine.capture(block)
+        image, report = self.engine.capture(block, on_cpu=on_cpu)
         return image, report, shader, elapsed(start)
 
     def _publish(self, settings, previous, shot, queue_ms, local_ms, lease, paired=False):
@@ -199,27 +221,24 @@ class Session:
         local_ms = elapsed(received)
         batch = dict(scene=settings['scene'], compare=compare, ok=False,
                      submitted_ms=round((received - self.origin) * 1000, 3), local_queue_ms=local_ms)
-        first = baseline = None
+        first = baseline = record = None
         try:
             if not self.engine.alive:
+                batch['queue_ms'] = local_ms
                 raise RuntimeError('游戏已退出，请查看 game.log 后重启服务')
             try:
-                with gpu(self.gpu_lock, self.gpu_mode, settings['scene'],
-                         RESIDENT_VRAM_MIB if self.large else 0) as lease:
-                    acquired = monotonic()
-                    queue_ms = batch['queue_ms'] = round((acquired - received) * 1000, 3)
+                with self._slot(batch, received) as (lease, on_cpu):
+                    queue_ms = batch['queue_ms']
                     if compare:
                         standard = scenes.options(dict(scene=settings['scene'], fov=settings['fov']))
                         if self.info['shader_preview']:
                             standard['shader'] = 'builtin'
                         first = self._shoot(standard, scene)
                         scene = standard['scene']
-                    shot = self._shoot(settings, scene)
+                    shot = self._shoot(settings, scene, on_cpu)
             finally:
                 # Release even a paired lease before inspecting reports and publishing files.
                 # The local ticket still guards the camera and preserves A if B failed.
-                if 'queue_ms' in batch:
-                    batch['service_ms'] = elapsed(acquired)
                 if first is not None:
                     baseline = self._publish(standard, previous, first, queue_ms, local_ms, lease)
                     previous = baseline
@@ -243,7 +262,7 @@ class Session:
                 raise ComparisonFailed(baseline, error) from error
             raise
         finally:
-            self._finish_batch(batch, received, baseline, record if batch['ok'] else None)
+            self._finish_batch(batch, received, baseline, record)
 
     def _finish_batch(self, batch, received, baseline, record):
         batch['shots'] = [shot['id'] for shot in (baseline, record) if shot]
@@ -258,6 +277,7 @@ class Session:
             print(f'Debug View 批次记录写入失败，{exc}', file=sys.stderr)
         finally:
             with self.changed:
+                self.last_batch = batch
                 self.batch_stats['completed' if batch['ok'] else 'failed'] += 1
                 self.pending.popleft()
                 self.changed.notify_all()
@@ -367,7 +387,8 @@ def serve(args):
                     startup_queue_ms = elapsed(submitted)
                     digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
                     start = monotonic()
-                    engine = Engine(args.binary, ROOT, directory, args.resolution, scenes.STARTUP, args.timeout)
+                    engine = Engine(args.binary, ROOT, directory, args.resolution, scenes.STARTUP, args.timeout,
+                                    idle_png=bool(mode or args.gpu_lock))
                     if args.shader_preview:
                         engine.shader('export')
                     startup_ms = elapsed(start)

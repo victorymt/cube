@@ -137,6 +137,7 @@ void GameRenderInteractionGuides(GameRuntime *game, const GameFrameView *frame);
 /* Releases the owned cube generation input on surface teardown. */
 void GameUpdateFrameEnvironment(GameRuntime *game, GameFrameView *frame);
 void GameCaptureScreenshot(GameRuntime *game, const GameFrameView *frame);
+void GameFinishPendingScreenshot(GameRuntime *game, bool idle);
 struct MapFlightGuidance;
 struct MapFlightGuidance GameFlightGuidance(const GameRuntime *game);
 struct ShipHudState;

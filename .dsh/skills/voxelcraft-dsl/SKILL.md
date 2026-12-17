@@ -21,6 +21,8 @@ metadata:
 
 按需输入块的 `capture.prepare_ms` 从执行器接收该块开始计时。同一块内的多次截图共用起点，比较单次调参时每块只拍一张。`capture.render_ms` 包含换帧等待，回读、PNG 压缩和写盘各自计时。上述字段只供截图报告使用。
 
+调度中的 Debug View 会给隐藏的按需会话加上 `--debug-idle-png`。每个单图 stdin 块依次等待 `DEBUG_SCRIPT complete`、`DEBUG_CONTROL capture cpu` 和 `DEBUG_CONTROL capture ok`。第二条允许让出 GPU，第三条才允许读图。手工驱动时一次只发一个块。
+
 在母星用 `ui key 0` 选择飞船，瞄准平地 `mouse right` 部署，再瞄准船体右键登船。`ship exit` 只有在近地且刹停时才能离舱，检查 `ship.docked` 和 `ship.dock_distance`。参见 `docs/visual/planet-docking.dsl`。
 
 在球面母星登船后用 `ship cruise 150` 设巡航速度，`ship brake` 取消输入并刹停。用 `ship.input_frames` 和 `ship.braking` 等待输入结束或停车，`ship.waits` 和 `ship.contacts` 覆盖两次截图之间的短暂停船。

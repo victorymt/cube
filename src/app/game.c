@@ -1288,7 +1288,6 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
             frame.debugCaptureRenderMs = (GetTime() - renderStarted) * 1000.0;
             if (game->debugCaptureBlockStarted > 0.0)
                 frame.debugCapturePrepareMs = (renderStarted - game->debugCaptureBlockStarted) * 1000.0;
-            game->debugCaptureBlockStarted = 0.0;
         }
         if (game->debugTraceEnabled) {
             frame.debugRenderMainCpuMs = GameDebugTraceMainCpuNowMs() - debugRenderCpuStarted;

@@ -110,15 +110,22 @@ def exercise(run, session):
     records = [before, changed, reset, a, b, forest]
     status = client('status')
     assert status['pid'] == session['pid'] and status['alive']
+    assert session['idle_png'] and status['idle_png']
     assert not status['busy'] and status['queued'] == 0
     assert status['history'] == records
     assert status['batch_stats'] == dict(completed=5, failed=0, shots=6)
     batches = [json.loads(line) for line in (run / 'batches.jsonl').read_text().splitlines()]
     assert [b['shots'] for b in batches] == [[1], [2], [3], [4, 5], [6]]
+    assert status['last_batch'] == batches[-1]
     for batch in batches:
         assert batch['ok'] and batch['queue_ms'] >= batch['local_queue_ms'] >= 0
+        assert batch['released_on_cpu']
         assert batch['total_ms'] + .01 >= batch['queue_ms'] + batch['service_ms']
         assert batch['queue_ms'] == records[batch['shots'][0] - 1]['queue_ms']
+        # A complete comparison stays under a single lease through the first PNG.
+        first = records[batch['shots'][0] - 1]
+        if batch['compare']:
+            assert batch['service_ms'] >= first['capture_ms']
     assert [r['id'] for r in records] == list(range(1, 7))
     for shot in [reset, forest]:
         scene = shot['settings']['scene']

@@ -16,9 +16,10 @@ class ShaderRejected(RuntimeError):
 
 class Engine:
     def __init__(self, binary: Path, root: Path, run_dir: Path, resolution: str,
-                 startup: str, timeout: float):
+                 startup: str, timeout: float, *, idle_png=False):
         self.directory = run_dir.resolve()
         self.timeout = timeout
+        self.idle_png = idle_png
         self._events = queue.Queue()
         self._lock = threading.Lock()
         self._seen = set()
@@ -28,9 +29,12 @@ class Engine:
         (self.directory / 'start.dsl').write_text(startup)
         self._replay = self.directory / 'replay.dsl'
         self._replay.write_text(startup)
+        command = [binary.resolve(), '--debug-resolution', resolution, '--debug-script', 'start.dsl',
+                   '--debug-stdin', '--debug-on-demand']
+        if self.idle_png:
+            command.append('--debug-idle-png')
         self._child = subprocess.Popen(
-            [binary.resolve(), '--debug-resolution', resolution, '--debug-script', 'start.dsl',
-             '--debug-stdin', '--debug-on-demand'], cwd=self.directory,
+            command, cwd=self.directory,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.pid = self._child.pid
         self._reader = threading.Thread(target=self._drain, daemon=True)
@@ -54,7 +58,7 @@ class Engine:
                     log.write(line)
                     if line.startswith((b'DEBUG_SCRIPT ', b'DEBUG_CONTROL capture ', b'DEBUG_CONTROL render shader ',
                                         b'DEBUG_CONTROL screenshot error ')):
-                        self._events.put(line.decode(errors='replace').rstrip())
+                        self._events.put(line.decode(errors='replace').rstrip('\r\n'))
         except OSError as error:
             self._events.put(error)
         finally:
@@ -76,18 +80,32 @@ class Engine:
             if not line.startswith('DEBUG_SCRIPT loaded '):
                 return line
 
-    def _wait(self, source):
-        # A deferred capture can finish on either side of the terminal reply.
+    def _wait(self, source, on_cpu=None):
+        # Ordinary captures can finish on either side of the terminal reply.
+        # For idle PNG, only complete -> cpu -> ok permits a handoff.
         deadline = time.monotonic() + self.timeout
-        done, paths = False, None
+        done, pending, paths = False, None, None
         while not done or (source == 'stdin' and not paths):
             line = self._reply(deadline, source)
             if line == f'DEBUG_SCRIPT complete source={source}' and not done:
                 done = True
+            elif line.startswith('DEBUG_CONTROL capture cpu '):
+                match = re.fullmatch(r'DEBUG_CONTROL capture cpu png=(screenshots/[\w-]+)\.png', line)
+                if (not self.idle_png or source != 'stdin' or not done or pending is not None
+                        or not match or match[1] in self._seen):
+                    raise RuntimeError(f'截图编码回执错误 {line}')
+                pending = match[1]
+                for ext in ('.png', '.txt'):
+                    path = self.directory / (pending + ext)
+                    if path.resolve() != path:
+                        raise RuntimeError(f'截图路径无效 {path.name}')
+                if on_cpu is not None:
+                    on_cpu()
             elif line.startswith('DEBUG_CONTROL capture '):
                 match = re.fullmatch(
                     r'DEBUG_CONTROL capture ok png=(screenshots/[\w-]+)\.png report=\1\.txt', line)
-                if source != 'stdin' or paths or not match or match[1] in self._seen:
+                if (source != 'stdin' or paths or not match or match[1] in self._seen
+                        or (self.idle_png and match[1] != pending)):
                     raise RuntimeError(f'截图回执错误 {line}')
                 self._seen.add(match[1])
                 paths = tuple(self.directory / (match[1] + ext) for ext in ('.png', '.txt'))
@@ -148,8 +166,8 @@ class Engine:
             self.close()
             raise
 
-    def capture(self, dsl: str) -> tuple[Path, Path]:
-        """Send a generated scene as one stdin block. Discard a desynced process."""
+    def capture(self, dsl: str, *, on_cpu=None) -> tuple[Path, Path]:
+        """Notify the caller at most once on the idle PNG handoff. Always await both files."""
         block = f'repeat 1 {{\n{dsl.rstrip()}\n}}\n'.encode()
         if (len(block) > select.PIPE_BUF or any(len(line) >= 2048 for line in block.splitlines())
                 or re.search(r'[{}\0]|^\s*exit\b', dsl, re.M)
@@ -157,7 +175,7 @@ class Engine:
             raise RuntimeError('需要单张截图的有效调试块')
         try:
             self._send(block)
-            return self._wait('stdin')
+            return self._wait('stdin', on_cpu)
         except BaseException:
             self.close()
             raise
