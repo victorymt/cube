@@ -162,6 +162,31 @@ class ViewQueue(unittest.TestCase):
         self.assertEqual(json.loads((self.root / 'history.jsonl').read_text()), record)
         verify.assert_called_once()
 
+    @patch.object(view.scenes, 'verify')
+    def test_compare_charges_one_real_lease(self, verify):
+        def capture(block):
+            self.assertEqual(self.session.status()['gpu']['state'], 'running')
+            frame = self.game.capture.call_count
+            image, report = self.root / f'{frame}.png', self.root / f'{frame}.txt'
+            image.write_bytes(b'frame')
+            report.write_text(f'capture.frame_id={frame}\ncapture.simulation_tick=42\n'
+                              'capture.world_generation=2\ncamera.fov_y_degrees=70\n'
+                              'camera.position=1,2,3\ncamera.target=4,5,6\n')
+            return image, report
+
+        self.game.capture.side_effect = capture
+        with patch.object(view.gpu_queue, 'lease', wraps=view.gpu_queue.lease) as lease:
+            result = self.session.capture(dict(scene='ring', mode='clay'), compare=True)
+            lease.assert_called_once_with(mode='preview', label='debug-view-ring')
+        self.assertEqual(self.session.status()['gpu']['state'], 'idle')
+        a, b = result['a'], result['b']
+        self.assertEqual(result['queue_ms'], a['queue_ms'])
+        self.assertAlmostEqual(a['local_queue_ms'] + a['gpu_wait_ms'], a['queue_ms'])
+        self.assertEqual((b['queue_ms'], b['local_queue_ms'], b['gpu_wait_ms']), (0, 0, 0))
+        self.assertAlmostEqual(result['capture_ms'], a['capture_ms'] + b['capture_ms'])
+        self.assertEqual([json.loads(line) for line in (self.root / 'history.jsonl').read_text().splitlines()], [a, b])
+        self.assertEqual(verify.call_count, 2)
+
     def test_snapshot_is_private_and_lightweight(self):
         jobs = [dict(pid=os.getpid(), label='private', state='waiting', wait_ms=10, reason='可用内存不足'),
                 dict(pid=9999999, label='private', state='running', wait_ms=0, reason='private')]

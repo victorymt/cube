@@ -1,6 +1,7 @@
-"""Exercise five captures from several CLI clients and one live renderer."""
+"""Exercise six captures from several CLI clients and one live renderer."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import json
 from pathlib import Path
 import signal
@@ -45,6 +46,7 @@ def verify(run, session, records):
     assert len({r['camera.position'] for r in reports}) == 3
     for key in ('camera.position', 'camera.target', 'capture.simulation_tick'):
         assert len({r[key] for r in reports[:3]}) == 1, key
+        assert reports[3][key] == reports[4][key], key
     assert len({r['capture.world_generation'] for r in reports}) == 1
     frames = [int(r['capture.frame_id']) for r in reports]
     assert frames == sorted(set(frames)), frames
@@ -52,7 +54,7 @@ def verify(run, session, records):
     modified, restored = [sum(abs(a - b) for a, b in zip(samples[0], shot)) / len(shot)
                           for shot in samples[1:3]]
     assert modified > 8 and restored < modified / 3, (modified, restored)
-    assert len({samples[i] for i in (0, 1, 3, 4)}) == 4, 'duplicate images under different camera settings'
+    assert len({samples[i] for i in (0, 1, 3, 4, 5)}) == 5, 'duplicate images under different camera settings'
     print(f'Frames {frames}, mean RGB difference after tuning {modified:.2f}, reset {restored:.2f}')
 
 
@@ -69,6 +71,15 @@ def exercise(run, session):
         assert record['settings']['scene'] == scene, record
         return record
 
+    def wait_for_queue(queued):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            state = client('status')
+            if state['busy'] and state['queued'] == queued:
+                return
+            time.sleep(.02)
+        raise AssertionError(f'missing local queue depth {queued}')
+
     before = capture('ring')
     changed = capture('ring', '--mode', 'clay', '--light', '0.5', '--fog', '0.125',
                       '--exposure', '-1', '--fov', '50')
@@ -76,15 +87,30 @@ def exercise(run, session):
     reset = capture('ring')
     assert before['settings'] == reset['settings']
     assert changed['settings'] == dict(scene='ring', mode='clay', light=0.5, fog=0.125, exposure=-1, fov=50)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pair = sorted(pool.map(capture, ['canyon', 'forest']), key=lambda r: r['id'])
-    records = [before, changed, reset, *pair]
+    client('compare', 'canyon', '--shader', 'reload', reject=True)
+    client('compare', 'canyon', '--mode', 'albedo', reject=True)
+    # Hold the first request at the renderer gate until a second client is
+    # waiting to switch scenes. A split A/B implementation lets it cut in.
+    with ThreadPoolExecutor(max_workers=2) as pool, (run / 'test.lock').open('ab') as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        pair = pool.submit(client, 'compare', 'canyon', '--mode', 'clay', '--fov', '50', '--light', '0.5')
+        wait_for_queue(0)
+        other = pool.submit(capture, 'forest')
+        wait_for_queue(1)
+    result, forest = pair.result(), other.result()
+    a, b = result['a'], result['b']
+    assert b['baseline_id'] == a['id']
+    assert a['settings'] == dict(scene='canyon', mode='final', fov=50, light=1, fog=0, exposure=0)
+    assert b['settings'] == dict(a['settings'], mode='clay', light=0.5)
+    assert result['queue_ms'] == a['queue_ms'] and b['queue_ms'] == 0
+    assert result['capture_ms'] == round(a['capture_ms'] + b['capture_ms'], 3)
+    records = [before, changed, reset, a, b, forest]
     status = client('status')
     assert status['pid'] == session['pid'] and status['alive']
     assert not status['busy'] and status['queued'] == 0
     assert status['history'] == records
-    assert len({r['id'] for r in records}) == len(records)
-    for shot in [reset, *pair]:
+    assert [r['id'] for r in records] == list(range(1, 7))
+    for shot in [reset, forest]:
         scene = shot['settings']['scene']
         assert shot['settings'] == dict(scene=scene, mode='final', light=1, fog=0, exposure=0,
                                          fov=status['scenes'][scene])
@@ -99,7 +125,8 @@ def main():
     run = args.run_dir.resolve() if args.run_dir else Path(tempfile.mkdtemp(prefix='debug-view-')) / 'run'
     assert not run.exists(), run
     print(f'Debug View artifacts {run}', flush=True)
-    server = subprocess.Popen([*DEV, 'serve', '--binary', args.binary.resolve(), '--run-dir', run], cwd=ROOT)
+    server = subprocess.Popen([*DEV, 'serve', '--binary', args.binary.resolve(), '--run-dir', run,
+                               '--gpu-lock', run / 'test.lock'], cwd=ROOT)
     try:
         deadline = time.monotonic() + 450
         while not (run / 'session.json').exists():
@@ -118,7 +145,7 @@ def main():
             server.wait()
             raise
     assert server.returncode in (0, 130) and not game.exists(), (server.returncode, game)
-    print('Debug View passed one renderer, five captures, reset, concurrent clients and shutdown')
+    print('Debug View passed one renderer, six captures, reset, uninterrupted A/B and shutdown')
 
 
 if __name__ == '__main__':

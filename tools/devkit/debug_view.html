@@ -32,7 +32,9 @@ aside{padding:18px}aside .row{padding:0 0 14px}aside h2{margin-bottom:10px}.row 
 #modes{display:grid;grid-template-columns:repeat(4,1fr)}hr{margin:17px 0;border:none;border-top:1px solid var(--line)}
 #sliders label{gap:2px;margin-bottom:12px}output{color:var(--mint);font:14px ui-monospace,monospace}
 input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=checkbox]{margin:0}#autoLabel{gap:7px}
-#capture{background:var(--mint);color:#102420;border:none;font-weight:650;font-size:15px;width:100%;margin-top:13px;min-height:42px}#capture:hover{filter:brightness(1.09)}
+#actions{margin:13px 0 7px;gap:8px}#actions button{font-size:15px;font-weight:600;min-height:42px}
+#capture{background:var(--mint);color:#102420;border:none}#capture:hover{filter:brightness(1.09)}
+#compare{color:var(--mint);border-color:#458671;background:#213f39}#compare:hover{border-color:var(--mint)}
 #error{overflow-wrap:anywhere;margin-top:10px}.stats{padding:10px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;font-size:13px;color:var(--sub)}
 .stats span{border-left:2px solid var(--line);padding-left:12px}.stats b{display:block;color:#e4edef;font:15px/1.8 ui-monospace,monospace}footer{margin-top:0;justify-content:space-between}
 #gpu{margin-top:14px;padding:12px 15px;font-size:13px;overflow-wrap:anywhere}
@@ -81,7 +83,12 @@ input[type=range]{width:100%;height:21px;cursor:pointer;margin:0}input[type=chec
   <div><div class="row"><h2>镜头参数</h2><button class="subtle" id="reset" disabled>恢复默认</button></div>
     <div id="sliders"></div>
     <label id="autoLabel" class="muted"><input id="auto" type="checkbox">松手后自动采集</label>
-    <button id="capture" disabled>采集画面</button><p id="error" role="alert" hidden></p>
+    <div class="group" id="actions">
+      <button id="capture" disabled>采集画面</button>
+      <button id="compare" aria-describedby="compareHint" disabled>一键对照</button>
+    </div>
+    <p id="compareHint" class="muted">同机位、同视野连拍两张。A 用内建实景与默认光照、雾和曝光，B 用当前设置。</p>
+    <p id="error" role="alert" hidden></p>
   </div>
 </aside>
 </main>
@@ -93,7 +100,7 @@ const modes = {final:'实景', clay:'灰模', albedo:'底色', normal:'法线', 
 const labels = {fov:'垂直视野', light:'直射光', fog:'附加雾 / 千米', exposure:'曝光补偿'};
 const units = {fov:'°', light:'×', fog:'', exposure:' EV'};
 const records = new Map(), left = $('left'), right = $('right');
-let config, settings, busy = false, timer, pending = false, alive = false;
+let config, settings, busy = '', timer, pending = false, alive = false;
 let pictures = [], zoom = 0, panX = 0, panY = 0, split = .5, drag, revision = 0, navigation = 0;
 const millis = n => n < 1000 ? Math.round(n)+' ms' : (n/1000).toFixed(2)+' s';
 const program = r => !r.shader ? '' : r.shader.active === 'preview' ? ` · 预览 ${r.shader.revision}` : ' · 内建';
@@ -105,12 +112,13 @@ function error(message) {
 async function request(path, options) {
   const result = await fetch('api/'+path, {cache:'no-store', ...options});
   const data = await result.json();
-  if (!result.ok) throw Error(data.error || `请求失败 (${result.status})`);
+  if (!result.ok) throw Object.assign(Error(data.error || `请求失败 (${result.status})`), {a:data.a});
   return data;
 }
 function buttonState() {
-  $('capture').disabled = busy || !alive;
-  $('capture').textContent = busy ? '采集中…' : '采集画面';
+  $('capture').disabled = $('compare').disabled = !!busy || !alive;
+  $('capture').textContent = busy === 'capture' ? '采集中…' : '采集画面';
+  $('compare').textContent = busy === 'compare' ? '对照中…' : '一键对照';
   if (!records.size) $('message').textContent = busy ? '采集中…' : '等待首次采集';
 }
 function markDraft() {
@@ -235,7 +243,7 @@ async function poll() {
       '● 等待 GPU' : data.busy ? '● 采集中' : '● 待命';
     $('session').textContent = `进程 ${data.pid}　${data.resolution}　启动 ${millis(data.startup_ms)}　面板排队 ${data.queued}`;
     const first = !records.size;
-    data.history.forEach(add);
+    if (!first || !busy) data.history.forEach(add);
     for (const id of records.keys()) {
       if (id < data.history[0]?.id && id !== +left.value && id !== +right.value) {
         for (const select of [left,right]) select.querySelector(`option[value="${id}"]`).remove();
@@ -257,27 +265,40 @@ async function poll() {
   buttonState();
   setTimeout(poll, document.hidden ? 8000 : 1600);
 }
-async function capture() {
+async function capture(path = 'capture') {
   clearTimeout(timer);
   if (!alive) return;
   if (busy) { pending = true; return; }
-  const selected = navigation;
-  busy = true;
+  const pair = path === 'compare', selected = navigation, baseline = left.value;
+  busy = path;
   buttonState();
   error('');
   try {
-    const r = await request('capture', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
-    add(r);
-    if (selected === navigation) { right.value = r.id; show(); }
+    const result = await request(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+    const b = pair ? result.b : result;
+    if (pair) add(result.a);
+    add(b);
+    // A manual history selection made during the wait takes precedence.
+    if (selected === navigation && (!pair || baseline === left.value)) {
+      if (pair) { left.value = result.a.id; split = .5; }
+      right.value = b.id;
+      show();
+    }
   } catch (e) {
-    error('采集失败 · '+e.message);
+    if (pair && e.a) {
+      const first = !records.size;
+      add(e.a);
+      if (first) { right.value = e.a.id; show(); }
+      error(e.message);
+    } else error((pair ? '对照失败 · ' : '采集失败 · ')+e.message);
   } finally {
-    busy = false;
+    busy = '';
     buttonState();
     if (pending) { pending = false; capture(); }
   }
 }
-$('capture').onclick = capture;
+$('capture').onclick = () => capture();
+$('compare').onclick = () => capture('compare');
 $('pin').onclick = () => {left.value = right.value; show();};
 left.onchange = show;
 right.onchange = () => {
@@ -287,11 +308,13 @@ right.onchange = () => {
   controls(records.get(+right.value).settings);
   show();
 };
-function metrics(r) {
+function metrics(r, a) {
+  const pair = a && a.id === r.baseline_id, queue = pair ? a : r;
+  const label = pair ? '本组' : 'B', duration = r.capture_ms + (pair ? a.capture_ms : 0);
   const f = r.fields, cov = key => f['render.coverage.'+key] ?? '—';
   const mib = key => Number.isFinite(+cov(key)) ? (+cov(key)/1048576).toFixed(1)+' MiB' : '—';
   $('stats').replaceChildren();
-  for (const [key,val] of [['B 排队 / 采集',millis(r.queue_ms)+' / '+millis(r.capture_ms)],
+  for (const [key,val] of [[label+' 排队 / 采集',millis(queue.queue_ms)+' / '+millis(duration)],
     ['远景瓦片 / 待处理',cov('far_patches')+' / '+cov('far_pending')],['近景待处理 / 目标缺段',cov('live_pending')+' / '+cov('target_missing_sections')],['远景顶点缓冲',mib('far_gpu_vertex_bytes')]]) {
     const span = document.createElement('span');
     span.append(key,document.createElement('b'));
@@ -299,8 +322,8 @@ function metrics(r) {
     $('stats').append(span);
   }
   $('detail').textContent = `帧 ${f['capture.frame_id']}　模拟时刻 ${f['capture.simulation_tick']}　远景瓦片内存 ${mib('far_cpu_tile_bytes')}`;
-  $('gpuTime').textContent = r.gpu_wait_ms == null ? '' :
-    `B　面板排队 ${millis(r.local_queue_ms)}　等待 GPU ${millis(r.gpu_wait_ms)}　采集 ${millis(r.capture_ms)}`;
+  $('gpuTime').textContent = queue.gpu_wait_ms == null ? '' :
+    `${label}　面板排队 ${millis(queue.local_queue_ms)}　等待 GPU ${millis(queue.gpu_wait_ms)}　采集 ${millis(duration)}`;
 }
 async function show() {
   const rev = ++revision, a = left.value && records.get(+left.value), b = records.get(+right.value);
@@ -312,7 +335,7 @@ async function show() {
   $('reportB').hidden = $('original').hidden = false;
   $('reportB').href = b.report;
   $('original').href = b.image;
-  metrics(b);
+  metrics(b, a);
   const note = !a ? '将 B 设为 A，再调整参数采集。放大后可拖动画面。' :
     a === b ? '已将 B 固定为基准。下一次采集后可拖动分割线。' :
     ['camera.position','camera.target','camera.fov_y_degrees'].some(k=>!a.fields[k] || a.fields[k]!==b.fields[k]) ? '两张画面的镜头不同，无法逐像素比较。' :

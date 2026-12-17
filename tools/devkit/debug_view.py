@@ -40,13 +40,16 @@ def configure(top, leaf):
     start.add_argument('--shader-preview', action='store_true', help='导出地表与水面着色器，在本地编辑后重载')
     status = leaf(sub, 'status', '查看队列和历史，不唤醒游戏', client)
     capture = leaf(sub, 'capture', '用一组完整参数拍摄一张照片', client)
-    capture.add_argument('scene', choices=scenes.SCENES)
-    capture.add_argument('--mode', choices=scenes.MODES,
-                         help='ring、canyon 仅支持 final、clay、shadow，近景材质请用 hall、cliff 或 forest')
-    capture.add_argument('--shader', choices=scenes.SHADERS, help='默认使用内建着色器，reload 需要启用 --shader-preview')
-    for key, (low, high, _) in scenes.LIMITS.items():
-        capture.add_argument('--' + key, type=float, help=f'{low} 至 {high}')
-    for command in (start, status, capture):
+    compare = leaf(sub, 'compare', '连续拍摄同机位内建标准图 A 和指定效果 B', client)
+    for command in (capture, compare):
+        command.add_argument('scene', choices=scenes.SCENES)
+        command.add_argument('--mode', choices=scenes.MODES,
+                             help='ring、canyon 仅支持 final、clay、shadow，近景材质请用 hall、cliff 或 forest')
+        command.add_argument('--shader', choices=scenes.SHADERS,
+                             help='默认使用内建着色器，reload 需要启用 --shader-preview')
+        for key, (low, high, _) in scenes.LIMITS.items():
+            command.add_argument('--' + key, type=float, help=f'{low} 至 {high}')
+    for command in (start, status, capture, compare):
         command.add_argument('--run-dir', type=Path, help='另选会话目录，启动时须为空或不存在')
 
 
@@ -92,6 +95,13 @@ def gpu_status(mode):
                 wait_ms=own['wait_ms'] if own else 0, sample=sample)
 
 
+class ComparisonFailed(RuntimeError):
+    def __init__(self, baseline, error):
+        super().__init__(f"已保留基准图 #{baseline['id']}，B 采集失败。{error}")
+        self.baseline = baseline
+        self.status = 422 if isinstance(error, ShaderRejected) else 503
+
+
 class Session:
     def __init__(self, directory, engine, startup_ms, resolution, gpu_lock, shader_preview=False, gpu_mode=None):
         self.root, self.engine, self.gpu_lock = directory, engine, gpu_lock
@@ -111,12 +121,57 @@ class Session:
                         scenes=scenes.SCENES, modes=scenes.MODES, limits=scenes.LIMITS,
                         supported=scenes.SUPPORTED, nearby=scenes.NEARBY)
 
-    def capture(self, payload):
+    def _shoot(self, settings, previous):
+        scene = previous['settings']['scene'] if previous else None
+        block = scenes.script(settings, scene)
+        start = monotonic()
+        shader = self.engine.shader(settings['shader']) if self.info['shader_preview'] else None
+        image, report = self.engine.capture(block)
+        return image, report, shader, elapsed(start)
+
+    def _publish(self, settings, previous, shot, queue_ms, local_ms, paired=False):
+        image, report, shader, capture_ms = shot
+        values = fields(report)
+        scenes.verify(settings, values)
+        if previous and previous['settings']['scene'] == settings['scene']:
+            for key in ('camera.position', 'camera.target', 'capture.simulation_tick'):
+                if values.get(key) != previous['fields'].get(key):
+                    raise RuntimeError(f'同机位状态变化 {key}')
+        index = previous['id'] + 1 if previous else 1
+        record = dict(id=index, settings=settings, queue_ms=queue_ms, capture_ms=capture_ms,
+                      image=f'shots/{index}.png', report=f'shots/{index}.txt',
+                      fields={k: v for k, v in values.items()
+                              if k.startswith(('camera.', 'capture.', 'render.coverage.'))})
+        if self.gpu_mode:
+            record.update(local_queue_ms=local_ms, gpu_wait_ms=round(queue_ms - local_ms, 3))
+        if paired:
+            for key in ('camera.fov_y_degrees', 'capture.world_generation'):
+                if not values.get(key) or values[key] != previous['fields'].get(key):
+                    raise RuntimeError(f'对照图状态变化 {key}')
+            frame = 'capture.frame_id'
+            before, after = previous['fields'].get(frame, ''), values.get(frame, '')
+            if not before.isdecimal() or not after.isdecimal() or int(after) <= int(before):
+                raise RuntimeError('对照图帧号未递增')
+            record['baseline_id'] = previous['id']
+        if shader:
+            record['shader'] = shader
+        # Keep the game's originals in place. Names there are allocated by
+        # looking for unused slots in the current second.
+        for key, path in (('image', image), ('report', report)):
+            (self.root / record[key]).hardlink_to(path)
+        with (self.root / 'history.jsonl').open('a') as output:
+            print(json.dumps(record), file=output)
+        with self.changed:
+            self.history.append(record)
+        return record
+
+    def capture(self, payload, *, compare=False):
         settings = scenes.options(payload)
         if self.info['shader_preview']:
             settings.setdefault('shader', 'builtin')
         elif settings.get('shader') == 'reload':
             raise ValueError('请使用 --shader-preview 启动服务')
+        baseline = None
         received, ticket = monotonic(), object()
         with self.changed:
             if len(self.pending) >= 16:
@@ -128,48 +183,34 @@ class Session:
             if not self.engine.alive:
                 raise RuntimeError('游戏已退出，请查看 game.log 后重启服务')
             previous = self.history[-1] if self.history else None
-            scene = previous['settings']['scene'] if previous else None
-            block = scenes.script(settings, scene)
             local_ms = elapsed(received)
             with gpu(self.gpu_lock, self.gpu_mode, settings['scene']):
                 started = True
-                queue_ms, start = elapsed(received), monotonic()
-                # Changing programs and capturing the scene share the same queue
-                # ticket and GPU lease. A rejection cannot move the camera.
-                shader = self.engine.shader(settings['shader']) if self.info['shader_preview'] else None
-                image, report = self.engine.capture(block)
-                capture_ms = elapsed(start)
-            values = fields(report)
-            scenes.verify(settings, values)
-            if scene == settings['scene']:
-                for key in ('camera.position', 'camera.target', 'capture.simulation_tick'):
-                    if values.get(key) != previous['fields'].get(key):
-                        raise RuntimeError(f'同机位状态变化 {key}')
-            index = previous['id'] + 1 if previous else 1
-            record = dict(id=index, settings=settings, queue_ms=queue_ms, capture_ms=capture_ms,
-                          image=f'shots/{index}.png', report=f'shots/{index}.txt',
-                          fields={k: v for k, v in values.items()
-                                  if k.startswith(('camera.', 'capture.', 'render.coverage.'))})
-            if self.gpu_mode:
-                record.update(local_queue_ms=local_ms, gpu_wait_ms=round(queue_ms - local_ms, 3))
-            if shader:
-                record['shader'] = shader
-            # Keep the game's originals in place. Names there are allocated by
-            # looking for unused slots in the current second.
-            for key, path in (('image', image), ('report', report)):
-                (self.root / record[key]).hardlink_to(path)
-            with (self.root / 'history.jsonl').open('a') as output:
-                print(json.dumps(record), file=output)
-            with self.changed:
-                self.history.append(record)
+                queue_ms = elapsed(received)
+                if compare:
+                    standard = scenes.options(dict(scene=settings['scene'], fov=settings['fov']))
+                    if self.info['shader_preview']:
+                        standard['shader'] = 'builtin'
+                    # Keep A even if reloading B fails. Neither a queued scene
+                    # change nor another GPU job may split these two captures.
+                    first = self._shoot(standard, previous)
+                    baseline = self._publish(standard, previous, first, queue_ms, local_ms)
+                    previous = baseline
+                    local_ms = queue_ms = 0
+                shot = self._shoot(settings, previous)
+            record = self._publish(settings, previous, shot, queue_ms, local_ms, paired=compare)
+            if compare:
+                return dict(a=baseline, b=record, queue_ms=baseline['queue_ms'],
+                            capture_ms=round(baseline['capture_ms'] + record['capture_ms'], 3))
             return record
-        except ShaderRejected:
-            raise
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError) as error:
             if self.gpu_mode and not started and self.engine.alive:
                 raise RuntimeError('GPU 排队失败，请检查 ./dev gpu status 后重试') from None
-            # After an incomplete block the camera and the published state may differ.
-            self.engine.close()
+            if not isinstance(error, ShaderRejected):
+                # After an incomplete block the camera and the published state may differ.
+                self.engine.close()
+            if baseline:
+                raise ComparisonFailed(baseline, error) from error
             raise
         finally:
             with self.changed:
@@ -223,14 +264,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {'error': '找不到此资源'})
 
     def do_POST(self):
-        if self.route() != 'api/capture':
+        path = self.route()
+        if path not in ('api/capture', 'api/compare'):
             return self.send(404, {'error': '找不到此操作'})
         size = self.headers.get('Content-Length', '')
         if (self.headers.get_content_type() != 'application/json' or 'Transfer-Encoding' in self.headers
                 or not re.fullmatch('[0-9]{1,4}', size) or int(size) > 1024):
             return self.send(400, {'error': '请提交一组 JSON 参数'})
         try:
-            record = self.server.view.capture(json.loads(self.rfile.read(int(size))))
+            payload = json.loads(self.rfile.read(int(size)))
+            record = self.server.view.capture(payload, compare=path == 'api/compare')
+        except ComparisonFailed as error:
+            return self.send(error.status, {'error': str(error), 'a': error.baseline})
         except ShaderRejected as error:
             return self.send(422, {'error': str(error)})
         except (ValueError, RecursionError) as error:

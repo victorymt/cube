@@ -10,6 +10,7 @@ function mock() {
   const far = ['final','clay','shadow'], modes = [...far,'albedo','normal','ao','diffuse','specular'];
   const wait = n => new Promise(resolve => setTimeout(resolve,n));
   window.captures = captures;
+  window.compares = [];
   window.fetch = async (url,opt) => {
     if (url==='api/status') return Response.json({pid:12,alive:true,queued:0,busy:false,resolution:'1280x720',startup_ms:750,
       shader_preview:preview,
@@ -18,12 +19,32 @@ function mock() {
       scenes:{ring:70,canyon:102,hall:80,cliff:76,forest:78}, modes, nearby:{ring:'hall',canyon:'cliff'},
       supported:{ring:far,canyon:far,hall:modes,cliff:modes,forest:modes},
       limits:{light:[0,2,1],fog:[0,2,0],exposure:[-1,1,0],fov:[5,120,70]},history:ledger});
-    if (url!=='api/capture' || opt.method!=='POST' || opt.headers['Content-Type']!=='application/json') throw Error('unexpected request');
+    if (opt.method!=='POST' || opt.headers['Content-Type']!=='application/json') throw Error('unexpected request');
+    if (url==='api/compare') {
+      const settings = JSON.parse(opt.body), i = compares.push(settings);
+      await wait(100);
+      if (i===4) return Response.json({error:'队列已满'},{status:503});
+      const base = {scene:settings.scene, mode:'final', fov:settings.fov, light:1, fog:0, exposure:0};
+      if (preview) base.shader = 'builtin';
+      const a = frame(100+i*2, base, '#ff0000');
+      if (location.search==='?first') {
+        await wait(2200); // Let status publish A before the initial pair completes.
+        return Response.json({a,error:`已保留基准图 #${a.id}，B 采集失败`},{status:422});
+      }
+      if (i===2) return Response.json({a,error:'无法重载'},{status:422});
+      const b = frame(a.id+1,settings,'#0000ff');
+      Object.assign(b, {baseline_id:a.id,queue_ms:0,gpu_wait_ms:0,local_queue_ms:0});
+      return Response.json({a,b,queue_ms:a.queue_ms,capture_ms:a.capture_ms+b.capture_ms});
+    }
+    if (url!=='api/capture') throw Error('unexpected request');
     const settings = JSON.parse(opt.body), id = captures.push(settings);
     if (id===3) await wait(700);
     if (id===5) return Response.json({error:'模拟队列已满'},{status:429});
     if (id===6) return Response.json({error:'重载失败，请检查 game.log'},{status:422});
-    g.fillStyle = id===1 ? '#ff0000' : '#0000ff'; g.fillRect(0,0,1280,720);
+    return Response.json(frame(id,settings,id===1 ? '#ff0000' : '#0000ff'));
+  };
+  function frame(id, settings, color) {
+    g.fillStyle = color; g.fillRect(0,0,1280,720);
     g.fillStyle = '#00ff00'; g.fillRect(682,368,1,1);
     const record = {id, settings, queue_ms:71, local_queue_ms:2, gpu_wait_ms:69, capture_ms:200, image:sample.toDataURL(),report:`shots/${id}.txt`,fields:{
       'camera.position':settings.scene,'camera.target':'0,2,1','camera.fov_y_degrees':String(settings.fov),
@@ -31,8 +52,8 @@ function mock() {
       'render.coverage.live_pending':'0','render.coverage.far_pending':'0','render.coverage.target_missing_sections':'0'}};
     if (preview) record.shader = {active:settings.shader==='reload' ? 'preview' : 'builtin',revision:id>=7 ? 1 : 0};
     ledger.push(record);
-    return Response.json(record);
-  };
+    return record;
+  }
 }
 async function check() {
   const $ = id => document.getElementById(id), click = id => $(id).click();
@@ -43,6 +64,16 @@ async function check() {
   const sample = x => $('photo').getContext('2d').getImageData($('photo').width*x,$('photo').height/2,1,1).data;
   try {
     await until(()=>!$('capture').disabled,'configuration');
+    if (location.search==='?first') {
+      button('clay'); click('compare');
+      await sleep(1800);
+      assert($('compare').disabled && $('right').disabled,'poll cannot select an unfinished pair');
+      await until(()=>!$('error').hidden && sample(.3)[0]===255,'first pair partially failed');
+      assert($('left').value==='' && $('right').value==='102' && $('divider').hidden,'only A available');
+      assert($('error').textContent.includes('#102') && !$('draft').hidden,'baseline differs from draft');
+      document.title = 'PANEL_OK';
+      return;
+    }
     click('capture');
     await until(()=> sample(.3)[0]===255,'first image');
     if (location.search === '?preview') {
@@ -109,6 +140,31 @@ async function check() {
       assert($('left').value==='7' && $('note').textContent.includes('一致'),'preview comparison');
       assert(document.documentElement.scrollWidth<=innerWidth,'shader panel overflow');
     } else assert($('shaderPanel').hidden && !('shader' in captures[0]),'no preview');
+    const singles = captures.length;
+    if (!$('shaderPanel').hidden) {
+      $('shader').value='reload'; $('shader').dispatchEvent(new Event('change'));
+    }
+    button('forest'); button('normal');
+    $('fov').value='89'; $('fov').dispatchEvent(new Event('input'));
+    click('compare'); click('compare'); click('capture');
+    assert($('compare').disabled && $('capture').disabled,'disable until pair completes');
+    await until(()=>$('right').value==='103' && sample(.49)[0]===255 && sample(.51)[2]===255,'pair in one request');
+    assert(compares.length===1 && captures.length===singles && compares[0].mode==='normal' && compares[0].fov===89,'pair payload');
+    assert($('left').value==='102' && $('reportA').href.endsWith('/102.txt') && $('reportB').href.endsWith('/103.txt'),'pair links');
+    assert($('note').textContent.includes('一致') && $('stats').textContent.includes('71 ms / 400 ms'),'pair totals');
+    assert($('gpuTime').textContent.includes('本组') && $('gpuTime').textContent.includes('69 ms'),'one shared GPU wait');
+    if (!$('shaderPanel').hidden) assert(compares[0].shader==='reload' && $('left').selectedOptions[0].text.includes('内建'),'builtin A');
+    assert(document.documentElement.scrollWidth<=innerWidth,'compare overflow');
+    click('compare');
+    await until(()=>$('error').textContent.includes('无法重载'),'partial failure');
+    assert($('left').value==='102' && $('right').value==='103' && $('right').querySelector('[value="104"]'),'partial A in history only');
+    click('compare');
+    $('right').value='2'; $('right').dispatchEvent(new Event('change'));
+    await until(()=>!$('compare').disabled,'manual history during queue');
+    assert($('right').value==='2' && $('left').value==='102' && $('left').querySelector('[value="107"]'),'manual selection retained');
+    click('compare');
+    await until(()=>$('error').textContent.includes('队列已满'),'pair queue full');
+    assert($('right').value==='2' && $('left').value==='102' && compares.length===4,'pair rejection kept selection');
     document.title = 'PANEL_OK';
   } catch (e) { document.title = 'PANEL_ERROR '+e.message; }
 }
@@ -116,10 +172,10 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(),'view-panel-'));
 try {
   const file = path.join(dir,'test.html');
   fs.writeFileSync(file,panel.replace('<script>',`<script>(${mock})();</script><script>`).replace('</html>',`<script>(${check})();</script></html>`));
-  for (const [size,dpr] of [['1366,900',1],['1440,990',1],['390,850',1],['1280,820',1.25]]) {
+  for (const [size,dpr,query='?preview'] of [['1366,900',1,''],['1440,990',1],['390,850',1],['1280,820',1.25],['1024,768',1,'?first']]) {
     const html = execFileSync(process.env.CHROMIUM || 'chromium',['--headless','--disable-gpu','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND',
       '--disable-extensions','--no-first-run',`--force-device-scale-factor=${dpr}`,`--user-data-dir=${dir}/profile`,`--window-size=${size}`,
-      '--virtual-time-budget=11000','--dump-dom','file://'+file+(size==='1366,900'?'':'?preview')],{encoding:'utf8',timeout:30000});
+      '--virtual-time-budget=11000','--dump-dom','file://'+file+query],{encoding:'utf8',timeout:30000});
     const result = html.match(/<title>([^<]*)<\/title>/)?.[1];
     if (result!=='PANEL_OK') throw Error(`${size} ${result}`);
     console.log(`Debug View panel passed ${size} @ ${dpr}`);

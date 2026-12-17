@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "e5a3dd48578ee38f08a8ff180d7de4c0d2f0da0b",
+        "commit": "d393943e411c8f003d42a67cb3d8abef3d91c5b2",
         "date": "2026-12-17"
       }
     },
@@ -131,7 +131,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "e5a3dd48578ee38f08a8ff180d7de4c0d2f0da0b",
+        "commit": "d393943e411c8f003d42a67cb3d8abef3d91c5b2",
         "date": "2026-12-17"
       }
     },

@@ -160,7 +160,7 @@ The [coast](docs/performance/landscape-2026-12-15/candidate/side/scene.dsl) and 
 
 The [on-demand test](tests/test_debug_on_demand_e2e.sh) keeps a hidden session open across pauses, partial lines and a split command block. It checks frame and simulation counters, recovers from a failed assertion and verifies the requested exit code.
 
-The [Debug View panel](docs/development.md#debug-view) and CLI share one hidden process. The [session test](tests/test_debug_view_e2e.py) compares camera settings and reset values across captures, sends concurrent requests and checks shutdown. The [panel test](tests/debug_view_panel.cjs) checks single-pixel alignment at four viewport settings.
+The [Debug View panel](docs/development.md#debug-view) and CLI share one hidden process. The [session test](tests/test_debug_view_e2e.py) checks that a pair keeps its camera and simulation tick while another client waits to switch scenes. It also checks parameter resets and shutdown. The [panel test](tests/debug_view_panel.cjs) checks single-pixel alignment at four viewport settings and recovery when the first comparison returns only the baseline.
 
 The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to edit local fragment shaders, reject invalid files, compare a visible colour change and switch back to the built-in programs.
 
@@ -168,7 +168,7 @@ A server started with `--shader-preview` can [reload local fragment shaders](doc
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) check real file locks, a waiting exclusive job, interruption and timeout using a simulated resource budget.
 
-The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each capture take separate GPU reservations. They also check that a client holding the server’s GPU lock can read status and gets an immediate error if it tries to capture. Status polling leaves the game idle and hides other jobs’ labels and paths.
+The [Debug View queue tests](tests/test_view_gpu_queue.py) verify that startup and each request take separate GPU reservations, with one reservation covering both shots of a comparison. They also check that a client holding the server’s GPU lock can read status and gets an immediate error if it tries to capture. Status polling leaves the game idle and hides other jobs’ labels and paths.
 
 Use the ring hall or canyon wall for local material passes. The [camera tests](tests/test_view_scenes.py) check which passes each camera can draw, and the [panel](tests/debug_view_panel.cjs) checks how switching views affects the selection.
 

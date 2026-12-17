@@ -36,7 +36,9 @@ class DebugView(unittest.TestCase):
         self.calls.append(script)
         image, report = [self.root / f'frame{len(self.calls)}.{ext}' for ext in ('png', 'txt')]
         image.write_bytes(str(len(self.calls)).encode())
-        report.write_text(f'capture.frame_id={len(self.calls)}\ncapture.simulation_tick=42\n')
+        report.write_text(f'capture.frame_id={len(self.calls)}\ncapture.simulation_tick=42\n'
+                          'capture.world_generation=1\ncamera.position=1,2,3\ncamera.target=4,5,6\n'
+                          'camera.fov_y_degrees=50\n')
         return image, report
 
     def close(self):
@@ -108,6 +110,92 @@ class DebugView(unittest.TestCase):
         self.assertEqual(actions, [('reload', 0), ('reload', 1), ('builtin', 1)])
         self.assertNotIn('photo on', self.calls[-1])
         self.assertEqual(verify.call_count, 2)
+
+    @patch.object(view.scenes, 'verify')
+    def test_compare_blocks_competing_scene_until_b(self, verify):
+        started, resume = threading.Event(), threading.Event()
+        original = self.capture
+
+        def pause(script):
+            started.set()
+            if not resume.wait(3):
+                raise RuntimeError('missing second client')
+            return original(script)
+
+        body = json.dumps(dict(scene='ring', mode='clay', light=.5, fog=1, exposure=-1, fov=50))
+        with (patch.object(self, 'capture', pause), patch.object(view, 'gpu', wraps=view.gpu) as lease,
+              ThreadPoolExecutor(2) as pool):
+            pair = pool.submit(self.fetch, '/private/api/compare', body)
+            try:
+                self.assertTrue(started.wait(2))
+                single = pool.submit(self.fetch, '/private/api/capture', '{"scene":"forest"}')
+                for _ in range(100):
+                    if self.fetch('/private/api/status')['queued'] == 1:
+                        break
+                    time.sleep(.01)
+                else:
+                    self.fail('other client did not queue')
+            finally:
+                resume.set()
+            result, forest = pair.result(), single.result()
+            self.assertEqual(lease.call_count, 2)
+        a, b = result['a'], result['b']
+        self.assertEqual(a['settings'], dict(scene='ring', mode='final', light=1, fog=0, exposure=0, fov=50))
+        self.assertEqual(b['settings'], json.loads(body))
+        self.assertEqual(b['baseline_id'], a['id'])
+        self.assertEqual([a['id'], b['id'], forest['id']], [1, 2, 3])
+        self.assertEqual(self.fetch('/private/api/status')['history'], [a, b, forest])
+        self.assertNotIn('photo on', self.calls[1])
+        self.assertIn('render debug clay', self.calls[1])
+        self.assertEqual(verify.call_count, 3)
+
+    @patch.object(view.scenes, 'verify')
+    def test_compare_rejects_invalid_b_before_a_and_keeps_a_on_reload_failure(self, verify):
+        path, reload = '/private/api/compare', '{"scene":"hall","shader":"reload"}'
+        for body in (reload, '[{"scene":"ring"}]', '{"scene":"ring","mode":"normal"}'):
+            self.fetch(path, body, status=400)
+        self.assertFalse(self.lock.exists())
+        self.assertEqual(self.calls, [])
+        self.session.info['shader_preview'] = True
+        actions = []
+
+        def shader(action):
+            actions.append(action)
+            if len(actions) == 2:
+                raise view.ShaderRejected('shader_compile')
+            return dict(active=action)
+
+        self.shader = shader
+        error = self.fetch(path, reload, status=422)
+        self.assertNotIn('b', error)
+        self.assertIn('#1', error['error'])
+        self.assertEqual(error['a']['settings']['shader'], 'builtin')
+        self.assertEqual(self.fetch('/private/api/status')['history'], [error['a']])
+        self.assertEqual(self.fetch('/private/shots/1.png'), b'1')
+        self.fetch('/private/shots/2.png', status=404)
+        self.assertTrue(self.alive)
+        success = self.fetch(path, reload)
+        self.assertEqual(actions, ['builtin', 'reload'] * 2)
+        self.assertEqual(success['b']['baseline_id'], 2)
+        self.assertEqual(verify.call_count, 3)
+
+    @patch.object(view.scenes, 'verify')
+    def test_compare_rejects_drift_or_stale_frame(self, verify):
+        for key in ('camera.position', 'camera.target', 'camera.fov_y_degrees', 'capture.simulation_tick',
+                    'capture.world_generation', 'capture.frame_id'):
+            with self.subTest(key=key):
+                self.alive = True
+
+                def drift(settings, fields):
+                    if settings['mode'] == 'clay':
+                        fields[key] = '0'
+
+                verify.side_effect = drift
+                error = self.fetch('/private/api/compare', '{"scene":"ring","mode":"clay"}', status=503)
+                self.assertNotIn('b', error)
+                self.assertEqual(self.fetch('/private/api/status')['history'][-1], error['a'])
+                self.assertNotIn('baseline_id', error['a'])
+                self.assertFalse(self.alive)
 
     def test_shader_cli(self):
         parse = cli.parser().parse_args
