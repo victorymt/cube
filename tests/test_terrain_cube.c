@@ -2,7 +2,7 @@
  * the cube. Snowpeak Lake needs a real climb from shore to ridge without
  * flooding the shore. These tests cover the bare ground, leaving gameplay,
  * decorations and visual checks to the surface replays. */
-#include "world/terrain_cube.h"
+#include "world/terrain_cube_internal.h"
 #include "world/terrain_glacier_internal.h"
 #include "world/terrain_province_internal.h"
 #include "world/surface_pose.h"
@@ -89,6 +89,25 @@ static void TestImmutableContext(void)
     assert(expected == 1938634806u);
     assert(dryHash == 2962687134u);
     TerrainCubeContextRelease(planet);
+}
+
+static uint64_t SampleIdentity(WorldSurfaceSnapshot snapshot, TerrainMode mode, uint64_t generation)
+{
+    TerrainCubeContext *context = TerrainCubeContextCreate(&snapshot, mode, generation);
+    assert(context);
+    uint64_t identity = TerrainCubeContextSampleIdentity(context);
+    TerrainCubeContextRelease(context);
+    return identity;
+}
+
+static void TestSampleIdentity(void)
+{
+    WorldSurfaceSnapshot planet = Snapshot(false, 1234);
+    uint64_t id = SampleIdentity(planet, TERRAIN_VARIED, 1);
+    assert(SampleIdentity(planet, TERRAIN_VARIED, 2) == id);
+    assert(SampleIdentity(planet, TERRAIN_FLAT, 1) != id);
+    planet.planetProfile.terrainRoughness += .125f;
+    assert(SampleIdentity(planet, TERRAIN_VARIED, 1) != id);
 }
 
 static void TestHomeHeadlands(void)
@@ -992,7 +1011,7 @@ int main(void)
     TestHangingBeds(1234,0,43601,24157);
     TestHangingBeds(DEFAULT_WORLD_SEED,2,106581,200803);
     TestMountainSurface();
-    TestSectionsAndInvalid(); TestImmutableContext();
+    TestSectionsAndInvalid(); TestImmutableContext(); TestSampleIdentity();
     TestCubeAndLegacyHeightsAgree();
     puts("cube terrain tests passed");
     return 0;

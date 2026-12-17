@@ -120,6 +120,31 @@ $(OBJ_DIR)/%.o: src/%.c $(BUILD_CONFIG) $(RAYLIB_HEADER_STAMP)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(RAYLIB_CFLAGS) -MMD -MP -c -o $@ $<
 
+# Hash preprocessed sampling inputs, never object files, path-bearing line
+# markers or timestamps. Record dependencies separately for incremental builds.
+FAR_SAMPLE_DIGESTS := $(patsubst src/%.c,$(BUILD_DIR)/far/%.sha,$(FAR_SAMPLE_SRC))
+FAR_SAMPLE_HEADER := $(BUILD_DIR)/far/sampler.h
+
+$(BUILD_DIR)/far/%.sha: src/%.c $(BUILD_CONFIG) $(RAYLIB_HEADER_STAMP)
+	@mkdir -p $(dir $@)
+	@set -eu; tmp=$@.$$$$; trap 'rm -f "$$tmp" "$$tmp.i" "$$tmp.d"' EXIT; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $(RAYLIB_CFLAGS) -E -P -MMD -MP -MT '$@' \
+			-MF "$$tmp.d" '$<' > "$$tmp.i"; \
+		sha256sum < "$$tmp.i" > "$$tmp"; \
+		mv -f "$$tmp.d" '$@.d'; mv -f "$$tmp" '$@'
+
+$(FAR_SAMPLE_HEADER): $(FAR_SAMPLE_DIGESTS)
+	@set -eu; tmp=$@.$$$$; trap 'rm -f "$$tmp"' EXIT; \
+		cat $^ > "$$tmp"; \
+		printf '%s\n' '$(filter -O% -m% -ffp-% -ffast-math -fno-fast-math,$(CFLAGS))' >> "$$tmp"; \
+		hash=$$(sha256sum < "$$tmp"); \
+		printf '#define FAR_SAMPLE_SHA256 "%s"\n' "$${hash%% *}" > "$$tmp"; \
+		if ! cmp -s "$$tmp" '$@'; then mv -f "$$tmp" '$@'; fi
+
+$(OBJ_DIR)/world/surface_far.o $(FAR_CACHE_TEST_TARGET): $(FAR_SAMPLE_HEADER)
+$(OBJ_DIR)/world/surface_far.o $(FAR_CACHE_TEST_TARGET): private override CPPFLAGS += -include $(FAR_SAMPLE_HEADER)
+
+-include $(addsuffix .d,$(FAR_SAMPLE_DIGESTS))
 -include $(DEP)
 
 .SECONDEXPANSION:

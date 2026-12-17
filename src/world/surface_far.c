@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "world/surface_far.h"
+#include "world/surface_far_internal.h"
 #include "world/surface_pose.h"
 #include "world/home_tree_wood.h"
 #include "world/chunks_internal.h"
@@ -7,11 +7,7 @@
 #include "world/surface_contract_factory.h"
 #include "world/terrain_cube_flora.h"
 #include "world/world_surface_snapshot.h"
-#include <fcntl.h>
 #include <pthread.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <unistd.h>
 
 Vector3 FarPoint(SurfaceFace face, float u, float v, float height)
 {
@@ -24,94 +20,6 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
 {
     SurfaceCubeCellNeighbor(cell, (SurfaceCubeEdge)side, &cell, NULL);
     return cell;
-}
-
-// Bounded, disposable, direct-mapped cache. Only deterministic column samples
-// live here. Edits and their neighbors always take the exact column path.
-// A collision, interrupted write or concurrent replacement is a cache miss.
-typedef struct SampleRecord {
-    uint32_t key[11];
-    FarCell cells[16 * 16];
-    uint32_t checksum;
-} SampleRecord;
-
-// Height, water and surface material generation all contribute to this key.
-enum { SAMPLE_REVISION = 27 };
-
-static uint32_t Hash(const void *data, size_t n)
-{
-    const unsigned char *bytes = data;
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < n; i++) h = (h ^ bytes[i])*16777619u;
-    return h;
-}
-
-static int cacheFile = -1;
-static pthread_once_t cacheOnce = PTHREAD_ONCE_INIT;
-
-static void OpenCache(void)
-{
-    const char *dir = getenv("XDG_CACHE_HOME");
-    const char *suffix = "";
-    if (!dir || *dir != '/') {
-        dir = getenv("HOME");
-        suffix = "/.cache";
-    }
-    if (!dir || *dir != '/') return;
-    char path[4096];
-    int len = snprintf(path, sizeof(path), "%s%s/voxelcraft-far.bin", dir, suffix);
-    if (len > 0 && (size_t)len < sizeof(path))
-        cacheFile = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-}
-
-static bool ValidCachedCells(const SampleRecord *record, int count)
-{
-    for (int i=0; i<count; ++i) {
-        const FarCell *cell = &record->cells[i];
-        if (cell->bed <= SURFACE_MIN_Y || cell->water < cell->bed ||
-            cell->water > SURFACE_MAX_Y_EXCLUSIVE ||
-            !TerrainLayersFit(&cell->layers,cell->bed,cell->water)) return false;
-    }
-    return true;
-}
-
-static bool SamplePatch(FarPatch *p, const TerrainCubeContext *terrain)
-{
-    if (!terrain || p->step <= 0 || p->size <= 0 || p->size % p->step ||
-        p->size / p->step > 16) return false;
-    WorldSurfaceContext world = TerrainCubeContextSnapshot(terrain)->context;
-    SampleRecord record = {.key = {SAMPLE_REVISION, TERRAIN_GENERATION_CUBE, world.seed, world.bodyId,
-        world.topology.kind, world.topology.version, p->origin.face, p->origin.u,
-        p->origin.v, p->size, p->step}};
-    pthread_once(&cacheOnce, OpenCache);
-    int fd = cacheFile;
-    off_t offset = (Hash(record.key, sizeof(record.key)) % 16381u)*sizeof(record);
-    SampleRecord prior;
-    if (fd >= 0 && pread(fd, &prior, sizeof(prior), offset) == sizeof(prior) &&
-        !memcmp(record.key, prior.key, sizeof(record.key)) &&
-        prior.checksum == Hash(&prior, offsetof(SampleRecord, checksum)) &&
-        ValidCachedCells(&prior,(p->size/p->step)*(p->size/p->step))) {
-        memcpy(p->cells, prior.cells, sizeof(p->cells));
-        p->cached = true;
-        return true;
-    }
-    int index = 0;
-    for (int v = 0; v < p->size; v += p->step) {
-        for (int u = 0; u < p->size; u += p->step) {
-            SurfaceAddress a = p->origin;
-            a.u += u;
-            a.v += v;
-            if (!FarSampleCell(terrain, a, p->step, &p->cells[index++])) return false;
-        }
-    }
-    if (fd >= 0) {
-        memcpy(record.cells, p->cells, sizeof(record.cells));
-        record.checksum = Hash(&record, offsetof(SampleRecord, checksum));
-        // No retry is required. The next read verifies the entire record.
-        ssize_t written = pwrite(fd, &record, sizeof(record), offset);
-        (void)written;
-    }
-    return true;
 }
 
 typedef struct Vertex { Vector3 position, normal; Vector2 uv; } Vertex;
@@ -423,7 +331,7 @@ static void Bounds(const Buffer *buffer, Vector3 *center, float *radius)
 static bool Build(FarJob *job)
 {
     FarPatch *p = &job->patch;
-    if (!p->sampled && !SamplePatch(p, job->terrain)) return false;
+    if (!p->sampled && !FarSamplePatch(p, job->terrain, FAR_SAMPLE_SHA256)) return false;
     p->sampled = true;
     if (!SurfacePointFromCoordinates((SurfaceCoordinates){p->origin.face,
             p->origin.u+p->size/2, p->origin.v+p->size/2, 0}, &p->anchor)) return false;

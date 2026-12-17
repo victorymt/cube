@@ -103,6 +103,14 @@ TERRAIN_FEATURE_SRC := \
 	src/world/terrain_structures.c \
 	src/world/subsurface.c
 
+# Keep the far-column fingerprint and the cube generator link test on the
+# same source closure. The compiler follows each unit's includes.
+TERRAIN_CUBE_SRC := $(sort $(TERRAIN_FEATURE_SRC) $(WORLD_SURFACE_SNAPSHOT_SRC) \
+    src/world/surface_pose.c src/world/terrain_cube.c src/world/chunks_storage.c \
+    src/world/surface_cube.c src/core/simulation_time.c $(PLANET_SURFACE_SRC) \
+    src/space/planet_profile.c src/space/planet_climate.c)
+FAR_SAMPLE_SRC := $(sort $(TERRAIN_CUBE_SRC) src/world/surface_lod.c src/world/surface_far_cache.c)
+
 MODULE_SRC := \
 	$(CORE_SRC) \
 	$(WORLD_SRC) \

@@ -10,7 +10,7 @@
 
 新世界由 `app/game_world_transition.c` 在遗迹目录记录的林地中查找落脚点。先按球面切线方向检查地形列与树根，再由 `world/terrain_cube_chunk.c` 按最终生成的方块验证十米步道和林缘净空。搜索失败时按环带寻找干地。
 
-母星山脊由 `world/terrain_mountains.c` 按世界种子和球面方向生成。`world/terrain.c` 先将山脊并入内陆基础高度，再交给水系计算分水岭和河道。`world/landform_relief.c` 沿汇水主干查找鞍部，粗图和剖面随不可变地形上下文释放。远景与近处区块共用同一套地形列采样，修改高度或地表材料时应同步更新 `world/surface_far.c` 的采样缓存版本。
+母星山脊由 `world/terrain_mountains.c` 按世界种子和球面方向生成。`world/terrain.c` 先将山脊并入内陆基础高度，再交给水系计算分水岭和河道。`world/landform_relief.c` 沿汇水主干查找鞍部，粗图和剖面随不可变地形上下文释放。远景与近处区块共用同一套地形列采样。构建时根据[采样源码及其头文件](../mk/modules.mk)生成指纹，远景读取[磁盘缓存](../src/world/surface_far_cache.c)时逐条核对，避免跨分支复用旧地形。
 
 `world/terrain_province.c` 在汇流前把裂谷、火山、冰川、孤峰和海崖叠入基础地貌。每个采样点只查看相邻八个候选位置，地形列记录下切后的冰层厚度。精细区段和远景读取同一份厚度，在雪盖下保留冰壁与基岩的边界。
 

@@ -49,7 +49,7 @@
         "make plugins"
       ],
       "verifiedAt": {
-        "commit": "554415f68cfd811a8da5441368e40424d0406baa",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },
@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "554415f68cfd811a8da5441368e40424d0406baa",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },
@@ -129,7 +129,11 @@
         "scripts/run-scene.sh",
         "tools/git-hooks/pre-commit"
       ],
-      "recipes": ["make check-docs"]
+      "recipes": ["make check-docs"],
+      "verifiedAt": {
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
+        "date": "2026-12-17"
+      }
     },
     "docs/history/cube-block-break-2026-11-11.md": {
       "tier": "record",
@@ -188,7 +192,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "554415f68cfd811a8da5441368e40424d0406baa",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },
@@ -215,8 +219,8 @@
         "make test-clean-root"
       ],
       "verifiedAt": {
-        "commit": "4ae380d9cb9a34d1547b22edc0b22cdbdc06f4e0",
-        "date": "2026-12-13"
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
+        "date": "2026-12-17"
       }
     },
     "docs/decisions/ADR-002-plugin-abi-and-services.md": {
@@ -579,11 +583,16 @@
         "src/world/save_format.h",
         "src/world/terrain_generation.h",
         "src/world/terrain_cube.h",
-        "src/world/cga_voxel.h"
+        "src/world/cga_voxel.h",
+        "mk/modules.mk",
+        "src/world/surface_lod.c",
+        "src/world/surface_far_cache.c",
+        "src/world/terrain_cube.c"
       ],
       "recipes": [
         "make test-surface-cube",
-        "make build/normal/tests/test_save_format && ./build/normal/tests/test_save_format"
+        "make build/normal/tests/test_save_format && ./build/normal/tests/test_save_format",
+        "make test-one TEST=test_far_cache"
       ],
       "pins": [
         {
@@ -612,7 +621,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },
@@ -870,7 +879,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "554415f68cfd811a8da5441368e40424d0406baa",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },
@@ -1440,7 +1449,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "554415f68cfd811a8da5441368e40424d0406baa",
+        "commit": "00b9e39b74ebe57de66c05f8780f0d689ed8076d",
         "date": "2026-12-17"
       }
     },

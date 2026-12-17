@@ -24,6 +24,8 @@ The [flight solver](src/world/flight_motion.c) sweeps a 4.4 m square, 1.8 m high
 
 The [single-worker departure](tests/test_planet_departure_e2e.py) repeats the forest climb at 148 m/s. The hull and camera check nearby tree roots, including crowns from a neighbouring face, when a column below 2,304 m has yet to arrive.
 
+The [distant terrain cache](src/world/surface_far_cache.c) checks which generator produced each tile. Two builds can share a cube version and still generate different heights. The [cache test](tests/test_far_cache.c) alternates two fingerprints in the same disk slot and checks the heights after each switch. The [terrain test](tests/test_terrain_cube.c) also checks terrain mode and planetary roughness.
+
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.

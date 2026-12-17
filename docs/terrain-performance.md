@@ -41,6 +41,8 @@ Record `ship.loadout` and `ship.mass_kg` when comparing flights. The [loadout re
 
 For the [geology replay](visual/planet-map-geology.dsl), separate the first survey of a new point from depth changes on the cached column. When zooming without a pin, wait for `!world.map_zooming` before comparing readings at the new centre. A missing layer leaves `world.map_sampled` false.
 
+For a cold distant view, create an empty directory and set `XDG_CACHE_HOME` to its absolute path before launching the game. Repeat with the same directory for a warm view. At each capture, `render.coverage.far_cached` counts the currently eligible tiles that came from disk. A tile can appear in several frames, so adding the counts would overstate cache reads.
+
 ## Recipe
 After changing Homeworld relief, capture fresh runs on both revisions. A fixed seed can now place the same chunk on a cliff or a reef, changing the geometry in the workload.
 

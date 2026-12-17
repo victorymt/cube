@@ -36,6 +36,8 @@ metadata:
 
 `make test-one TEST=test_map_geology` 逐格核对天然岩芯和地图布局。用 `docs/visual/planet-map-geology.dsl` 录制 1280×720 回放，再运行 `python3 tests/test_planet_map_geology_e2e.py RUN_DIR` 检查深度游标、硬度曲线和缺失洞层。
 
+`make test-one TEST=test_far_cache` 在临时目录里启动多个进程，用同一槽位检查指纹冲突、记录截断和重新采样。`make test-one TEST=test_terrain_cube` 核对地形模式和行星参数。用 `docs/visual/planet-cavern-bank.dsl` 复查洞顶和湖岸。
+
 图形自动化默认隐藏且静音。`test_game_window` 检查启动策略和鼠标调用，实机回放用 `assert render.window_isolated` 核实原生窗口状态。
 
 `make test-one TEST=test_surface_contract` 将样区径向段与生成区段逐格比对，检查水量、树根和高空编辑。用 `docs/visual/pine-bay-lod-sample.dsl` 核对固定机位的参考图和标识图。

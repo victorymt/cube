@@ -3,6 +3,9 @@
 
 #include "world/terrain_cube.h"
 
+// Stable across processes and independent of the snapshot's lifetime.
+uint64_t TerrainCubeContextSampleIdentity(const TerrainCubeContext *context);
+
 /* One chunk's columns, sampled once and reused by every stage of one job.
  *
  * A column job runs three stages that each walk the same 256 columns: the base

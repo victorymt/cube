@@ -19,6 +19,7 @@ struct TerrainCubeContext {
     WorldSurfaceSnapshot snapshot;
     TerrainMode mode;
     uint64_t generation;
+    uint64_t sampleIdentity;
     PlanetLandformStrategy strategy;
     LandformAtlas *atlas;
     SubsurfaceParams subsurface;
@@ -66,6 +67,11 @@ TerrainCubeContext *TerrainCubeContextCreate(const WorldSurfaceSnapshot *snapsho
     if (pthread_mutex_init(&context->referencesMutex, NULL) != 0) { free(context); return NULL; }
     context->strategy = PlanetLandformStrategyForSurface(snapshot->context.kind,
         snapshot->context.seed, &snapshot->planetProfile);
+    // Cache only immutable inputs. A new process or world generation may
+    // reuse the same columns, but a different mode or planet profile may not.
+    uint64_t identity = PlanetLandformStrategyFingerprint(&context->strategy);
+    identity = LandformFingerprintValue(identity, mode);
+    context->sampleIdentity = LandformFingerprintValue(identity, context->historyEnabled);
     context->subsurface = (SubsurfaceParams){snapshot->context.seed, 1, TERRAIN_CUBE_MIN_RADIAL + 2,
         4, 36, .55f};
     if (snapshot->context.kind == WORLD_SURFACE_PLANET) {
@@ -128,6 +134,8 @@ const WorldSurfaceSnapshot *TerrainCubeContextSnapshot(const TerrainCubeContext 
 { return context ? &context->snapshot : NULL; }
 uint64_t TerrainCubeContextGeneration(const TerrainCubeContext *context)
 { return context ? context->generation : 0; }
+uint64_t TerrainCubeContextSampleIdentity(const TerrainCubeContext *context)
+{ return context ? context->sampleIdentity : 0; }
 TerrainMode TerrainCubeContextMode(const TerrainCubeContext *context)
 { return context ? context->mode : TERRAIN_VARIED; }
 

@@ -97,6 +97,8 @@ On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it g
 | `voxelcraft_save.bak` | Previous world save kept during atomic replacement. |
 | `voxelcraft_settings.cfg` | Preferences stored separately from the world. |
 
+The game keeps a separate cache of distant terrain in `voxelcraft-far.bin` under `$XDG_CACHE_HOME` or `~/.cache`. You can leave it out of backups. The game regenerates missing tiles when you play.
+
 This development branch uses a Homeworld with a reference radius of 166.89 km. Saves require V32 with Homeworld topology `cube-grid/2`. Start a fresh world for earlier formats and for V32 saves with the 4096-cell faces. A rejected load leaves the live game and the file intact.
 
 ## Features

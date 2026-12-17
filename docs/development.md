@@ -21,6 +21,8 @@ For offline builds, copy the release tarball to `<BUILD_ROOT>/raylib/raylib-<RAY
 | `CLEAN_ROOT` | `build/clean-root` | Parent of the temporary clean build. The target removes its own child directory and preserves existing files. |
 | `UV_CACHE_DIR` | uv default | Select a writable cache for the offline animal scenarios. |
 
+The build writes a SHA-256 fingerprint to `build/<variant>/far/sampler.h`. The [sampling sources](../mk/modules.mk) share a list with `test_terrain_cube`. Include new terrain generators in `TERRAIN_CUBE_SRC` or one of its source groups. The compiler tracks included headers. Run `make test-one TEST=test_far_cache` to check reuse and rejection of cached tiles across processes.
+
 ## Components and plugins
 
 [Module discovery](../mk/modules.mk) and the [component manifest](../mk/components.mk) map sources to archives under `build/<variant>/modules/`. Use `make component-world` for one archive or `make components` for all of them. Include `voxelcraft` when you also need the executable.

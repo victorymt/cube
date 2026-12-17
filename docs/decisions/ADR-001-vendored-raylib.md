@@ -89,4 +89,6 @@ The cube decoration-collision replay also uses that same vendored binary; it
 checks catalogue collision shapes through real scripted movement without adding
 a platform or raylib variant.
 
+The [terrain fingerprint rules](../../Makefile) preprocess each sampling source after `RAYLIB_HEADER_STAMP` is ready. This keeps those inputs on the same bundled headers as the world objects even in an empty build root.
+
 The clean-build test copies the local raylib tarball into a fresh child directory and removes only that child when the build finishes.
