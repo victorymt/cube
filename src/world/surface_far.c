@@ -69,6 +69,7 @@ static void Quad(Buffer *b, Vector3 a, Vector3 c, Vector3 d, Vector3 e, BlockTyp
 typedef struct Payload {
     Mesh mesh;
     ChunkUpload upload;
+    bool allowAtlas;
 } Payload;
 
 typedef struct EdgeRun {
@@ -110,7 +111,10 @@ static bool Pack(Buffer *b, Payload *payload)
         memset(mesh.colors, 255, b->count*sizeof(Color));
     }
     payload->mesh = mesh;
-    payload->upload = (ChunkUpload){PackChunkVertices(&mesh, false), false};
+    // The legacy shader needs float UVs. The atlas packer also keeps them
+    // when a subdivided rim does not land exactly on the quarter-texel grid.
+    payload->upload = payload->allowAtlas ? PackChunkMesh(&mesh, false) :
+                      (ChunkUpload){PackChunkVertices(&mesh, false), false};
     return true;
 }
 
@@ -469,7 +473,7 @@ const SurfaceContract *FarSurfaceContract(void)
     return orbitContract;
 }
 
-FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket)
+FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, bool atlas, FarJob **ticket)
 {
     const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(FarSurfaceContract());
     if (!terrain || !lookup || *ticket || patch->size > SURFACE_FACE_BLOCKS) return FAR_FAILED;
@@ -477,6 +481,7 @@ FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket
     if (!job) return FAR_FAILED;
     job->terrain = TerrainCubeContextRetain((TerrainCubeContext *)terrain);
     if (!job->terrain) { free(job); return FAR_FAILED; }
+    job->land.allowAtlas = job->water.allowAtlas = atlas;
     job->patch.origin = patch->origin;
     job->patch.step = patch->step;
     job->patch.size = patch->size;

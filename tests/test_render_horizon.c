@@ -44,7 +44,8 @@ SurfaceAddress FarAcross(SurfaceAddress cell, int side)
     return a;
 }
 static unsigned cancelled, shadows;
-static bool blind;
+static bool blind, shaderReady = true;
+bool WorldRendererIsReady(void) { return shaderReady; }
 bool WorldRendererShadowSphereVisible(Vector3 center, float radius)
 {
     assert(isfinite(center.z) && radius == 1);
@@ -94,8 +95,9 @@ struct FarJob { int unused; };
 static FarJob job;
 static double elapsed, uploadDelay;
 double GetTime(void) { return elapsed; }
-FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, FarJob **ticket)
+FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, bool atlas, FarJob **ticket)
 {
+    assert(atlas == shaderReady);
     FarNeighbor own = lookup(p->origin), exact = lookup(local.surfaceAddress);
     assert(!*ticket && own.size == p->size && own.step == p->step);
     if (!owner.deferred) assert(exact.size == CHUNK_SIZE && exact.step == 1);
@@ -413,6 +415,7 @@ static void TestUploadBudgets(void)
     camera = (Camera3D){.target={0,0,1}};
     local.surfaceAddress=(SurfaceAddress){0,0,SURFACE_FACE_BLOCKS/2,SURFACE_FACE_BLOCKS/2,0};
     for (int detail=1; detail<=3; ++detail) {
+        shaderReady = detail != 1;
         ConfigureSurfaceHorizon(2048,detail);
         generation++;
         ChunkRenderCoverageStats stats = {0};

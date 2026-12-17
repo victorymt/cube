@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "0617cf01bb00e396fac9fa3953d7708fcf280ac2",
+        "commit": "881d29a8970670ee08f8f9df3a360f90ca9e4346",
         "date": "2026-12-17"
       }
     },
@@ -317,7 +317,7 @@
         "make -s benchmark-chunks"
       ],
       "verifiedAt": {
-        "commit": "762cda37b79f77611b2b170af4cbbbc81cca6e5c",
+        "commit": "881d29a8970670ee08f8f9df3a360f90ca9e4346",
         "date": "2026-12-17"
       }
     },

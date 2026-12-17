@@ -226,6 +226,7 @@ void InitializeFloraTargets(
     int sourceInstanceCount);
 void FreeChunkSectionStorage(ChunkSection *section);
 void *PackChunkVertices(const Mesh *mesh, bool wind);
+ChunkUpload PackChunkMesh(const Mesh *mesh, bool wind);
 void PackCubeMeshJob(MeshJob *job);
 void FreeMeshJobUploads(MeshJob *job);
 uint8_t ReplaceChunkModel(Model *model, bool *hasModel, Mesh *mesh, bool hasMesh,

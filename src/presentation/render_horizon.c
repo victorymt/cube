@@ -329,6 +329,7 @@ static int Priority(const Leaf *leaf, const Camera3D *camera, Vector3 forward)
 static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageStats *stats)
 {
     if (available<=0) return;
+    bool atlas = WorldRendererIsReady();
     enum { BANDS=4 };
     Leaf *heads[BANDS]={0};
     Vector3 forward=Vector3Normalize(Vector3Subtract(camera->target,camera->position));
@@ -348,7 +349,7 @@ static void Schedule(const Camera3D *camera, int available, ChunkRenderCoverageS
                 any=true;
                 Leaf *leaf=heads[i];
                 heads[i]=leaf->queuedNext;
-                FarStatus status=FarQueuePatch(&leaf->patch,Lookup,&leaf->ticket);
+                FarStatus status=FarQueuePatch(&leaf->patch,Lookup,atlas,&leaf->ticket);
                 if (status==FAR_FAILED) { stats->farMissing++; continue; }
                 available--;
                 if (status==FAR_READY) return;

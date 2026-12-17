@@ -418,7 +418,7 @@ void *PackChunkVertices(const Mesh *mesh, bool wind)
     return PackVertices(mesh, wind, false);
 }
 
-static ChunkUpload PackMesh(const Mesh *mesh, bool wind)
+ChunkUpload PackChunkMesh(const Mesh *mesh, bool wind)
 {
     void *data = PackVertices(mesh, wind, true);
     if (data) return (ChunkUpload){data, true};
@@ -427,14 +427,14 @@ static ChunkUpload PackMesh(const Mesh *mesh, bool wind)
 
 void PackCubeMeshJob(MeshJob *job)
 {
-    if (job->hasMesh) job->solidUpload = PackMesh(&job->mesh, false);
-    if (job->hasWaterMesh) job->waterUpload = PackMesh(&job->waterMesh, false);
-    if (job->hasLodFloraMesh) job->floraUpload = PackMesh(&job->lodFloraMesh, false);
+    if (job->hasMesh) job->solidUpload = PackChunkMesh(&job->mesh, false);
+    if (job->hasWaterMesh) job->waterUpload = PackChunkMesh(&job->waterMesh, false);
+    if (job->hasLodFloraMesh) job->floraUpload = PackChunkMesh(&job->lodFloraMesh, false);
     if (job->hasFloraMesh && job->floraInstances && job->floraInstanceCount > 0) {
         for (int i = 0; i < job->floraInstanceCount; i++) {
             if (!job->floraInstances[i].cubeNative || job->floraInstances[i].rootAddress.bodyId != 0) return;
         }
-        job->floraUpload = PackMesh(&job->floraMesh, true);
+        job->floraUpload = PackChunkMesh(&job->floraMesh, true);
     }
 }
 

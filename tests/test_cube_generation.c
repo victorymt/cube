@@ -2544,6 +2544,43 @@ static void CheckPackedAttributes(const Mesh *mesh)
     free(wind);
 }
 
+static void TestFarAtlasPacking(void)
+{
+    // Far patches store float offsets from a double-precision anchor. A rim
+    // shared with a finer patch may split the edge between atlas texels.
+    float points[] = {1024.03125f, -73.125f, 3, 1024.0625f, -73.125f, 3,
+                      1024.046875f, -73.125f, 4};
+    float normals[] = {0, 1, 0, 0, 1, 0, 0, 1, 0};
+    float light[] = {1, 0, 1, 0, 1, 0}, uv[6];
+    unsigned char colors[12];
+    memset(colors, 255, sizeof(colors));
+    Mesh mesh = {.vertexCount=3, .triangleCount=1, .vertices=points, .normals=normals,
+                 .colors=colors, .texcoords2=light, .texcoords=uv};
+    Vector2 tile[6];
+    AtlasUVs(TEX_WATER, tile);
+    memcpy(uv, tile, sizeof(uv));
+    ChunkUpload upload = PackChunkMesh(&mesh, false);
+    assert(upload.data && upload.atlas);
+    const AtlasVertex *vertices = upload.data;
+    for (int i = 0; i < 3; ++i) {
+        assert(!memcmp(vertices[i].position, points + 3*i, sizeof(vertices[i].position)));
+        const AtlasAttributes *a = &vertices[i].attributes;
+        assert((float)a->uv[0] / (4 * ATLAS_CELL_SIZE * ATLAS_COLUMNS) == uv[2*i]);
+        assert((float)(a->uv[1] - ATLAS_PACKED_V_BASE) /
+               (4 * ATLAS_CELL_SIZE * ATLAS_ROWS_FOR(TEX_COUNT)) == uv[2*i+1]);
+    }
+    free(upload.data);
+
+    Vector2 split = Vector2Lerp(tile[0], tile[1], .25f);
+    memcpy(uv + 4, &split, sizeof(split));
+    upload = PackChunkMesh(&mesh, false);
+    assert(upload.data && !upload.atlas);
+    ChunkVertex *full = PackChunkVertices(&mesh, false);
+    assert(full && !memcmp(upload.data, full, 3 * sizeof(*full)));
+    free(full);
+    free(upload.data);
+}
+
 static void TestCubeMeshProjection(void)
 {
     for (int face = 0; face < 6; face++) {
@@ -2982,6 +3019,7 @@ int main(void)
     TestCubeCoverageFollowsDistantFocus();
     TestCoarseCubeTreeJob();
     TestCubeMeshHalo();
+    TestFarAtlasPacking();
     TestCubeMeshProjection();
     TestIdentityAndLifetime();
     TestSubmissionFailure();

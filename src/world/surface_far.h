@@ -80,7 +80,7 @@ typedef struct FarJob FarJob;
 typedef struct FarNeighbor { int size, step; } FarNeighbor;
 typedef FarNeighbor (*FarLookup)(SurfaceAddress address);
 typedef enum FarStatus { FAR_PENDING, FAR_READY, FAR_FAILED } FarStatus;
-FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, FarJob **ticket);
+FarStatus FarQueuePatch(const FarPatch *patch, FarLookup lookup, bool atlas, FarJob **ticket);
 FarStatus FarPublishPatch(FarPatch *patch, FarJob **ticket, bool borderChanged);
 void FarCancelPatch(FarJob **ticket);
 void FarStopWorkers(void);
