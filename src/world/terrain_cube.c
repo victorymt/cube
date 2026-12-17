@@ -3,6 +3,7 @@
 
 #include "world/planet_landform_strategy.h"
 #include "world/terrain_geology_internal.h"
+#include "world/terrain_littoral_internal.h"
 #include "world/terrain_mountains_internal.h"
 #include "world/subsurface.h"
 #include "world/volcano_history_cache.h"
@@ -302,11 +303,20 @@ bool TerrainCubeSampleColumnAtStep(const TerrainCubeContext *context,
         s->elevation += history.depth;
     }
     s->elevation = Clamp(s->elevation, TERRAIN_CUBE_MIN_RADIAL + 2, TERRAIN_CUBE_GROUND_CEILING);
+    if (home && context->mode != TERRAIN_FLAT) TerrainLittoralCave(seed, column.direction, step, s);
     // Once a valley cuts through a roof, the exposed surface is the
     // passage floor. Discarding only the void would seal the entrance
     // with a vertical wall as high as the original passage.
     if (s->strata.layers.cavities) {
-        s->elevation = TerrainLayersErode(&s->strata.layers,s->elevation);
+        TerrainLayers *layers = &s->strata.layers;
+        bool dryLower = layers->lowerMask && layers->spans[0].low == layers->spans[0].waterEnd;
+        s->elevation = TerrainLayersErode(layers,s->elevation);
+        // A breached dry aquifer is an inland depression isolated from
+        // the ocean. Both near and distant columns use this local datum.
+        if (dryLower && !layers->cavities && s->elevation < s->seaLevel) {
+            s->seaLevel = floorf(s->elevation)-1;
+            s->landform.hasWater = false;
+        }
         s->landform.elevation = s->elevation;
     }
     s->bathymetry.seaLevel = (int)s->seaLevel;
@@ -381,6 +391,7 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
     } else if (s->strata.kind == PROVINCE_KARST && (depth < 80 ||
                (s->strata.layers.cavities && radial >= s->strata.layers.spans[0].low-32))) {
         int band = (radial+(int)(s->erosion*23))%91;
+        if (band < 0) band += 91;
         type = band < 9 ? BLOCK_SHALE : band < 27 ? BLOCK_STONE : BLOCK_LIMESTONE;
     } else if (home && depth < s->strata.iceDepth) {
         type = !depth && s->strata.iceDepth > 340 && s->ridge < .65f
@@ -388,6 +399,9 @@ bool TerrainCubeBlock(const TerrainCubeContext *context, const TerrainCubeColumn
     } else if (home && s->strata.kind == PROVINCE_VOLCANO && depth < 220) {
         int flow = (radial + (int)(s->erosion*20)) % 61;
         type = flow < 12 ? BLOCK_ANDESITE : flow < 16 ? BLOCK_OBSIDIAN : BLOCK_BASALT;
+    } else if (home && s->strata.kind == PROVINCE_HEADLAND && s->continentalness <= .516f &&
+               radial >= HOME_SEA_LEVEL - 16) {
+        type = TerrainHeadlandRock(s, radial);
     } else if (home && (s->strata.kind == PROVINCE_HEADLAND ||
                        (s->strata.kind == PROVINCE_RIFT && height > 240)) && depth < 320) {
         int bed = (radial + (int)(s->erosion*18)) % 121;

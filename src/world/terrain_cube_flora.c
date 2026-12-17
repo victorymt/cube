@@ -5,6 +5,7 @@
 #include "world/home_tree_shape.h"
 #include "world/surface_cube.h"
 #include "world/surface_pose.h"
+#include "world/terrain_site.h"
 
 #include <math.h>
 #include <string.h>
@@ -338,10 +339,36 @@ static BlockType MeadowCover(float patch, uint32_t hash)
     return BLOCK_DRY_GRASS;
 }
 
+// Only sample adjacent columns for potential colonists. Most sites are
+// rejected by substrate or spacing before the slope calculation.
+static BlockType PioneerCover(const TerrainCubeColumn *column, BlockType ground, uint32_t hash)
+{
+    const SurfaceTerrainSample *s = &column->terrain;
+    if (s->biome == BIOME_SNOW || s->elevation > 2400 || s->strata.iceDepth ||
+        s->bathymetry.waterDepth || s->landform.hasWater) return BLOCK_AIR;
+    bool bar = s->landform.sedimentDepth > 0 &&
+        (ground == BLOCK_SILT || ground == BLOCK_GRAVEL || ground == BLOCK_RIVER_PEBBLES ||
+         ground == BLOCK_SAND || ground == BLOCK_CRACKED_MUD);
+    bool rock = ground == BLOCK_LIMESTONE || ground == BLOCK_SHALE || ground == BLOCK_GRANITE ||
+                ground == BLOCK_BASALT || ground == BLOCK_ANDESITE;
+    if ((!bar && !rock) || hash % (bar ? 7u : 17u)) return BLOCK_AIR;
+    TerrainSite site;
+    if (!TerrainSiteAt(column->owner, column->address, &site)) return BLOCK_AIR;
+    if (bar && site.slope < .42f) {
+        if (site.moisture >= .62f) return hash & 256u ? BLOCK_MARSH_IRIS : BLOCK_CATTAIL;
+        if (site.moisture < .32f) return BLOCK_DRY_GRASS;
+        return BLOCK_TALL_GRASS;
+    }
+    if (rock && site.slope < .85f) return site.moisture > .54f ? BLOCK_MOSS_CARPET : BLOCK_LICHEN;
+    return BLOCK_AIR;
+}
+
 static BlockType StandCover(const TerrainCubeColumn *column, BlockType substrate,
                             uint32_t seed, uint32_t hash)
 {
     const SurfaceTerrainSample *s = &column->terrain;
+    BlockType pioneer = PioneerCover(column, substrate, hash);
+    if (pioneer != BLOCK_AIR) return pioneer;
     if (substrate == BLOCK_SAND && s->biome == BIOME_DESERT && hash % 23u == 0)
         return hash & 1u ? BLOCK_DESERT_SCRUB : BLOCK_DRY_GRASS;
     if (substrate == BLOCK_MUD && s->biome == BIOME_SWAMP && hash % 9u == 0)

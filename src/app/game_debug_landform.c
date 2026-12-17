@@ -1,6 +1,11 @@
 #include "app/game_debug_landform.h"
 #include "app/game_internal.h"
+#include "gameplay/player_motion.h"
 #include "world/landform_runtime.h"
+#include "world/surface_cube_contract.h"
+#include "world/terrain_site.h"
+#include "world/block_types.h"
+#include "world/world_environment.h"
 #include "world/terrain_generation.h"
 #include "world/world_state.h"
 #include "world/world_surface_snapshot.h"
@@ -133,8 +138,41 @@ bool GameDebugLandformDispatch(GameRuntime *game, DebugControlCommand command)
     return true;
 }
 
+static bool ResolveSite(const GameRuntime *game, const char *field, DebugDslValue *out)
+{
+    const SurfaceContract *contract = WorldCurrentSurfaceContract();
+    const TerrainCubeContext *terrain = SurfaceCubeContractTerrain(contract);
+    SurfacePose pose;
+    SurfaceAddress address;
+    TerrainSite site;
+    bool available = terrain && WorldIsSurfaceDimension(WorldCurrentDimension()) &&
+        PlayerSurfacePoseFromLocal(game->player.position, &pose) &&
+        SurfaceCellFromPoint(SurfaceContractBodyId(contract), pose.position, &address) &&
+        TerrainSiteAt(terrain, address, &site);
+    if (!strcmp(field, "available")) {
+        out->type = DEBUG_DSL_VALUE_BOOL;
+        out->as.boolean = available;
+        return true;
+    }
+    if (!available) site = (TerrainSite){0};
+    if (!strcmp(field, "ground") || !strcmp(field, "below")) {
+        out->type = DEBUG_DSL_VALUE_STRING;
+        out->as.string = available ? BlockName(!strcmp(field, "ground") ? site.ground : site.below) : "";
+        return true;
+    }
+    out->type = DEBUG_DSL_VALUE_NUMBER;
+    if (!strcmp(field, "ground_y")) out->as.number = site.groundY;
+    else if (!strcmp(field, "watershed")) out->as.number = site.watershed;
+    else if (!strcmp(field, "catchment")) out->as.number = site.catchment;
+    else if (!strcmp(field, "slope")) out->as.number = site.slope;
+    else if (!strcmp(field, "moisture")) out->as.number = site.moisture;
+    else return false;
+    return true;
+}
+
 bool GameDebugLandformResolve(GameRuntime *game, const char *name, DebugDslValue *out)
 {
+    if (!strncmp(name, "site.", 5)) return ResolveSite(game, name + 5, out);
     if (strncmp(name, "landform.", 9)) return false;
     const char *field = name + 9;
     bool available = Available();

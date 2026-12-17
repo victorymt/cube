@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "e0c74c0b36239c80a52ee958906580860025e55a",
+        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
         "date": "2026-12-17"
       }
     },
@@ -188,7 +188,7 @@
         "python3 scripts/coupling-report.py"
       ],
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "e0c74c0b36239c80a52ee958906580860025e55a",
+        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
         "date": "2026-12-17"
       }
     },
@@ -592,7 +592,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+20u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+21u"
         },
         {
           "file": "src/world/save_format.h",
@@ -612,7 +612,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "2ad90246d00985d4837402a0e442765363ba3e60",
+        "commit": "c0769948f7625a9e341bdf27dbcd15b5c3b0b9cd",
         "date": "2026-12-17"
       }
     },

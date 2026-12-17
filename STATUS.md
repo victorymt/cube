@@ -42,6 +42,8 @@ The [cloud replay](docs/visual/planet-clouds.dsl) follows a cumulus deck from be
 
 The [reentry replay](docs/visual/planet-reentry.dsl) crosses the top editable layer at 16,384 m in both directions and moves at 50 km. The [cascade replay](docs/visual/planet-cascades.dsl) follows a river over two ledges. The [generated chunk test](tests/test_cube_generation.c) checks the falling water column and clearance above the upstream channel.
 
+The [cavern landing](docs/visual/planet-cavern-bank.dsl) descends a collapse shaft, lands on a dry limestone bench, visits the lake on foot and flies out through the same opening. The [image check](tests/test_planet_cavern_bank_e2e.py) looks for sky through the walls at three fixed views. The [sea cave](docs/visual/planet-littoral.dsl) has a flooded channel and a dry shelf. The [habitat replay](docs/visual/planet-terrain-site.dsl) checks riverbank grasses and lichen against natural ground samples.
+
 The [regional landscape replay](docs/visual/planet-provinces.dsl) crosses a flooded rift, an ice front, a high lake, a volcanic island and a sea cliff. The [terrain test](tests/test_terrain_cube.c) checks the two canyon rims, 11.92 km of uninterrupted lake water and the thickness of the ice. These are seed-specific measurements along sampled profiles.
 
 The [terrain preview](tools/probe/README.md) plots sampled elevations and vertical sections at verified surface addresses. The [ring inspection](docs/visual/planet-modules.dsl) pairs the same four views in colour and clay, from the bearings to the interior walkway. The [rift flight](docs/visual/planet-rift-flight.dsl) follows the flooded channel for 2.73 km and looks back under a storm cloud.

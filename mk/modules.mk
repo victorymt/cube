@@ -81,6 +81,7 @@ TERRAIN_FEATURE_SRC := \
     src/world/cga_voxel.c \
 	src/world/terrain_cube_structures.c \
 	src/world/terrain_cube_flora.c \
+	src/world/terrain_site.c \
 	src/world/volcano_history_cache.c \
 	src/world/volcano_history.c \
 	src/world/volcano_deposition_model.c \
@@ -88,6 +89,7 @@ TERRAIN_FEATURE_SRC := \
 	src/world/terrain.c \
 	src/world/terrain_mountains.c \
 	src/world/terrain_province.c \
+	src/world/terrain_glacier.c \
 	src/world/terrain_planet_sample.c \
 	src/world/terrain_planet_height.c \
 	src/world/landform_relief.c \
@@ -95,6 +97,7 @@ TERRAIN_FEATURE_SRC := \
 	src/world/landform_physics.c \
 	src/world/planet_landform_strategy.c \
 	src/world/landform_runtime.c \
+	src/world/terrain_littoral.c \
 	src/world/terrain_geology.c \
 	src/world/terrain_home_materials.c \
 	src/world/terrain_structures.c \

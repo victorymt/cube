@@ -582,10 +582,87 @@ static void TestKarstProfile(const TerrainCubeContext *ctx, SurfaceAddress a, bo
     }
 }
 
+// Walk from the open collapse to the lake. Check every radial along the
+// flight path and both sides of the wall where the roof starts again.
+static void TestKarstShore(const TerrainCubeContext *ctx)
+{
+    const int lake = -197;
+    bool roof = false, wet = false;
+    FarCell last = {0};
+    int previous = 0;
+    for (int u=252439; u<=252548; ++u) {
+        SurfaceAddress a = {0,0,u,224599,0};
+        TerrainCubeColumn column;
+        FarCell far;
+        assert(TerrainCubeSampleColumn(ctx,a,&column) && FarSampleCell(ctx,a,1,&far));
+        const SurfaceTerrainSample *s = &column.terrain;
+        assert(s->strata.kind == PROVINCE_KARST);
+        const TerrainLayers *layers = &s->strata.layers;
+        int floor, high;
+        if (!layers->cavities) {
+            assert(!roof && !s->landform.hasWater && !s->bathymetry.waterDepth);
+            floor = (int)lroundf(s->elevation)+1;
+            high = 375;
+            assert(floor > lake && floor <= lake+5 && far.water == floor);
+        } else {
+            assert(layers->lowerMask == 1 && !layers->shaftMask);
+            if (!roof) {
+                CheckWalls(far,last);
+                CheckWalls(last,far);
+                roof = true;
+            }
+            TerrainLayer passage = layers->spans[0];
+            floor = passage.low;
+            high = passage.high;
+            assert(high > lake+80 && passage.waterEnd == (floor>lake ? floor : lake));
+            if (floor<lake) wet = true;
+        }
+        // A full block up exceeds the half-step supported by walkers.
+        if (u<=252500) assert(floor==lake+4);
+        if (u>252439) assert(abs(floor-previous)<=1);
+        for (int y=floor-1; y<high; ++y) {
+            BlockType block;
+            assert(TerrainCubeBlock(ctx,&column,y,&block));
+            BlockType remote = FarMaterial(far,y);
+            bool water = y>=floor && y<lake;
+            bool air = y>=floor && y>=lake;
+            assert((block==BLOCK_AIR)==air && (remote==BLOCK_AIR)==air);
+            assert((block==BLOCK_WATER)==water && (remote==BLOCK_WATER)==water);
+        }
+        // A coarser neighbour must keep the landing open, the shelf
+        // dry under its roof and the same waterline inside the lake.
+        if (u==252439 || u==252489 || u==252530) {
+            for (int step=2; step<=32; step*=2) {
+                FarCell coarse;
+                assert(FarSampleCell(ctx,a,step,&coarse));
+                assert((coarse.layers.cavities != 0) == roof);
+                assert(FarMaterial(coarse,lake+4) == BLOCK_AIR);
+                assert((FarMaterial(coarse,lake-1) == BLOCK_WATER) == wet);
+                CheckWalls(far,coarse);
+                CheckWalls(coarse,far);
+            }
+        }
+        previous = floor;
+        last = far;
+    }
+    assert(roof && wet && previous < lake-8);
+}
+
 static void TestLayeredColumn(const TerrainCubeContext *context)
 {
     TerrainCubeColumn col;
     assert(TerrainCubeSampleColumn(context,(SurfaceAddress){0,0,255953,227549,0},&col));
+    // Deep karst walls should repeat the beds exposed higher in the same column.
+    col.terrain = (SurfaceTerrainSample){.elevation=399,.seaLevel=80,
+        .strata={.kind=PROVINCE_KARST}};
+    assert(TerrainLayersAddCavity(&col.terrain.strata.layers,-340,-250,-290));
+    for (int y=-182; y<0; ++y) {
+        BlockType deep, shallow;
+        assert(TerrainCubeBlock(context,&col,y,&deep));
+        assert(TerrainCubeBlock(context,&col,y+182,&shallow));
+        assert(deep==shallow);
+    }
+
     TerrainLayers layers = {0};
     assert(!TerrainLayersAddCavity(&layers,SURFACE_MIN_Y,0,-1));
     assert(!TerrainLayersAddCavity(&layers,-40,0,1));
@@ -743,6 +820,21 @@ static void TestFarCoast(const TerrainCubeContext *ctx)
     assert(FarSampleCell(ctx,(SurfaceAddress){0,0,1676,220243,0},1,&channel));
     assert(channel.bed < channel.water && channel.water == HOME_SEA_LEVEL+1);
 
+    // The surf reaches the cave across this pair of adjacent columns.
+    // A false wall at the waterline would seal it at the chunk LOD seam.
+    FarCell mouth, outside;
+    assert(FarSampleCell(ctx,(SurfaceAddress){0,0,18241,251980,0},1,&outside));
+    assert(FarSampleCell(ctx,(SurfaceAddress){0,0,18242,251980,0},1,&mouth));
+    assert(outside.bed < HOME_SEA_LEVEL && mouth.layers.cavities == 1);
+    assert(mouth.layers.spans[0].waterEnd == outside.water);
+    assert(mouth.layers.spans[0].high >= HOME_SEA_LEVEL+18);
+    for (int y=HOME_SEA_LEVEL-5; y<=HOME_SEA_LEVEL+12; ++y) {
+        BlockType b = y <= HOME_SEA_LEVEL ? BLOCK_WATER : BLOCK_AIR;
+        assert(FarMaterial(mouth,y) == b && FarMaterial(outside,y) == b);
+    }
+    CheckWalls(outside,mouth);
+    CheckWalls(mouth,outside);
+
     // In a 128-cell square the old point sample magnified one narrow
     // stack into an entire island. The neighbour sees the same sea or ice.
     SurfaceAddress sample = {0,2,95024,180516,0};
@@ -829,6 +921,7 @@ static void TestLargeLandforms(void)
     TerrainCubeContext *ctx = TerrainCubeContextCreate(&snapshot,TERRAIN_VARIED,1);
     assert(ctx);
     TestLayeredColumn(ctx);
+    TestKarstShore(ctx);
     TestKarstProfile(ctx,(SurfaceAddress){0,0,253265,224861,0},false);
     TestKarstProfile(ctx,(SurfaceAddress){0,0,253521,224509,0},true);
     WorldSurfaceSnapshot other = Snapshot(WORLD_SURFACE_HOME,topology,0,1234u,0,0);

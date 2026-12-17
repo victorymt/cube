@@ -4,6 +4,7 @@
 #include "world/terrain_cube.h"
 #include "world/terrain_cube_internal.h"
 #include "world/terrain_cube_flora.h"
+#include "world/terrain_site.h"
 #include "world/chunks_cube.h"
 #include "world/cga_voxel.h"
 #include "world/world_cube.h"
@@ -404,6 +405,87 @@ static void TestSparseCavernShell(void)
         ChunkClearBlockStorage(chunk);
         free(chunk);
     }
+    TerrainCubeContextRelease(ctx);
+}
+
+static void TestHomeSites(void)
+{
+    TerrainCubeContext *ctx = SeededContext(TERRAIN_VARIED, DEFAULT_WORLD_SEED);
+    SurfaceAddress river = {0, SURFACE_FACE_POS_X, 54264, 234750, 0};
+    TerrainSite wet;
+    assert(TerrainSiteAt(ctx, river, &wet));
+    assert(wet.moisture == 1 && wet.catchment > 0 && wet.watershed < LANDFORM_CELL_COUNT);
+    SurfaceAddress invalid = river;
+    invalid.bodyId = 1;
+    assert(!TerrainSiteAt(ctx, invalid, &wet));
+    assert(!TerrainSiteAt(NULL, river, &wet));
+    assert(!TerrainSiteAt(ctx, river, NULL));
+    SurfaceAddress samples[] = {river, {0,0,255953,227549,0}, {0,0,1697,220243,0},
+        {0,0,0,0,0}, {0,1,0,SURFACE_FACE_BLOCKS-1,0}, {0,2,0,0,0}};
+    for (unsigned i=0; i<sizeof(samples)/sizeof(*samples); ++i) {
+        SurfaceAddress a = samples[i];
+        TerrainSite site;
+        TerrainCubeColumn column;
+        BlockType below;
+        assert(TerrainSiteAt(ctx,a,&site) && TerrainCubeSampleColumn(ctx,a,&column));
+        assert(site.groundY == (int)lroundf(column.terrain.elevation));
+        assert(TerrainCubeBlock(ctx,&column,site.groundY-8,&below) && below == site.below);
+        assert(site.province == column.terrain.strata.kind);
+        assert(site.watershed == column.terrain.landform.watershed);
+        assert(site.catchment == column.terrain.landform.area);
+        assert(isfinite(site.slope) && site.slope >= 0 && site.moisture >= 0 && site.moisture <= 1);
+        a.radial = 35;
+        TerrainSite moved;
+        assert(TerrainSiteAt(ctx,a,&moved) && moved.slope == site.slope &&
+               moved.ground == site.ground && moved.moisture == site.moisture);
+    }
+    // Along a live channel and on a karst outcrop, find actual colonists
+    // and regenerate just their slab. The same material, moisture and slope
+    // must be observed independently of priming and chunk boundaries.
+    SurfaceAddress sites[] = {river, {0,0,255978,227551,0}};
+    for (unsigned i=0; i<sizeof(sites)/sizeof(*sites); ++i) {
+        SurfaceCubeChunkKey key;
+        assert(SurfaceCubeChunkAt(sites[i], &key));
+        bool found = false;
+        for (int du=-1; du<=1 && !found; ++du) {
+            SurfaceCubeChunkKey k = key;
+            k.u += du;
+            Chunk *chunk = calloc(1,sizeof(*chunk));
+            assert(chunk && TerrainCubeGenerateChunk(ctx,k,chunk));
+            for (int u=0; u<CHUNK_SIZE && !found; ++u) for (int v=0; v<CHUNK_SIZE; ++v) {
+                SurfaceAddress a = {0,k.face,k.u*CHUNK_SIZE+u,k.v*CHUNK_SIZE+v,0};
+                TerrainSite site;
+                assert(TerrainSiteAt(ctx,a,&site));
+                int y = site.groundY+1;
+                WorldCell cover = ChunkGetLocalCell(chunk,u,y,v);
+                if (cover.waterVolume) continue;
+                if (i==0) {
+                    if (site.ground != BLOCK_RIVER_PEBBLES || cover.block != BLOCK_TALL_GRASS) continue;
+                    assert(site.catchment > 0 && site.slope < .42f && site.moisture < wet.moisture);
+                } else {
+                    if (site.ground != BLOCK_SHALE || cover.block != BLOCK_LICHEN) continue;
+                    assert(site.province == PROVINCE_KARST && site.slope < .85f && site.moisture < .54f);
+                }
+                assert(ChunkGetLocalBlock(chunk,u,y-1,v)==site.ground);
+                Chunk *slab = calloc(1,sizeof(*slab));
+                assert(slab);
+                slab->spherical = slab->cubeGrid = true;
+                slab->cubeKey = k;
+                assert(TerrainCubeGenerateChunkSection(ctx,slab,SurfaceSectionYFromBlockY(y)));
+                assert(ChunkGetLocalBlock(slab,u,y,v)==cover.block);
+                ChunkClearBlockStorage(slab);
+                free(slab);
+                found = true;
+                break;
+            }
+            ChunkClearBlockStorage(chunk);
+            free(chunk);
+        }
+        assert(found);
+    }
+    TerrainCubeContextRelease(ctx);
+    ctx = SeededContext(TERRAIN_FLAT, DEFAULT_WORLD_SEED);
+    assert(!TerrainSiteAt(ctx, river, &wet));
     TerrainCubeContextRelease(ctx);
 }
 
@@ -2790,6 +2872,7 @@ int main(void)
     TestDungeonTopologyMatrix();
     TestCubeCellOffsetMatchesTopology();
     TestUnobstructedCascade();
+    TestHomeSites();
     TestGeneratedHomeCover();
     TestEveryMaterializedSectionIsResolved();
     TestSectionMatchesColumnGeneration();

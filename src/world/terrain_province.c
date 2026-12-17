@@ -1,4 +1,5 @@
 #include "world/terrain_province_internal.h"
+#include "world/terrain_glacier_internal.h"
 #include "world/chunks.h"
 #include "raymath.h"
 #include <math.h>
@@ -127,31 +128,6 @@ static float Caldera(float x, float z, float rank, float rough, bool shield)
     }
     return fmaxf(0,h);
 }
-// A broad accumulation basin feeds a sinuous, thinning tongue. At the
-// snout the ice face breaks away much faster than the bedrock below it.
-static float Glacier(float x, float z, float rank, float rough, float detail,
-                     float *ice)
-{
-    float across = z + 780*sinf(.00056f*x) + rough*135;
-    float valley = fabsf(across);
-    float d = hypotf(.72f*(x+3300),z);
-    float dome = Ease(12600,4300,d);
-    float bed = (1880+1260*rank-.14f*x) * dome;
-    bed += 900*dome*Ease(900,2500,valley);
-    float lobe = 1 - Ease(400,1200+400*rank,valley);
-    float cirque = hypotf(x+3300,z) + 620*sinf(.0014f*x) + 810*rough;
-    float bowl = 1 - Ease(2300,6240,cirque);
-    float end = 6220+1100*rank - .00034f*valley*valley + rough*310;
-    float toe = 1 - Ease(end-35,end+15,x);
-    float glacier = fmaxf(bowl, lobe*toe*Ease(-8700,-4400,x));
-    glacier = fmaxf(glacier, Ease(1000,350,fabsf(z+.72f*x+2850+rough*270))*
-                    Ease(-7200,-3600,x)*Ease(2100,1950,x)*.72f);
-    float cracks = fabsf(sinf(.031f*(x+160*rough)+.008f*across));
-    float surface = 310+150*rank+33*rough+detail*6;
-    surface -= 37*Ease(.15f,0,cracks)*Ease(-1200,3700,x);
-    *ice = glacier*surface;
-    return fmaxf(0,bed+*ice);
-}
 
 // A tilted divide crosses the summit. The two ends differ in their run,
 // the width of the saddle and the height of the surviving shoulder.
@@ -242,12 +218,44 @@ static void Aquifer(float axis, float z, float rank, float rough, float detail,
     float open = fmaxf(dome,channel*.43f)*Ease(.2f,.78f,fade);
     if (open <= .01f) return;
     int water = -95-(int)lroundf(126*rank);
-    float lake = Ease(770,320,bowl-75*rough);
+    float rim = bowl-75*rough;
+    float lake = Ease(770,320,rim);
     float stream = Ease(99,27,throat)*Ease(870,1420,z)*Ease(4020,3680,z);
     float floor = water + 37 + 47*rough + 10*detail - fmaxf(130*lake,52*stream);
+    // A high-water notch follows the outboard wall. A low limestone
+    // bench separates the sloping lake bed from the scree.
+    float bench = Ease(400,550,wall)*Ease(485,565,rim)*Ease(835,705,rim);
+    float terrace = 4 + 15*Ease(690,795,rim) - 27*Ease(594,520,rim);
+    floor = Lerp(floor,water+terrace,bench);
+    float ceiling = water + 39 + (248+74*rank)*open + 48*rough + 15*detail;
+    float joint = run + 115*(rank-.5f) + 65*rough;
+    if (!layers->cavities && wall>300) {
+        // Resistant ribs break the basin into channels. The cap and
+        // pedestal flare at different rates and meet in the thick cores.
+        float vein = wall-566 + 22*sinf(.031f*joint) + 28*rough;
+        float gap = cosf(joint*.038f + rank*4 + 1.6f*rough);
+        float edge = fabsf(vein) + 21*detail + 71*Ease(.52f,-.47f,gap);
+        float strength = Ease(440,300,fabsf(joint))*Ease(450,505,wall);
+        float height = fmaxf(0,ceiling-floor);
+        floor += height*strength*(.16f*Ease(66,18,edge)+.41f*Ease(28,7,edge));
+        ceiling -= height*strength*(.39f*Ease(85,12,edge)+.29f*Ease(34,8,edge));
+    }
     int low = (int)lroundf(floor);
-    int high = (int)lroundf(water + 39 + (248+74*rank)*open + 48*rough + 15*detail);
+    int high = (int)lroundf(ceiling);
+    // A transverse fracture brings down successive beds over the shelf.
+    // The last metre of broken rock is removed by the same erosion pass
+    // that opens the main arch. Leave the water below an intact roof.
     int cap = (int)floorf(crest)-12;
+    if (!layers->cavities && bench>.99f && high>low+48 &&
+        low>water && crest>HOME_SEA_LEVEL+50) {
+        float scarp = rim-656 + 9*sinf(.038f*joint) + 12*detail;
+        float sink = hypotf(scarp,joint*.49f) + 9*rough + 4*detail;
+        float rise = .28f*Ease(107,54,sink) + .31f*Ease(71,52,sink) +
+                     .41f*Ease(48,27,sink);
+        rise *= Ease(601,626,rim)*Ease(750,706,rim);
+        cap = (int)floorf(crest)-1;
+        high = (int)lroundf(Lerp(high,cap,rise));
+    }
     if (layers->cavities) {
         TerrainLayer upper = layers->spans[0];
         float sink = hypotf((axis+92)*.92f,(z-2300)*.85f) + 42*rough;
@@ -411,6 +419,7 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
     TerrainStrata strata = {0};
     float headland = Headland(seed,direction,continent);
     float ground = base + headland;
+    float scour = 0;
     TerrainLayers beds = {0};
     if (headland > 14) strata.kind = PROVINCE_HEADLAND;
     for (int i = 0; i < sites->count; ++i) {
@@ -434,12 +443,9 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
             h = Rift(x,z,r,rough);
             fade *= inland;
         } else if (kind == PROVINCE_GLACIER) {
-            h = Glacier(x,z,r,rough,detail,&ice);
             fade *= inland;
-            float snowline = 1850-1600*fabsf(direction.y);
-            float frozen = Ease(snowline-610,snowline+100,base+fade*(h-ice));
-            h -= ice*(1-frozen);
-            ice *= frozen;
+            h = TerrainGlacierRelief(x,z,r,rough,detail,base,fade,direction.y,&ice);
+            scour = fmaxf(scour,-fade*h);
         } else if (kind == PROVINCE_VOLCANO) {
             h = Caldera(x,z,r,rough,r>.25f);
             // Shield volcanoes can rise from the abyss. Keep the
@@ -462,6 +468,13 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
         if (peak <= ground) continue;
         ground = peak;
         if (fade*h > 14) strata = (TerrainStrata){.kind=kind, .iceDepth=(uint16_t)lroundf(ice*fade)};
+    }
+    // The lower trough can cut into inherited topography. Fade out that
+    // incision against a neighbouring uplift, independently of site order.
+    if (scour > 0) {
+        float cut = scour*Ease(scour,0,ground-base);
+        ground -= cut;
+        if (cut > 14) strata = (TerrainStrata){.kind=PROVINCE_GLACIER};
     }
     if (out) {
         for (int i=0; i<beds.count; ++i) {

@@ -3,11 +3,17 @@
 #include <math.h>
 #include <stdlib.h>
 
-enum { STEP = SURFACE_FACE_BLOCKS / LANDFORM_RESOLUTION, SEGMENTS = 6 };
+// Resolve bends more finely than the longitudinal profile. Each drop
+// retains its full head and can still form a waterfall and plunge pool.
+enum { STEP = SURFACE_FACE_BLOCKS / LANDFORM_RESOLUTION, SEGMENTS = 6,
+       MAX_SPANS = 5, LINKS = SEGMENTS * MAX_SPANS, VALLEY_RADIUS = 810 };
 
 typedef struct LandformRiver {
-    Vector3 axis[SEGMENTS + 1];
+    Vector3 axis[LINKS + 1];
+    float bend[LINKS + 1], width[LINKS + 1], distance[LINKS + 1];
     float level[SEGMENTS + 1];
+    Vector3 low, high;
+    int spans;
 } LandformRiver;
 
 static float Ease(float t)
@@ -16,14 +22,51 @@ static float Ease(float t)
     return t*t*(3-2*t);
 }
 
+// A junction has a preferred direction of flow. Keep the larger discharge
+// on the through path and turn the smaller branches toward the outlet.
+static const LandformCell *MainInflow(const LandformAtlas *a, uint32_t id)
+{
+    const LandformCell *main = NULL;
+    for (int e = 0; e < 4; ++e) {
+        const LandformCell *n = &a->cells[LandformNeighbor(id, e)];
+        if (n->downstream == id && n->width > 0 &&
+            (!main || n->discharge > main->discharge)) main = n;
+    }
+    return main;
+}
+
+static Vector3 FlowAt(const LandformAtlas *a, const LandformCell *c,
+                      const LandformCell *main, const LandformCell *incoming)
+{
+    Vector3 out = Vector3Normalize(Vector3Subtract(a->cells[c->downstream].direction,
+                                                    c->direction));
+    if (!main) return out;
+    Vector3 in = Vector3Normalize(Vector3Subtract(c->direction, main->direction));
+    if (incoming && main != incoming) {
+        // Fan the arms apart before they meet, including opposite feeders.
+        in = Vector3Normalize(Vector3Subtract(c->direction, incoming->direction));
+        out = Vector3Scale(out, 1.45f);
+    }
+    return Vector3Normalize(Vector3Add(in, out));
+}
+
+static float LateralSlope(Vector3 flow, Vector3 axis, Vector3 side)
+{
+    return Clamp(Vector3DotProduct(flow, side) / fmaxf(.4f, Vector3DotProduct(flow, axis)),
+                 -1.45f, 1.45f);
+}
+
 // The flood gives a connected drainage graph, not a topographic profile.
 // For the main stems, pick low passes along transverse sections of the
 // original relief. Enforce a downhill course with common confluence levels.
-static void TraceRiver(LandformRiver *river, const LandformCell *c,
-                       const LandformCell *d, const LandformBuildInput *input)
+static void TraceRiver(const LandformAtlas *a, uint32_t id, const LandformBuildInput *input)
 {
+    const LandformCell *c = &a->cells[id];
+    const LandformCell *d = &a->cells[c->downstream];
+    LandformRiver *river = &a->riversByIndex[c->riverIndex];
     Vector3 side = Vector3Normalize(Vector3CrossProduct(c->direction, d->direction));
     float length = Vector3Distance(c->direction, d->direction);
+    float pass[SEGMENTS + 1] = {0};
     river->axis[0] = c->direction;
     river->level[0] = c->spill;
     float last = 0;
@@ -39,14 +82,71 @@ static void TraceRiver(LandformRiver *river, const LandformCell *c,
             if (cost < best) {
                 best = cost;
                 shift = offset;
-                river->axis[k] = point;
+                pass[k] = offset;
                 river->level[k] = Clamp(h, d->spill, river->level[k-1]);
             }
         }
         last = shift;
     }
-    river->axis[SEGMENTS] = d->direction;
     river->level[SEGMENTS] = d->spill;
+
+    // Project a cubic spline onto the sphere. In steep, confined relief the
+    // passes pin the bed. On gentler grades the channel migrates across the
+    // valley. Its wavelength and phase vary with the reach and its rock.
+    Vector3 axis = Vector3Normalize(Vector3Subtract(d->direction, c->direction));
+    float slope[SEGMENTS+1], offset[SEGMENTS+1] = {0};
+    const LandformCell *inlet = MainInflow(a, id), *primary = MainInflow(a, c->downstream);
+    slope[0] = LateralSlope(FlowAt(a, c, inlet, NULL), axis, side)/SEGMENTS;
+    slope[SEGMENTS] = d->width > 0 ? LateralSlope(FlowAt(a, d, primary, c), axis, side)/SEGMENTS : 0;
+    float mobility = 1 - Ease((c->slope - .015f)/.16f);
+    // Keep a confined chute on the chord between its surveyed passes.
+    // Reprojecting intermediate points moves the thin lip of a cascade.
+    river->spans = mobility > 0 ? MAX_SPANS : 1;
+    int links = SEGMENTS*river->spans;
+    river->axis[links] = d->direction;
+    float phase = c->spill*.117f + c->hardness*8 +
+                  Vector3DotProduct(c->direction, (Vector3){123, 247, -307});
+    float frequency = 8 + 3*c->runoff + 3.5f*sinf(phase*.23f);
+    float breadth = 1 - .45f*Ease((c->width-35)/65);
+    for (int k = 1; k < SEGMENTS; ++k) {
+        float t = (float)k/SEGMENTS, u = 1-t;
+        float drift = .105f*(1-.50f*c->hardness)*sinf(phase + t*frequency);
+        float hollow = .51f*pass[k] + .19f*(pass[k-1]+pass[k+1]);
+        float turn = SEGMENTS*t*u*(slope[0]*u*u*u - slope[SEGMENTS]*t*t*t);
+        offset[k] = Lerp(pass[k], turn + 16*t*t*u*u*(hollow + breadth*drift), mobility);
+    }
+    for (int k = 1; k < SEGMENTS; ++k) slope[k] = .5f*(offset[k+1]-offset[k-1]);
+    for (int i = 1; i < links; ++i) {
+        int k = i/river->spans;
+        float t = (float)(i%river->spans)/river->spans, u = 1-t;
+        float shift = Lerp(offset[k],offset[k+1],Ease(t)) +
+                      t*u*(u*slope[k] - t*slope[k+1]);
+        Vector3 centre = Vector3Lerp(c->direction,d->direction,(float)i/links);
+        river->axis[i] = Vector3Normalize(Vector3Add(centre,Vector3Scale(side,length*shift)));
+    }
+    // A small tributary retains its own width until the last approach.
+    // Narrow springs at their head, keeping steep plunge pools unobstructed.
+    for (int i = 0; i <= links; ++i) {
+        float t = (float)i/links;
+        float join = primary == c ? t : Ease((t-.8f)/.2f);
+        float width = Lerp(c->width, fmaxf(c->width,d->width), join);
+        float variation = 4*t*(1-t)*(.15f*sinf(17*t+phase) + .09f*sinf(7*t-phase));
+        if (!inlet) variation -= .65f*(1-Ease(t/.46f));
+        river->width[i] = fmaxf(6, width*(1 + mobility*variation));
+    }
+    river->low = river->high = c->direction;
+    for (int i = 1; i <= links; ++i) {
+        Vector3 p = river->axis[i];
+        river->low = Vector3Min(river->low, p);
+        river->high = Vector3Max(river->high, p);
+        Vector3 before = Vector3Subtract(p, river->axis[i-1]);
+        river->distance[i] = river->distance[i-1] + Vector3Length(before)*SURFACE_RADIUS_BLOCKS;
+        if (i == links) break;
+        Vector3 after = Vector3Subtract(river->axis[i+1], p);
+        float bend = Vector3DotProduct(Vector3Normalize(after),
+                                      Vector3CrossProduct(Vector3Normalize(before), p));
+        river->bend[i] = Clamp(4*bend,-1,1)*mobility;
+    }
 }
 
 bool LandformTraceValleys(LandformAtlas *a, const LandformBuildInput *input)
@@ -68,14 +168,13 @@ bool LandformTraceValleys(LandformAtlas *a, const LandformBuildInput *input)
     a->bytes += count * sizeof(*a->riversByIndex);
     for (uint32_t i = 0; i < LANDFORM_CELL_COUNT; ++i) {
         const LandformCell *c = &a->cells[i];
-        if (c->width > 0)
-            TraceRiver(&a->riversByIndex[c->riverIndex], c, &a->cells[c->downstream], input);
+        if (c->width > 0) TraceRiver(a, i, input);
     }
     return true;
 }
 
 typedef struct Valley {
-    float distance, width, level, grade, hardness, bedLevel, pool;
+    float distance, width, level, grade, hardness, bedLevel, pool, bar;
     const LandformCell *cell;
 } Valley;
 
@@ -118,35 +217,40 @@ static void Ledge(float head, float tail, float length, float t, float across,
 static Valley Project(const LandformAtlas *a, const LandformCell *c, Vector3 p)
 {
     const LandformRiver *r = &a->riversByIndex[c->riverIndex];
-    const LandformCell *d = &a->cells[c->downstream];
     Valley v = {.distance = INFINITY, .cell = c, .hardness = c->hardness};
-    float distances[SEGMENTS], positions[SEGMENTS], grades[SEGMENTS];
-    for (int k = 0; k < SEGMENTS; ++k) {
-        Vector3 delta = Vector3Subtract(r->axis[k+1], r->axis[k]);
-        Vector3 q = Vector3Subtract(p, r->axis[k]);
-        float length2 = Vector3LengthSqr(delta);
-        float t = Clamp(Vector3DotProduct(q, delta) / length2, 0, 1);
-        float distance2 = Vector3LengthSqr(Vector3Subtract(q, Vector3Scale(delta,t)));
-        v.distance = fminf(v.distance, distance2);
-        positions[k] = t;
-        distances[k] = distance2;
-        grades[k] = length2;
+    float distances[LINKS], positions[LINKS];
+    int links = SEGMENTS*r->spans;
+    for (int i = 0; i < links; ++i) {
+        Vector3 delta = Vector3Subtract(r->axis[i+1], r->axis[i]);
+        Vector3 q = Vector3Subtract(p, r->axis[i]);
+        float t = Clamp(Vector3DotProduct(q, delta) / Vector3LengthSqr(delta), 0, 1);
+        distances[i] = Vector3LengthSqr(Vector3Subtract(q, Vector3Scale(delta, t)));
+        positions[i] = t;
+        v.distance = fminf(v.distance, distances[i]);
     }
     // At the angle bisector of a bend the two projections can have
     // different heights. Share the transition across the entire bank.
     float sum = 0, tolerance = v.distance + 1e-10f;
-    for (int k = 0; k < SEGMENTS; ++k) {
-        float delta = distances[k] - v.distance;
+    float metres = sqrtf(v.distance)*SURFACE_RADIUS_BLOCKS;
+    if (metres > VALLEY_RADIUS) return (Valley){.distance = metres};
+    for (int i = 0; i < links; ++i) {
+        float delta = distances[i] - v.distance;
         if (delta >= tolerance) continue;
-        float w = Ease(1 - delta/tolerance), t = positions[k];
-        v.width += w * Lerp(c->width, fmaxf(c->width, d->width), (k+t)/SEGMENTS);
-        float length = SURFACE_RADIUS_BLOCKS * sqrtf(grades[k]);
+        int k = i/r->spans;
+        float w = Ease(1 - delta/tolerance);
+        float start = r->distance[k*r->spans];
+        float length = r->distance[(k+1)*r->spans] - start;
+        float t = (Lerp(r->distance[i], r->distance[i+1], positions[i]) - start) / length;
+        float width = Lerp(r->width[i], r->width[i+1], positions[i]);
+        v.width += w * width;
         float water, floor, pool;
-        Vector3 tangent = Vector3Subtract(r->axis[k+1], r->axis[k]);
-        Vector3 side = Vector3CrossProduct(tangent,r->axis[k]);
-        float sign = Vector3DotProduct(side,Vector3Subtract(p,r->axis[k]));
-        float across = copysignf(sqrtf(v.distance)*SURFACE_RADIUS_BLOCKS, sign);
+        Vector3 tangent = Vector3Subtract(r->axis[i+1], r->axis[i]);
+        Vector3 side = Vector3CrossProduct(tangent,r->axis[i]);
+        float sign = Vector3DotProduct(side, Vector3Subtract(p, r->axis[i]));
+        float across = copysignf(metres, sign);
         Ledge(r->level[k],r->level[k+1],length,t,across,c->hardness,&water,&floor,&pool);
+        float turn = Lerp(r->bend[i], r->bend[i+1], positions[i]);
+        v.bar += w * turn * Clamp(across / width, -1, 1);
         v.level += w * water;
         v.bedLevel += w * floor;
         v.pool += w * pool;
@@ -157,8 +261,9 @@ static Valley Project(const LandformAtlas *a, const LandformCell *c, Vector3 p)
     v.level /= sum;
     v.bedLevel /= sum;
     v.pool /= sum;
+    v.bar /= sum;
     v.grade /= sum;
-    v.distance = sqrtf(v.distance) * SURFACE_RADIUS_BLOCKS;
+    v.distance = metres;
     return v;
 }
 
@@ -204,11 +309,14 @@ static void CarveValley(LandformSample *s, Valley v, uint32_t reach)
     // A broader valley carries the approach to an incised bed through
     // cliffs. The last few metres form a gravel bar with a dry shoulder.
     float level = v.level;
-    float depth = Clamp(2 + .12f*v.width, 3, 13) + v.pool*12;
-    float offset = distance - v.width*(1 + .56f*v.pool);
+    // The inside of a bend receives a shallow point bar. Faster current
+    // keeps the opposite bank deep and leaves a narrower strip of gravel.
+    float bar = v.bar;
+    float depth = Clamp(2 + .12f*v.width, 3, 13)*(1-.41f*bar) + v.pool*12;
+    float offset = distance - v.width*(1 + .56f*v.pool - .15f*bar);
     float relief = fabsf(s->elevation-level);
     float shoulder = Clamp(3*v.width + 1.3f*relief, 75, 560);
-    float throat = .66f*v.width;
+    float throat = (.66f + .24f*bar)*v.width;
     float falloff = 1 - Ease((offset - throat)/shoulder);
     if (falloff <= 0) return;
     float bank = Lerp(v.bedLevel - depth, level + 1.2f, Ease(1 + offset/throat));
@@ -250,10 +358,12 @@ static void CarveValley(LandformSample *s, Valley v, uint32_t reach)
     s->wetness = s->hasWater ? 1 : perennial ? .6f : .15f;
     s->kind = !perennial ? LANDFORM_DRY_CHANNEL :
         s->hasWater ? LANDFORM_RIVER : LANDFORM_FLOODPLAIN;
-    s->gravel = .65f;
-    s->sand = .25f;
-    s->fines = .10f;
-    s->sedimentDepth = offset < 0 ? 3 : 1.5f*Ease(1-offset/(2*v.width));
+    float inside = fmaxf(0,bar);
+    s->gravel = .65f - .42f*inside - .19f*fminf(0,bar);
+    s->fines = .1f + .05f*bar;
+    s->sand = 1 - s->gravel - s->fines;
+    float beach = v.width*(.40f + .22f*bar + .75f*inside);
+    s->sedimentDepth = offset < 0 ? 3 : (1.5f+inside)*Ease(1-offset/beach);
 }
 
 static uint32_t OffsetCell(SurfaceAddress a, int x, int y)
@@ -298,10 +408,12 @@ LandformSample LandformValleyAt(const LandformAtlas *a, SurfaceAddress anchor,
         const LandformCell *next = &a->cells[c->downstream];
         if (c->spill == next->spill && c->elevation + 1.5f < c->spill &&
             next->elevation + 1.5f < next->spill) continue;
-        float extent = 820 + 1.2f*Vector3Distance(c->direction,next->direction)*SURFACE_RADIUS_BLOCKS;
-        if (Vector3Distance(p,c->direction)*SURFACE_RADIUS_BLOCKS > extent) continue;
+        const LandformRiver *r = &a->riversByIndex[c->riverIndex];
+        Vector3 box = Vector3Clamp(p,r->low,r->high);
+        float radius = VALLEY_RADIUS / SURFACE_RADIUS_BLOCKS;
+        if (Vector3DistanceSqr(box,p) > radius*radius) continue;
         Valley v = Project(a,c,p);
-        if (v.distance > 810) continue;
+        if (v.distance > VALLEY_RADIUS) continue;
         branches[branchCount++] = v;
         if (v.distance < closest.distance || (v.distance == closest.distance && id < reach)) {
             closest = v;
@@ -312,16 +424,17 @@ LandformSample LandformValleyAt(const LandformAtlas *a, SurfaceAddress anchor,
     for (int i = 0; i < count; ++i) FillBasin(&s, base, lakes[i]);
     if (s.waterLevel > 0) LakeSediment(&s);
     if (closest.cell) {
-        float total = 0, level = 0, width = 0, hardness = 0, bed = 0, pool = 0;
+        float total = 0, level = 0, width = 0, hardness = 0, bed = 0, pool = 0, bar = 0;
         for (int i = 0; i < branchCount; ++i) {
             Valley b = branches[i];
             float separation = b.distance - closest.distance;
             float w = Ease(1 - separation / (.6f*closest.distance + 2)) *
-                      Ease((810-b.distance) / 55);
+                      Ease((VALLEY_RADIUS-b.distance) / 55);
             total += w;
             level += w*b.level;
             bed += w*b.bedLevel;
             pool += w*b.pool;
+            bar += w*b.bar;
             width += w*b.width;
             hardness += w*b.hardness;
         }
@@ -329,6 +442,7 @@ LandformSample LandformValleyAt(const LandformAtlas *a, SurfaceAddress anchor,
             closest.level = level/total;
             closest.bedLevel = bed/total;
             closest.pool = pool/total;
+            closest.bar = bar/total;
             closest.width = width/total;
             closest.hardness = hardness/total;
             CarveValley(&s,closest,reach);

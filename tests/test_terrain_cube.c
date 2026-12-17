@@ -3,6 +3,8 @@
  * flooding the shore. These tests cover the bare ground, leaving gameplay,
  * decorations and visual checks to the surface replays. */
 #include "world/terrain_cube.h"
+#include "world/terrain_glacier_internal.h"
+#include "world/terrain_province_internal.h"
 #include "world/surface_pose.h"
 
 #include <assert.h>
@@ -152,6 +154,62 @@ static void TestSeaStackAndChannel(void)
         (SurfaceAddress){0, SURFACE_FACE_POS_X, 1676, 220243, 0}, &channel));
     assert(TerrainCubeBlock(ctx, &channel, HOME_SEA_LEVEL, &block) && block == BLOCK_WATER);
     TerrainCubeContextRelease(ctx);
+}
+
+// Trace open water into the cliff, through a chunk boundary and up to a
+// dry bench. The deep roof and the floor must be mineable strata even
+// where the upper ground is too far away to load in the same section.
+static void TestTidalInlet(const TerrainCubeContext *ctx)
+{
+    const int sea = HOME_SEA_LEVEL, v = 251980;
+    for (int u=18214; u<=18281; ++u) {
+        SurfaceAddress a = {0,SURFACE_FACE_POS_X,u,v,0};
+        TerrainCubeColumn c;
+        BlockType b;
+        assert(TerrainCubeSampleColumn(ctx,a,&c));
+        for (int y=sea+2; y<=sea+6; ++y)
+            assert(TerrainCubeBlock(ctx,&c,y,&b) && b == BLOCK_AIR);
+        if (u<=18275) {
+            assert(TerrainCubeBlock(ctx,&c,sea,&b) && b == BLOCK_WATER);
+            assert(TerrainCubeBlock(ctx,&c,sea+1,&b) && b == BLOCK_AIR);
+        }
+        if (u<=18240) {
+            assert(c.terrain.elevation < sea && c.terrain.bathymetry.waterDepth > 0);
+            assert(c.terrain.strata.layers.count == 0);
+        }
+        if (u<18243) continue;
+        const TerrainLayers *t = &c.terrain.strata.layers;
+        int bed = (int)lroundf(c.terrain.elevation)+1;
+        assert(t->cavities == 1 && t->count == 1 && TerrainLayersFit(t,bed,bed));
+        TerrainLayer span = t->spans[0];
+        assert(TerrainCubeBlock(ctx,&c,span.low-1,&b) && b != BLOCK_AIR && b != BLOCK_WATER);
+        assert(TerrainCubeBlock(ctx,&c,span.high,&b) && b != BLOCK_AIR && b != BLOCK_WATER);
+        if (u<=18262) {
+            assert(span.low <= sea-5 && span.waterEnd == sea+1 && span.high >= sea+18);
+            assert(TerrainCubeBlock(ctx,&c,sea-5,&b) && b == BLOCK_WATER);
+        }
+        if (u>=18279) {
+            assert(span.low == span.waterEnd && span.low == sea+2);
+            assert(TerrainCubeBlock(ctx,&c,sea+1,&b) && b == BLOCK_DOLOMITE);
+        }
+    }
+    SurfaceAddress a = {0,SURFACE_FACE_POS_X,18320,251914,0};
+    TerrainCubeColumn wall, coarse;
+    assert(TerrainCubeSampleColumn(ctx,a,&wall) && wall.terrain.elevation > sea+400);
+    bool chalk=false, shale=false, limestone=false, sandstone=false;
+    for (int y=sea+20; y<sea+165; ++y) {
+        BlockType b;
+        assert(TerrainCubeBlock(ctx,&wall,y,&b));
+        assert(b != BLOCK_AIR && b != BLOCK_WATER);
+        chalk |= b == BLOCK_CHALK;
+        shale |= b == BLOCK_SHALE;
+        limestone |= b == BLOCK_LIMESTONE;
+        sandstone |= b == BLOCK_SANDSTONE;
+    }
+    assert(chalk && shale && limestone && sandstone);
+    assert(TerrainCubeSampleColumnAtStep(ctx,a,128,&coarse));
+    assert(coarse.terrain.strata.layers.count == 0);
+    assert(wall.terrain.elevation == coarse.terrain.elevation);
 }
 
 static TerrainCubeColumn AlpineColumn(const TerrainCubeContext *ctx, int u, int v)
@@ -369,6 +427,78 @@ static void TestRiftFlight(const TerrainCubeContext *ctx, SurfaceAddress start)
     }
 }
 
+// Keep the same valley and vary only climate or bed altitude. At warm
+// latitudes the ice retreats uphill but the carved outlet remains open.
+static void CheckGlacier(const TerrainCubeContext *ctx)
+{
+    float warm, north, south, high;
+    float low = TerrainGlacierRelief(6100,220,.1f,0,0,120,1,0,&warm);
+    float iced = TerrainGlacierRelief(6100,220,.1f,0,0,120,1,.95f,&north);
+    TerrainGlacierRelief(6100,220,.1f,0,0,120,1,-.95f,&south);
+    TerrainGlacierRelief(6100,220,.1f,0,0,3800,1,0,&high);
+    assert(warm == 0 && north > 250 && north == south && high > 250);
+    assert(fabsf(iced-north-low) < .01f);
+    float outlet = TerrainGlacierRelief(10000,490,.5f,0,0,1800,1,0,&warm);
+    assert(warm == 0 && outlet < -400 && 1800+outlet > HOME_SEA_LEVEL);
+
+    // At the front, intact ice towers alternate with re-entrant cracks.
+    int towers = 0;
+    bool solid = false;
+    for (int z=250; z<=950; z+=4) {
+        float ice;
+        TerrainGlacierRelief(7060,z,.8f,0,0,1600,1,.7f,&ice);
+        if (ice > 330 && !solid) ++towers;
+        solid = ice > 330;
+    }
+    assert(towers >= 3);
+
+    // A broad deglaciated floor between two steep shoulders at the snout.
+    TerrainCubeColumn left = RegionalColumn(ctx,4,104050,69800,PROVINCE_GLACIER);
+    TerrainCubeColumn right = RegionalColumn(ctx,4,104050,73000,PROVINCE_GLACIER);
+    float lo = INFINITY, hi = -INFINITY;
+    for (int v=70500; v<=71600; v+=10) {
+        TerrainCubeColumn c = RegionalColumn(ctx,4,104050,v,PROVINCE_GLACIER);
+        assert(c.terrain.strata.iceDepth == 0);
+        lo = fminf(lo,c.terrain.elevation);
+        hi = fmaxf(hi,c.terrain.elevation);
+    }
+    assert(hi-lo < 350 && left.terrain.elevation > hi+900 && right.terrain.elevation > hi+900);
+
+    // Continue below the inherited mountain surface downstream. Generating
+    // the drainage atlas without the strata must produce the same bed.
+    float lowest = INFINITY;
+    for (int v=69000; v<=72300; v+=100) {
+        Vector3 dir = SurfaceAddressDirection((SurfaceAddress){0,4,106400,v,0});
+        TerrainStrata strata;
+        float h = TerrainProvinceAt(DEFAULT_WORLD_SEED,dir,1800,1,0,&strata);
+        if (h >= 1800) continue;
+        assert(h == TerrainProvinceAt(DEFAULT_WORLD_SEED,dir,1800,1,0,NULL));
+        if (h < 1400) assert(strata.kind == PROVINCE_GLACIER && !strata.iceDepth);
+        lowest = fminf(lowest,h);
+    }
+    assert(lowest < 1400 && lowest > HOME_SEA_LEVEL);
+
+    // On the polar flank a perennial reach leaves the glacier at the cube seam.
+    TerrainCubeColumn source = RegionalColumn(ctx,2,41480,261376,PROVINCE_GLACIER);
+    assert(source.terrain.strata.iceDepth > 250);
+    for (int side=0; side<2; ++side) {
+        SurfaceAddress a = {0,side ? 4 : 2,39680,side ? 768 : 261376,0};
+        bool flowing = false;
+        for (int du=-192; du<=192 && !flowing; du+=4) {
+            TerrainCubeColumn c;
+            assert(TerrainCubeSampleColumn(ctx,SurfaceAddressOffset(a,du,0,0),&c));
+            if (!c.terrain.landform.hasWater || c.terrain.landform.kind != LANDFORM_RIVER) continue;
+            assert(c.terrain.strata.kind == PROVINCE_GLACIER && !c.terrain.strata.iceDepth);
+            int level = (int)floorf(c.terrain.landform.waterLevel);
+            BlockType block;
+            assert(level > lroundf(c.terrain.elevation) && level < source.terrain.elevation-250);
+            assert(TerrainCubeBlock(ctx,&c,level,&block) && block == BLOCK_WATER);
+            flowing = true;
+        }
+        assert(flowing);
+    }
+}
+
 static void TestProvinces(void)
 {
     WorldSurfaceSnapshot world = Snapshot(true, DEFAULT_WORLD_SEED);
@@ -397,6 +527,7 @@ static void TestProvinces(void)
         assert(c.terrain.landform.hasWater && floorf(c.terrain.landform.waterLevel)==level);
     }
 
+    CheckGlacier(ctx);
     TerrainCubeColumn ice = RegionalColumn(ctx,4,103402,71579,PROVINCE_GLACIER);
     TerrainCubeColumn toe = RegionalColumn(ctx,4,103486,71579,PROVINCE_GLACIER);
     assert(ice.terrain.strata.iceDepth > 350 && toe.terrain.strata.iceDepth == 0);
@@ -415,6 +546,7 @@ static void TestProvinces(void)
     assert(ring.terrain.elevation-island.terrain.landform.waterLevel > 2000);
     assert(TerrainCubeBlock(ctx,&island,(int)lroundf(island.terrain.elevation)-70,&block));
     assert(block == BLOCK_BASALT || block == BLOCK_ANDESITE || block == BLOCK_OBSIDIAN);
+    TestTidalInlet(ctx);
     TerrainCubeColumn shore = AlpineColumn(ctx,18214,251980);
     TerrainCubeColumn cape = RegionalColumn(ctx,0,18414,251980,PROVINCE_HEADLAND);
     assert(shore.terrain.elevation < HOME_SEA_LEVEL && cape.terrain.elevation > 670);

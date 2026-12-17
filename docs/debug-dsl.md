@@ -168,6 +168,12 @@ without opening a window.
 
 ### Landform diagnostics
 
+On varied cube-grid Homeworld terrain, `site.*` samples the natural ground at
+`world.cube_cell` before edits and weather. Check `site.available` before
+reading other fields. Other values are zero or empty when unavailable.
+Riverbank grasses and plants on exposed rock use the
+same slope and moisture values during generation.
+
 Version 7 and later non-flat Homeworld terrain and supported temperate water
 planets support `landform inspect` and
 `landform find TYPE RADIUS` (radius 1–16384 surface blocks). Types are `mouth`, `upland`,
@@ -573,6 +579,13 @@ Runtime values are sampled when an expression is evaluated:
 | `world.last_rebase_to` | vec3 | Canonical post-rebase map X/Z, represented as `[x,0,z]` |
 | `world.last_rebase_north_sign` | number | North tangent sign used by the latest rebase, or `0` before one |
 | `world.rebase_count` | number | Monotonic surface rebase sequence since the current world reset |
+| `site.available` | bool | The natural ground at the player's cube cell can be sampled |
+| `site.ground_y` | number | Radial coordinate of the natural ground |
+| `site.ground`, `site.below` | string | Block names at the ground and eight metres below it. The deeper block can be air in a cave |
+| `site.watershed` | number | Drainage basin identifier |
+| `site.catchment` | number | Upstream drainage area in m² |
+| `site.slope` | number | Steepest absolute rise per metre to a cardinal neighbour, using unrounded heights and spherical cell spacing |
+| `site.moisture` | number | Long-term moisture from 0 to 1, accounting for substrate, slope and drainage |
 | `weather.canonical_cell` | vec3 | Canonical spherical weather sample cell (Y is the player Y) |
 | `ecology.canonical_cell` | vec3 | Canonical spherical ecology cell (Y is the player Y) |
 | `ecology.region_x`, `ecology.region_z` | number | Canonical 64-block ecology population region coordinates |
@@ -1554,6 +1567,8 @@ velocity and thrust inputs. The origin of the sightline is the player's feet
 so a pilot can aim the ship's flight path at a deck. The reply reports the
 current local position, heading and pitch. The usual pitch limits apply.
 An unavailable site or a coincident target leaves the view unchanged.
+The [cavern replay](visual/planet-cavern-bank.dsl) descends through a shaft, lands beside the lake and returns to the surface. Run `python3 tests/test_planet_cavern_bank_e2e.py RUN_DIR` with its 16∶9 clear-sky captures to check touchdown, the walk and three views where the rock should hide the sky. Dark gaps may escape this check. The [coast replay](visual/planet-littoral.dsl) checks the inlet waterline and dry ledge. The [habitat replay](visual/planet-terrain-site.dsl) compares `site.*` with generated vegetation using assertions alone.
+
 The [island survey](visual/planet-archipelago.dsl) captures five matching pairs of colour and clay frames. Run `python3 tests/test_planet_archipelago_e2e.py RUN_DIR` to compare the cameras and coverage. The moving replay uses `--trace-frames` with `visual/planet-shelf-flight.dsl`. Run `python3 tests/test_planet_flight_trace_e2e.py RUN_DIR` to check the hull, camera and tile counts between its 22 captures.
 
 The [continuous expedition](visual/planet-expedition.dsl) starts on foot in

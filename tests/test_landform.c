@@ -1,10 +1,12 @@
 /* Check drainage, water and sediment against controlled relief. The highland
  * cases isolate bank shaping from the separate game and rendering tests. */
 #include "world/landform_model.h"
+#include "world/landform_relief_internal.h"
 #include <assert.h>
 #include "landform_assert.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "raymath.h"
@@ -174,8 +176,139 @@ static void TestRiverBanks(void)
     LandformDestroy(a);
 }
 
+// Measure the three channel axes on a circle around a controlled junction.
+// Swap the two discharges. The larger arm should turn through the
+// confluence, and the smaller one should approach it at an acute angle.
+static void TestConfluence(uint32_t junction, bool swap)
+{
+    LandformAtlas *a = LandformBuild(80, FlatBaseline, NULL);
+    assert(a);
+    for (uint32_t i = 0; i < LANDFORM_CELL_COUNT; ++i) a->cells[i].area = 0;
+    uint32_t main = LandformNeighbor(junction, swap ? 2 : 0);
+    uint32_t branch = LandformNeighbor(junction, swap ? 0 : 2);
+    uint32_t outlet = LandformNeighbor(junction, 3);
+    uint32_t reaches[] = { main, branch, junction };
+    for (int i = 0; i < 3; ++i) {
+        LandformCell *c = &a->cells[reaches[i]];
+        c->downstream = i == 2 ? outlet : junction;
+        c->area = i == 2 ? 56000000 : 27000000;
+        c->discharge = c->area * (i == 0 ? .85f : i == 1 ? .3f : .60f);
+        c->elevation = c->spill = i == 2 ? 140 : 149;
+        c->watershed = outlet;
+    }
+    a->cells[outlet].elevation = a->cells[outlet].spill = 130;
+    LandformBuildInput input = LandformLegacyBuildInput(80, FlatBaseline, NULL);
+    assert(LandformTraceValleys(a, &input));
+    Vector3 centre = a->cells[junction].direction;
+    LandformSample join = LandformSampleAt(a, centre, 140);
+    assert(join.hasWater && fabsf(join.waterLevel - 140) < .01f);
+    Vector3 x = Vector3Normalize(Vector3CrossProduct(centre, a->cells[outlet].direction));
+    Vector3 y = Vector3CrossProduct(centre, x), axis[3] = {0};
+    float nearest[3] = { INFINITY, INFINITY, INFINITY };
+    for (int i = 0; i < 720; ++i) {
+        float t = i * PI / 360;
+        Vector3 radial = Vector3Add(Vector3Scale(x, cosf(t)), Vector3Scale(y, sinf(t)));
+        Vector3 p = Vector3Normalize(Vector3Add(centre, Vector3Scale(radial, 115 / SURFACE_RADIUS_BLOCKS)));
+        LandformSample s = LandformSampleAt(a, p, 140);
+        for (int k = 0; k < 3; ++k) {
+            if (s.reach != reaches[k] || s.channelDistance >= nearest[k]) continue;
+            axis[k] = radial;
+            nearest[k] = s.channelDistance;
+        }
+    }
+    for (int k = 0; k < 3; ++k) assert(nearest[k] < 1.0f);
+    assert(Vector3DotProduct(axis[0], axis[2]) < -.90f);
+    assert(Vector3DotProduct(axis[1], axis[2]) < -.30f);
+    assert(Vector3DotProduct(axis[1], axis[0]) < .97f);
+    LandformDestroy(a);
+}
+
+// Resolve a single reach independently of its internal spline. At every
+// transect, follow the lowest channel distance in a window around the last
+// station. This catches gaps in the sampled bed as well as a return to a
+// straight centreline. The test plane descends steadily across a cube edge.
+typedef struct TestReach {
+    Vector3 from, delta, side;
+} TestReach;
+
+static LandformBaseline Incline(Vector3 p, void *user)
+{
+    const TestReach *r = user;
+    float t = Vector3DotProduct(Vector3Subtract(p,r->from),r->delta) / Vector3LengthSqr(r->delta);
+    return (LandformBaseline){174 - 12*t, .6f, .3f};
+}
+
+static Vector3 CrossSection(TestReach r, float t, float lateral)
+{
+    Vector3 centre = Vector3Add(r.from, Vector3Scale(r.delta, t));
+    return Vector3Normalize(Vector3Add(centre, Vector3Scale(r.side, lateral/SURFACE_RADIUS_BLOCKS)));
+}
+
+static void TestMeander(void)
+{
+    LandformAtlas *a = LandformBuild(80, FlatBaseline, NULL);
+    assert(a);
+    for (uint32_t i = 0; i < LANDFORM_CELL_COUNT; ++i) a->cells[i].area = 0;
+    uint32_t source = 49*LANDFORM_RESOLUTION;
+    LandformCell *c = &a->cells[source];
+    c->downstream = LandformNeighbor(source, 0);
+    LandformCell *d = &a->cells[c->downstream];
+    c->area = 36000000;
+    c->discharge = c->area*.6f;
+    c->elevation = c->spill = 174;
+    d->elevation = d->spill = 162;
+    c->hardness = .3f;
+    c->slope = .01f;
+    TestReach reach = { c->direction, Vector3Subtract(d->direction,c->direction),
+                        Vector3Normalize(Vector3CrossProduct(c->direction,d->direction)) };
+    LandformBuildInput input = LandformLegacyBuildInput(80, Incline, &reach);
+    assert(LandformTraceValleys(a, &input));
+    enum { STATIONS = 384 };
+    int shift[STATIONS+1] = {0};
+    float previous = 174, excursion = 0;
+    for (int i = 0; i <= STATIONS; ++i) {
+        float t = (float)i/STATIONS;
+        int last = i ? shift[i-1] : 0;
+        LandformSample best = {.channelDistance = INFINITY};
+        for (int dx = -16; dx <= 16; ++dx) {
+            Vector3 p = CrossSection(reach,t,last+dx);
+            LandformSample s = LandformSampleAt(a,p,174-12*t);
+            if (s.channelDistance < best.channelDistance) {
+                best = s;
+                shift[i] = last+dx;
+            }
+        }
+        assert(best.channelDistance < .65f && best.hasWater && best.reach == source);
+        assert(best.kind == LANDFORM_RIVER && lroundf(best.elevation) < floorf(best.waterLevel));
+        assert(best.waterLevel <= previous+.01f && best.waterLevel > previous-.12f);
+        previous = best.waterLevel;
+        excursion = fmaxf(excursion, abs(shift[i]));
+    }
+    assert(fabsf(previous - 162) < .01f && excursion > 2*c->width);
+    int left = 0, right = 0;
+    for (int i = 48; i < STATIONS-16; ++i) {
+        int turn = shift[i-16]+shift[i+16]-2*shift[i];
+        if (abs(turn) < 8) continue;
+        float t = (float)i/STATIONS;
+        float reachSide = copysignf(c->width*.6f,turn);
+        LandformSample inner = LandformSampleAt(a,CrossSection(reach,t,shift[i]+reachSide),174-12*t);
+        LandformSample outer = LandformSampleAt(a,CrossSection(reach,t,shift[i]-reachSide),174-12*t);
+        if (inner.sand > outer.sand + .08f && outer.gravel > inner.gravel + .08f &&
+            outer.waterLevel-outer.elevation > inner.waterLevel-inner.elevation + .5f) {
+            if (turn < 0) ++left;
+            else ++right;
+        }
+    }
+    assert(left >= 3 && right >= 3);
+    LandformDestroy(a);
+}
+
 int main(void)
 {
+    TestMeander();
+    TestConfluence(64*LANDFORM_RESOLUTION + 64, false);
+    TestConfluence(52*LANDFORM_RESOLUTION, false);
+    TestConfluence(52*LANDFORM_RESOLUTION, true);
     TestDeposits();
     TestTerraces();
     TestRiverBanks();
