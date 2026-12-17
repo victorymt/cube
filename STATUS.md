@@ -42,6 +42,8 @@ Distant land and water meshes can each use 28 bytes per vertex when the world sh
 
 The [aliasing replay](docs/visual/planet-moire.dsl) takes four views each of the ridge and ring, the rift and the birch grove. The [comparison](tests/test_planet_moire_e2e.py) measures brightness errors, changes between frames and edge contrast against matching views rendered at twice the width and height.
 
+The [cave lake replay](docs/visual/planet-water-coverage.dsl) moves the camera over four frames. The [water check](tests/test_planet_water_coverage_e2e.py) looks for abrupt changes in brightness across the water and between views in two fixed parts of the image.
+
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.

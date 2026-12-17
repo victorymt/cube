@@ -264,3 +264,7 @@
 ## V10.4 移动镜头下的条纹与闪烁
 
 [对照回放](../docs/visual/planet-moire.dsl)在巨环与山脊、裂谷、桦树林各拍四张。同一镜头和模拟时刻下，[图像检查](../tests/test_planet_moire_e2e.py)把 2560×1440 的画面缩到 1280×720，比较亮度误差及其逐帧变化。结合边缘对比度和模糊对照图判断细节损失。覆盖不全或时刻错位会中止比较，指标本身没有自动合格线。
+
+## V10.4 洞湖水面的边缘采样
+
+[水面着色器](../src/presentation/world_renderer.c)在三角形覆盖的区域内读取普通图集坐标，保留像素中心的纹理梯度。[洞湖回放](../docs/visual/planet-water-coverage.dsl)移动相机拍四张图。[图像检查](../tests/test_planet_water_coverage_e2e.py)分别核对两处水色、水平相邻像素和相邻画面的亮度变化。阈值只适用于这段航线的固定取景。

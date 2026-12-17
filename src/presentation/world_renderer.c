@@ -127,6 +127,7 @@ static const char *worldVertexShader =
     "uniform mat4 lightMatrix;\n"
     "uniform int planetDepth;\n"
     "out vec2 fragTexCoord;\n"
+    "centroid out vec2 coveredUv;\n"
     "out vec2 fragLighting;\n"
     "out vec4 fragColor;\n"
     "out vec3 fragPosition;\n"
@@ -137,6 +138,7 @@ static const char *worldVertexShader =
     "void main() {\n"
     "    fragTexCoord = vertexTexCoord; fragLighting = vertexTexCoord2;\n"
     "    vec3 pos = bendProp(vertexPosition, fragTexCoord, fragLighting);\n"
+    "    coveredUv = fragTexCoord;\n"
     "    objectPoint = pos;\n"
     "    vec4 world = matModel*vec4(pos, 1.0);\n"
     "    fragPosition = world.xyz;\n"
@@ -381,6 +383,7 @@ static const char *worldFragmentShader =
 static const char *waterFragmentShader =
     "#version 330\n"
     "in vec2 fragTexCoord; in vec2 fragLighting; in vec4 fragColor;\n"
+    "centroid in vec2 coveredUv;\n"
     "in vec3 fragPosition; in vec3 fragNormal; in vec4 fragLightPosition;\n"
     "uniform sampler2D texture0; uniform sampler2D texture1;\n"
     "uniform vec4 colDiffuse; uniform vec3 sunDirection; uniform vec3 sunColor;\n"
@@ -470,6 +473,9 @@ static const char *waterFragmentShader =
     "void main() {\n"
     "    vec2 atlasUv, surfaceUv, atlasDx, atlasDy;\n"
     "    atlasCoordinates(fragTexCoord, atlasUv, surfaceUv, atlasDx, atlasDy);\n"
+    // The centre of an MSAA pixel can lie outside a thin water face and
+    // read another tile's material. Keep centre gradients for mip selection.
+    "    if (coveredUv.x >= 0.0 || coveredUv.y >= 0.0) atlasUv = coveredUv;\n"
     "    float footprint = length(fwidth(fragPosition.xz));\n"
     "    vec4 texel = textureGrad(texture0, atlasUv, atlasDx, atlasDy)*fragColor*colDiffuse;\n"
     "    if (texel.a < 0.04) discard;\n"

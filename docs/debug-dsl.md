@@ -1221,6 +1221,13 @@ changes in those errors between views. Review the crops and `edge_gain`
 alongside the blurred control to spot lost detail. These measurements have
 no automatic pass threshold. Use `--self-test` alone to test the metrics.
 
+The [cave lake replay](visual/planet-water-coverage.dsl) captures four
+moving views at 1280×720. Use `python3 tests/test_planet_water_coverage_e2e.py RUN`
+with Pillow to check the run directory. Two fixed crops must stay blue.
+Within each crop, fewer than 3% of horizontal pixel pairs may differ by
+eight or more grey levels. The limit for the same pixels in successive
+views is 5%. These thresholds apply only to this camera path.
+
 The [shelf cruise](visual/planet-horizon-flight.dsl) records eight consecutive
 clay frames as the live radius shrinks and 24 more at 160 m/s. The start,
 braking endpoint and settled view bring the total to 35.
