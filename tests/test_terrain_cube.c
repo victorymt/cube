@@ -374,7 +374,14 @@ static void TestProvinces(void)
     printf("cape %.0f m above sea, %.0f m from tidal flat\n",
            cape.terrain.elevation-HOME_SEA_LEVEL,ArcMetres(shore.address,cape.address));
     TerrainCubeColumn peak = RegionalColumn(ctx,1,190120,164621,PROVINCE_PINNACLE);
-    assert(peak.terrain.elevation > 7000);
+    // The narrow crest can move within the old summit's neighbourhood.
+    float summit = peak.terrain.elevation;
+    for (int du=-320; du<=320; du+=40) for (int dv=-320; dv<=320; dv+=40) {
+        TerrainCubeColumn c = RegionalColumn(ctx,1,peak.address.u+du,peak.address.v+dv,
+                                             PROVINCE_PINNACLE);
+        summit = fmaxf(summit,c.terrain.elevation);
+    }
+    assert(summit > 7000);
     SurfaceTerrainSample other = {0};
     TerrainHomeBaselineAtDirection(991,peak.direction,&other);
     assert(other.strata.kind != PROVINCE_PINNACLE);
@@ -389,6 +396,54 @@ static void TestProvinces(void)
     }
     printf("alpine lake continuous transect %.0f m\n",ArcMetres(near,far));
     assert(ArcMetres(near,far) > 11000);
+    TerrainCubeContextRelease(ctx);
+}
+
+// Look for distinct spurs around the summit on two independent worlds.
+// A steep but continuous annular wall has few intervening valleys.
+static void TestPinnacleRibs(uint32_t seed, SurfaceFace face, int u, int v)
+{
+    WorldSurfaceSnapshot world = Snapshot(true, seed);
+    TerrainCubeContext *ctx = TerrainCubeContextCreate(&world, TERRAIN_VARIED, 1);
+    assert(ctx);
+    TerrainCubeColumn high = RegionalColumn(ctx,face,u,v,PROVINCE_PINNACLE);
+    for (int step=768; step>=12; step/=2) {
+        SurfaceAddress a = high.address;
+        for (int i=-1; i<=1; ++i) for (int j=-1; j<=1; ++j) {
+            TerrainCubeColumn next;
+            SurfaceAddress q = a;
+            q.u += i*step;
+            q.v += j*step;
+            assert(TerrainCubeSampleColumn(ctx,q,&next));
+            if (next.terrain.strata.kind == PROVINCE_PINNACLE &&
+                next.terrain.elevation > high.terrain.elevation) high = next;
+        }
+    }
+    assert(high.terrain.elevation > 4000 && high.terrain.elevation < 9100);
+    enum { SAMPLES = 72 };
+    int fluted = 0;
+    for (int radius=1000; radius<=2500; radius+=500) {
+        float y[SAMPLES];
+        for (int i=0; i<SAMPLES; ++i) {
+            SurfaceAddress q = high.address;
+            q.u += (int)lround(radius*cos(2*PI*i/SAMPLES));
+            q.v += (int)lround(radius*sin(2*PI*i/SAMPLES));
+            TerrainCubeColumn column;
+            assert(TerrainCubeSampleColumn(ctx,q,&column));
+            y[i] = column.terrain.elevation;
+        }
+        // Count well-separated ribs that drop on both sides within 30 degrees.
+        int ribs = 0;
+        for (int i=0; i<SAMPLES; ++i) {
+            if (y[i] <= y[(i+1)%SAMPLES] || y[i] < y[(i+SAMPLES-1)%SAMPLES]) continue;
+            float threshold = y[i] - .047f*high.terrain.elevation;
+            if (y[(i+6)%SAMPLES] < threshold && y[(i+SAMPLES-6)%SAMPLES] < threshold) ++ribs;
+        }
+        fprintf(stderr,"pinnacle seed=%u summit=%d,%d,%d height=%.0f radius=%d ribs=%d\n",
+                seed,face,high.address.u,high.address.v,high.terrain.elevation,radius,ribs);
+        if (ribs >= 3) ++fluted;
+    }
+    assert(fluted >= 2);
     TerrainCubeContextRelease(ctx);
 }
 
@@ -585,6 +640,8 @@ int main(void)
     TestRidgeAcrossCorner();
     TestAlpineLake();
     TestProvinces();
+    TestPinnacleRibs(DEFAULT_WORLD_SEED,2,100876,195673);
+    TestPinnacleRibs(1234,0,49664,14336);
     TestMountainSurface();
     TestSectionsAndInvalid(); TestImmutableContext();
     TestCubeAndLegacyHeightsAgree();

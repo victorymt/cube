@@ -153,12 +153,37 @@ static float Glacier(float x, float z, float rank, float rough, float detail,
     return fmaxf(0,bed+*ice);
 }
 
-static float Pinnacle(float x, float z, float rank, float rough)
+// Erosion follows fractures that start at the summit and splay into spurs.
+// The valley floor falls away faster than the ribs on either side. Varying
+// the length and position of their shoulders breaks up the skyline.
+static float Pinnacle(float x, float z, float rank, float rough, float detail)
 {
-    float d = hypotf(x,z*1.14f);
-    float flank = (3550+1960*rank)*Ease(5330,0,d);
-    float buttress = 1 - Ease(740,1180,d+240*rough);
-    return fmaxf(0,flank+buttress*(1860-.74f*d)+rough*270*Ease(6100,2400,d));
+    float d = hypotf(x,z);
+    if (d >= 6100) return 0;
+    float rise = 5410+1960*rank;
+    float foot = Ease(6100,2950,d);
+    float core = fmaxf(0,1-d/(3850+700*rank));
+    float crest = rise*core*core;
+    float bend = d*(.035f*rough + .013f*detail);
+    uint32_t shape = Scramble((uint32_t)lroundf(rank*1023));
+    for (int i=0; i<5; ++i) {
+        uint32_t key = Scramble(shape+(uint32_t)i);
+        float angle = i*(2*PI/5)+.29f*Signed(key);
+        float sn = sinf(angle), cs = cosf(angle);
+        float along = x*cs+z*sn;
+        if (along <= 0) continue;
+        float length = 4820+1090*Signed(key>>10);
+        float t = along/length;
+        if (t>=1) continue;
+        float across = fabsf(z*cs-x*sn + bend + 280*Signed(key>>20)*sinf(7*t));
+        float shoulder = .33f+.12f*Signed(key>>20);
+        float ridge = (1-t)*(1-.46f*t) + .092f*Ease(.14f,0,fabsf(t-shoulder));
+        float fall = (1.55f+.46f*Signed(key>>10))*across;
+        crest = fmaxf(crest,rise*ridge-fall);
+    }
+    float apron = (1200+480*rank)*Ease(5950,850,d);
+    float scar = Ease(40,820,d)*(390*rough + 85*detail);
+    return fmaxf(0,foot*(fmaxf(crest,apron)+scar));
 }
 
 // A soluble seam crosses the raised rib at the foot of an isolated
@@ -252,7 +277,7 @@ float TerrainProvinceAt(uint32_t seed, Vector3 direction, float base,
             float pedestal = Ease(0,800,h);
             h += fmaxf(0, HOME_SEA_LEVEL-440-base)*pedestal;
         } else {
-            h = Pinnacle(x,z,r,rough);
+            h = Pinnacle(x,z,r,rough,detail);
             fade *= inland;
             TerrainStrata karst = {0};
             float rib = Karst(x,z,r,rough,detail,base,fade,&karst);

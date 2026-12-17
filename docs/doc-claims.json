@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "4be48860cca3620b8a19d0e08d3ca9860371672b",
+        "commit": "e4a2bb5577a98eca58a98cda37d6f59ae991f4a3",
         "date": "2026-12-17"
       }
     },
@@ -577,7 +577,7 @@
         },
         {
           "file": "src/world/terrain_cube.h",
-          "pattern": "TERRAIN_GENERATION_CUBE\\s+16u"
+          "pattern": "TERRAIN_GENERATION_CUBE\\s+17u"
         },
         {
           "file": "src/world/save_format.h",
@@ -597,7 +597,7 @@
         }
       ],
       "verifiedAt": {
-        "commit": "18eb2f7869379cc6c04d94bd156277d4d7226360",
+        "commit": "e4a2bb5577a98eca58a98cda37d6f59ae991f4a3",
         "date": "2026-12-17"
       }
     },
