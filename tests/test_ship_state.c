@@ -48,6 +48,9 @@ static void ResetTestWorld(void)
 
 bool PlanetWorldIsActive(void) { return false; }
 bool HomeWorldSurfaceIsActive(void) { return true; }
+static ChunkRenderCoverageStats coverage = { .frameSequence = 1, .farPublished = 12 };
+TerrainMode WorldTerrainMode(void) { return TERRAIN_VARIED; }
+ChunkRenderCoverageStats ChunksGetRenderCoverageStats(void) { return coverage; }
 static bool surfaceFlight;
 static LandedHull savedDock;
 const LandedHull *WorldStoredHull(void) { return savedDock.size.radius ? &savedDock : NULL; }
@@ -1047,6 +1050,13 @@ static void TestFlightUiMomentum(void)
     FlightFrame(&game, KEY_W, still, 10);
     Vector3 velocity = game.player.velocity;
     assert(velocity.z > 4);
+    coverage = (ChunkRenderCoverageStats){ .frameSequence = 1, .farPending = 12 };
+    FlightFrame(&game, KEY_X, (Vector2){20,0}, 0);
+    assert(!ShipIsCruising() && game.player.yaw == 0);
+    FlightFrame(&game, KEY_E, still, 0);
+    assert(ShipIsDriving());
+    assert(Vector3Equals(game.player.velocity, velocity));
+    coverage.farPublished = 12;
     FlightFrame(&game, KEY_TAB, still, 0);
     assert(game.cursorReleased && Vector3Equals(game.player.velocity, velocity));
     FlightFrame(&game, KEY_NULL, still, 0);

@@ -43,6 +43,8 @@ metadata:
 
 用 `ui key v` 在区域图上切换三维视图。等一帧后查看 `world.map_focus` 和 `world.map_target`，前两项为屏幕坐标。第三项为 2 时点位可见，为 1 时受遮挡，为 0 时当前层有缺口，返回 `(-1,-1,-1)` 时点位不在图内或不可用。
 
+在母星上模拟飞船快捷键前，先确认首套远景已经发布。进度条可见时控制与交互暂停，脚本仍按绘制帧推进。参见 `docs/visual/planet-autopilot.dsl`。
+
 母星初次加载时用 `wait until render.coverage.far_published > 0 timeout 7200` 等首套远景。比较最终细节时还要等 `render.coverage.far_pending`、`render.coverage.far_tickets` 与 `render.coverage.live_pending` 都为零。
 
 在单独的运行目录用 `render shader export` 导出内置片元程序，编辑可信的 `world.frag` 和 `water.frag` 后用 `render shader reload` 检查。失败时读完整个 `DEBUG_SCRIPT error` 再重试。用 `render shader builtin` 恢复内置程序。

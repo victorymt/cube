@@ -92,6 +92,8 @@ On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it g
 
 When you enter Homeworld, a terrain progress bar stays up until a complete first view is ready. Distant hills, caves and shorelines continue to gain detail as you explore.
 
+While the terrain bar is visible, your character and ship stay in place. You can still open the map or pause menu.
+
 ## Saves
 
 `F5` saves the world, `F9` loads it and `F8` toggles autosave every 60 seconds. The game also saves on quit. **Back up your world before starting another one in the same directory.** The seed recreates the terrain. It does not restore edits.

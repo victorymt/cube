@@ -60,6 +60,8 @@ static float sampledDaylight;
 static bool mapOpen;
 static bool surfaceActive;
 static bool planetActive;
+static TerrainMode terrain;
+static ChunkRenderCoverageStats coverage;
 static unsigned suspendedWeather;
 static unsigned suspendedTornado;
 static bool ecologyReady;
@@ -84,6 +86,8 @@ static void ExpectSequence(unsigned expected)
 bool HomeWorldMapIsOpen(void) { return mapOpen; }
 bool WorldIsSurfaceActive(void) { return surfaceActive; }
 bool HomeWorldSurfaceIsActive(void) { return surfaceActive && !planetActive; }
+TerrainMode WorldTerrainMode(void) { return terrain; }
+ChunkRenderCoverageStats ChunksGetRenderCoverageStats(void) { return coverage; }
 bool PlanetWorldIsActive(void) { return planetActive; }
 double SpaceElapsedSimulationTime(void) { return spaceTime; }
 double GameDebugTraceMainCpuNowMs(void) { return 0.0; }
@@ -285,6 +289,8 @@ static GameRuntime ResetGame(void)
     mapOpen = false;
     surfaceActive = true;
     planetActive = false;
+    terrain = TERRAIN_VARIED;
+    coverage = (ChunkRenderCoverageStats){ .frameSequence = 1, .farPublished = 12 };
     suspendedWeather = 0u;
     suspendedTornado = 0u;
     ecologyReady = true;
@@ -439,6 +445,57 @@ static void TestPauseStopsEverySimulationConsumer(void)
     assert(recordCount == 1u);
 }
 
+static void TestTerrainArrivalPausesUntilFirstCover(void)
+{
+    GameRuntime game = ResetGame();
+    double step = game.simulationClock.config.fixedStepSeconds;
+    assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 0);
+    // A new world or F9 load resets render state before its first frame.
+    coverage = (ChunkRenderCoverageStats){ 0 };
+    assert(GameAdvanceSimulationFrame(&game, 0.5) == 0);
+    coverage.frameSequence = 1;
+    coverage.farPending = 40;
+    assert(GameWorldSimulationUserPaused(&game));
+    assert(GameAdvanceSimulationFrame(&game, 2.0) == 0);
+    game.debugControlEnabled = true;
+    assert(GameAdvanceSimulationFrame(&game, 2.0) == 0);
+    game.manualInputEnabled = true;
+    coverage.farPending = 0;
+    coverage.farMissing = 1;
+    assert(GameAdvanceSimulationFrame(&game, 2.0) == 0);
+    assert(recordCount == 0 && spaceTime == 0.0);
+
+    game.hideHud = true;
+    assert(!GameWorldSimulationPaused(&game));
+    game.hideHud = false;
+    game.perfMode = true;
+    assert(!GameWorldSimulationPaused(&game));
+    game.perfMode = false;
+    game.debugControl.waterDebugEnabled = true;
+    assert(!GameWorldSimulationPaused(&game));
+    game.debugControl.waterDebugEnabled = false;
+    game.debugControl.renderDebugMode = RENDER_DEBUG_MODE_CLAY;
+    assert(!GameWorldSimulationPaused(&game));
+    game.debugControl.renderDebugMode = RENDER_DEBUG_MODE_SHADOW;
+    assert(!GameWorldSimulationPaused(&game));
+    game.debugControl.renderDebugMode = RENDER_DEBUG_MODE_FINAL;
+    planetActive = true;
+    assert(!GameWorldSimulationPaused(&game));
+    planetActive = false;
+    terrain = TERRAIN_FLAT;
+    assert(!GameWorldSimulationPaused(&game));
+    terrain = TERRAIN_VARIED;
+    coverage.farMissing = 0;
+    assert(!GameWorldSimulationPaused(&game));
+
+    // A complete cover permits normal play throughout refinement. Waiting
+    // does not add elapsed time to the accumulator.
+    coverage.farPublished = 12;
+    coverage.farPending = 4000;
+    assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 1);
+    assert(recordCount == 1);
+}
+
 static void TestTimeScaleAndCatchUp(void)
 {
     GameRuntime game = ResetGame();
@@ -576,6 +633,7 @@ int main(void)
     TestCatchUpKeepsItsTargetAndDoesNotAccumulateRealTime();
     TestReadinessGatesNewSurfaceWithoutSpendingCatchUpBudget();
     TestPauseStopsEverySimulationConsumer();
+    TestTerrainArrivalPausesUntilFirstCover();
     TestTimeScaleAndCatchUp();
     TestWorldAndDamageGates();
     TestHistoricalDaylightAndClockPersistence();

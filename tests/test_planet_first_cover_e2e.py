@@ -53,7 +53,16 @@ def verify_trace(root):
     assert [ready for ready, _ in groups] == [False, True] * 3, root
     for stage, (_, cold), (_, visible) in zip(('spawn', 'jump', 'load'), groups[::2], groups[1::2]):
         assert all(s['coverage']['far_pending'] for s in cold), stage
+        assert all(s['render']['paused'] for s in cold), stage
         first = visible[0]
+        # The renderer discovers a distant jump on the placement frame.
+        # A new world and a loaded save already have reset coverage then.
+        if stage != 'jump':
+            assert cold[0]['timing']['simulation_steps'] == 0, stage
+        for before, after in zip(cold, cold[1:] + [first]):
+            assert after['timing']['simulation_steps'] == 0, (stage, after['frame'])
+            assert before['player']['position'] == after['player']['position'], stage
+            assert before['player']['velocity'] == after['player']['velocity'], stage
         assert first['coverage']['far_pending'] > 0, stage
         delay = first['elapsed_real_ms'] - cold[0]['elapsed_real_ms']
         print(stage, len(cold), 'transition frames, first cover at frame', first['frame'],

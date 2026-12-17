@@ -52,6 +52,8 @@ Exposed walls in high rifts and inland headlands use the same rock layers up clo
 
 If the lighting shader is lost during a quality change, the horizon discards the old packed coordinates and pending uploads. The [fallback test](tests/test_render_horizon.c) simulates the loss both before and after publication and checks that the renderer releases all samples.
 
+During visible terrain loading, the [arrival check](tests/test_planet_first_cover_e2e.py) follows position, velocity and simulation steps through the first playable frame. The [autopilot replay](docs/visual/planet-autopilot.dsl) waits for that frame before testing flight controls.
+
 The [first terrain replay](docs/visual/planet-first-cover.dsl) covers a fresh world, a jump to the coast and a reload. The [frame check](tests/test_planet_first_cover_e2e.py) matches the first complete terrain set to the frame trace and looks for exposed sky across one patch of water and two island faces.
 
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.

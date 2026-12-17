@@ -4,6 +4,7 @@
 #include "app/game_debug_trace.h"
 #include "app/game_hydrology.h"
 #include "app/game_internal.h"
+#include "app/game_landing.h"
 #include "app/game_radiation.h"
 #include "ecology/ecology.h"
 #include "ecology/entity.h"
@@ -45,10 +46,13 @@ static bool homeClockRestorePending;
 
 bool GameWorldSimulationUserPaused(const GameRuntime *game)
 {
-    return game && (game->photoActive || game->photoReturning ||
+    if (!game) return false;
+    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
+    return game->photoActive || game->photoReturning ||
         game->paused || game->albumOpen ||
         game->importDialog.open || game->landingTransition.active ||
-        game->biologyAtlasOpen || game->inventoryOpen || HomeWorldMapIsOpen());
+        game->biologyAtlasOpen || game->inventoryOpen || HomeWorldMapIsOpen() ||
+        GameTerrainArrivalPending(game, &coverage);
 }
 
 bool GameWorldSimulationPaused(const GameRuntime *game)

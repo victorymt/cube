@@ -1211,6 +1211,11 @@ a jump above the coast, and a reload. Homeworld displays the terrain progress
 bar while the first set is incomplete. At the default range it first builds
 a coarser set from the same ground, cave and ocean samples, keeping the
 ground beneath the camera detailed. It then refines in the background.
+While the bar is visible, the simulation pauses and walking and ship input
+windows keep their remaining frames. Pilot controls, including exit, and
+world interactions resume after the first complete view. Menus stay usable.
+Hiding the HUD, choosing a diagnostic render mode or enabling water debug
+removes the bar and its pause. Photo mode keeps its own pause.
 `render.coverage.far_published > 0` indicates a complete set is available
 even while `far_pending` is positive. A jump beyond the previous coverage
 or a new world can clear that set. Crossing a cube edge keeps it.

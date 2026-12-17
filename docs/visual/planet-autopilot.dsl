@@ -12,7 +12,7 @@ world time 0.48
 fly on
 surface address 0 255089 227869 1400 0 0
 wait frames 24
-wait until stream.surface_ready && stream.cube.available timeout 7200
+wait until stream.surface_ready && stream.cube.available && render.coverage.far_published > 0 timeout 7200
 let origin = player.position
 marker add ${origin.x} ${origin.z + 850} amber North Gate
 marker target 1

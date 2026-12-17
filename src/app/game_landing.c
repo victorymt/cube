@@ -395,11 +395,10 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
     return skipPressed;
 }
 
-bool DrawTerrainArrival(void)
+bool DrawTerrainArrival(const GameRuntime *game)
 {
     ChunkRenderCoverageStats c = ChunksGetRenderCoverageStats();
-    if (c.farPublished || (!c.farPending && !c.farMissing) || !HomeWorldSurfaceIsActive())
-        return false;
+    if (!GameTerrainArrivalPending(game, &c)) return false;
     // Only the first complete terrain cover is required. The next cut can
     // still have thousands of pending jobs when this indicator disappears.
     int w = GetScreenWidth(), h = GetScreenHeight();

@@ -111,6 +111,8 @@ Make 是唯一的构建系统。`mk/modules.mk` 按目录通配出源文件列�
 
 常驻调试可在隐藏的 `--debug-stdin` 会话中启用 `--debug-on-demand`。没有脚本和待完成的调试操作时，`GameDebugAwaitWork` 在递增帧号前读完缓冲输入，再阻塞等待指令。工作线程仍可完成已有任务。恢复后每步仍按 1/60 秒推进，空闲期间不补帧。
 
+母星首次进入和读档时，`GameTerrainArrivalPending` 在第一帧绘制之前就阻止模拟前进。远距离跳转则要等绘制端发现原有网格已失效。等待期间地形任务继续，步行和飞船的输入时窗保留剩余帧数。第一套网格交付后恢复，模拟时钟不追赶加载用时。
+
 1. `InputSourceCaptureFrame` 采集本帧输入。区域地图的点击和拖动使用这份 `InputFrame`，调试回放和鼠标操作共用图钉拾取与缩放路径。随后应用待生效的 worker 重配置，性能路线按帧号驱动玩家。
 2. 更新世界流式：提交生成与网格任务，消费已完成的生成结果，在预算内上传网格。
 3. 推进固定步模拟：`GameAdvanceSimulationFrame` 经 `SimulationClock` 消费固定步；`GameWorldSimulationUserPaused` 覆盖的暂停、相册、图片导入、背包、地图、着陆过渡与生物图鉴都不消费模拟步。

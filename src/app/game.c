@@ -423,17 +423,10 @@ static void GameUpdateViewModes(GameRuntime *game, bool landingSkipPressed,
 
 }
 
-static bool GameNavigationInputBlocked(const GameRuntime *game)
-{
-    return game->perfMode || game->paused || game->cursorReleased ||
-           game->importDialog.open || game->albumOpen ||
-           game->biologyAtlasOpen || game->inventoryOpen || game->landingTransition.active ||
-           ShipIsDriving() || StarMapIsOpen() || HomeWorldMapIsOpen();
-}
-
 static bool GameInputBlocked(const GameRuntime *game)
 {
-    return game->ecologyCatchupPending || GameNavigationInputBlocked(game);
+    return game->perfMode || game->cursorReleased || GameWorldSimulationPaused(game) ||
+           ShipIsDriving() || StarMapIsOpen();
 }
 
 static void GameUpdateGameplayShortcuts(GameRuntime *game,
@@ -499,7 +492,7 @@ static void GameUpdateGameplayShortcuts(GameRuntime *game,
         game->autoSaveTimer = AUTO_SAVE_INTERVAL_SECONDS;
         /* Loading can replace a ready surface with one whose regional
          * history is still pending. Gate this frame's remaining edits. */
-        if (!GameRefreshEcologyReadiness(game)) return;
+        if (!GameRefreshEcologyReadiness(game) || GameWorldSimulationPaused(game)) return;
     }
     if (IsKeyPressed(KEY_F6)) {
         game->dayCycleEnabled = !game->dayCycleEnabled;
@@ -911,13 +904,6 @@ static void GameRenderHud(GameRuntime *game, const GameFrameView *frame,
         DrawHelpPanel(game->player.floating, game->cursorReleased,
                       ChunksRenderDistance());
     }
-    ImportDialogUiLayout importLayout = ImportDialogUiLayoutFor(
-        GetScreenWidth(), GetScreenHeight());
-    UiPointerSnapshot pointer = UiPointerSnapshotFromFrame(
-        InputSourceFrame(&game->inputSource));
-    DrawImportDialog(&game->importDialog, &importLayout, &pointer);
-    AlbumUiDraw();
-    StarMapDraw();
     if (game->showDebug && !game->inventoryOpen && !game->biologyAtlasOpen &&
         !HomeWorldMapIsOpen()) {
         const HudFrameState hud = {
@@ -1098,6 +1084,13 @@ static void GameEndDrawing(GameRuntime *game, GameFrameView *frame)
 
 static void GameRenderPanels(GameRuntime *game)
 {
+    ImportDialogUiLayout importLayout = ImportDialogUiLayoutFor(
+        GetScreenWidth(), GetScreenHeight());
+    UiPointerSnapshot pointer = UiPointerSnapshotFromFrame(
+        InputSourceFrame(&game->inputSource));
+    DrawImportDialog(&game->importDialog, &importLayout, &pointer);
+    AlbumUiDraw();
+    StarMapDraw();
     GameRenderBiologyAtlas(game);
     HomeWorldMapDraw();
     if (game->inventoryOpen) InventoryUiDraw(&game->inventory, game->hotbar);
@@ -1117,9 +1110,8 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
         ShipHudState shipHud = { 0 };
         float shipSpeed = GameBuildShipHud(game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
         GameRenderEnvironmentOverlays(game, frame, &shipHud, &orbit);
-        bool arriving = DrawTerrainArrival();
         if (!game->hideHud) {
-            if (!arriving) GameRenderHud(game, frame, shipSpeed);
+            if (!DrawTerrainArrival(game)) GameRenderHud(game, frame, shipSpeed);
             GameRenderPanels(game);
             GameRenderPauseOverlay(game);
             GamePluginsRender(game, frame ? frame->dt : 0.0f);
@@ -1153,9 +1145,8 @@ static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float
         });
     }
     GameUpdateViewModes(game, landingSkipPressed, uiHadFocus, dt);
-    bool inputBlocked = GameInputBlocked(game);
-    GameUpdateGameplayShortcuts(game, inputBlocked);
-    return inputBlocked;
+    GameUpdateGameplayShortcuts(game, GameInputBlocked(game));
+    return GameInputBlocked(game); // F9 may have replaced the surface.
 }
 
 static bool GameUpdateFrame(GameRuntime *game, float dt,
