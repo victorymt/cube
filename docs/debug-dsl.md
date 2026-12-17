@@ -1353,6 +1353,13 @@ Choose `final`, `normal`, `depth` (radial distance over 16 metres),
 Measure whole frames separately with `final` and `stream profile`. `MICRO_ROCK`
 logs the additional draws and buffer payload outside terrain counters.
 
+The [coastal rock replay](visual/pine-bay-crag.dsl) checks the support
+block with `cell inspect address` before removal and after undo. Several
+rocks can remain visible as the nearest one moves. Compare
+`render.coastal_rock.site` after each edit and on return. The
+[test](../tests/test_coastal_rock_e2e.py) reads screenshot report version 20
+and checks `render.coastal_rock.previews` at the waterline and underwater.
+
 ```sh
 scripts/run-scene.sh --scene-file docs/visual/pine-bay-crag.dsl
 python3 tests/test_coastal_rock_e2e.py

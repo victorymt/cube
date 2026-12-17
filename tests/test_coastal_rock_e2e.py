@@ -13,15 +13,22 @@ def verify(root):
     for i, path in enumerate(reports):
         info = dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
         fields.append(info)
-        assert info["format.version"] == "19", path
+        assert info["format.version"] == "20", path
         assert info['camera.inside_solid'] == 'false', path
         assert info['coverage.cube.local_terrain_ready'] == 'true', path
+        assert info['coverage.cube.visual_ready'] == 'true', path
+        assert int(info['render.coverage.main_target_lod_missing_sections']) == 0, path
+        if i == 7:
+            assert int(info['render.coverage.main_water_draws']) > 0, path
+            assert info['environment.eyes_submerged'] == 'false', path
+            assert info['environment.underwater'] == 'false', path
         assert info['render.debug_mode'] == ('shadow' if 3 <= i <= 5 else 'final'), path
         assert int(info['render.coastal_rock.previews']) == int(i in (10, 11)), path
         natural = i < 7 or i == 8
-        assert int(info['render.coastal_rock.visible']) == int(natural), path
+        # Two shelf rocks enter the frustum. Only the nearest switches LOD.
+        assert int(info['render.coastal_rock.visible']) == (2 if natural else 0), path
         if natural:
-            site = '0,1877,1846,83' if i == 4 else '0,1875,1847,83'
+            site = '0,152662,130105,83' if i == 4 else '0,152662,130103,83'
             assert info['render.coastal_rock.site'] == site, path
             assert int(info['render.coastal_rock.near']) == int(i != 1), path
         with Image.open(path.with_suffix('.png')) as image:

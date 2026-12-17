@@ -151,7 +151,7 @@ python3 scripts/check-homeworld-g4.py "$root/baseline" "$root/candidate" --site 
 
 ### 裂缝岩石复拍
 
-`python3 tests/test_coastal_rock_e2e.py` 检查松湾自然岩台的晴天光照、阴影、地形挖除与撤销、离岸重载、雨雾和水线预览。对应的[六张实机画面](../docs/visual/pine-bay-crag.jpg)和[DSL 路线](../docs/visual/pine-bay-crag.dsl)包括走近、离开和返回同一岩台。正常游戏仅在母星区块中选择岩台，并与风车的区块分配互斥。实际岸边条件满足的区域可生成多处裂岩，编辑后会在当前区块重新搜索合格台面。地标仍无碰撞、独立编辑、拾取或存档。
+`python3 tests/test_coastal_rock_e2e.py` 检查自然岩台的晴天光照、阴影、地形挖除与撤销、离岸重载、雨雾和水线预览。[当前路线](../docs/visual/pine-bay-crag.dsl)在新的石质岩台核对支撑格和返程时的裂岩位置。[松湾旧图](../docs/visual/pine-bay-crag.jpg)保留了[早期性能复测](../docs/performance/crag-2026-12-15/README.md)时的机位。正常游戏仅在母星区块中选择岩台，并与风车的区块分配互斥。实际岸边条件满足的区域可生成多处裂岩，编辑后会在当前区块重新搜索合格台面。地标仍无碰撞、独立编辑、拾取或存档。
 
 `./dev scene run docs/visual/pine-bay-rock-lod.dsl` 仍用于手动预览的四个镜头。3 米岩石中心距相机超过 15 米时切换远景，进入 12 米内恢复近景。`python3 tests/test_micro_rock_e2e.py` 在林地路线把自动档轮廓与固定档逐像素对照，并用 GPU 步进检查孔洞和遮挡。该诊断路径与正常游戏的装饰岩石分开。
 
