@@ -6,6 +6,7 @@ Use this index to find plans, acceptance criteria and dated stage records. For a
 
 | Topic | Plan or evidence |
 | --- | --- |
+| World foundations | [世界基础完善与游戏体验重构，V10.1 到 V12](17-world-foundations.md) |
 | Planetary scale | [行星尺度重构、分阶段依赖与旅行验收](16-planetary-scale.md) |
 | Distant terrain | [Shared voxel data, stable shorelines and flight acceptance](14-distant-voxel-lod.md) |
 | Runtime foundations | [U0–U8 rendering, residency and simulation boundaries](11-runtime-visual-upgrade.md) |

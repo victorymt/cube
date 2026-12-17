@@ -340,6 +340,20 @@
         "make check-docs"
       ]
     },
+    "todo/17-world-foundations.md": {
+      "tier": "plan",
+      "trackCode": false,
+      "anchors": [
+        "docs/visual/planet-expedition.dsl",
+        "docs/visual/planet-transfer.dsl",
+        "tests/test_planet_expedition_e2e.py",
+        "src/world/terrain.h",
+        "src/world/surface_lod.c",
+        "src/world/world_frame.h",
+        "src/world/flight_motion.c"
+      ],
+      "recipes": ["make check-docs"]
+    },
     "todo/16-planetary-scale.md": {
       "tier": "plan",
       "trackCode": false,
