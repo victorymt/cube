@@ -1207,6 +1207,20 @@ far readiness before comparing the two views. `render debug final` restores
 normal shading. This inspection mode has a different rendering workload and
 cannot serve as a performance baseline for `final`.
 
+The [aliasing replay](visual/planet-moire.dsl) takes one still and three
+small camera steps at each of three sites. Run it at 1280×720 and 2560×1440
+with the same settings. Use the two run directories as `LOW` and `HIGH` in
+`python3 tests/test_planet_moire_e2e.py LOW HIGH --blur-control --out build/moire-review`.
+The checker needs Pillow and NumPy. Add a third run directory after `HIGH`
+to compare a 1280×720 candidate against the same reference. If a change
+alters shape or colour, render a matching high resolution reference for it.
+
+The checker rejects incomplete coverage and mismatched cameras or simulation
+ticks. It downsamples the larger images and reports brightness errors and
+changes in those errors between views. Review the crops and `edge_gain`
+alongside the blurred control to spot lost detail. These measurements have
+no automatic pass threshold. Use `--self-test` alone to test the metrics.
+
 The [shelf cruise](visual/planet-horizon-flight.dsl) records eight consecutive
 clay frames as the live radius shrinks and 24 more at 160 m/s. The start,
 braking endpoint and settled view bring the total to 35.

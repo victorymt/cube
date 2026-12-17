@@ -40,6 +40,8 @@ Distant cells up to 64 m across use two triangles per horizontal face unless the
 
 Distant land and water meshes can each use 28 bytes per vertex when the world shader is ready and every texture coordinate can be packed exactly. The [packing test](tests/test_cube_generation.c) checks the original positions and the 32-byte fallback for a subdivided edge.
 
+The [aliasing replay](docs/visual/planet-moire.dsl) takes four views each of the ridge and ring, the rift and the birch grove. The [comparison](tests/test_planet_moire_e2e.py) measures brightness errors, changes between frames and edge contrast against matching views rendered at twice the width and height.
+
 The [moving horizon test](tests/test_render_horizon.c) checks coverage while workers fall behind at a changing boundary. The [arch image check](tests/test_planet_cruise_e2e.py) looks for exposed sky below the ship in both directions.
 
 The [76-view expedition](tests/test_planet_expedition_e2e.py) starts on foot in the forest. The pilot crosses the ring, lands inside a pier, walks on the deck and boards again. After a climb to 304 km the pilot descends over that pier, flies another 22.8 km to the clearing and walks back to the starting point. The [scene](docs/visual/planet-expedition.dsl) uses one vehicle with its original fuel supply and no repositioning commands.
