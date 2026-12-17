@@ -326,7 +326,7 @@ by `DebugControlCommandGroups()`, so it always describes what the binary in
 front of you accepts; `make docs-probe` fails when this example drifts from it.
 
 ```text
-DEBUG_CONTROL ready mode=dsl plugins=0 commands=start,terrain,screenshot,status,pause,hud,world,stream,save,load,map,surface,marker,teleport,look,input,mouse,ui,ship,view,render,fluid,water,weather,geology,landform,cga,evolution,cell,block,flora statements=let,assert,wait,repeat,exit
+DEBUG_CONTROL ready mode=dsl plugins=0 commands=start,terrain,screenshot,status,pause,hud,world,stream,save,load,map,surface,marker,teleport,look,input,mouse,ui,ship,view,photo,render,fluid,water,weather,geology,landform,cga,evolution,cell,block,flora statements=let,assert,wait,repeat,exit
 ```
 
 `--debug-trace [PATH]` can be combined with either debug entry point. Omitting

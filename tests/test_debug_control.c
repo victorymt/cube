@@ -793,6 +793,7 @@ static void TestCommandGroups(void)
     const char *joined = DebugControlCommandGroups();
     assert(joined && joined[0] != '\0');
     assert(strstr(joined, "quit") == NULL);
+    assert(strstr(joined, ",photo,") != NULL);
 
     for (size_t index = 0; index < count; index++) {
         const char *name = DebugControlCommandGroupName(index);

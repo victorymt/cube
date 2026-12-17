@@ -514,7 +514,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "1dd3421e1ae5c7f5448a7ebf74bebd69da62d971",
         "date": "2026-12-17"
       }
     },
@@ -567,7 +567,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "964b91e32c158407689abed7aaa4877aa23c9732",
+        "commit": "1dd3421e1ae5c7f5448a7ebf74bebd69da62d971",
         "date": "2026-12-17"
       }
     },

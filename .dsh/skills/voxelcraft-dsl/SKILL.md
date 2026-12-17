@@ -25,6 +25,8 @@ metadata:
 
 用 `ui wheel X Y DELTA` 在指针处缩放地图，等待 `!world.map_zooming` 后再看 `world.map_contours`。窄屏导航回放使用 `--resolution 640x480`。
 
+`ready` 的命令列表包含 `photo`。新增根命令后同时检查 `./dev dsl check` 和 `make test-one TEST=test_debug_control`。
+
 检查穿洞时先等 `stream.surface_ready`，再用 `wait until player.input_frames == 0 || camera.inside_solid timeout 660` 监测移动，接着断言 `assert !camera.inside_solid`。字段与截图报告共用碰撞查询。还要检查终点位移，排除被挡在入口外的情况。
 
 母星定位用 `surface address FACE U V ALTITUDE YAW PITCH`。面号为 0 到 5，U、V 的范围是 0 到 262143。高度相对于当地地面。海床上空的镜头可能仍在水下，复拍要同时检查地面、海平面和相机高度。

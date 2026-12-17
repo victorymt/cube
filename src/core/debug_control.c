@@ -1475,6 +1475,7 @@ static const DebugControlCommandGroup debugControlCommandGroups[] = {
     { "ui", "ui click 0 0" },
     { "ship", "ship begin" },
     { "view", "view first" },
+    { "photo", "photo on" },
     { "render", "render pick 0 0" },
     { "fluid", "fluid inspect" },
     { "water", "water debug" },
