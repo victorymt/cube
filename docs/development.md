@@ -88,6 +88,24 @@ Use `./dev artifacts list` to see age, status and file sizes for completed CLI r
 
 Look up fields with `./dev dsl fields stream.surface`. See [DSL editor support](debug-dsl.md#offline-checks) to generate a local VS Code extension.
 
+### CPU scheduling
+
+Run short simulations and offline terrain surveys while another terminal waits for a GPU. The CPU queue works across checkouts on one Linux host and needs no service or display. Build the modules before running the [terrain preview](../tools/probe/README.md#offline-homeworld-terrain-preview).
+
+```sh
+./dev cpu status
+./dev cpu status --json
+./dev cpu run --profile survey --label karst -- python3 tools/probe/terrain_preview.py --seed 1234 --out build/other-karst
+```
+
+Use `./dev cpu run --profile simulate -- COMMAND ...` for a simulation. Each job runs at nice 10 or lower priority on separate logical CPUs chosen from its original affinity mask. `simulate` is the default. It requests up to three CPUs, two workers and 768 MiB. `survey` requests one CPU, one worker and 128 MiB. On smaller machines the CPU request shrinks to half the allowed CPUs, with a minimum of one. Memory reservations guide admission. The process can allocate more.
+
+The [admission check](../tools/devkit/cpu_budget.py) reads Linux CPU, memory, swap and pressure counters including cgroup v2 limits. Only the first waiting job samples. Missing counters or insufficient capacity keep it queued. Up to four jobs can run together. Concurrent reservations must fit within 30% of CPU capacity rounded down, with a minimum of one and a maximum of eight logical CPUs. A single job may exceed that share if enough resources are free. JSON status includes the latest cached sample, its age and each job's CPU assignment. `--wait-timeout` defaults to 300 seconds and returns 124 on expiry. Allow at least 0.25 seconds for the first pair of samples.
+
+Keep the command in the foreground and leave its inherited ticket descriptor open. Arguments and exit status pass through. The command receives `CUBE_CPU_LEASE`, `CUBE_CPU_CORES`, `CUBE_CPU_WORKERS`, `CUBE_CPU_WAIT_MS` and `CUBE_CPU_FD`. Forward that descriptor when starting child processes that can outlive their launcher. Use separate commands for CPU and GPU work. Avoid nesting queues or wrapping a resident server in a reservation.
+
+Set `CUBE_CPU_QUEUE` or `--queue PATH` in each checkout to select a private directory instead of `/tmp/voxelcraft-cpu-UID`. Test the scheduler without a game or GPU with `python3 tests/test_cpu_budget.py`, `python3 tests/test_cpu_queue.py` and `python3 tests/test_cpu_queue_e2e.py`.
+
 ### GPU scheduling
 
 Use the same queue across checkouts when several people or agents share a Linux workstation. Build and check scripts before joining the queue. Keep image analysis and encoding outside it. The default lock is `/tmp/planet-gpu.lock`. Set `CUBE_GPU_LOCK` in every checkout or pass `--lock PATH` to select another file. Existing exclusive `flock` jobs on that file still work. Acquire the lock once per foreground job.

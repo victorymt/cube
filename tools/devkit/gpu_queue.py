@@ -9,10 +9,10 @@ import math
 import os
 from pathlib import Path
 import sys
-import tempfile
 from time import monotonic, sleep
 
 from .gpu_budget import Budget
+from .job_queue import _gate, _jobs, _try, _write, private_folder, summarize, ticket_for
 
 
 _MODES = {'exclusive': fcntl.LOCK_EX, 'preview': fcntl.LOCK_SH}
@@ -25,29 +25,7 @@ def lock_path(lock=None):
 
 def _paths(lock):
     path = lock_path(lock)
-    folder = path.with_name(path.name + '.queue')
-    folder.mkdir(mode=0o700, exist_ok=True)
-    info = folder.lstat()
-    if folder.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError(f'需要当前用户专属的队列目录 {folder}')
-    return path, folder
-
-
-@contextmanager
-def _gate(folder):
-    # Serialize admission and metadata only. Never run the game or sample
-    # telemetry while holding this lock.
-    with (folder / 'gate').open('ab') as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
-
-
-def _try(stream, mode):
-    try:
-        fcntl.flock(stream, mode | fcntl.LOCK_NB)
-        return True
-    except BlockingIOError:
-        return False
+    return path, private_folder(path.with_name(path.name + '.queue'))
 
 
 def check_inherited_lock(path):
@@ -66,26 +44,6 @@ def check_inherited_lock(path):
                 raise ValueError('已继承同一 GPU 锁，请移除外层 flock')
         except OSError:
             continue  # A concurrent thread may have closed its descriptor.
-
-
-def _jobs(folder):
-    # A ticket is live while its file description is locked. PID recycling,
-    # concurrent threads and an interrupted exec need no special handling.
-    rows = []
-    for path in folder.glob('*.job'):
-        with path.open('r') as stream:
-            if _try(stream, fcntl.LOCK_EX):
-                path.unlink()
-            else:
-                rows.append(json.load(stream))
-    return sorted(rows, key=lambda j: j['submitted'])
-
-
-def _write(ticket, row):
-    ticket.seek(0)
-    json.dump(row, ticket)
-    ticket.truncate()
-    ticket.flush()
 
 
 def _legacy_waiting(stream, head_pid=None):
@@ -108,18 +66,7 @@ def snapshot(lock=None):
         legacy = not any(j['started'] for j in jobs) and not _try(gpu, fcntl.LOCK_EX)
         head = next((j['pid'] for j in jobs if not j['started']), None)
         waiting = _legacy_waiting(gpu, head)
-    now = monotonic()
-    samples = []
-    for job in jobs:
-        started = job.pop('started')
-        job['state'] = 'running' if started else 'waiting'
-        job['wait_ms'] = round(((started or now) - job.pop('submitted')) * 1000, 3)
-        job['run_ms'] = round((now - started) * 1000, 3) if started else 0
-        if sample := job.pop('sample', None):
-            samples.append(sample)
-    latest = max(samples, key=lambda s: s['timestamp'], default=None)
-    if latest:
-        latest['age_ms'] = round((now - latest.pop('timestamp')) * 1000, 3)
+    latest = summarize(jobs)
     return dict(lock=str(path), jobs=jobs, legacy_busy=legacy, legacy_waiting=waiting, sample=latest)
 
 
@@ -194,6 +141,8 @@ class Lease:
 @contextmanager
 def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None):
     """Acquire one foreground lease. A preview may overlap one other preview."""
+    if os.environ.get('CUBE_CPU_LEASE'):
+        raise ValueError('CPU 任务不能同时申请 GPU，请分别排队')
     if _inside.get() or os.environ.get('CUBE_GPU_LEASE'):
         raise ValueError('已持有 GPU 锁，请勿嵌套排队')
     if mode not in _MODES or not label.strip() or len(label) > 80 or not label.isprintable():
@@ -202,13 +151,7 @@ def lease(lock=None, *, mode='exclusive', label='GPU', timeout=None):
         raise ValueError('GPU 排队超时须为非负有限秒数')
     path, folder = _paths(lock)
     check_inherited_lock(path)
-    with _gate(folder):
-        ticket = tempfile.NamedTemporaryFile(mode='w+', dir=folder, suffix='.job', delete=False)
-        fcntl.flock(ticket, fcntl.LOCK_EX)
-        row = dict(pid=os.getpid(), label=label, mode=mode, submitted=monotonic(),
-                   started=None, reason='准备排队')
-        _write(ticket, row)
-    with ticket, path.open('ab') as gpu:
+    with ticket_for(folder, label=label, mode=mode) as (ticket, row), path.open('ab') as gpu:
         wait_ms = _acquire(folder, ticket, row, gpu, timeout)
         token = _inside.set(True)
         try:

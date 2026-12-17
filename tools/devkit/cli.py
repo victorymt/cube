@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from . import affected, artifacts, batch, debug_view, dsl, editor, gpu_queue, report, world
+from . import affected, artifacts, batch, cpu_queue, debug_view, dsl, editor, gpu_queue, report, world
 from .common import ROOT, RUNNER, run_scene
 
 
@@ -44,6 +44,7 @@ def parser():
     leaf(top, 'doctor', '检查构建与回放环境', doctor)
     debug_view.configure(top, leaf)
     gpu_queue.configure(top, leaf)
+    cpu_queue.configure(top, leaf)
     scene = top.add_parser('scene', help='场景运行与对照').add_subparsers(dest='action', required=True)
     listing = leaf(scene, 'list', '查询内置场景', lambda a: subprocess.call([RUNNER, '--list', a.filter]))
     listing.add_argument('filter', nargs='?', default='')

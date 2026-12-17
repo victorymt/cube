@@ -294,7 +294,7 @@ def publish(path, value):
 def serve(args):
     if not 0 <= args.port <= 65535 or args.timeout < 1:
         raise ValueError('需要有效端口号与正的超时秒数')
-    if os.environ.get('CUBE_GPU_LEASE'):
+    if os.environ.get('CUBE_GPU_LEASE') or os.environ.get('CUBE_CPU_LEASE'):
         raise ValueError('常驻面板会长期占用外层队列，请直接运行 ./dev debug-view serve --gpu-queue')
     mode = queue_mode(args.resolution) if args.gpu_queue else None
     lock = gpu_queue.lock_path(args.gpu_lock) if mode or args.gpu_lock else None
@@ -349,7 +349,7 @@ def client(args):
         raise ValueError('请先运行 ./dev debug-view serve 或指定已有 --run-dir')
     info = json.loads(path.read_text())
     if args.action != 'status' and info.get('gpu_scheduled'):
-        if os.environ.get('CUBE_GPU_LEASE'):
+        if os.environ.get('CUBE_GPU_LEASE') or os.environ.get('CUBE_CPU_LEASE'):
             raise ValueError('面板已负责 GPU 排队，请直接提交采集请求')
         if info.get('gpu_lock'):
             gpu_queue.check_inherited_lock(Path(info['gpu_lock']))
