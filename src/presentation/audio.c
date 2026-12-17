@@ -3,6 +3,7 @@
 #include "raylib.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 typedef void (*WaveGenerator)(short *samples, int count, int sampleRate);
 
 static Sound soundBreak = { 0 };
+static Sound fracture[BLOCK_ACOUSTIC_COUNT];
 static Sound soundPlace = { 0 };
 static Sound soundStep = { 0 };
 static Sound soundWaterStep = { 0 };
@@ -53,6 +55,40 @@ static void GenBreak(short *samples, int count, int sampleRate)
         float env = WaveEnv(t, 0.12f, 1.2f);
         float noise = (float)(rand() % 1000) / 500.0f - 1.0f;
         samples[i] = (short)(noise * env * AUDIO_MAX_CHANNEL);
+    }
+}
+
+// One short, damped resonance over filtered grit. Wood rings lower than
+// stone, metal and glass sustain their upper partials. Use a local sequence
+// so generating an extra sound cannot change the world or particle RNG.
+void AudioSynthesizeFracture(BlockAcoustic acoustic, short *samples, int count, int sampleRate)
+{
+    if (!samples || count <= 0) return;
+    if (acoustic <= BLOCK_ACOUSTIC_SILENT || acoustic >= BLOCK_ACOUSTIC_COUNT || sampleRate <= 0) {
+        memset(samples, 0, (size_t)count * sizeof(*samples));
+        return;
+    }
+    static const struct { float hz, tone, filter, decay; } voices[BLOCK_ACOUSTIC_COUNT] = {
+        [BLOCK_ACOUSTIC_ROCK]   = {  640, .34f, .82f, 3.0f },
+        [BLOCK_ACOUSTIC_EARTH]  = {  117, .19f, .29f, 4.0f },
+        [BLOCK_ACOUSTIC_WOOD]   = {  236, .62f, .38f, 3.6f },
+        [BLOCK_ACOUSTIC_LEAVES] = {  850, .04f, .96f, 1.8f },
+        [BLOCK_ACOUSTIC_GLASS]  = { 2200, .72f, .90f, 1.8f },
+        [BLOCK_ACOUSTIC_METAL]  = { 1120, .80f, .63f, 1.1f },
+        [BLOCK_ACOUSTIC_LIQUID] = {  288, .30f, .22f, 1.6f }
+    };
+    uint32_t seed = 43793;
+    float grit = 0;
+    float pitch = 2 * PI * voices[acoustic].hz / sampleRate;
+    float mix = voices[acoustic].tone;
+    for (int i = 0; i < count; ++i) {
+        seed = 1664525u * seed + 1013904223u;
+        float noise = (seed >> 16) / 32768.0f - 1;
+        grit += voices[acoustic].filter * (noise - grit);
+        float t = (float)i / count;
+        float ring = .65f * sinf(i * pitch) + .35f * sinf(i * pitch * 2.71f);
+        float amp = WaveEnv(t, 1.0f, voices[acoustic].decay);
+        samples[i] = (short)(AUDIO_MAX_CHANNEL * amp * (mix * ring + (1 - mix) * grit));
     }
 }
 
@@ -255,12 +291,8 @@ static void GenThunder(short *samples, int count, int sampleRate)
     }
 }
 
-static Sound LoadSynthesized(int sampleCount, WaveGenerator generator)
+static Sound LoadSamples(short *samples, int sampleCount)
 {
-    short *samples = calloc((size_t)sampleCount, sizeof(*samples));
-    if (!samples) return (Sound){ 0 };
-
-    generator(samples, sampleCount, AUDIO_SAMPLE_RATE);
 
     Wave wave = { 0 };
     wave.frameCount = (unsigned int)sampleCount;
@@ -269,7 +301,15 @@ static Sound LoadSynthesized(int sampleCount, WaveGenerator generator)
     wave.channels = 1;
     wave.data = samples;
 
-    Sound sound = LoadSoundFromWave(wave);
+    return LoadSoundFromWave(wave);
+}
+
+static Sound LoadSynthesized(int sampleCount, WaveGenerator generator)
+{
+    short *samples = calloc((size_t)sampleCount, sizeof(*samples));
+    if (!samples) return (Sound){ 0 };
+    generator(samples, sampleCount, AUDIO_SAMPLE_RATE);
+    Sound sound = LoadSamples(samples, sampleCount);
     free(samples);
     return sound;
 }
@@ -304,6 +344,11 @@ void AudioInit(void)
     if (!IsAudioDeviceReady()) return;
 
     soundBreak = LoadSynthesized((int)(AUDIO_SAMPLE_RATE * 0.12f), GenBreak);
+    short samples[AUDIO_SAMPLE_RATE / 5];
+    for (int i = 1; i < BLOCK_ACOUSTIC_COUNT; ++i) {
+        AudioSynthesizeFracture((BlockAcoustic)i, samples, AUDIO_SAMPLE_RATE / 5, AUDIO_SAMPLE_RATE);
+        fracture[i] = LoadSamples(samples, AUDIO_SAMPLE_RATE / 5);
+    }
     soundPlace = LoadSynthesized((int)(AUDIO_SAMPLE_RATE * 0.09f), GenPlace);
     soundStep = LoadSynthesized((int)(AUDIO_SAMPLE_RATE * 0.07f), GenStep);
     soundWaterStep = LoadSynthesized((int)(AUDIO_SAMPLE_RATE * 0.09f), GenWaterStep);
@@ -346,6 +391,8 @@ void AudioShutdown(void)
     }
 
     UnloadSound(soundBreak);
+    for (int i = 1; i < BLOCK_ACOUSTIC_COUNT; ++i)
+        if (fracture[i].frameCount) UnloadSound(fracture[i]);
     UnloadSound(soundPlace);
     UnloadSound(soundStep);
     UnloadSound(soundWaterStep);
@@ -369,6 +416,20 @@ void AudioShutdown(void)
 void AudioPlayBreak(void)
 {
     if (audioReady) PlaySound(soundBreak);
+}
+
+void AudioPlayFracture(const BlockMaterial *material)
+{
+    if (!audioReady || !material || material->acoustic == BLOCK_ACOUSTIC_SILENT) return;
+    if ((unsigned)material->acoustic >= BLOCK_ACOUSTIC_COUNT ||
+        !fracture[material->acoustic].frameCount) {
+        AudioPlayBreak();
+        return;
+    }
+    Sound sound = fracture[material->acoustic];
+    SetSoundPitch(sound, .85f + .32f * material->hardness);
+    SetSoundVolume(sound, 1 - .40f * material->moisture);
+    PlaySound(sound);
 }
 
 void AudioPlayPlace(void)

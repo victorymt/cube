@@ -308,18 +308,23 @@ Color BlockBaseColor(BlockType type)
     return BlockCatalogGet(type)->baseColor;
 }
 
+const BlockMaterial *BlockMaterialFor(BlockType type)
+{
+    return IsColorBlock(type) ? &paletteMaterial : &BlockCatalogGet(type)->material;
+}
+
 BlockMaterialResponse BlockMaterialResponseFor(BlockType type)
 {
-    if (IsColorBlock(type)) {
-        return (BlockMaterialResponse){ 0.82f, 0.78f, 0.08f, 0.04f };
-    }
-    const BlockCatalogEntry *entry = BlockCatalogGet(type);
-    return (BlockMaterialResponse){
-        entry->windResistance,
-        entry->impactResistance,
-        entry->flammability,
-        entry->waterErodibility
-    };
+    return BlockMaterialFor(type)->response;
+}
+
+// Equal-volume chips receive more energy when a hard fracture releases.
+// The dust term bounds the kick for low-density plant matter. Speed in m/s.
+float BlockFragmentSpeed(const BlockMaterial *material)
+{
+    if (!material || material->acoustic == BLOCK_ACOUSTIC_SILENT) return 0.0f;
+    return sqrtf((4000.0f + 20000.0f * material->hardness) /
+                 (600.0f + material->densityKgM3));
 }
 
 static unsigned int HashBlockCell(uint32_t bodyId, SurfaceMapCell cell,

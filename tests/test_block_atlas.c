@@ -815,7 +815,22 @@ static void AssertBlockCatalogCompleteness(void)
         }
     }
 
+    for (int i = BLOCK_COLOR_START; i <= BLOCK_COLOR_END; ++i) {
+        const BlockMaterial *m = BlockMaterialFor((BlockType)i);
+        assert(m == BlockMaterialFor(BLOCK_COLOR_START));
+        assert(m->response.windResistance == .82f && m->acoustic == BLOCK_ACOUSTIC_ROCK);
+    }
     BlockType invalid = (BlockType)(BLOCK_BUILTIN_END + 1);
+    assert(BlockMaterialFor(invalid) == BlockMaterialFor(BLOCK_AIR));
+    assert(BlockFragmentSpeed(BlockMaterialFor(invalid)) == 0);
+    BlockMaterial stone = *BlockMaterialFor(BLOCK_STONE);
+    float base = BlockFragmentSpeed(&stone);
+    assert(base > 0 && isfinite(base));
+    stone.densityKgM3 *= 2;
+    assert(BlockFragmentSpeed(&stone) < base);
+    stone.densityKgM3 /= 2;
+    stone.hardness += .1f;
+    assert(BlockFragmentSpeed(&stone) > base);
     Color fallback = BlockBaseColor(invalid);
     assert(strcmp(BlockName(invalid), "Air") == 0);
     assert(fallback.r == 118 && fallback.g == 122 &&

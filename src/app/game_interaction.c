@@ -345,12 +345,13 @@ static void GameHandleLeftInteraction(
             bool removed = GameCollectHitBlock(
                 &context->hit, brokenType, &overlay);
             if (removed) {
+                const BlockMaterial *material = BlockMaterialFor(brokenType);
                 ParticlesEmitBurst(
                     (Vector3){ context->hit.x + 0.5f,
                                context->hit.y + 0.5f,
                                context->hit.z + 0.5f },
-                    BlockBaseColor(brokenType), 16, 3.0f, 0.7f);
-                AudioPlayBreak();
+                    BlockBaseColor(brokenType), 16, BlockFragmentSpeed(material), 0.7f);
+                AudioPlayFracture(material);
                 if (!overlay) {
                     if (context->hit.hasAddress) {
                         GamePrioritizeInteractionMeshAddress(

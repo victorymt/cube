@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static void TestPresentationMapping(void)
 {
@@ -53,8 +54,36 @@ static void TestVolumeCategoriesWithoutDevice(void)
     assert(AudioMusicVolume() == 1.0f);
 }
 
+static void TestMaterialFractureWithoutDevice(void)
+{
+    enum { RATE = 44100, LENGTH = RATE / 5 };
+    short samples[LENGTH], repeat[LENGTH];
+    double tails[BLOCK_ACOUSTIC_COUNT] = {0};
+    for (int kind = 0; kind <= BLOCK_ACOUSTIC_COUNT; ++kind) {
+        AudioSynthesizeFracture((BlockAcoustic)kind, samples, LENGTH, RATE);
+        AudioSynthesizeFracture((BlockAcoustic)kind, repeat, LENGTH, RATE);
+        assert(memcmp(samples, repeat, sizeof(samples)) == 0);
+        double start = 0, end = 0;
+        for (int i = 0; i < LENGTH; ++i) {
+            assert(samples[i] > -32000 && samples[i] < 32000);
+            double energy = (double)samples[i] * samples[i];
+            if (i < LENGTH/2) start += energy;
+            else end += energy;
+        }
+        if (kind == BLOCK_ACOUSTIC_SILENT || kind == BLOCK_ACOUSTIC_COUNT) {
+            assert(start + end == 0);
+        } else {
+            assert(start > end && end > 0);
+            tails[kind] = end / start;
+        }
+    }
+    assert(tails[BLOCK_ACOUSTIC_METAL] > tails[BLOCK_ACOUSTIC_ROCK]);
+    assert(tails[BLOCK_ACOUSTIC_GLASS] > tails[BLOCK_ACOUSTIC_WOOD]);
+}
+
 int main(void)
 {
+    TestMaterialFractureWithoutDevice();
     TestPresentationMapping();
     TestVolumeCategoriesWithoutDevice();
     puts("audio environment tests passed");

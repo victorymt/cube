@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "presentation/environment_presentation.h"
+#include "world/block_types.h"
 
 typedef struct AudioEnvironmentState {
     float rain;
@@ -21,6 +22,9 @@ typedef struct AudioEnvironmentState {
 void AudioInit(void);
 void AudioShutdown(void);
 void AudioPlayBreak(void);
+// Mono PCM for the shared break sound bank. Does not touch the audio device.
+void AudioSynthesizeFracture(BlockAcoustic acoustic, short *samples, int count, int sampleRate);
+void AudioPlayFracture(const BlockMaterial *material);
 void AudioPlayPlace(void);
 void AudioPlayStep(void);
 void AudioPlayWaterStep(void);

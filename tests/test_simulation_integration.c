@@ -79,9 +79,7 @@ bool IsValidBlockType(BlockType type)
 }
 BlockMaterialResponse BlockMaterialResponseFor(BlockType type)
 {
-    const BlockCatalogEntry *entry = BlockCatalogGet(type);
-    return (BlockMaterialResponse){ entry->windResistance,
-        entry->impactResistance, entry->flammability, entry->waterErodibility };
+    return IsColorBlock(type) ? paletteMaterial.response : BlockCatalogGet(type)->material.response;
 }
 
 bool SurfaceBlockReadyAt(int x, int y, int z)
