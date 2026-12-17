@@ -156,7 +156,7 @@ typedef struct PlanetEcologyStorageStats {
 PlanetEcologyStorageStats PlanetEcologyGetStorageStats(void);
 /* Simulation-thread entry point. Region activation is based on the player's
  * canonical position; reads and rendering never activate regions. */
-void PlanetEcologyAdvanceActiveRegionsAt(
+bool PlanetEcologyAdvanceActiveRegionsAt(
     int centerX, int centerZ, int radiusCells,
     double simulationTime, float daylight);
 bool PlanetEcologyAdvanceActiveRegionsBudgetedAt(

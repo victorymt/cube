@@ -118,7 +118,7 @@ static int GameUpdateInteractionTargets(GameRuntime *game, bool inputBlocked,
     context->interactionHit = RaycastBlocksFiltered(
         aimEye, aimDir, REACH_DISTANCE, RAYCAST_BLOCK_ALL);
     context->entityHit = EntityRayHit(aimEye, aimDir, REACH_DISTANCE);
-    if (!inputBlocked && IsKeyPressed(KEY_N)) {
+    if (!inputBlocked && !game->debugSimulate && IsKeyPressed(KEY_N)) {
         if (game->evolutionScanLocked) {
             game->evolutionScanLocked = false;
             game->evolutionLockedOrganismId = 0u;
@@ -244,7 +244,7 @@ static void GameHandleLeftInteraction(
 {
     bool debugLeftPressed = game->debugMouseLeftPressed;
     bool leftPressed = debugLeftPressed ||
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        (!game->debugSimulate && IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
     if (debugLeftPressed) {
         game->debugMouseLeftPressed = false;
         game->debugLeftHandleFrame = game->debugFrame;
@@ -607,7 +607,7 @@ static void GameHandleRightInteraction(
 {
     bool debugRightPressed = game->debugMouseRightPressed;
     bool rightPressed = debugRightPressed ||
-        IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+        (!game->debugSimulate && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT));
     if (debugRightPressed) game->debugMouseRightPressed = false;
     if (inputBlocked || !context->hit.hit || !rightPressed) {
         return;
@@ -671,7 +671,7 @@ static void GameHandleRightInteraction(
 static void GameHandleMiddlePick(GameRuntime *game, bool inputBlocked,
                                  const GameInteractionContext *context)
 {
-    if (inputBlocked || !context->hit.hit ||
+    if (game->debugSimulate || inputBlocked || !context->hit.hit ||
         !IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE)) {
         return;
     }

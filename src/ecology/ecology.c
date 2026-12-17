@@ -184,11 +184,11 @@ bool PlanetEcologyAdvanceActiveRegionsBudgetedAt(
         EcologyClamp(daylight), &profile, maxStepBatches);
 }
 
-void PlanetEcologyAdvanceActiveRegionsAt(
+bool PlanetEcologyAdvanceActiveRegionsAt(
     int centerX, int centerZ, int radiusCells,
     double simulationTime, float daylight)
 {
-    (void)PlanetEcologyAdvanceActiveRegionsBudgetedAt(
+    return PlanetEcologyAdvanceActiveRegionsBudgetedAt(
         centerX, centerZ, radiusCells, simulationTime, daylight, 8u);
 }
 

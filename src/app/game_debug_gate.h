@@ -7,6 +7,7 @@ struct GameRuntime;
 
 const char *GameDebugDslCommandBlocked(
     const struct GameRuntime *game, DebugControlCommand command);
+bool GameDebugFieldNeedsRenderer(const char *name);
 void GameDebugApplyPauseCommand(struct GameRuntime *game);
 
 #endif

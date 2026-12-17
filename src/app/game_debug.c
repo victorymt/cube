@@ -1271,6 +1271,12 @@ static bool GameDebugDslResolveLod(GameRuntime *game, const char *name,
 static bool GameDebugDslResolveCore(GameRuntime *game, const char *name,
                                     DebugDslValue *outValue)
 {
+    if (!strcmp(name, "debug.frame"))
+        return GameDebugDslNumber(outValue, (double)game->debugFrame);
+    if (!strcmp(name, "debug.simulate"))
+        return GameDebugDslBool(outValue, game->debugSimulate);
+    if (!strcmp(name, "debug.simulation_tick"))
+        return GameDebugDslNumber(outValue, (double)game->simulationTick);
     return GameDebugDslResolveLegacy(game, name, outValue,
                                      GAME_DEBUG_DSL_CORE);
 }
@@ -1278,12 +1284,8 @@ static bool GameDebugDslResolveCore(GameRuntime *game, const char *name,
 static bool GameDebugDslResolvePlayer(GameRuntime *game, const char *name,
                                       DebugDslValue *outValue)
 {
-    if (!strcmp(name, "player.manual_input")) {
-        outValue->type = DEBUG_DSL_VALUE_BOOL;
-        outValue->as.boolean = !game->debugControlEnabled || game->manualInputEnabled;
-        return true;
-    }
-
+    if (!strcmp(name, "player.manual_input"))
+        return GameDebugDslBool(outValue, !game->debugControlEnabled || game->manualInputEnabled);
     return GameDebugDslResolveLegacy(game, name, outValue,
                                      GAME_DEBUG_DSL_PLAYER);
 }
@@ -1319,9 +1321,6 @@ static bool GameDebugDslResolveLegacy(GameRuntime *game, const char *name,
     }
     if (phase == GAME_DEBUG_DSL_CORE && strcmp(name, "game.paused") == 0) {
         return GameDebugDslBool(outValue, game->paused);
-    }
-    if (phase == GAME_DEBUG_DSL_CORE && strcmp(name, "debug.frame") == 0) {
-        return GameDebugDslNumber(outValue, (double)game->debugFrame);
     }
     const InputFrame *uiFrame = InputSourceFrame(&game->inputSource);
     if (phase == GAME_DEBUG_DSL_CORE && strcmp(name, "ui.pointer_x") == 0) {
@@ -1703,9 +1702,14 @@ static bool GameDebugDslResolve(void *userData, const char *name,
                                 DebugDslValue *outValue,
                                 DebugDslError *outError)
 {
-    (void)outError;
     GameRuntime *game = userData;
     if (!game || !name || !outValue) return false;
+    if (game->debugSimulate && GameDebugFieldNeedsRenderer(name)) {
+        outError->code = DEBUG_DSL_ERROR_CALLBACK;
+        snprintf(outError->message, sizeof(outError->message),
+                 "renderer_unavailable in --debug-simulate: %s", name);
+        return false;
+    }
     if (GameInventoryResolve(game, name, outValue)) return true;
     for (size_t index = 0u;
          index < sizeof(gameDebugDslResolvers) /
@@ -1721,6 +1725,12 @@ static DebugDslCommandResult GameDebugDslCommand(
 {
     GameRuntime *game = userData;
     if (strncmp(commandText, "inventory ", 10) == 0) {
+        if (game->debugSimulate) {
+            outError->code = DEBUG_DSL_ERROR_CALLBACK;
+            snprintf(outError->message, sizeof(outError->message),
+                     "renderer_unavailable in --debug-simulate: %s", commandText);
+            return DEBUG_DSL_COMMAND_ERROR;
+        }
         if (GameInventoryDebug(game, commandText)) return DEBUG_DSL_COMMAND_COMPLETE;
         outError->code = DEBUG_DSL_ERROR_CALLBACK;
         snprintf(outError->message, sizeof(outError->message),
@@ -1743,8 +1753,12 @@ static DebugDslCommandResult GameDebugDslCommand(
     const char *blocked = GameDebugDslCommandBlocked(game, command);
     if (blocked) {
         outError->code = DEBUG_DSL_ERROR_CALLBACK;
-        snprintf(outError->message, sizeof(outError->message),
-                 "command rejected: %s", blocked);
+        if (game->debugSimulate)
+            snprintf(outError->message, sizeof(outError->message),
+                     "command rejected: %s in --debug-simulate: %s", blocked, commandText);
+        else
+            snprintf(outError->message, sizeof(outError->message),
+                     "command rejected: %s", blocked);
         return DEBUG_DSL_COMMAND_ERROR;
     }
     GameDebugDispatchResult result = GameDispatchDebugCommandValue(
@@ -1770,6 +1784,8 @@ static DebugDslCommandResult GameDebugDslCommand(
 static void GameDebugDslReportError(GameRuntime *game, const char *source,
                                     const DebugDslError *error)
 {
+    // Preserve an error on stdin EOF. A client can recover and explicitly exit.
+    if (game->debugSimulate) game->processExitCode = 3;
     const char *message = error && error->message[0] != '\0'
         ? error->message : "unknown error";
     DebugControlReply(

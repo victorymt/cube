@@ -19,6 +19,7 @@ typedef struct InputSource {
     bool physicalKeysDown[INPUT_KEY_COUNT];
     bool physicalCaptured;
     bool resyncPhysical;
+    bool injectedOnly;
 } InputSource;
 
 void InputSourceInit(InputSource *source);

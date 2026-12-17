@@ -324,6 +324,34 @@ static int PendingStreamWaitSections(const GameStreamAuditState *audit,
     return pending;
 }
 
+static void FinishStreamWait(GameRuntime *game, bool complete)
+{
+    game->streamAudit.wait.active = false;
+    if (!complete) {
+        game->debugStreamWaitFailed = true;
+        snprintf(game->debugStreamWaitFailure,
+                 sizeof(game->debugStreamWaitFailure),
+                 "stream wait timed out after %u frames",
+                 game->streamAudit.wait.elapsedFrames);
+    }
+}
+
+static void GameStreamWaitTerrainFrame(GameRuntime *game)
+{
+    GameStreamAuditState *audit = &game->streamAudit;
+    // Match stream.surface_ready at the player's current position. There is
+    // no framebuffer or mesh submission to wait for in a simulation session.
+    int missing = game->screen == SCREEN_PLAYING && WorldIsSurfaceActive()
+        ? PlayerMissingSurfaceChunkCount(game->player.position) : -1;
+    if (!AdvanceStreamWait(audit, missing == 0)) return;
+    bool complete = audit->wait.settledFrames >= 2u;
+    DebugControlReply(&game->debugControl,
+        "DEBUG_CONTROL stream wait result=%s elapsed_frames=%u "
+        "scope=terrain missing_surface_chunks=%d\n",
+        complete ? "settled" : "timeout", audit->wait.elapsedFrames, missing);
+    FinishStreamWait(game, complete);
+}
+
 static void GameStreamWaitCubeFrame(GameRuntime *game)
 {
     GameStreamAuditState *audit = &game->streamAudit;
@@ -351,19 +379,16 @@ static void GameStreamWaitCubeFrame(GameRuntime *game)
         coverage->missing, coverage->pending,
         coverage->missing, coverage->requested, coverage->admitted,
         coverage->ready, coverage->targetLodMissingSections);
-    audit->wait.active = false;
-    if (!complete) {
-        game->debugStreamWaitFailed = true;
-        snprintf(game->debugStreamWaitFailure,
-                 sizeof(game->debugStreamWaitFailure),
-                 "stream wait timed out after %u frames",
-                 audit->wait.elapsedFrames);
-    }
+    FinishStreamWait(game, complete);
 }
 
 static void GameStreamWaitFrame(GameRuntime *game)
 {
     if (!game || !game->streamAudit.wait.active) return;
+    if (game->debugSimulate) {
+        GameStreamWaitTerrainFrame(game);
+        return;
+    }
 
     GameStreamAuditState *audit = &game->streamAudit;
     WorldSurfaceContext surface = WorldCurrentSurfaceContext();
@@ -413,14 +438,7 @@ static void GameStreamWaitFrame(GameRuntime *game)
         pendingGeneration, pendingMesh,
         (unsigned long long)stats.pendingMeshSnapshotBytes,
         missingSurfaceChunks);
-    audit->wait.active = false;
-    if (!complete) {
-        game->debugStreamWaitFailed = true;
-        snprintf(game->debugStreamWaitFailure,
-                 sizeof(game->debugStreamWaitFailure),
-                 "stream wait timed out after %u frames",
-                 audit->wait.elapsedFrames);
-    }
+    FinishStreamWait(game, complete);
 }
 
 void GameStreamWaitStart(GameRuntime *game)

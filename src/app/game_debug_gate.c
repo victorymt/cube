@@ -5,22 +5,84 @@
 #include "gameplay/ship.h"
 
 #include <stddef.h>
+#include <string.h>
 
 void GameDebugApplyPauseCommand(GameRuntime *game)
 {
     game->paused = game->debugControl.pauseEnabled;
     GameHaltOnFootForUi(game);
     game->cursorReleased = false;
-    if (game->paused) GameWindowCaptureCursor(game->windowMode, false);
-    else GameWindowCaptureCursor(game->windowMode, true);
+    if (!game->debugSimulate)
+        GameWindowCaptureCursor(game->windowMode, !game->paused);
     DebugControlReply(&game->debugControl,
                       "DEBUG_CONTROL pause enabled=%d\n",
                       game->paused ? 1 : 0);
 }
 
+bool GameDebugFieldNeedsRenderer(const char *name)
+{
+    static const char *const prefixes[] = {
+        "render.", "ui.", "perf.", "world.map_", "stream.lod_",
+        "stream.cube.target_lod_", "interaction.mouse_left_mesh_",
+        "evolution.preview_", "evolution.scenario_"
+    };
+    static const char *const fields[] = {
+        "stream.cube.visual_ready", "stream.chunks.lod_consistency",
+        "stream.chunks.upload_budget_deferrals",
+        "camera.photo", "camera.returning", "camera.speed", "camera.light",
+        "camera.fog", "camera.exposure"
+    };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++)
+        if (!strncmp(name, prefixes[i], strlen(prefixes[i]))) return true;
+    for (size_t i = 0; i < sizeof(fields) / sizeof(*fields); i++)
+        if (!strcmp(name, fields[i])) return true;
+    return false;
+}
+
+static const char *SimulationCommandBlocked(
+    const GameRuntime *game, DebugControlCommand command)
+{
+    switch (command) {
+    case DEBUG_CONTROL_COMMAND_INPUT_MODE:
+        return game->debugControl.manualInput ? "physical_input_unavailable" : NULL;
+    case DEBUG_CONTROL_COMMAND_SCREENSHOT:
+    case DEBUG_CONTROL_COMMAND_CGA_VISIBLE:
+    case DEBUG_CONTROL_COMMAND_WATER_DEBUG:
+    case DEBUG_CONTROL_COMMAND_WATER_DEBUG_THROUGH:
+    case DEBUG_CONTROL_COMMAND_STREAM_PROFILE:
+    case DEBUG_CONTROL_COMMAND_STREAM_AUDIT:
+    case DEBUG_CONTROL_COMMAND_MAP:
+    case DEBUG_CONTROL_COMMAND_MAP_ZOOM:
+    case DEBUG_CONTROL_COMMAND_MAP_LAYER_LIQUIDS:
+    case DEBUG_CONTROL_COMMAND_UI_CLICK:
+    case DEBUG_CONTROL_COMMAND_UI_WHEEL:
+    case DEBUG_CONTROL_COMMAND_SHIP_EXHAUST:
+    case DEBUG_CONTROL_COMMAND_SHIP_DUST:
+    case DEBUG_CONTROL_COMMAND_PHOTO:
+    case DEBUG_CONTROL_COMMAND_RENDER_PICK:
+    case DEBUG_CONTROL_COMMAND_RENDER_DEBUG:
+    case DEBUG_CONTROL_COMMAND_RENDER_SHADER:
+    case DEBUG_CONTROL_COMMAND_RENDER_FAR:
+    case DEBUG_CONTROL_COMMAND_RENDER_LOD_DELAY:
+    case DEBUG_CONTROL_COMMAND_RENDER_SUBVOXEL:
+    case DEBUG_CONTROL_COMMAND_RENDER_ROCK:
+    case DEBUG_CONTROL_COMMAND_EVOLUTION_ATLAS:
+    case DEBUG_CONTROL_COMMAND_EVOLUTION_PREVIEW:
+    case DEBUG_CONTROL_COMMAND_EVOLUTION_POSE:
+    case DEBUG_CONTROL_COMMAND_EVOLUTION_SCENARIO:
+        return "renderer_unavailable";
+    default:
+        return NULL;
+    }
+}
+
 const char *GameDebugDslCommandBlocked(
     const GameRuntime *game, DebugControlCommand command)
 {
+    if (game->debugSimulate) {
+        const char *blocked = SimulationCommandBlocked(game, command);
+        if (blocked) return blocked;
+    }
     if (game->photoActive || game->photoReturning) {
         switch (command) {
         case DEBUG_CONTROL_COMMAND_PHOTO:

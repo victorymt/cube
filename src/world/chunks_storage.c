@@ -8,6 +8,7 @@
 
 Chunk chunks[MAX_ACTIVE_CHUNKS];
 Texture2D blockAtlas = { 0 };
+static bool simulationOnly;
 int renderDistanceChunks = DEFAULT_RENDER_DISTANCE_CHUNKS;
 ChunkGenJob chunkGenJobs[MAX_CHUNK_GEN_JOBS];
 pthread_mutex_t genMutex = PTHREAD_MUTEX_INITIALIZER;
@@ -379,6 +380,16 @@ bool ChunkTaskQueueHasLane(const ChunkTaskQueue *queue, int lane)
 const Chunk *ChunksView(void)
 {
     return chunks;
+}
+
+void ChunksSetSimulationOnly(bool enabled)
+{
+    simulationOnly = enabled;
+}
+
+bool ChunksSimulationOnly(void)
+{
+    return simulationOnly;
 }
 
 Texture2D ChunksBlockAtlas(void)

@@ -15,6 +15,10 @@ typedef struct GameDebugTraceState {
     double startedMainCpuMs;
     int64_t startedUnixMs;
     uint64_t frame;
+    /* Capture the actual scheduler decision before a draw can change coverage. */
+    const char *pauseReason;
+    uint64_t ecologyWaitFrames;
+    unsigned postMotionPendingSteps;
     int lastCx;
     int lastCz;
     int lastSectionY;

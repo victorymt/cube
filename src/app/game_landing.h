@@ -5,8 +5,8 @@
 #include "space/space_state.h"
 #include "world/world_state.h"
 
-/* Input reads the previous draw. A reset has no draw yet, so protect the
- * first tick after a new game or load as well as the visible waiting frames. */
+/* Only the visible terrain cover depends on the previous draw. The simulation
+ * checks collision data separately, including when no renderer is present. */
 static inline bool GameTerrainArrivalPending(const GameRuntime *game,
                                               const ChunkRenderCoverageStats *c)
 {

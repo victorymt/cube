@@ -28,8 +28,48 @@ static void AssertUiCommandsAllowed(GameRuntime *game)
                game, DEBUG_CONTROL_COMMAND_UI_KEY) == NULL);
 }
 
+static void TestSimulationGate(void)
+{
+    GameRuntime game = { .debugSimulate = true, .screen = SCREEN_PLAYING };
+    DebugControlCommand visual[] = {
+        DEBUG_CONTROL_COMMAND_SCREENSHOT, DEBUG_CONTROL_COMMAND_RENDER_PICK,
+        DEBUG_CONTROL_COMMAND_RENDER_SHADER, DEBUG_CONTROL_COMMAND_RENDER_DEBUG,
+        DEBUG_CONTROL_COMMAND_PHOTO, DEBUG_CONTROL_COMMAND_UI_CLICK,
+        DEBUG_CONTROL_COMMAND_UI_WHEEL, DEBUG_CONTROL_COMMAND_STREAM_AUDIT,
+        DEBUG_CONTROL_COMMAND_STREAM_PROFILE, DEBUG_CONTROL_COMMAND_CGA_VISIBLE,
+        DEBUG_CONTROL_COMMAND_WATER_DEBUG, DEBUG_CONTROL_COMMAND_MAP,
+        DEBUG_CONTROL_COMMAND_EVOLUTION_PREVIEW, DEBUG_CONTROL_COMMAND_SHIP_DUST
+    };
+    for (size_t i = 0; i < sizeof(visual) / sizeof(*visual); i++) {
+        const char *reason = GameDebugDslCommandBlocked(&game, visual[i]);
+        assert(reason && !strcmp(reason, "renderer_unavailable"));
+    }
+    game.debugControl.manualInput = true;
+    assert(GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_INPUT_MODE));
+    game.debugControl.manualInput = false;
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_INPUT_MODE));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_UI_KEY));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_MOUSE_LEFT));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_PAUSE));
+    assert(!GameDebugDslCommandBlocked(&game, DEBUG_CONTROL_COMMAND_VIEW_DISTANCE));
+    assert(GameDebugFieldNeedsRenderer("render.coverage.main_drawn_sections"));
+    assert(GameDebugFieldNeedsRenderer("ui.screen_width"));
+    assert(GameDebugFieldNeedsRenderer("perf.report_written"));
+    assert(GameDebugFieldNeedsRenderer("stream.cube.visual_ready"));
+    assert(GameDebugFieldNeedsRenderer("stream.cube.target_lod_ready"));
+    assert(GameDebugFieldNeedsRenderer("camera.exposure"));
+    assert(GameDebugFieldNeedsRenderer("interaction.mouse_left_mesh_ready"));
+    assert(GameDebugFieldNeedsRenderer("interaction.mouse_left_mesh_frame"));
+    assert(!GameDebugFieldNeedsRenderer("interaction.mouse_left_set_block_frame"));
+    assert(!GameDebugFieldNeedsRenderer("camera.inside_solid"));
+    assert(!GameDebugFieldNeedsRenderer("stream.surface_ready"));
+    assert(!GameDebugFieldNeedsRenderer("stream.cube.local_terrain_ready"));
+    assert(!GameDebugFieldNeedsRenderer("player.position"));
+}
+
 int main(void)
 {
+    TestSimulationGate();
     GameRuntime game = { .screen = SCREEN_START };
     AssertUiCommandsAllowed(&game);
     assert(strcmp(GameDebugDslCommandBlocked(

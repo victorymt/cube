@@ -9,6 +9,7 @@
 #include "gameplay/ship.h"
 #include "gameplay/player_motion.h"
 #include "gameplay/player_sensors.h"
+#include "space/space_state.h"
 #include "world/chunks.h"
 #include "world/fluid.h"
 #include "world/world_state.h"
@@ -220,8 +221,9 @@ static bool WriteStart(GameRuntime *game)
         &buffer,
         "{\"version\":1,\"type\":\"start\",\"timestamp_unix_ms\":%lld,"
         "\"elapsed_real_ms\":0.000,\"elapsed_cpu_ms\":0.000,"
-        "\"elapsed_main_cpu_ms\":0.000,\"path\":",
-        (long long)game->debugTrace.startedUnixMs);
+        "\"elapsed_main_cpu_ms\":0.000,\"mode\":\"%s\",\"path\":",
+        (long long)game->debugTrace.startedUnixMs,
+        game->debugSimulate ? "simulate" : "render");
     TraceAppendJsonString(&buffer, game->debugTracePath);
     TraceAppendFormat(&buffer, "}\n");
     return TraceWrite(game, &buffer);
@@ -251,11 +253,25 @@ static bool WriteEvent(GameRuntime *game, const char *reason)
 // Record them before the next update can move the camera or change the pilot.
 static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
 {
-    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
     TraceAppendFormat(buffer,
         ",\"flight\":{\"driving\":%s,\"inside_solid\":%s,"
-        "\"travelled\":%.6f,\"contacts\":%llu,\"waits\":%llu},"
-        "\"coverage\":{"
+        "\"travelled\":%.6f,\"contacts\":%llu,\"waits\":%llu,"
+        "\"fuel\":%.6f,\"speed\":%.6f,\"input_frames\":%u,\"mode\":",
+        ShipIsDriving() ? "true" : "false",
+        PlayerCameraPositionInsideSolid(game->camera.position) ? "true" : "false",
+        (double)ShipSurfaceDistance(),
+        (unsigned long long)ShipSurfaceContacts(),
+        (unsigned long long)ShipSurfaceWaits(),
+        (double)ShipGetFuel(), (double)ShipRelativeSpeed(),
+        game->scriptedShipInputFrames);
+    TraceAppendJsonString(buffer, ShipDriveModeName());
+    TraceAppendFormat(buffer, "},\"coverage\":");
+    if (game->debugSimulate) {
+        TraceAppendFormat(buffer, "null");
+        return;
+    }
+    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
+    TraceAppendFormat(buffer, "{"
         "\"frame_sequence\":%llu,\"target_missing_sections\":%llu,"
         "\"main_target_lod_missing_sections\":%llu,"
         "\"live_requested\":%llu,"
@@ -272,11 +288,6 @@ static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
         "\"far_missing\":%llu,"
         "\"monument_parts\":%llu,"
         "\"monument_missing\":%llu}",
-        ShipIsDriving() ? "true" : "false",
-        PlayerCameraPositionInsideSolid(game->camera.position) ? "true" : "false",
-        (double)ShipSurfaceDistance(),
-        (unsigned long long)ShipSurfaceContacts(),
-        (unsigned long long)ShipSurfaceWaits(),
         (unsigned long long)coverage.frameSequence,
         (unsigned long long)coverage.lod.targetMissingSections,
         (unsigned long long)coverage.mainTargetLodMissingSections,
@@ -294,6 +305,94 @@ static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
         (unsigned long long)coverage.farMissing,
         (unsigned long long)coverage.monumentParts,
         (unsigned long long)coverage.monumentMissing);
+}
+
+static void TraceSimulation(TraceBuffer *buffer, const GameRuntime *game)
+{
+    const GameDebugTraceState *trace = &game->debugTrace;
+    TraceAppendFormat(buffer,
+        ",\"mode\":\"%s\",\"simulation\":{\"tick\":%llu,"
+        "\"elapsed_seconds\":%.6f,\"pause_reason\":\"%s\","
+        "\"ecology_wait_frames\":%llu,\"catchup_pending\":%s,"
+        "\"post_motion_pending_steps\":%u}",
+        game->debugSimulate ? "simulate" : "render",
+        (unsigned long long)game->simulationTick, SpaceElapsedSimulationTime(),
+        trace->pauseReason ? trace->pauseReason : "none",
+        (unsigned long long)trace->ecologyWaitFrames,
+        game->ecologyCatchupPending ? "true" : "false",
+        trace->postMotionPendingSteps);
+}
+
+static void TraceTiming(TraceBuffer *buffer, const GameRuntime *game,
+                        const GameFrameView *frame)
+{
+    TraceAppendFormat(buffer,
+        "\"timing\":{\"update_main_cpu_ms\":%.3f,"
+        "\"simulation_main_cpu_ms\":%.3f,"
+        "\"streaming_main_cpu_ms\":%.3f,"
+        "\"interaction_main_cpu_ms\":%.3f,"
+        "\"environment_main_cpu_ms\":%.3f,"
+        "\"astronomy_main_cpu_ms\":%.3f,"
+        "\"ecology_main_cpu_ms\":%.3f,"
+        "\"ecology_prepare_main_cpu_ms\":%.3f,"
+        "\"ecology_step_main_cpu_ms\":%.3f,"
+        "\"sky_main_cpu_ms\":%.3f,"
+        "\"water_main_cpu_ms\":%.3f,"
+        "\"environment_sample_main_cpu_ms\":%.3f,"
+        "\"entities_main_cpu_ms\":%.3f,"
+        "\"simulation_steps\":%u",
+        frame->debugUpdateMainCpuMs,
+        frame->debugSimulationMainCpuMs, frame->debugStreamingMainCpuMs,
+        frame->debugInteractionMainCpuMs, frame->debugEnvironmentMainCpuMs,
+        frame->debugAstronomyMainCpuMs, frame->debugEcologyMainCpuMs,
+        frame->debugEcologyPrepareMainCpuMs, frame->debugEcologyStepMainCpuMs,
+        frame->debugSkyMainCpuMs, frame->debugWaterMainCpuMs,
+        frame->debugEnvironmentSampleMainCpuMs,
+        frame->debugEntitiesMainCpuMs, frame->debugSimulationStepCount);
+    if (!game->debugSimulate) {
+        TraceAppendFormat(buffer,
+            ",\"render_main_cpu_ms\":%.3f,"
+            "\"environment_present_main_cpu_ms\":%.3f,"
+            "\"flora_visuals_main_cpu_ms\":%.3f,"
+            "\"world_submit_main_cpu_ms\":%.3f,"
+            "\"shadow_main_cpu_ms\":%.3f,"
+            "\"end_drawing_main_cpu_ms\":%.3f,"
+            "\"end_drawing_wall_ms\":%.3f",
+            frame->debugRenderMainCpuMs,
+            frame->debugEnvironmentPresentMainCpuMs, frame->debugFloraVisualsMainCpuMs,
+            frame->debugWorldSubmitMainCpuMs, frame->debugShadowMainCpuMs,
+            frame->debugEndDrawingMainCpuMs, frame->debugEndDrawingWallMs);
+    }
+    TraceAppendFormat(buffer, "},");
+}
+
+static void TraceRender(TraceBuffer *buffer, const GameRuntime *game,
+                        const GameFrameView *frame)
+{
+    if (game->debugSimulate) {
+        TraceAppendFormat(buffer, ",\"render\":null");
+        return;
+    }
+    PerfFrameDiagnostics perf = PerfGetFrameDiagnostics();
+    TraceAppendFormat(buffer,
+        ",\"render\":{\"frame_wall_ms\":%.3f,"
+        "\"perf_frame\":%d,\"gpu_supported\":%s,"
+        "\"gpu_fresh\":%s,\"gpu_frame\":%d,"
+        "\"gpu_world_ms\":%.3f,\"candidates\":%llu,"
+        "\"frustum_culled\":%llu,\"visible_sections\":%llu,"
+        "\"instrumented_draw_calls\":%llu,"
+        "\"effective_render_distance\":%d,"
+        "\"render_width\":%d,\"render_height\":%d,"
+        "\"paused\":%s}",
+        GetFrameTime() * 1000.0, perf.frame,
+        perf.gpuSupported ? "true" : "false",
+        perf.gpuFresh ? "true" : "false", perf.gpuFrame,
+        perf.gpuWorldMs, (unsigned long long)perf.candidates,
+        (unsigned long long)perf.frustumCulled,
+        (unsigned long long)perf.visibleChunks,
+        (unsigned long long)perf.drawCalls,
+        frame->effectiveRenderDistance, GetRenderWidth(), GetRenderHeight(),
+        GameWorldSimulationPaused(game) ? "true" : "false");
 }
 
 static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
@@ -338,7 +437,7 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
     int targetVertices = SectionVertexCount(targetSection);
     int missingSurfaceChunks =
         PlayerMissingSurfaceChunkCount(game->player.position);
-    bool invisibleTarget = terrainHit && targetVertices == 0;
+    bool invisibleTarget = !game->debugSimulate && terrainHit && targetVertices == 0;
     const PlayerWaterState *water = &frame->playerWater;
     const BathymetrySample *bathymetry = &frame->bathymetry;
     ChunkSectionPipelineInfo focusPipeline = { 0 };
@@ -355,7 +454,6 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
     double elapsedRealMs = TraceElapsedRealMs(game);
     double elapsedCpuMs = TraceElapsedCpuMs(game);
     double elapsedMainCpuMs = TraceElapsedMainCpuMs(game);
-    PerfFrameDiagnostics perf = PerfGetFrameDiagnostics();
     EcologyPopulationDiagnostics ecologyPopulation = { 0 };
     EcologyPopulationGetDiagnostics(&ecologyPopulation);
 
@@ -376,6 +474,7 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         (unsigned long long)game->debugTrace.frame, (int)game->screen,
         WorldGetSeed());
     TraceAppendJsonString(&buffer, WorldDimensionName(WorldCurrentDimension()));
+    TraceSimulation(&buffer, game);
     GameHydrologyInputStats hydrologyInputs = { 0 };
     (void)GameHydrologyGetInputStats(game, &hydrologyInputs);
     TraceAppendFormat(
@@ -434,32 +533,12 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         (unsigned long long)ecologyPopulation.synchronousBatches,
         ecologyPopulation.workerEnabled ? "true" : "false",
         ecologyPopulation.workerBusy ? "true" : "false");
+    TraceTiming(&buffer, game, frame);
     TraceAppendFormat(
         &buffer,
-        "\"timing\":{\"update_main_cpu_ms\":%.3f,"
-        "\"render_main_cpu_ms\":%.3f,"
-        "\"simulation_main_cpu_ms\":%.3f,"
-        "\"streaming_main_cpu_ms\":%.3f,"
-        "\"interaction_main_cpu_ms\":%.3f,"
-        "\"environment_main_cpu_ms\":%.3f,"
-        "\"astronomy_main_cpu_ms\":%.3f,"
-        "\"ecology_main_cpu_ms\":%.3f,"
-        "\"ecology_prepare_main_cpu_ms\":%.3f,"
-        "\"ecology_step_main_cpu_ms\":%.3f,"
-        "\"sky_main_cpu_ms\":%.3f,"
-        "\"water_main_cpu_ms\":%.3f,"
-        "\"environment_sample_main_cpu_ms\":%.3f,"
-        "\"environment_present_main_cpu_ms\":%.3f,"
-        "\"flora_visuals_main_cpu_ms\":%.3f,"
-        "\"entities_main_cpu_ms\":%.3f,"
-        "\"world_submit_main_cpu_ms\":%.3f,"
-        "\"shadow_main_cpu_ms\":%.3f,"
-        "\"end_drawing_main_cpu_ms\":%.3f,"
-        "\"end_drawing_wall_ms\":%.3f,"
-        "\"simulation_steps\":%u},"
         "\"player\":{\"position\":[%.6f,%.6f,%.6f],"
         "\"velocity\":[%.6f,%.6f,%.6f],\"yaw\":%.6f,"
-        "\"pitch\":%.6f,\"floating\":%d,\"on_ground\":%d},"
+        "\"pitch\":%.6f,\"floating\":%d,\"on_ground\":%d,\"input_frames\":%u},"
         "\"camera\":{\"position\":[%.6f,%.6f,%.6f],"
         "\"target\":[%.6f,%.6f,%.6f]},"
         "\"focus\":{\"chunk\":[%d,%d],\"section\":%d,"
@@ -479,24 +558,12 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         "\"water_depth\":%.6f,\"water_surface\":%.6f,"
         "\"fluid_volume\":%u,\"fluid_surface\":%.6f,"
         "\"bathymetry\":",
-        frame->debugUpdateMainCpuMs, frame->debugRenderMainCpuMs,
-        frame->debugSimulationMainCpuMs, frame->debugStreamingMainCpuMs,
-        frame->debugInteractionMainCpuMs, frame->debugEnvironmentMainCpuMs,
-        frame->debugAstronomyMainCpuMs, frame->debugEcologyMainCpuMs,
-        frame->debugEcologyPrepareMainCpuMs,
-        frame->debugEcologyStepMainCpuMs,
-        frame->debugSkyMainCpuMs, frame->debugWaterMainCpuMs,
-        frame->debugEnvironmentSampleMainCpuMs,
-        frame->debugEnvironmentPresentMainCpuMs,
-        frame->debugFloraVisualsMainCpuMs, frame->debugEntitiesMainCpuMs,
-        frame->debugWorldSubmitMainCpuMs, frame->debugShadowMainCpuMs,
-        frame->debugEndDrawingMainCpuMs, frame->debugEndDrawingWallMs,
-        frame->debugSimulationStepCount,
         game->player.position.x, game->player.position.y,
         game->player.position.z, game->player.velocity.x,
         game->player.velocity.y, game->player.velocity.z,
         game->player.yaw, game->player.pitch,
         game->player.floating ? 1 : 0, game->player.onGround ? 1 : 0,
+        game->scriptedInputFrames,
         game->camera.position.x, game->camera.position.y,
         game->camera.position.z, game->camera.target.x,
         game->camera.target.y, game->camera.target.z,
@@ -528,14 +595,14 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         "\"target\":{\"hit\":%d,\"position\":[%d,%d,%d],"
         "\"normal\":[%d,%d,%d],\"block\":%d,"
         "\"section_materialized\":%d,\"dirty\":%d,"
-        "\"vertices\":%d,\"invisible\":%d},"
+        "\"vertices\":%d,\"invisible\":%s},"
         "\"pipeline\":{\"focus_stage\":",
         bathymetry->seabedY, bathymetry->waterDepth,
         targeted.hit ? 1 : 0, targeted.x, targeted.y, targeted.z,
         targeted.nx, targeted.ny, targeted.nz, (int)targetBlock,
         targetSection ? 1 : 0,
         targetSection && targetSection->dirty ? 1 : 0,
-        targetVertices, invisibleTarget ? 1 : 0);
+        targetVertices, game->debugSimulate ? "null" : (invisibleTarget ? "1" : "0"));
     TraceAppendJsonString(
         &buffer, ChunkPipelineStageName(focusPipeline.stage));
     TraceAppendFormat(
@@ -553,28 +620,11 @@ static bool WriteSample(GameRuntime *game, const GameFrameView *frame,
         &buffer,
         ",\"target_stage_age_ms\":%.3f,"
         "\"target_stamps\":[%u,%u],"
-        "\"target_vertices\":[%d,%d,%d]},"
-        "\"render\":{\"frame_wall_ms\":%.3f,"
-        "\"perf_frame\":%d,\"gpu_supported\":%s,"
-        "\"gpu_fresh\":%s,\"gpu_frame\":%d,"
-        "\"gpu_world_ms\":%.3f,\"candidates\":%llu,"
-        "\"frustum_culled\":%llu,\"visible_sections\":%llu,"
-        "\"instrumented_draw_calls\":%llu,"
-        "\"effective_render_distance\":%d,"
-        "\"render_width\":%d,\"render_height\":%d,"
-        "\"paused\":%s}",
+        "\"target_vertices\":[%d,%d,%d]}",
         targetPipeline.stageAgeMs, targetPipeline.snapshotStamp,
         targetPipeline.currentStamp, targetPipeline.solidVertices,
-        targetPipeline.waterVertices, targetPipeline.floraVertices,
-        GetFrameTime() * 1000.0, perf.frame,
-        perf.gpuSupported ? "true" : "false",
-        perf.gpuFresh ? "true" : "false", perf.gpuFrame,
-        perf.gpuWorldMs, (unsigned long long)perf.candidates,
-        (unsigned long long)perf.frustumCulled,
-        (unsigned long long)perf.visibleChunks,
-        (unsigned long long)perf.drawCalls,
-        frame->effectiveRenderDistance, GetRenderWidth(), GetRenderHeight(),
-        GameWorldSimulationPaused(game) ? "true" : "false");
+        targetPipeline.waterVertices, targetPipeline.floraVertices);
+    TraceRender(&buffer, game, frame);
     if (game->debugTraceFrames) TraceFlight(&buffer, game);
     TraceAppendFormat(&buffer, "}\n");
     return TraceWrite(game, &buffer);
@@ -645,7 +695,7 @@ void GameDebugTraceFrame(GameRuntime *game, const GameFrameView *frame)
         targetSection = targetChunk ? ChunkGetSectionConst(
             targetChunk, SurfaceSectionYFromBlockY(frame->hit.y)) : NULL;
     }
-    bool invisibleTarget = terrainHit &&
+    bool invisibleTarget = !game->debugSimulate && terrainHit &&
         SectionVertexCount(targetSection) == 0;
     bool invisibleChanged =
         invisibleTarget != trace->lastInvisibleTarget;

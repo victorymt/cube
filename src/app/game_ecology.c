@@ -44,15 +44,27 @@ static GameHomeDaylightSnapshot homeDaylight = {
 };
 static bool homeClockRestorePending;
 
+static const char *GameSimulationPauseReason(const GameRuntime *game)
+{
+    if (!game) return NULL;
+    if (game->photoActive) return "photo";
+    if (game->photoReturning) return "photo_return";
+    if (game->paused) return "paused";
+    if (game->albumOpen) return "album";
+    if (game->importDialog.open) return "import";
+    if (game->landingTransition.active) return "landing";
+    if (game->biologyAtlasOpen) return "biology_atlas";
+    if (game->inventoryOpen) return "inventory";
+    if (HomeWorldMapIsOpen()) return "map";
+    if (game->simulationTerrainPending) return "terrain_arrival";
+    if (game->debugSimulate) return NULL;
+    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
+    return GameTerrainArrivalPending(game, &coverage) ? "terrain_arrival" : NULL;
+}
+
 bool GameWorldSimulationUserPaused(const GameRuntime *game)
 {
-    if (!game) return false;
-    ChunkRenderCoverageStats coverage = ChunksGetRenderCoverageStats();
-    return game->photoActive || game->photoReturning ||
-        game->paused || game->albumOpen ||
-        game->importDialog.open || game->landingTransition.active ||
-        game->biologyAtlasOpen || game->inventoryOpen || HomeWorldMapIsOpen() ||
-        GameTerrainArrivalPending(game, &coverage);
+    return GameSimulationPauseReason(game) != NULL;
 }
 
 bool GameWorldSimulationPaused(const GameRuntime *game)
@@ -228,11 +240,14 @@ void GameAdvanceSimulationStep(double simulationSeconds,
         EntitiesCaptureRenderPoses();
         double ecologyStarted = game->debugTraceEnabled
             ? GameDebugTraceMainCpuNowMs() : 0.0;
-        PlanetEcologyAdvanceActiveRegionsAt(
+        bool ready = PlanetEcologyAdvanceActiveRegionsAt(
             (int)floorf(game->player.position.x),
             (int)floorf(game->player.position.z), GAME_ECOLOGY_RADIUS_CELLS,
             simulationTime, daylight);
         if (game->debugTraceEnabled) {
+            /* The pilot can enter an old region during motion. Only the next
+             * frame's preparation gate decides whether simulation must wait. */
+            if (!ready) game->debugTrace.postMotionPendingSteps++;
             double elapsed = GameDebugTraceMainCpuNowMs() - ecologyStarted;
             game->debugSimulationEcologyMainCpuMs += elapsed;
             game->debugEcologyStepMainCpuMs += elapsed;
@@ -329,10 +344,17 @@ unsigned GameAdvanceSimulationFrame(GameRuntime *game, double realDeltaSeconds)
     game->debugSimulationStepCount = 0u;
     GameApplyPendingHomeClock(game);
     GameSyncHomeDaylight(game);
-    if (GameWorldSimulationUserPaused(game)) return 0u;
+    const char *pauseReason = GameSimulationPauseReason(game);
+    game->debugTrace.postMotionPendingSteps = 0u;
+    game->debugTrace.pauseReason = pauseReason;
+    if (pauseReason) return 0u;
     /* Keep the catch-up target fixed and discard real time spent loading
      * regional history. No births, deaths or world edits run ahead of it. */
-    if (!GamePrepareEcologyRegions(game, 8u)) return 0u;
+    if (!GamePrepareEcologyRegions(game, 8u)) {
+        game->debugTrace.pauseReason = "ecology";
+        if (game->debugTraceEnabled) game->debugTrace.ecologyWaitFrames++;
+        return 0u;
+    }
     game->debugSimulationStepCount = SimulationClockAdvance(
         &game->simulationClock, realDeltaSeconds,
         GameAdvanceSimulationStep, game);

@@ -13,6 +13,8 @@ metadata:
 
 缺能力就扩展 DSL，**不要改用 hyprctl 或桌面截图**。扩完必须更新 `docs/debug-dsl.md`。固定视点的性能采样使用 `stream profile`，并等待 `perf.report_written`。跨面方块回归可用 `cell inspect address FACE U V RADIAL` 读取固定格，再断言 `cell.known` 和 `cell.block`。
 
+只检查运动、碰撞和生态时，可用 `--debug-simulate` 搭配 `--debug-script` 或 `--debug-stdin`。地形等待会推进 `debug.frame`，按移动时长编排动作时读取 `debug.simulation_tick`。`stream wait` 在此模式只等地形。截图和视觉字段会返回 `renderer_unavailable`，详见[无窗口模拟](../../../docs/debug-dsl.md#running-the-simulation-without-a-window)。
+
 多次调参复拍可用 `--debug-script PATH --debug-stdin --debug-on-demand`。初始脚本省略 `exit`，收到终态回执后再发送下一个块。每张图另查 `DEBUG_CONTROL capture ok` 和对应报告。空闲时主循环休眠，依赖世界推进的步骤显式写 `wait`。冷启动、存档恢复和性能对比用独立进程。
 
 在母星用 `ui key 0` 选择飞船，瞄准平地 `mouse right` 部署，再瞄准船体右键登船。`ship exit` 只有在近地且刹停时才能离舱，检查 `ship.docked` 和 `ship.dock_distance`。参见 `docs/visual/planet-docking.dsl`。

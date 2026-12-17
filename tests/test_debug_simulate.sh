@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Exercise the real simulation path with no display or graphics session.
+set -euo pipefail
+
+binary=$(realpath "${1:-build/normal/voxelcraft}")
+runtime=$(mktemp -d "${TMPDIR:-/tmp}/voxelcraft-simulate.XXXXXX")
+ln -s "$PWD/assets" "$runtime/assets"
+cd "$runtime"
+cleanup() {
+    local result=$?
+    if ((result == 0)) && [[ ${E2E_KEEP_ARTIFACTS:-0} != 1 ]]; then
+        rm -rf "$runtime"
+    else
+        echo "Simulation artifacts $runtime" >&2
+        if ((result != 0)); then tail -n 20 ./*.log >&2; fi
+    fi
+}
+trap cleanup EXIT
+unset DISPLAY WAYLAND_DISPLAY
+export XDG_RUNTIME_DIR="$runtime"
+
+run_simulation() {
+    local label=$1 expected=$2 result=0
+    shift 2
+    timeout 90 "$binary" --debug-simulate --chunk-workers 1 "$@" \
+        >"$label.log" 2>&1 || result=$?
+    if ((result != expected)); then
+        echo "$label expected exit $expected, got $result" >&2
+        return 1
+    fi
+    grep -qx 'GAME_WINDOW mode=simulate backend=none framebuffer=0x0 renderer=none' "$label.log"
+    grep -q '^DEBUG_CONTROL ready .* simulate=1$' "$label.log"
+    grep -Eq '^GAME_SIMULATE stopped frames=[0-9]+ ticks=[0-9]+( |$)' "$label.log"
+    grep -qx 'DEBUG_CONTROL stopped' "$label.log"
+}
+
+cat >startup.dsl <<'DSL'
+assert debug.frame == 1 && debug.simulate && debug.simulation_tick == 0
+status
+terrain flat
+start
+wait until game.screen == "playing" timeout 1800
+pause on
+let frozen = debug.simulation_tick
+stream wait 1800
+assert stream.surface_ready && stream.audit_complete
+assert debug.simulation_tick == frozen && game.paused
+pause off
+wait until debug.simulation_tick > frozen timeout 30
+ui key 0
+input scripted
+assert !player.manual_input
+status
+DSL
+run_simulation resident 7 --debug-stdin --debug-on-demand --debug-script startup.dsl <<'DSL'
+assert debug.simulation_tick > frozen
+stream wait 1
+status
+exit 7
+DSL
+grep -q '^DEBUG_CONTROL status screen=start .* simulate=1 simulation_tick=0 ' resident.log
+grep -q '^DEBUG_CONTROL status screen=playing .* simulate=1 simulation_tick=' resident.log
+grep -q '^DEBUG_SCRIPT complete source=startup.dsl$' resident.log
+grep -q '^DEBUG_CONTROL stream wait result=settled .*scope=terrain missing_surface_chunks=0$' resident.log
+grep -q '^DEBUG_CONTROL stream wait result=timeout .*scope=terrain ' resident.log
+grep -q '^DEBUG_SCRIPT error source=stdin .* code=timeout ' resident.log
+[[ $(grep -c '^DEBUG_SCRIPT error ' resident.log) == 1 ]]
+grep -q '^DEBUG_SCRIPT exit code=7$' resident.log
+
+# A failed file aborts even with a trailing exit. Waiting for a render
+# field must fail immediately, without consuming its frame timeout.
+printf 'screenshot\nexit 0\n' >capture.dsl
+run_simulation capture 3 --debug-script capture.dsl
+grep -q '^DEBUG_SCRIPT error source=capture.dsl line=1 .*code=callback .*renderer_unavailable .*screenshot' capture.log
+printf 'wait until render.vsync timeout 3600\n' >read.dsl
+run_simulation read 3 --debug-script read.dsl
+grep -q '^DEBUG_SCRIPT error source=read.dsl line=1 .*code=callback .*renderer_unavailable .*render.vsync' read.log
+
+run_simulation rejected 3 --debug-stdin --debug-on-demand <<'DSL'
+input manual
+render shader export
+stream profile
+stream audit 1
+ui click 0 0
+photo on
+inventory open
+assert stream.cube.visual_ready
+assert interaction.mouse_left_mesh_ready
+assert ui.screen_width > 0
+status
+DSL
+[[ $(grep -c '^DEBUG_SCRIPT error .*code=callback .*renderer_unavailable' rejected.log) == 9 ]]
+grep -q '^DEBUG_SCRIPT error .*physical_input_unavailable' rejected.log
+grep -q '^DEBUG_CONTROL status screen=start .* simulate=1 ' rejected.log
+printf 'assert debug.simulate' | run_simulation eof 0 --debug-stdin --debug-on-demand
+grep -q '^DEBUG_SCRIPT complete source=stdin$' eof.log
+printf 'repeat 1 {\n' | run_simulation unfinished 3 --debug-stdin
+grep -q 'unterminated stdin DSL block' unfinished.log
+[[ ! -e world.frag && ! -e water.frag && ! -e screenshots && ! -e scene-perf.keyvalue ]]
+if grep -Eq 'DEBUG_CONTROL screenshot scheduled|DEBUG_CONTROL capture |GAME_WINDOW mode=(hidden|visible)' ./*.log; then
+    echo 'Unexpected graphical operation in simulation mode' >&2
+    exit 1
+fi
+echo 'Windowless DSL, terrain waits, rejected rendering and stdin recovery passed'

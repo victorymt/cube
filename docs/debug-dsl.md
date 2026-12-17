@@ -1,15 +1,57 @@
 # Debug DSL
 
-The debug DSL drives a running Voxelcraft window through the existing debug
-control channel. It is intended for deterministic visual checks, streaming
-diagnostics, and repeatable bug reports. The debug path is Wayland-only and is
-designed for the active Hyprland session.
+The debug DSL drives Voxelcraft through a script file or standard input.
+Use a Wayland session for visual checks. Use `--debug-simulate` to check
+movement, collisions and world loading without a display.
 
 ## Prerequisites
 
+### Running the simulation without a window
+
+`--debug-simulate` runs the game loop with a fixed 1/60 second interval
+and no display, audio, GPU context or frame limiter. Terrain generation,
+collision, flight, ecology and scripted input still run. For a short movement
+check or a resident simulation session, run either command from the repository
+root after building the game.
+
+```sh
+build/normal/voxelcraft --debug-simulate --debug-script tests/scenes/player_strafe_direction.dsl
+build/normal/voxelcraft --debug-simulate --debug-stdin --debug-on-demand
+```
+
+Supply the flag once with `--debug-script`, `--debug-stdin` or both. It
+accepts `--chunk-workers`, `--debug-trace` and `--debug-trace-frames`.
+`--debug-visible`, `--debug-hidden`, `--debug-resolution`, `--plugin-dir`,
+`--perf`, `--perf-baseline` and `--perf-report` conflict with this mode and
+exit with code 2. Keep graphical sessions for visual acceptance and use
+fresh processes for performance comparisons.
+
+The `DEBUG_CONTROL ready` line ends with `simulate=1` in this mode.
+Use `debug.simulate` in a script to identify the active mode. `status` reports
+`simulate=1`, the player and flight state, local terrain availability,
+`debug_frame`, `simulation_tick`, `paused` and worker counts. It omits
+framebuffer, window and mesh details. The game accepts `input`, `ship input`,
+`ui key`, world-space `mouse left` and `mouse right`, `view distance` and
+HUD settings. It ignores physical devices. `input manual` reports
+`physical_input_unavailable`.
+
+Commands that need the renderer or a screen layout report `code=callback`
+with `renderer_unavailable`. This includes `screenshot`, `photo`, `render`,
+`water debug`, `stream profile`, `stream audit`, `cga visible`, `map`,
+`ui click`, `ui wheel`, inventory UI actions, ship exhaust and dust effects,
+and the evolution atlas and previews. The same check applies to reads of
+`render.*`, `ui.*`, `perf.*`, `world.map_*`, photo tuning, visual LOD and
+mesh upload readiness. A `wait until` on those fields fails immediately.
+Use `stream.surface_ready`, `stream.cube.local_terrain_ready` and
+`camera.inside_solid` for physical checks. `stream wait` reports
+`scope=terrain` in this mode.
+
+Run `bash tests/test_debug_simulate.sh build/normal/voxelcraft` to check
+these contracts with `DISPLAY` and `WAYLAND_DISPLAY` unset.
+
 ### Window and input isolation
 
-`--debug-script`, `--debug-stdin` and `--perf` select a hidden, silent window
+By default, `--debug-script`, `--debug-stdin` and `--perf` select a hidden, silent window
 before raylib initializes. Either performance path option also selects the
 performance route. `--debug-hidden` explicitly selects this mode. Use
 `--debug-visible` to watch a script or interact with the game. Repeated or
@@ -249,13 +291,13 @@ file is loaded before the first frame. `--debug-stdin` reads complete DSL
 blocks from standard input. The options can be combined; the file is loaded
 first and stdin is then available.
 
-Add `--debug-on-demand` once to keep a hidden stdin session open between
+Add `--debug-on-demand` once to keep a hidden or simulation stdin session open between
 requests. An initial script can set up a world and camera. Omit `exit` in
 that file, wait for `DEBUG_SCRIPT complete`, then submit one block at a time.
 Pending waits, screenshots and stream audits run to completion. Between
 blocks the main thread sleeps until more input arrives. An unfinished line
 or open `repeat` block costs no frames while idle. Existing worker jobs may
-finish. World state, GPU resources and DSL variables stay live.
+finish. World state, DSL variables and any loaded GPU resources stay live.
 
 Active steps use the usual 1/60 second debug interval. Idle wall time adds
 no simulation steps. Two consecutive single-line `status` blocks normally
@@ -349,10 +391,11 @@ counts can be preferable when the last column or compositor responsiveness is
 the limiting factor. Do not compare a run that failed `stream.surface_ready` or
 that was started with a different seed/teleport position.
 
-Every enabled run disables autosave and uses the fixed 60 FPS debug clock. On
+Every enabled run disables autosave and uses a fixed 1/60 second debug step. On
 startup the process writes a readiness line. The `commands=` list is generated
-by `DebugControlCommandGroups()`, so it always describes what the binary in
-front of you accepts; `make docs-probe` fails when this example drifts from it.
+by `DebugControlCommandGroups()` and lists parser groups. The active mode
+and screen determine which commands can run. `make docs-probe` checks the
+graphical session example below.
 
 ```text
 DEBUG_CONTROL ready mode=dsl plugins=0 commands=start,terrain,screenshot,status,pause,hud,world,stream,save,load,map,surface,marker,teleport,look,input,mouse,ui,ship,view,photo,render,fluid,water,weather,geology,landform,cga,evolution,cell,block,flora statements=let,assert,wait,repeat,exit
@@ -365,7 +408,7 @@ created. Its JSONL
 records include monotonic wall time as `elapsed_real_ms` and process CPU time
 as `elapsed_cpu_ms`. `elapsed_main_cpu_ms` isolates the main game/render
 thread from background generation and meshing. Comparing their deltas
-distinguishes game work from display waits and frame limiting. Sample records
+distinguishes game work from display waits and frame limiting. Graphical samples
 also split the current frame's main-thread work into `timing.update_main_cpu_ms`
 and `timing.render_main_cpu_ms`. The update value is further divided into
 `simulation_main_cpu_ms`, `streaming_main_cpu_ms`,
@@ -382,7 +425,7 @@ simulation steps executed for that frame. Each sample's `stream` object also exp
 background terrain and mesh work.
 Add `--debug-trace-frames` when a sample is needed for every playing frame;
 the option also enables tracing and uses the default trace path unless
-`--debug-trace PATH` is supplied. Frame records add
+`--debug-trace PATH` is supplied. Graphical frame records add
 `timing.world_submit_main_cpu_ms`, `timing.shadow_main_cpu_ms`, and the CPU and
 wall portions of `EndDrawing`. The `render` object reports the Raylib frame
 interval, render dimensions, effective render distance, world candidate and
@@ -419,6 +462,40 @@ successful prefetch makes the next step's main-thread sample and preparation
 time near zero; validation rejects a job when the live records, world epoch,
 seed, profile, or edit revision changed.
 
+### Simulation ticks and ecology waits
+
+Trace `start` and `sample` records identify `mode` as `simulate` or `render`.
+Simulation-only samples retain gameplay, CPU streaming and simulation timing.
+`render` and `target.invisible` are `null`, as is `coverage` with
+`--debug-trace-frames`. `sky_main_cpu_ms` still measures sky calculations.
+Timing fields for drawing, shadow work, presentation and `EndDrawing` are omitted. Empty
+mesh queues and vertex counts in this mode do not establish visual readiness.
+
+Read the `simulation` object on each sample to distinguish a stopped game
+clock from a slow renderer. Both graphical play and `--debug-simulate` wait
+for collision data before the first step at spawn. Uncapped simulations
+also wait if the player's collision volume becomes unavailable in transit.
+While `pause_reason` is `terrain_arrival`, terrain
+streaming and `debug.frame` advance but `debug.simulation_tick` stays
+fixed. Schedule movement against completed ticks to avoid counting those
+loading frames as travel time.
+
+| Field | Meaning |
+|---|---|
+| `tick` | Completed fixed steps, also available as `debug.simulation_tick` in the DSL. |
+| `elapsed_seconds` | World clock after the update, including explicit `evolution advance` jumps. |
+| `pause_reason` | First reason the update stopped, checked in order from `photo`, `photo_return`, `paused`, `album`, `import`, `landing`, `biology_atlas`, `inventory`, `map`, `terrain_arrival` to `ecology`. `none` means no pause, even if the accumulator contained less than one step. |
+| `ecology_wait_frames` | Cumulative update frames in this trace blocked on ecology. A user pause takes priority even while catch-up remains pending. |
+| `catchup_pending` | Readiness flag at sample time, also exposed as `ecology.catchup_pending`. |
+| `post_motion_pending_steps` | Steps in this frame whose active regions were still catching up after player motion. A step can complete before the next frame waits on ecology. |
+
+`render.paused` observes the state after drawing and can differ from the
+decision at update time. `ecology_population.batch_count` describes the most
+recent population call. Use `simulation.pause_reason` to count blocked frames.
+`player.input_frames` records remaining scripted input. Frame traces also
+include `flight.mode`, `flight.speed`, `flight.fuel` and `flight.input_frames`,
+matching the corresponding `ship.*` fields.
+
 ## Process and stdin lifetime
 
 The final top-level statement determines whether a file is a batch:
@@ -438,6 +515,10 @@ explicit. Invalid script options and unreadable script files fail startup with
 exit code `2`.
 
 Hidden stdin sessions exit at EOF (code 3 for an unterminated block).
+Simulation sessions follow the same lifetime rules. If a simulation stdin
+session reported a DSL error, EOF preserves code 3 even after a subsequent
+block succeeds. A client that recovered can send `exit N` to choose its
+final status.
 When stdin is used, send one source line at a time. A `repeat` block remains
 buffered until its matching `}` arrives. Closing stdin while a block is still
 open reports an unterminated block; it does not silently execute a partial
@@ -558,6 +639,8 @@ Runtime values are sampled when an expression is evaluated:
 | `game.screen` | string | `"start"` or `"playing"` |
 | `game.paused` | bool | Whether the pause menu is open |
 | `debug.frame` | number | Monotonic debug-frame index; useful for waiting out compositor window-size settling |
+| `debug.simulate` | bool | True in a `--debug-simulate` session. |
+| `debug.simulation_tick` | number | Completed fixed simulation steps. Pauses and the initial wait for local terrain hold this counter. |
 | `ui.pointer_x`, `ui.pointer_y` | number | Pointer position used by the latest start-screen UI frame |
 | `ui.pointer_injected` | bool | Whether that pointer came from `ui click` instead of the physical mouse |
 | `ui.start_hovered`, `ui.start_pressed` | bool | Whether the latest start-screen frame hit the Start button and injected or received a primary press there |
@@ -1650,7 +1733,13 @@ stream audit [RADIUS]
 stream audit at X Y Z [RADIUS]
 ```
 
-`stream wait` defaults to 300 frames and accepts 1-3,600. On legacy-map it
+`stream wait` defaults to 300 frames and accepts 1-3,600. In
+`--debug-simulate` it waits for `stream.surface_ready` at the player's
+current position on two consecutive frames in an active surface world.
+Its result includes `scope=terrain` and `missing_surface_chunks`. This
+checks terrain loading for collision and makes no claim about drawing.
+
+In a graphical session on legacy-map it
 records the player's starting chunk and section, then waits for the surrounding
 3x3x3 section region to reach the `ready` or `implicit` pipeline stage for two
 consecutive frames. On cube-grid it waits for physical coverage evidence with

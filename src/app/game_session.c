@@ -1,9 +1,11 @@
 #include "world/home_nature.h"
+#include "world/world_state.h"
 #include "app/game_internal.h"
 #include "app/game_debug.h"
 #include "app/game_debug_trace.h"
 #include "app/game_plugins.h"
 #include "core/debug_control.h"
+#include "core/perf.h"
 #include "raylib.h"
 
 #include "rlgl.h"
@@ -41,12 +43,8 @@ static bool VerifyHiddenWindow(void)
     return true;
 }
 
-// GamePluginsStart owns rollback of a partially activated plugin host.
-bool GameOpenSession(GameRuntime *game, int screenWidth, int screenHeight)
+static bool GameOpenWindow(GameRuntime *game, int screenWidth, int screenHeight)
 {
-    if (game->debugControlEnabled || game->debugTraceEnabled) {
-        SetTraceLogLevel(LOG_WARNING);
-    }
     bool hidden = game->windowMode == GAME_WINDOW_HIDDEN;
     if (hidden && getenv("WAYLAND_DISPLAY"))
         glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_WAYLAND);
@@ -57,20 +55,39 @@ bool GameOpenSession(GameRuntime *game, int screenWidth, int screenHeight)
                         "Run from a graphical desktop session.\n", hidden ? "hidden " : "");
         return false;
     }
+    // GamePluginsStart owns rollback of a partially activated plugin host.
     if ((hidden && !VerifyHiddenWindow()) || !GamePluginsStart(game)) {
         CloseWindow();
         return false;
     }
+    return true;
+}
+
+bool GameOpenSession(GameRuntime *game, int screenWidth, int screenHeight)
+{
+    if (game->debugControlEnabled || game->debugTraceEnabled) {
+        SetTraceLogLevel(LOG_WARNING);
+    }
+    if (game->debugSimulate) {
+        // Even a hidden window would require a display server and GL context.
+        fprintf(stderr, "GAME_WINDOW mode=simulate backend=none framebuffer=0x0 renderer=none\n");
+    } else if (!GameOpenWindow(game, screenWidth, screenHeight)) {
+        return false;
+    }
     if (!GameDebugTraceStart(game)) {
         GameDebugTraceStop(game);
-        GamePluginsShutdown(game);
-        CloseWindow();
+        if (!game->debugSimulate) {
+            GamePluginsShutdown(game);
+            CloseWindow();
+        }
         return false;
     }
 
+    // CPU geometry is used for generation as well as presentation.
     int prototypes = HomeNatureLoad(HOME_NATURE_PATH);
     if (!prototypes || game->debugControlEnabled || game->perfMode)
         fprintf(stderr, "HOME_NATURE models=%d path=%s\n", prototypes, HOME_NATURE_PATH);
+    if (game->debugSimulate) return true;
     SetExitKey(KEY_NULL);
     // Normal play follows the compositor clock. DSL runs retain their fixed
     // 60 Hz frame schedule, while performance runs remain uncapped.
@@ -84,4 +101,22 @@ void GameCloseDebugInput(GameRuntime *game)
     GameDebugScriptStop(game);
     DebugDslEnvironmentDestroy(game->debugDslEnvironment);
     game->debugDslEnvironment = NULL;
+}
+
+int GameCloseSession(GameRuntime *game)
+{
+    bool perfPassed = PerfReportPassed();
+    PerfShutdown();
+    if (!game->debugSimulate) CloseWindow();
+    WorldCleanup();
+    GameDebugTraceStop(game);
+    if (game->debugSimulate) {
+        fprintf(stderr, "GAME_SIMULATE stopped frames=%llu ticks=%llu\n",
+                (unsigned long long)game->debugFrame,
+                (unsigned long long)game->simulationTick);
+    }
+    DebugControlReply(&game->debugControl, "DEBUG_CONTROL stopped\n");
+    GameCloseDebugInput(game);
+    if (game->processExitRequested) return game->processExitCode;
+    return game->perfMode && !perfPassed ? 2 : 0;
 }

@@ -228,6 +228,7 @@ void UpdateNetherChunks(Vector3 playerPosition, int groundRenderDistance, int ge
         }
     }
 
+    if (ChunksSimulationOnly()) return;
     int rebuilt = 0;
     for (int i = 0; i < MAX_NETHER_CHUNKS; i++) {
         if (!netherChunks[i].loaded || !netherChunks[i].dirty) continue;

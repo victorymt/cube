@@ -308,6 +308,10 @@ bool DeformFloraMeshInstance(
     float sway, float windAngle, float *outScale, bool *outChanged);
 void AddBlockFace(Mesh *mesh, int *vertexIndex, int x, int y, int z, int face, BlockType type, Color baseColor, float extraLight);
 
+// Set before starting workers or loading a world. Simulation keeps real
+// terrain and collision data but never schedules or uploads meshes.
+void ChunksSetSimulationOnly(bool enabled);
+bool ChunksSimulationOnly(void);
 bool ChunksStartGenThread(void);
 void ChunksShutdownGenThread(void);
 bool ChunksRestartGenThreads(int requestedWorkers);

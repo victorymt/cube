@@ -1542,6 +1542,38 @@ static void TestCubeEditIndex(void)
 }
 
 
+static void TestSimulationStreamsPhysicalTerrain(void)
+{
+    Reset();
+    assert(InstallTestSurfaceContract(0));
+    ChunksSetSimulationOnly(true);
+    assert(ChunksConfigureWorkerCount(2));
+    assert(ChunksStartGenThread());
+    TerrainCubeContext *context = Context();
+    SurfaceVector north = {0, SURFACE_RADIUS_BLOCKS + 10, 0};
+    int middle = SURFACE_FACE_BLOCKS / 2;
+    WorldBlockAddress ground = Address(0, SURFACE_FACE_POS_Y, middle, middle, 8);
+    BlockType block;
+    assert(!WorldCubeBlockAt(ground, &block));
+    CubeCoverageStatus status;
+    for (int frame = 0; frame < 100; ++frame) {
+        assert(ChunksUpdateCubeCoverage(context, north, 24, 8, &status));
+        DrainChunkGen();
+        if (status.ready == status.admitted && !status.missing && !status.pending) break;
+    }
+    assert(status.ready && status.ready == status.admitted);
+    assert(WorldCubeBlockAt(ground, &block) && block == BLOCK_GRASS);
+    assert(WorldCubeSetBlock(ground, BLOCK_BRICK));
+    assert(WorldCubeBlockAt(ground, &block) && block == BLOCK_BRICK);
+    assert(!ChunksCubeTargetLodReadyCount() && ChunksCubeTargetLodMissingSections());
+    assert(!GetPendingMeshJobCount());
+    TerrainCubeContextRelease(context);
+    ChunksShutdownGenThread();
+    assert(WorldInstallSurfaceSnapshot(NULL));
+    Reset();
+    ChunksSetSimulationOnly(false);
+}
+
 static void TestCubeRuntimeReload(void)
 {
     Reset();
@@ -3034,6 +3066,7 @@ int main(void)
     TestPoleCoverageWithWorkers();
     TestCubeEditPersistence();
     TestCubeEditIndex();
+    TestSimulationStreamsPhysicalTerrain();
     TestCubeRuntimeReload();
     TestCubeAirUnderShelf();
     TestCubeVerticalTravel();

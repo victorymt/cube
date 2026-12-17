@@ -166,6 +166,8 @@ The [shader replay](tests/test_shader_preview_e2e.py) uses one hidden process to
 
 A server started with `--shader-preview` can [reload local fragment shaders](docs/development.md#debug-view) for a single capture. The [panel checks](tests/debug_view_panel.cjs) cover a rejected edit and a later successful retry.
 
+The [windowless simulation](docs/debug-dsl.md#running-the-simulation-without-a-window) uses the same executable and world updates as graphical play. Its [process test](tests/test_debug_simulate.sh) unsets both display variables and checks terrain waits, scripted input, rejected rendering commands, recovery and exit status.
+
 The [CPU queue](docs/development.md#cpu-scheduling) assigns separate logical CPUs to foreground jobs across checkouts. The [budget tests](tests/test_cpu_budget.py) cover Linux pressure readings and cgroup limits. The [process tests](tests/test_cpu_queue_e2e.py) check CPU affinity, cancellation and independent GPU reservations with simulated resource limits.
 
 The [GPU queue](docs/development.md#gpu-scheduling) coordinates foreground jobs across local checkouts. The [process tests](tests/test_gpu_queue_e2e.py) use real file locks and a simulated resource budget to check queue order, interruption and timeouts. They check that a waiting queue head can join the kernel lock waiters while status stays available.

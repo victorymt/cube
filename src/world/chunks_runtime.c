@@ -728,6 +728,7 @@ bool ChunksDebugUploadHeld(SurfaceCubeChunkKey key)
 
 void ProcessFinishedMeshJobs(double uploadBudgetMs)
 {
+    if (ChunksSimulationOnly()) return;
     MeshJob *held = NULL;
     uploadDelay.held = false;
     int uploaded = 0;
@@ -799,6 +800,7 @@ void ProcessFinishedMeshJobs(double uploadBudgetMs)
 
 void RebuildDirtyChunkMeshes(Vector3 focusPosition)
 {
+    if (ChunksSimulationOnly()) return;
     int submitted = 0;
     int focusCx = 0, focusCz = 0, localX = 0, localZ = 0;
     WorldToChunkLocal((int)floorf(focusPosition.x), (int)floorf(focusPosition.z),
@@ -887,7 +889,7 @@ void RebuildDirtyChunkMeshes(Vector3 focusPosition)
 
 bool ChunksRebuildDirtySectionMesh(Chunk *chunk, ChunkSection *section)
 {
-    if (!chunk || !section || !section->dirty) return false;
+    if (ChunksSimulationOnly() || !chunk || !section || !section->dirty) return false;
     bool queueSaturated = genWorkerThreadsStarted != 0u &&
                           GetPendingMeshJobCount() >= MAX_MESH_JOBS - 1;
     if (genWorkerThreadsStarted != 0u && !queueSaturated &&
@@ -1004,7 +1006,6 @@ bool ChunkSectionIntersectsCameraView(const Chunk *chunk,
     };
     return SphereInFrustum(camera, center, sqrtf(half * half * 3.0f));
 }
-
 
 void ChunksResetStreamingStats(void)
 {

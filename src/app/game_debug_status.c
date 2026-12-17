@@ -94,8 +94,35 @@ static int GameDebugCountSurfaceFaceVertices(
     }
     return matches;
 }
+static void ReplySimulationStatus(GameRuntime *game)
+{
+    int missing = game->screen == SCREEN_PLAYING
+        ? PlayerMissingSurfaceChunkCount(game->player.position) : -1;
+    DebugControlReply(
+        &game->debugControl,
+        "DEBUG_CONTROL status screen=%s seed=%u dimension=%s "
+        "position=%.6f,%.6f,%.6f velocity=%.6f,%.6f,%.6f "
+        "surface_ready=%d player_missing_surface_chunks=%d "
+        "ship_driving=%d ship_mode=%s ship_input_frames=%u "
+        "autosave=%d plugins=%zu debug_frame=%llu simulate=1 "
+        "simulation_tick=%llu paused=%d chunk_workers=%d,%d,%d\n",
+        game->screen == SCREEN_PLAYING ? "playing" : "start", WorldGetSeed(),
+        WorldDimensionName(WorldCurrentDimension()),
+        game->player.position.x, game->player.position.y, game->player.position.z,
+        game->player.velocity.x, game->player.velocity.y, game->player.velocity.z,
+        missing == 0, missing, ShipIsDriving(), ShipDriveModeName(),
+        game->scriptedShipInputFrames, game->autoSaveEnabled, GamePluginsCount(game),
+        (unsigned long long)game->debugFrame, (unsigned long long)game->simulationTick,
+        game->paused, ChunksConfiguredWorkerCount(),
+        ChunksStartedWorkerCount(), ChunksActiveWorkerCount());
+}
+
 void GameDebugReplyStatus(GameRuntime *game)
 {
+    if (game->debugSimulate) {
+        ReplySimulationStatus(game);
+        return;
+    }
     Vector2 uiScale = GetWindowScaleDPI();
     Vector3 aimEye = {
         game->player.position.x,

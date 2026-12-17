@@ -48,6 +48,18 @@ assert_output_contains "available options" "--debug-resolution" --help
 assert_output_contains "hidden mode help" "--debug-hidden" --help
 assert_output_contains "visible mode help" "--debug-visible" --help
 assert_output_contains "on-demand help" "--debug-on-demand" --help
+assert_output_contains "simulate help" "--debug-simulate" --help
+run_case 2 "simulate needs script or stdin" --debug-simulate
+run_case 2 "simulate flag with value" --debug-stdin --debug-simulate=true
+run_case 2 "simulate flag repeated" --debug-simulate --debug-stdin --debug-simulate
+run_case 2 "simulate and visible" --debug-stdin --debug-simulate --debug-visible
+run_case 2 "simulate and hidden" --debug-hidden --debug-stdin --debug-simulate
+run_case 2 "simulate and resolution" --debug-simulate --debug-stdin --debug-resolution 640x480
+run_case 2 "simulate and joined resolution" --debug-resolution=640x480 --debug-stdin --debug-simulate
+run_case 2 "simulate and perf" --debug-simulate --debug-stdin --perf
+run_case 2 "simulate and perf report" --debug-simulate --debug-stdin --perf-report x
+run_case 2 "simulate and perf baseline" --debug-stdin --perf-baseline=y --debug-simulate
+run_case 2 "simulate and plugin" --debug-simulate --debug-stdin --plugin-dir addons
 run_case 2 "on-demand needs stdin" --debug-hidden --debug-on-demand
 run_case 2 "on-demand needs hidden" --debug-on-demand --debug-stdin --debug-visible
 run_case 2 "on-demand and perf" --perf --debug-on-demand --debug-stdin

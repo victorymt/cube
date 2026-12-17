@@ -359,6 +359,8 @@ void InputSourceCaptureFrame(InputSource *source, uint64_t frameNumber)
     bool injected = source->pendingCount > 0 || HasSyntheticDown(source);
     if (injected) {
         CaptureInjectedFrame(source);
+    } else if (source->injectedOnly) {
+        source->frame.pointer = source->lastPointer;
     } else {
         CapturePhysicalFrame(source);
     }

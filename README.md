@@ -130,6 +130,8 @@ For paired screenshots of the live landscape with and without surface colours, r
 
 To compare the normal view with a fixed voxel reference, replay the [Pine Bay scene](docs/visual/pine-bay-lod-sample.dsl) using the [debug DSL](docs/debug-dsl.md).
 
+To check movement or collisions without a display, run `build/normal/voxelcraft --debug-simulate --debug-script tests/scenes/player_strafe_direction.dsl`. See [windowless simulation](docs/debug-dsl.md#running-the-simulation-without-a-window) for supported commands.
+
 For repeated visual checks, `build/normal/voxelcraft --debug-stdin --debug-on-demand` keeps one hidden session ready and suspends the frame loop between requests.
 
 To switch between the ring, rift and forest in one running process, start `./dev debug-view serve` and open the local [Debug View panel](docs/development.md#debug-view).

@@ -155,6 +155,29 @@ static void TestModifiersTextAndFileDrop(void)
     assert(physicalReads == 0);
 }
 
+static void TestWindowlessFrames(void)
+{
+    InputSource source;
+    InputSourceInit(&source);
+    source.injectedOnly = true;
+    InputSourceCaptureFrame(&source, 1u);
+    const InputFrame *frame = InputSourceFrame(&source);
+    assert(!frame->injected && !frame->eventCount && frame->number == 1u);
+    assert(InputSourceInjectPointer(&source, (InputPoint){ 12, 18 }));
+    assert(InputSourceInjectKey(&source, INPUT_KEY_W, true));
+    InputSourceCaptureFrame(&source, 2u);
+    assert(frame->injected && frame->eventCount == 2u);
+    InputSourceCaptureFrame(&source, 3u);
+    assert(frame->injected && !frame->eventCount && frame->keysDown[INPUT_KEY_W]);
+    assert(InputSourceInjectKey(&source, INPUT_KEY_W, false));
+    InputSourceCaptureFrame(&source, 4u);
+    InputSourceCaptureFrame(&source, 5u);
+    assert(!frame->injected && !frame->eventCount && frame->number == 5u);
+    assert(frame->pointer.x == 12 && frame->pointer.y == 18);
+    assert(!frame->pointerDelta.x && !frame->pointerDelta.y);
+    assert(!frame->keysDown[INPUT_KEY_W] && !physicalReads);
+}
+
 static void TestRejectedInjection(void)
 {
     InputSource source;
@@ -180,6 +203,7 @@ int main(void)
     TestInjectedClickAndPointerDelta();
     TestHeldKeyAcrossFrames();
     TestModifiersTextAndFileDrop();
+    TestWindowlessFrames();
     TestRejectedInjection();
     puts("input source: exclusive injected events, deltas, modifiers and payloads passed");
     return 0;

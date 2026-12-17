@@ -187,6 +187,8 @@ typedef struct GameRuntime {
    * because GameStreamAuditStart() replaces that struct as a whole. */
   bool streamProfiling;
   bool debugControlEnabled;
+  bool debugSimulate;
+  bool simulationTerrainPending;
   bool manualInputEnabled;
   bool debugStdinEnabled;
   bool debugOnDemand;

@@ -65,6 +65,7 @@ static ChunkRenderCoverageStats coverage;
 static unsigned suspendedWeather;
 static unsigned suspendedTornado;
 static bool ecologyReady;
+static bool postMotionReady;
 static unsigned preparationCount;
 static unsigned readinessCount;
 static unsigned preparationBudget;
@@ -153,7 +154,7 @@ void ChunksAdvanceFloraFlood(float dtSeconds)
 
 void EntitiesCaptureRenderPoses(void) {}
 
-void PlanetEcologyAdvanceActiveRegionsAt(int x, int z, int radius,
+bool PlanetEcologyAdvanceActiveRegionsAt(int x, int z, int radius,
                                          double time, float daylight)
 {
     ExpectSequence(3u);
@@ -162,6 +163,7 @@ void PlanetEcologyAdvanceActiveRegionsAt(int x, int z, int radius,
     CurrentTick()->centerZ = z;
     CurrentTick()->radius = radius;
     CurrentTick()->ecologyTime = time;
+    return postMotionReady;
 }
 
 bool PlanetEcologyAdvanceActiveRegionsBudgetedAt(int x, int z, int radius,
@@ -294,6 +296,7 @@ static GameRuntime ResetGame(void)
     suspendedWeather = 0u;
     suspendedTornado = 0u;
     ecologyReady = true;
+    postMotionReady = true;
     preparationCount = 0u;
     readinessCount = 0u;
     preparationBudget = 0u;
@@ -359,13 +362,18 @@ static void TestRenderFramePartitioning(void)
 static void TestCatchUpKeepsItsTargetAndDoesNotAccumulateRealTime(void)
 {
     GameRuntime game = ResetGame();
+    game.debugTraceEnabled = true;
     double step = game.simulationClock.config.fixedStepSeconds;
     assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 0u);
+    assert(!game.debugTrace.pauseReason && !game.debugTrace.ecologyWaitFrames);
     unsigned previousPreparationCount = preparationCount;
     ecologyReady = false;
     for (unsigned frame = 0; frame < 3u; frame++) {
         assert(GameAdvanceSimulationFrame(&game, 1.0) == 0u);
         assert(game.ecologyCatchupPending && GameWorldSimulationPaused(&game));
+        assert(strcmp(game.debugTrace.pauseReason, "ecology") == 0);
+        assert(game.debugTrace.ecologyWaitFrames == frame + 1u);
+        assert(game.simulationTick == 0u);
         assert(recordCount == 0u && spaceTime == 0.0 && preparationTime == 0.0);
         assert(SimulationClockGetSimulationSeconds(&game.simulationClock) == 0.0);
         assert(SimulationClockGetAccumulatorSeconds(&game.simulationClock) ==
@@ -375,7 +383,38 @@ static void TestCatchUpKeepsItsTargetAndDoesNotAccumulateRealTime(void)
     ecologyReady = true;
     assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 1u);
     assert(!game.ecologyCatchupPending && !GameWorldSimulationPaused(&game));
+    assert(!game.debugTrace.pauseReason && game.debugTrace.ecologyWaitFrames == 3u);
+    assert(game.simulationTick == 1u);
     assert(recordCount == 1u);
+}
+
+static void TestTraceDistinguishesMotionFromNextFrameGate(void)
+{
+    GameRuntime game = ResetGame();
+    game.debugTraceEnabled = true;
+    double step = game.simulationClock.config.fixedStepSeconds;
+    postMotionReady = false;
+    assert(GameAdvanceSimulationFrame(&game, step * 2) == 2u);
+    assert(game.debugTrace.postMotionPendingSteps == 2u);
+    assert(!game.debugTrace.pauseReason && !game.ecologyCatchupPending);
+    assert(game.debugTrace.ecologyWaitFrames == 0u);
+
+    ecologyReady = false;
+    assert(!GameRefreshEcologyReadiness(&game));
+    game.paused = true;
+    assert(GameAdvanceSimulationFrame(&game, step) == 0u);
+    assert(game.ecologyCatchupPending);
+    assert(strcmp(game.debugTrace.pauseReason, "paused") == 0);
+    assert(!game.debugTrace.ecologyWaitFrames && !game.debugTrace.postMotionPendingSteps);
+    game.paused = false;
+    assert(GameAdvanceSimulationFrame(&game, step) == 0u);
+    assert(strcmp(game.debugTrace.pauseReason, "ecology") == 0);
+    assert(game.debugTrace.ecologyWaitFrames == 1u);
+    assert(game.simulationTick == 2u);
+    postMotionReady = ecologyReady = true;
+    assert(GameAdvanceSimulationFrame(&game, step) == 1u);
+    assert(!game.debugTrace.pauseReason && !game.debugTrace.postMotionPendingSteps);
+    assert(game.debugTrace.ecologyWaitFrames == 1u && game.simulationTick == 3u);
 }
 
 static void TestReadinessGatesNewSurfaceWithoutSpendingCatchUpBudget(void)
@@ -430,11 +469,14 @@ static void TestPauseStopsEverySimulationConsumer(void)
     bool *flags[] = { &game.paused, &game.albumOpen, &game.importDialog.open,
                       &game.landingTransition.active, &game.biologyAtlasOpen,
                       &game.photoActive, &game.photoReturning,
-                      &mapOpen };
+                      &game.inventoryOpen, &mapOpen };
+    const char *reasons[] = { "paused", "album", "import", "landing", "biology_atlas",
+                              "photo", "photo_return", "inventory", "map" };
     for (unsigned i = 0u; i < sizeof(flags) / sizeof(flags[0]); i++) {
         *flags[i] = true;
         assert(GameWorldSimulationPaused(&game));
         assert(GameAdvanceSimulationFrame(&game, 10.0) == 0u);
+        assert(strcmp(game.debugTrace.pauseReason, reasons[i]) == 0);
         assert(recordCount == 0u && spaceTime == 0.0);
         assert(SimulationClockGetAccumulatorSeconds(&game.simulationClock) ==
                step * 0.5);
@@ -453,6 +495,7 @@ static void TestTerrainArrivalPausesUntilFirstCover(void)
     // A new world or F9 load resets render state before its first frame.
     coverage = (ChunkRenderCoverageStats){ 0 };
     assert(GameAdvanceSimulationFrame(&game, 0.5) == 0);
+    assert(strcmp(game.debugTrace.pauseReason, "terrain_arrival") == 0);
     coverage.frameSequence = 1;
     coverage.farPending = 40;
     assert(GameWorldSimulationUserPaused(&game));
@@ -493,7 +536,36 @@ static void TestTerrainArrivalPausesUntilFirstCover(void)
     coverage.farPublished = 12;
     coverage.farPending = 4000;
     assert(GameAdvanceSimulationFrame(&game, step * 0.5) == 1);
+    assert(!game.debugTrace.pauseReason);
     assert(recordCount == 1);
+}
+
+static void TestSimulationArrivalDependsOnlyOnTerrain(void)
+{
+    GameRuntime game = ResetGame();
+    game.debugTraceEnabled = true;
+    double step = game.simulationClock.config.fixedStepSeconds;
+    /* Flat worlds have no far-cover gate. Neither backend should advance the
+       pilot or consume input until the spawn volume can be sampled. */
+    terrain = TERRAIN_FLAT;
+    game.simulationTerrainPending = true;
+    assert(coverage.farPublished > 0);
+    assert(GameAdvanceSimulationFrame(&game, step) == 0u);
+    assert(strcmp(game.debugTrace.pauseReason, "terrain_arrival") == 0);
+    assert(game.simulationTick == 0u && preparationCount == 0u);
+    game.simulationTerrainPending = false;
+    assert(!GameWorldSimulationPaused(&game));
+    terrain = TERRAIN_VARIED;
+    game.debugSimulate = true;
+    game.simulationTerrainPending = true;
+    assert(GameAdvanceSimulationFrame(&game, step) == 0u);
+    assert(strcmp(game.debugTrace.pauseReason, "terrain_arrival") == 0);
+    assert(!game.debugTrace.ecologyWaitFrames && preparationCount == 0u);
+    /* A simulation-only run has no draw sequence to wait for. */
+    coverage = (ChunkRenderCoverageStats){ 0 };
+    game.simulationTerrainPending = false;
+    assert(GameAdvanceSimulationFrame(&game, step) == 1u);
+    assert(!game.debugTrace.pauseReason && game.simulationTick == 1u);
 }
 
 static void TestTimeScaleAndCatchUp(void)
@@ -631,9 +703,11 @@ int main(void)
 {
     TestRenderFramePartitioning();
     TestCatchUpKeepsItsTargetAndDoesNotAccumulateRealTime();
+    TestTraceDistinguishesMotionFromNextFrameGate();
     TestReadinessGatesNewSurfaceWithoutSpendingCatchUpBudget();
     TestPauseStopsEverySimulationConsumer();
     TestTerrainArrivalPausesUntilFirstCover();
+    TestSimulationArrivalDependsOnlyOnTerrain();
     TestTimeScaleAndCatchUp();
     TestWorldAndDamageGates();
     TestHistoricalDaylightAndClockPersistence();

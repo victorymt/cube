@@ -490,6 +490,7 @@ void UpdateSpaceChunks(Vector3 playerPosition, int groundRenderDistance, int gen
         generated++;
     }
 
+    if (ChunksSimulationOnly()) return;
     int rebuilt = 0;
     for (int i = 0; i < MAX_SPACE_CHUNKS; i++) {
         if (!spaceChunks[i].loaded || !spaceChunks[i].dirty) continue;

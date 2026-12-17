@@ -137,7 +137,7 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     SpaceReset();
     NetherReset();
     AlbumReset();
-    AlbumUiReset();
+    if (!game->debugSimulate) AlbumUiReset();
     WorldSetTerrainMode(mode);
     WorldReset(seed);
     if (game->debugControl.terrainHistoryDisabled) {
@@ -163,7 +163,7 @@ static void BeginNewWorld(GameRuntime *game, TerrainMode mode, uint32_t seed)
     SimulationClockReset(&game->simulationClock, 0.0);
     game->simulationTick = 0u;
 
-    GamePluginsReset(game);
+    if (!game->debugSimulate) GamePluginsReset(game);
     float yaw, pitch;
     Vector3 spawn = GameFindNewWorldSpawn(&yaw, &pitch);
     PlayerPlaceAt(&game->player, spawn, Vector3Zero(), yaw, pitch, false, false);
@@ -187,19 +187,21 @@ static bool GameUpdateStartScreen(GameRuntime *game, float dt,
 {
     if (game->perfMode || game->screen != SCREEN_START) return false;
 
-    AudioSetEnvironment(NULL);
-    AudioUpdate(dt);
-    GameUiInputResult uiInput = { 0 };
-    bool startGame = GameUiInputDispatch(game, false, &uiInput);
-    if (debugStartRequested) startGame = true;
-    const InputFrame *input = InputSourceFrame(&game->inputSource);
-    StartPageUiLayout layout = StartPageUiLayoutFor(GetScreenWidth(),
-                                                    GetScreenHeight());
-    UiPointerSnapshot pointer = UiPointerSnapshotFromFrame(input);
-    BeginDrawing();
-    DrawStartPage(&game->startPageUi, &layout, &pointer,
-                  game->selectedTerrain, game->selectedSeed);
-    EndDrawing();
+    bool startGame = debugStartRequested;
+    if (!game->debugSimulate) {
+        AudioSetEnvironment(NULL);
+        AudioUpdate(dt);
+        GameUiInputResult uiInput = { 0 };
+        startGame = GameUiInputDispatch(game, false, &uiInput) || startGame;
+        const InputFrame *input = InputSourceFrame(&game->inputSource);
+        StartPageUiLayout layout = StartPageUiLayoutFor(GetScreenWidth(),
+                                                        GetScreenHeight());
+        UiPointerSnapshot pointer = UiPointerSnapshotFromFrame(input);
+        BeginDrawing();
+        DrawStartPage(&game->startPageUi, &layout, &pointer,
+                      game->selectedTerrain, game->selectedSeed);
+        EndDrawing();
+    }
 
     if (startGame) {
         BeginNewWorld(game, game->selectedTerrain, game->selectedSeed);
@@ -695,9 +697,17 @@ void GameUpdatePlayerMotion(GameRuntime *game, float dt, double simulationTime,
 
 static void GameUpdateWorldJobs(GameRuntime *game, float dt)
 {
-    ProcessFinishedMeshJobs(2.0);
-    GameUpdateDebugLeftMeshReady(game);
+    if (!game->debugSimulate) {
+        ProcessFinishedMeshJobs(2.0);
+        GameUpdateDebugLeftMeshReady(game);
+    }
     ProcessFinishedChunkJobs();
+    if (game->debugSimulate) {
+        // Consume queued particle and sound events without presentation.
+        GameEffect discarded;
+        while (GameEffectsPoll(&discarded)) {}
+        return;
+    }
     EffectDispatchPending();
     if (!game->photoActive && !game->photoReturning) ParticlesUpdate(dt);
 }
@@ -1124,6 +1134,11 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
 static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float dt)
 {
     bool uiHadFocus = GameWorldSimulationUserPaused(game) || StarMapIsOpen();
+    if (game->debugSimulate) {
+        GameRefreshEcologyReadiness(game);
+        if (!uiHadFocus) GameUpdateFlightInput(game, landingSkipPressed);
+        return GameInputBlocked(game);
+    }
     GameUiInputResult uiInput = { 0 };
     if (!game->perfMode) {
         GameUiInputDispatch(game, landingSkipPressed, &uiInput);
@@ -1168,8 +1183,15 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
 
     if (GameUpdateStartScreen(game, dt, debugStartRequested)) return false;
 
-    if (!game->perfMode && IsKeyPressed(KEY_F10)) game->screenshotPending = true;
-    bool photographing = GameUpdatePhotoControls(game, dt);
+    // Spawn needs collision data even in a flat world with no far cover.
+    // Uncapped simulations can also outrun streaming after a teleport.
+    game->simulationTerrainPending = !game->perfMode &&
+        (game->simulationTick == 0 || game->debugSimulate) && WorldIsSurfaceActive() &&
+        PlayerMissingSurfaceChunkCount(game->player.position) > 0;
+
+    if (!game->debugSimulate && !game->perfMode && IsKeyPressed(KEY_F10))
+        game->screenshotPending = true;
+    bool photographing = !game->debugSimulate && GameUpdatePhotoControls(game, dt);
     bool inputBlocked = photographing || GameUpdateControls(game, landingSkipPressed, dt);
     if (photographing) {
         game->debugMouseLeftPressed = false;
@@ -1206,7 +1228,7 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
         effectiveRenderDistance = GameUpdateInteractions(
             game, inputBlocked || game->scope.active, &interaction);
     }
-    if (interaction.meshPriority) {
+    if (!game->debugSimulate && interaction.meshPriority) {
         if (interaction.meshPriorityHasAddress) {
             RebuildDirtyChunkMeshAtAddress(interaction.meshPriorityAddress);
         } else {
@@ -1215,8 +1237,10 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
                 interaction.meshPriorityZ);
         }
     }
-    RebuildDirtyChunkMeshes(game->photoActive ? game->camera.position : game->player.position);
-    GameUpdateDebugLeftMeshReady(game);
+    if (!game->debugSimulate) {
+        RebuildDirtyChunkMeshes(game->photoActive ? game->camera.position : game->player.position);
+        GameUpdateDebugLeftMeshReady(game);
+    }
     double debugInteractionMainCpuMs = 0.0;
     if (game->debugTraceEnabled) {
         double now = GameDebugTraceMainCpuNowMs();
@@ -1257,13 +1281,15 @@ static bool GameUpdateFrame(GameRuntime *game, float dt,
         frame.debugEnvironmentMainCpuMs =
             debugRenderCpuStarted - debugStageCpuStarted;
     }
-    GamePluginsUpdate(game, dt);
-    GameRenderFrame(game, &frame);
-    if (game->debugTraceEnabled) {
-        frame.debugRenderMainCpuMs =
-            GameDebugTraceMainCpuNowMs() - debugRenderCpuStarted;
+    if (!game->debugSimulate) {
+        GamePluginsUpdate(game, dt);
+        GameRenderFrame(game, &frame);
+        if (game->debugTraceEnabled) {
+            frame.debugRenderMainCpuMs =
+                GameDebugTraceMainCpuNowMs() - debugRenderCpuStarted;
+        }
+        GameCaptureScreenshot(game, &frame);
     }
-    GameCaptureScreenshot(game, &frame);
     GameDebugTraceFrame(game, &frame);
     GameStreamAuditFrame(game);
     return true;
@@ -1297,7 +1323,7 @@ static void GameStartWorkers(GameRuntime *game)
 {
     PerfConfigure(game->perfMode, game->perfReportPath,
                   game->perfBaselinePath);
-    if (game->debugTraceFrames) PerfEnableDiagnostics();
+    if (game->debugTraceFrames && !game->debugSimulate) PerfEnableDiagnostics();
     EcologyPopulationSetDiagnosticsEnabled(game->debugTraceEnabled);
     if (!EcologyPopulationStartWorker()) {
         fprintf(stderr, "Warning: ecology worker unavailable; using synchronous updates.\n");
@@ -1328,12 +1354,12 @@ static void GameStartSimulation(GameRuntime *game)
     SpaceInit();
     NetherInit();
     EntitiesInit();
+    GameEffectsReset();
 }
 
 static void GameStartPresentation(GameRuntime *game)
 {
     ParticlesInit();
-    GameEffectsReset();
     if (game->windowMode == GAME_WINDOW_VISIBLE) AudioInit();
     AudioSetVolumes(game->settings.masterVolume,
                     game->settings.ambientVolume,
@@ -1365,16 +1391,18 @@ static bool GameStart(GameRuntime *game, int screenWidth, int screenHeight)
 {
     GameInstallWorldServices();
     if (!GameOpenSession(game, screenWidth, screenHeight)) return false;
+    ChunksSetSimulationOnly(game->debugSimulate);
     GameStartWorkers(game);
     GameStartSimulation(game);
-    GameStartPresentation(game);
+    if (!game->debugSimulate) GameStartPresentation(game);
     if (game->perfMode) GameStartProfileWorld(game);
 
     DebugControlReply(
         &game->debugControl,
         "DEBUG_CONTROL ready mode=dsl plugins=%zu commands=%s "
-        "statements=let,assert,wait,repeat,exit\n",
-        GamePluginsCount(game), DebugControlCommandGroups());
+        "statements=let,assert,wait,repeat,exit%s\n",
+        GamePluginsCount(game), DebugControlCommandGroups(),
+        game->debugSimulate ? " simulate=1" : "");
     return true;
 }
 
@@ -1402,38 +1430,25 @@ static void GameReleaseWorldAndPresentation(GameRuntime *game)
 {
     ChunksShutdownGenThread();
     HomeNatureUnload();
-    WorldRenderFrameShutdown();
+    if (!game->debugSimulate) WorldRenderFrameShutdown();
     UnloadAllChunks();
     UnloadAllSpaceChunks();
     SpaceShutdown();
     UnloadAllNetherChunks();
-    WorldRendererShutdown();
-    UnloadTexture(ChunksBlockAtlas());
-    UnloadCloudRenderResources();
-    UnloadPlanetRenderResources();
-    ShipCleanup();
-    HomeWorldMapUnload();
+    if (!game->debugSimulate) {
+        WorldRendererShutdown();
+        UnloadTexture(ChunksBlockAtlas());
+        UnloadCloudRenderResources();
+        UnloadPlanetRenderResources();
+        ShipCleanup();
+        HomeWorldMapUnload();
+        if (game->windowMode == GAME_WINDOW_VISIBLE) AudioShutdown();
+        UiFontShutdown();
+        AlbumUiCleanup();
+        GamePluginsShutdown(game);
+    }
     GameEffectsReset();
-    if (game->windowMode == GAME_WINDOW_VISIBLE) AudioShutdown();
-    UiFontShutdown();
-    AlbumUiCleanup();
-    GamePluginsShutdown(game);
     HydrologyRuntimeGlobalFree();
-}
-
-static int GameStop(GameRuntime *game)
-{
-    GameStopSimulationAndSave(game);
-    GameReleaseWorldAndPresentation(game);
-    bool perfPassed = PerfReportPassed();
-    PerfShutdown();
-    CloseWindow();
-    WorldCleanup();
-    GameDebugTraceStop(game);
-    DebugControlReply(&game->debugControl, "DEBUG_CONTROL stopped\n");
-    GameCloseDebugInput(game);
-    if (game->processExitRequested) return game->processExitCode;
-    return game->perfMode && !perfPassed ? 2 : 0;
 }
 
 int GameRun(int argc, char **argv)
@@ -1452,10 +1467,10 @@ int GameRun(int argc, char **argv)
         return game.processExitCode != 0 ? game.processExitCode : 1;
     }
 
-    while (!game.quitRequested && !WindowShouldClose()) {
+    while (!game.quitRequested && (game.debugSimulate || !WindowShouldClose())) {
         if (game.debugOnDemand && !GameDebugAwaitWork(&game)) break;
         game.debugFrame++;
-        PerfBeginFrame();
+        if (!game.debugSimulate) PerfBeginFrame();
         float dt = (game.perfMode || game.debugControlEnabled) ?
                        (1.0f / 60.0f) : GetFrameTime();
         if (dt > 0.05f) dt = 0.05f;
@@ -1466,6 +1481,7 @@ int GameRun(int argc, char **argv)
             GameStreamAuditFrame(&game);
             continue;
         }
+        if (game.debugSimulate) continue;
         PerfMarkDrawStageComplete(PERF_STAGE_CAPTURE_AND_AUDIT);
         PerfEndFrame(ChunksGetStreamingStats(), CurrentRenderResourceSnapshot());
         if (game.perfMode && PerfReportWritten() && !game.debugControlEnabled) {
@@ -1473,5 +1489,7 @@ int GameRun(int argc, char **argv)
         }
     }
 
-    return GameStop(&game);
+    GameStopSimulationAndSave(&game);
+    GameReleaseWorldAndPresentation(&game);
+    return GameCloseSession(&game);
 }

@@ -943,6 +943,30 @@ static void TestPriorityMeshJobsBypassBackgroundWork(void)
     assert(ChunksTestMeshJobSlot(63) == 1);
 }
 
+static void TestSimulationKeepsDirtySectionsOffMeshQueues(void)
+{
+    assert(!ChunksSimulationOnly());
+    ChunksSetSimulationOnly(true);
+    for (int workers = 0; workers <= 1; workers++) {
+        ChunksTestResetScheduler();
+        if (!workers) ChunksTestReleaseScheduler();
+        ChunksTestConfigureChunk(0, 0, 0, true, true);
+        for (int frame = 0; frame < MAX_CHUNK_MESH_JOBS + 1; frame++) {
+            MarkChunkDirtyAtBlock(0, 0, 0);
+            assert(!RebuildDirtyChunkMeshAt(0, 0, 0));
+            RebuildDirtyChunkMeshes((Vector3){ 0 });
+            ProcessFinishedMeshJobs(2.0);
+        }
+        ChunkStreamingStats stats = ChunksGetStreamingStats();
+        assert(!stats.meshSubmitted && !stats.syncRebuilds && !stats.uploadedMeshes);
+        assert(!stats.pendingMeshSnapshotBytesPeak && !GetPendingMeshJobCount());
+        assert(ChunksTestChunkDirty(0));
+        assert(!ChunksBlockMeshReadyAtMapPosition(0, 0, 0));
+    }
+    ChunksTestResetScheduler();
+    ChunksSetSimulationOnly(false);
+}
+
 static void TestPriorityEditSupersedesInFlightSnapshot(void)
 {
     ChunksTestResetScheduler();
@@ -2362,6 +2386,7 @@ int main(void)
     TestFullQueueLeavesDirtyChunkForLater();
     TestReusedLowSlotsDoNotStarveOlderJobs();
     TestPriorityMeshJobsBypassBackgroundWork();
+    TestSimulationKeepsDirtySectionsOffMeshQueues();
     TestPriorityEditSupersedesInFlightSnapshot();
     TestPriorityEditFallsBackWhenBackgroundQueueIsSaturated();
     TestSectionPipelineReportsMeshWaitStage();

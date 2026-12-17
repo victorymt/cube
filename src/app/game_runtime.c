@@ -129,6 +129,12 @@ static bool ParsePerfArgs(int argc, char **argv, char *reportPath,
   return enabled;
 }
 
+static bool OptionPresent(const char *arg, const char *name) {
+  size_t length = strlen(name);
+  return strncmp(arg, name, length) == 0 &&
+         (arg[length] == '\0' || arg[length] == '=');
+}
+
 /* Reports the first invalid command-line option and returns false. Kept next to
  * the parsers rather than in game.c: the messages describe those parsers, and
  * game.c is under a 1500-line hotspot limit. */
@@ -138,12 +144,27 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
     fprintf(stderr, "Choose --debug-hidden or --debug-visible once, without a value.\n");
     return false;
   }
-  const char option[] = "--debug-on-demand";
-  bool demandSeen = false;
+  bool demandSeen = false, simulateSeen = false;
   for (int i = 1; i < argc; i++) {
-    if (strcmp(argv[i], option) != 0 && strncmp(argv[i], "--debug-on-demand=",
-                                              sizeof(option)) != 0) continue;
-    if (demandSeen || strcmp(argv[i], option) != 0 ||
+    if (OptionPresent(argv[i], "--debug-simulate")) {
+      if (simulateSeen || strcmp(argv[i], "--debug-simulate") ||
+          !runtime->debugControlEnabled || runtime->perfMode ||
+          runtime->pluginDirectory[0] || runtime->pluginDirectoryInvalid ||
+          runtime->windowMode != GAME_WINDOW_HIDDEN ||
+          CommandLineHasFlag(argc, argv, "--debug-hidden")) {
+        fprintf(stderr, "Use --debug-simulate once without a value, with "
+                        "--debug-script or --debug-stdin and without "
+                        "window, plugin or performance options.\n");
+        return false;
+      }
+      simulateSeen = true;
+    }
+    if (runtime->debugSimulate && OptionPresent(argv[i], "--debug-resolution")) {
+      fprintf(stderr, "--debug-simulate cannot set --debug-resolution.\n");
+      return false;
+    }
+    if (!OptionPresent(argv[i], "--debug-on-demand")) continue;
+    if (demandSeen || strcmp(argv[i], "--debug-on-demand") != 0 ||
         !runtime->debugStdinEnabled || runtime->windowMode != GAME_WINDOW_HIDDEN ||
         runtime->perfMode) {
       fprintf(stderr, "Use --debug-on-demand once without a value, with "
@@ -194,7 +215,8 @@ bool GameRuntimeOptionsValid(const GameRuntime *runtime, int argc, char **argv) 
 static const char *const kKnownOptions[] = {
     "--perf", "--perf-report", "--perf-baseline",
     "--debug-hidden", "--debug-visible",
-    "--debug-stdin", "--debug-on-demand", "--debug-script", "--debug-trace",
+    "--debug-stdin", "--debug-on-demand", "--debug-simulate",
+    "--debug-script", "--debug-trace",
     "--debug-trace-frames", "--debug-resolution", "--plugin-dir",
     "--chunk-workers"
 };
@@ -225,13 +247,7 @@ void GameRuntimePrintHelp(void) {
 static bool IsKnownOption(const char *argument) {
   size_t count = sizeof(kKnownOptions) / sizeof(kKnownOptions[0]);
   for (size_t index = 0; index < count; index++) {
-    const char *name = kKnownOptions[index];
-    size_t length = strlen(name);
-    /* Match the flag itself, or the flag followed by `=VALUE`. */
-    if (strncmp(argument, name, length) == 0 &&
-        (argument[length] == '\0' || argument[length] == '=')) {
-      return true;
-    }
+    if (OptionPresent(argument, kKnownOptions[index])) return true;
   }
   return false;
 }
@@ -445,6 +461,8 @@ void GameRuntimeInit(GameRuntime *runtime, int argc, char **argv) {
       &runtime->perfPathInvalid);
   runtime->debugStdinEnabled = CommandLineHasFlag(argc, argv, "--debug-stdin");
   runtime->debugOnDemand = CommandLineHasFlag(argc, argv, "--debug-on-demand");
+  runtime->debugSimulate = CommandLineHasFlag(argc, argv, "--debug-simulate");
+  runtime->inputSource.injectedOnly = runtime->debugSimulate;
   runtime->debugScriptEnabled = ParseDebugScriptArgs(
       argc, argv, runtime->debugScriptPath, sizeof(runtime->debugScriptPath),
       &runtime->debugScriptPathInvalid);

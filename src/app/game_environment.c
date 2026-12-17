@@ -219,7 +219,7 @@ static void GameDeriveFrameSky(GameRuntime *game, GameFrameView *frame,
             game->camera.position.y);
     }
     frame->skyFade = 1.0f - PlanetAtmosphereSkyVisibility(air);
-    UpdatePlanetSceneExposure(&game->camera);
+    if (!game->debugSimulate) UpdatePlanetSceneExposure(&game->camera);
     frame->skyTop = ColorLerp(frame->skyTop, BLACK, frame->skyFade);
     frame->skyHorizon = ColorLerp(
         frame->skyHorizon, BLACK, frame->skyFade);
@@ -382,7 +382,7 @@ void GameUpdateFrameEnvironment(GameRuntime *game, GameFrameView *frame)
         frame->debugAstronomyMainCpuMs = now - stageStarted;
         stageStarted = now;
     }
-    GameUpdateFrameEcologyVisuals(game, frame);
+    if (!game->debugSimulate) GameUpdateFrameEcologyVisuals(game, frame);
     if (game->debugTraceEnabled) {
         double now = GameDebugTraceMainCpuNowMs();
         frame->debugEntitiesMainCpuMs = game->debugSimulationEntitiesMainCpuMs;
@@ -414,9 +414,11 @@ void GameUpdateFrameEnvironment(GameRuntime *game, GameFrameView *frame)
         frame->debugEnvironmentSampleMainCpuMs = now - stageStarted;
         stageStarted = now;
     }
-    GamePresentFrameEnvironment(game, frame, sunset);
-    if (game->debugTraceEnabled) {
-        frame->debugEnvironmentPresentMainCpuMs =
-            GameDebugTraceMainCpuNowMs() - stageStarted;
+    if (!game->debugSimulate) {
+        GamePresentFrameEnvironment(game, frame, sunset);
+        if (game->debugTraceEnabled) {
+            frame->debugEnvironmentPresentMainCpuMs =
+                GameDebugTraceMainCpuNowMs() - stageStarted;
+        }
     }
 }
