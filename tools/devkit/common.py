@@ -39,21 +39,28 @@ def output(path, name):
 
 
 def run_scene(args, scene):
+    # Keep the CPU reservation alive in the runner if this CLI is interrupted.
+    pass_fds = ()
+    if os.environ.get('CUBE_CPU_LEASE') and os.environ.get('CUBE_CPU_FD'):
+        fd = int(os.environ['CUBE_CPU_FD'])
+        if not 3 <= fd < 2**31 or not os.get_inheritable(fd):
+            raise ValueError('invalid inherited CUBE_CPU_FD')
+        pass_fds = (fd,)
     RUNS.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(dir=RUNS, prefix='run-'))
     cmd = [RUNNER, '--run-dir', folder]
-    for key in ('resolution', 'timeout', 'append_dsl', 'binary'):
+    for key in ('resolution', 'timeout', 'append_dsl', 'binary', 'chunk_workers'):
         value = getattr(args, key, None)
         if value is not None:
             cmd += ['--' + key.replace('_', '-'), str(value)]
-    for flag in ('trace_frames', 'no_trace', 'interactive'):
+    for flag in ('trace_frames', 'no_trace', 'interactive', 'simulate'):
         if getattr(args, flag, False):
             cmd.append('--' + flag.replace('_', '-'))
     if Path(scene).is_file():
         cmd += ['--scene-file', Path(scene).resolve()]
     else:
         cmd += ['--', scene]
-    status = subprocess.run(cmd).returncode
+    status = subprocess.run(cmd, pass_fds=pass_fds).returncode
     if (folder / 'manifest.txt').is_file():
         with (folder / '.complete').open('xb') as marker:
             marker.write(MARKER)

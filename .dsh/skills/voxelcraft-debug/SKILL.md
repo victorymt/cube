@@ -13,9 +13,11 @@ metadata:
 
 ## 前置条件
 
-真实 Hyprland/Wayland 会话，`WAYLAND_DISPLAY` 指向 `XDG_RUNTIME_DIR` 下的 socket，有可用 GPU。没有 Xvfb、没有软件渲染回退。先 `make` 出 `build/normal/voxelcraft`。
+先 `make` 出 `build/normal/voxelcraft`。只检查物理和世界状态时，可用 `./dev cpu run --profile simulate -- ./dev scene run --simulate --trace-frames player_strafe_direction`。运行目录里的 `manifest.txt` 应记录 `window_mode=simulate` 和 `backend=none`。用 `trace.jsonl` 核对完成的模拟步和等待原因。
 
-自动运行默认隐藏且静音，`--interactive` 用于主动打开可见窗口。查看 `game.log` 的 `GAME_WINDOW` 行核对实际渲染器。
+画面验收需要真实 Hyprland/Wayland 会话，`WAYLAND_DISPLAY` 指向 `XDG_RUNTIME_DIR` 下的 socket，有可用 GPU。没有 Xvfb、没有软件渲染回退。
+
+图形场景自动运行默认隐藏且静音，`--interactive` 用于主动打开可见窗口。查看 `game.log` 的 `GAME_WINDOW` 行核对实际渲染器。
 
 截图报告从第 20 版起记录 `camera.light`、`camera.fog`、`camera.exposure` 和远景上传预算。核对[轨道交接](../../../docs/visual/planet-transfer.dsl)时，先比对交接前后的 `camera.fov_y_degrees`，再对照地貌和 `render.coverage.far_patches`。
 

@@ -30,6 +30,9 @@ def leaf(group, name, help_text, fn):
 
 def run_options(p):
     p.add_argument('--resolution', metavar='WxH')
+    p.add_argument('--simulate', '--debug-simulate', action='store_true',
+                   help='仅运行游戏模拟，无需窗口或 GPU')
+    p.add_argument('--chunk-workers', choices=['auto', *'12345678'], help='区块生成线程数')
     p.add_argument('--binary', type=Path)
     p.add_argument('--timeout', type=int)
     p.add_argument('--append-dsl')

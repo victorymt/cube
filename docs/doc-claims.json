@@ -67,7 +67,7 @@
         "make docs-probe"
       ],
       "verifiedAt": {
-        "commit": "a6848e8b392bc85f7f8430b477575f71b4cd14df",
+        "commit": "6ac60524906c934e71bc7f52b4f989ed46c2cc77",
         "date": "2026-12-17"
       }
     },
@@ -131,7 +131,7 @@
       ],
       "recipes": ["make check-docs"],
       "verifiedAt": {
-        "commit": "118b195d3ca5b72f0b8ddac35db625ef1a76d27b",
+        "commit": "6ac60524906c934e71bc7f52b4f989ed46c2cc77",
         "date": "2026-12-17"
       }
     },
@@ -492,7 +492,7 @@
       ],
       "entryPoint": "loaded from the DSH skill catalog by name",
       "verifiedAt": {
-        "commit": "e8abb1e45005b213314f14f1d68267db52816910",
+        "commit": "6ac60524906c934e71bc7f52b4f989ed46c2cc77",
         "date": "2026-12-17"
       }
     },
@@ -582,7 +582,7 @@
         ]
       },
       "verifiedAt": {
-        "commit": "5d180c445ba774715a69d507a3209e90bb27052e",
+        "commit": "6ac60524906c934e71bc7f52b4f989ed46c2cc77",
         "date": "2026-12-17"
       }
     },

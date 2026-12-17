@@ -163,6 +163,25 @@ scripts/run-scene.sh --append-dsl 'assert !geology.enabled' volcano_menu
 scripts/run-scene.sh --interactive cga_house
 ```
 
+For a CPU-only scene, use the runner's `--simulate` option (alias
+`--debug-simulate`). On a shared host, the CPU queue sets the terrain worker
+limit for each run.
+
+```sh
+scripts/run-scene.sh --simulate --trace-frames player_strafe_direction
+./dev cpu run --profile simulate -- ./dev scene run --simulate --trace-frames player_strafe_direction
+```
+
+The runner accepts `--scene-file`, `--timeout`, `--run-dir`, `--append-dsl`
+and either `--trace-frames` or `--no-trace`. Remove `--interactive` and
+`--resolution` and run outside GPU leases. Standalone runs can request
+`--chunk-workers auto` or 1–8. Inside a CPU lease, omit the option to inherit
+the allowance or specify a count within it. The runner rejects `auto` there.
+The manifest records `window_mode=simulate`, `backend=none`,
+`framebuffer=0x0`, `resolution=none`, `renderer=none` and
+`render_environment=none`. The runner checks startup, the DSL exit and
+`GAME_SIMULATE stopped` before accepting a run.
+
 The runner links `assets/` into a scratch directory. `--append-dsl` inserts extra lines before the scene's final `exit` and preserves its status. If both inputs specify `exit`, the runner rejects the conflict before launching. When neither specifies one, batch mode adds `exit 0`. Interactive mode keeps explicit exits and adds none.
 
 After launch, inspect `manifest.txt` in the printed run directory. It records `ok`, `failure`, `status`, `capture_count`, `report_count` and `expects_capture`. A `screenshot` statement requires at least one capture. On failure the runner also prints the first DSL errors and the end of `game.log`.

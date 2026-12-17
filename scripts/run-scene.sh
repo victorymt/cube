@@ -12,7 +12,9 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 binary="$repo/build/normal/voxelcraft"
-resolution="1280x720"
+resolution=""
+chunk_workers=""
+simulate=0
 timeout_seconds=180
 run_dir=""
 append_dsl=""
@@ -36,6 +38,9 @@ Options:
   --list [substring]      List matching built-in scene names offline.
   --binary PATH           Game binary (default: build/normal/voxelcraft).
   --resolution WxH        Window size (default: 1280x720, ranges 320-7680 x 240-4320).
+  --simulate              CPU-only DSL replay, without a window or captures.
+                          Alias: --debug-simulate. Cannot use --interactive or --resolution.
+  --chunk-workers N       Terrain worker count (auto or 1-8). CPU leases cap this.
   --timeout SECONDS       Wall-clock timeout (default: 180, range 1-3600).
   --run-dir DIR           Artifact directory (default: mktemp -d under $TMPDIR).
   --scene-file PATH       Run a .dsl file from anywhere instead of tests/scenes.
@@ -49,10 +54,10 @@ Options:
   -h, --help              Show this help.
 
 The script always runs the game in <run-dir> with an `assets` symlink, so it
-never overwrites the user's save, settings, or screenshots. It requires an
-active Hyprland/Wayland session: WAYLAND_DISPLAY must name a socket below
-XDG_RUNTIME_DIR. Artifacts (manifest.txt, game.log, scene.dsl, screenshots/,
-trace.jsonl) stay in <run-dir>.
+never overwrites the user's save, settings, or screenshots. Graphical runs
+need a Hyprland/Wayland session. Artifacts (manifest.txt, game.log, scene.dsl,
+screenshots/, trace.jsonl) stay in <run-dir>. To queue a simulation, use
+./dev cpu run --profile simulate -- scripts/run-scene.sh --simulate <scene>
 EOF
 }
 
@@ -81,8 +86,19 @@ while (($#)); do
             shift 2
             ;;
         --resolution)
-            [[ $# -ge 2 ]] || die "--resolution requires a value"
+            [[ -n ${2:-} ]] || die "--resolution requires a value"
             resolution=$2
+            shift 2
+            ;;
+        --simulate|--debug-simulate)
+            (( !simulate )) || die "use --simulate only once"
+            simulate=1
+            shift
+            ;;
+        --chunk-workers)
+            [[ -z $chunk_workers && ${2:-} =~ ^(auto|[1-8])$ ]] ||
+                die "use --chunk-workers once with auto or 1-8"
+            chunk_workers=$2
             shift 2
             ;;
         --timeout)
@@ -140,6 +156,22 @@ done
 
 ((trace || !trace_frames)) || die "--no-trace conflicts with --trace-frames"
 
+# Scheduling belongs to the caller. Never acquire another lease here.
+if [[ -n ${CUBE_CPU_LEASE:-} ]]; then
+    ((simulate)) || die "a CPU lease requires --simulate for scene replay"
+    [[ $CUBE_CPU_LEASE == simulate ]] || die "use --profile simulate for scene replay"
+    [[ ${CUBE_CPU_WORKERS:-} =~ ^[1-8]$ ]] || die "invalid CPU lease CUBE_CPU_WORKERS"
+    chunk_workers=${chunk_workers:-$CUBE_CPU_WORKERS}
+    [[ $chunk_workers != auto ]] && ((chunk_workers <= CUBE_CPU_WORKERS)) ||
+        die "--chunk-workers must be a number within the CPU lease (1-$CUBE_CPU_WORKERS)"
+fi
+
+if ((simulate)); then
+    [[ -z ${CUBE_GPU_LEASE:-} ]] || die "--simulate cannot run inside a GPU lease"
+    (( !interactive )) || die "--simulate conflicts with --interactive"
+    [[ -z $resolution ]] || die "--simulate conflicts with --resolution"
+fi
+
 if [[ -n "$scene_file" ]]; then
     [[ $# -le 1 ]] || die "expected at most one scene argument with --scene-file"
     [[ -f "$scene_file" ]] || die "scene file not found: $scene_file"
@@ -151,12 +183,23 @@ fi
 
 command -v timeout >/dev/null 2>&1 || die "the timeout command is required"
 
-[[ "$resolution" =~ ^([0-9]+)x([0-9]+)$ ]] ||
-    die "invalid --resolution: $resolution (expected WxH)"
-width=${BASH_REMATCH[1]}
-height=${BASH_REMATCH[2]}
-((width >= 320 && width <= 7680 && height >= 240 && height <= 4320)) ||
-    die "resolution out of range: $resolution (320-7680 x 240-4320)"
+if ((simulate)); then
+    window_mode=simulate
+    resolution=none
+    mode_args=(--debug-simulate)
+else
+    window_mode=hidden
+    if ((interactive)); then window_mode=visible; fi
+    resolution=${resolution:-1280x720}
+    [[ "$resolution" =~ ^([0-9]+)x([0-9]+)$ ]] ||
+        die "invalid --resolution: $resolution (expected WxH)"
+    width=${BASH_REMATCH[1]}
+    height=${BASH_REMATCH[2]}
+    ((width >= 320 && width <= 7680 && height >= 240 && height <= 4320)) ||
+        die "resolution out of range: $resolution (320-7680 x 240-4320)"
+    mode_args=("--debug-$window_mode" --debug-resolution "$resolution")
+fi
+if [[ -n $chunk_workers ]]; then mode_args+=(--chunk-workers "$chunk_workers"); fi
 
 [[ "$timeout_seconds" =~ ^[0-9]+$ ]] ||
     die "invalid --timeout: $timeout_seconds (expected seconds)"
@@ -169,18 +212,15 @@ fi
 [[ -x "$binary" ]] ||
     die "game binary is not executable: $binary (run make first)"
 
-[[ -n "${WAYLAND_DISPLAY:-}" ]] ||
-    die "WAYLAND_DISPLAY is not set; run from an active Hyprland/Wayland session"
-[[ -n "${XDG_RUNTIME_DIR:-}" ]] ||
-    die "XDG_RUNTIME_DIR is not set; run from an active Hyprland/Wayland session"
-
-if [[ "$WAYLAND_DISPLAY" == /* ]]; then
+if (( !simulate )); then
+    [[ -n "${WAYLAND_DISPLAY:-}" ]] ||
+        die "WAYLAND_DISPLAY is not set; run from an active Hyprland/Wayland session"
+    [[ -n "${XDG_RUNTIME_DIR:-}" ]] ||
+        die "XDG_RUNTIME_DIR is not set; run from an active Hyprland/Wayland session"
     wayland_socket=$WAYLAND_DISPLAY
-else
-    wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+    if [[ $wayland_socket != /* ]]; then wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"; fi
+    [[ -S "$wayland_socket" ]] || die "Wayland socket not found: $wayland_socket"
 fi
-[[ -S "$wayland_socket" ]] ||
-    die "Wayland socket not found: $wayland_socket"
 
 if [[ -n "$scene_file" ]]; then
     scenes_dir=$(realpath "$repo/tests/scenes")
@@ -241,7 +281,7 @@ else
 fi
 
 # A render node is only a hint. The hidden window logs its actual renderer.
-if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
+if (( !simulate )) && ! compgen -G '/dev/dri/renderD*' >/dev/null; then
     printf 'run-scene: warning: no DRM render node visible. Verify the renderer before comparing timings.\n' >&2
 fi
 
@@ -267,8 +307,6 @@ if [[ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)"
     git_dirty=true
 fi
 
-window_mode=hidden
-if ((interactive)); then window_mode=visible; fi
 trace_args=()
 if ((trace)); then
     trace_args=(--debug-trace "$run_dir/trace.jsonl")
@@ -278,8 +316,7 @@ fi
 set +e
 (
     cd "$run_dir"
-    exec timeout --kill-after=5s "${timeout_seconds}s" "$binary" "--debug-$window_mode" \
-        --debug-resolution "$resolution" \
+    exec timeout --kill-after=5s "${timeout_seconds}s" "$binary" "${mode_args[@]}" \
         --debug-script "$run_dir/scene.dsl" \
         "${trace_args[@]}"
 ) >"$run_dir/game.log" 2>&1
@@ -291,7 +328,14 @@ framebuffer=unknown
 renderer=unknown
 render_environment=unknown
 window=$(grep -m1 '^GAME_WINDOW ' "$run_dir/game.log" || true)
-if [[ $window =~ ^GAME_WINDOW\ mode=hidden\ backend=([^ ]+)\ framebuffer=([^ ]+)\ renderer=(.+)$ ]]; then
+if ((simulate)); then
+    if [[ $window == 'GAME_WINDOW mode=simulate backend=none framebuffer=0x0 renderer=none' ]]; then
+        backend=none
+        framebuffer=0x0
+        renderer=none
+        render_environment=none
+    fi
+elif [[ $window =~ ^GAME_WINDOW\ mode=hidden\ backend=([^ ]+)\ framebuffer=([^ ]+)\ renderer=(.+)$ ]]; then
     backend=${BASH_REMATCH[1]}
     framebuffer=${BASH_REMATCH[2]}
     renderer=${BASH_REMATCH[3]}
@@ -309,8 +353,11 @@ capture_count=${capture_count:-0}
 # created screenshots/. Under `pipefail` that would abort the script before the
 # manifest and diagnostics are written, which is exactly the failing run an
 # operator needs to inspect.
-report_count=$(find "$run_dir/screenshots" -maxdepth 1 -type f -name '*.txt' 2>/dev/null | wc -l | tr -d ' ' || true)
-report_count=${report_count:-0}
+report_count=0
+if (( !simulate )); then
+    report_count=$(find "$run_dir/screenshots" -maxdepth 1 -type f -name '*.txt' 2>/dev/null | wc -l | tr -d ' ' || true)
+    report_count=${report_count:-0}
+fi
 dsl_errors=$(grep '^DEBUG_SCRIPT error' "$run_dir/game.log" 2>/dev/null | head -3 || true)
 finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
@@ -331,6 +378,15 @@ if ((status != 0)); then
     fi
 elif [[ -n "$dsl_errors" ]]; then
     failure="DSL error"
+elif ((simulate)); then
+    if [[ $render_environment != none ]]; then
+        failure="binary did not confirm --debug-simulate"
+    elif ((expects_capture || capture_count)); then
+        failure="--simulate cannot capture screenshots"
+    elif ! grep -qx 'DEBUG_SCRIPT exit code=0' "$run_dir/game.log" ||
+         ! grep -Eq '^GAME_SIMULATE stopped frames=[0-9]+ ticks=[0-9]+( |$)' "$run_dir/game.log"; then
+        failure="simulation did not finish"
+    fi
 elif ((expects_capture == 1 && capture_count == 0)); then
     failure="scene issues screenshot but produced no capture"
 fi
@@ -362,6 +418,9 @@ finished_at=$finished_at
 git_head=$git_head
 git_dirty=$git_dirty
 EOF
+if [[ -n $chunk_workers ]]; then
+    printf 'chunk_workers=%s\n' "$chunk_workers" >>"$run_dir/manifest.txt"
+fi
 
 printf 'run-scene: scene=%s status=%s captures=%s reports=%s\n' \
     "$(basename "$scene_path")" "$status" "$capture_count" "$report_count"

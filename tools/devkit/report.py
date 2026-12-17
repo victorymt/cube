@@ -22,7 +22,8 @@ def read_run(root):
     manifest = root / 'manifest.txt'
     meta = fields(manifest) if regular(manifest) else {}
     captures = {}
-    for p in shots(root):
+    images = [] if meta.get('window_mode') == 'simulate' else shots(root)
+    for p in images:
         entry = captures.setdefault(p.stem, {'name': p.stem, 'fields': {}})
         if p.suffix == '.png':
             entry['image'] = b64encode(p.read_bytes()).decode('ascii')
@@ -32,7 +33,7 @@ def read_run(root):
     lines = []
     if regular(log):
         with log.open(errors='replace') as stream:
-            lines = [line.rstrip() for line in stream if line.startswith(('DEBUG_', 'GAME_WINDOW'))]
+            lines = [line.rstrip() for line in stream if line.startswith(('DEBUG_', 'GAME_WINDOW', 'GAME_SIMULATE'))]
     source = root / 'scene.dsl'
     return dict(name=root.name, meta=meta, shots=list(captures.values()), log=lines,
                 scene=source.read_text() if regular(source) else '')
@@ -79,6 +80,8 @@ def report(args):
     second = None
     trace = []
     if is_trace:
+        if path.is_dir() and first['meta'].get('trace_path') == '':
+            raise ValueError(f'{root}: tracing disabled for this run')
         trace = samples(path if path.is_file() else root / 'trace.jsonl')
     elif args.action == 'diff':
         second = read_run(resolve(args.other))
@@ -96,19 +99,25 @@ def report(args):
 
 def repro(args):
     root = resolve(args.run)
-    paths = [root / k for k in ['manifest.txt', 'scene.dsl', 'game.log', 'trace.jsonl', 'scene-perf.keyvalue']]
+    paths = [root / k for k in ['manifest.txt', 'scene.dsl', 'game.log']]
     if not regular(paths[0]) or not regular(paths[1]):
         raise ValueError('manifest.txt and scene.dsl are required')
     meta = fields(paths[0])
     if meta.get('format') != 'voxelcraft-run':
         raise ValueError('unexpected run format')
     dest = output(args.output, 'repro.zip')
-    files = [p for p in paths + shots(root) if regular(p)]
+    if meta.get('trace_path') != '':
+        paths.append(root / 'trace.jsonl')
+    if meta.get('window_mode') == 'simulate':
+        replay = '--simulate /absolute/path/to/scene.dsl. Match --chunk-workers when recorded.'
+    else:
+        paths += [root / 'scene-perf.keyvalue', *shots(root)]
+        replay = '/absolute/path/to/scene.dsl with --resolution WIDTHxHEIGHT. Use --interactive for a visible session.'
+    files = [p for p in paths if regular(p)]
     with ZipFile(dest, 'x', ZIP_DEFLATED) as z:
         for p in files:
             z.write(p, p.relative_to(root))
         z.writestr('README.txt', 'Review scene.dsl and log paths before sharing. Saves, settings, plugins and assets '
                    'are excluded. Match git_head, window_mode, resolution and renderer in manifest.txt. '
-                   'From the matching checkout run ./dev scene run /absolute/path/to/scene.dsl '
-                   'with --resolution WIDTHxHEIGHT. Use --interactive for a visible session.\n')
+                   f'From the matching checkout run ./dev scene run {replay}\n')
     print(dest)

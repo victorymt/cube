@@ -32,6 +32,10 @@ def batch(args):
     results = []
     options = {k: getattr(args, k) for k in ('resolution', 'timeout', 'append_dsl', 'binary',
                                              'trace_frames', 'no_trace', 'retries')}
+    if args.simulate:
+        options['simulate'] = True
+    if args.chunk_workers is not None:
+        options['chunk_workers'] = args.chunk_workers
     with dest.open('x') as stream:
         for name in scenes:
             scene = str(Path(name).resolve()) if Path(name).is_file() else name
