@@ -13,7 +13,7 @@ typedef struct Leaf {
     Matrix transform;
     uint64_t used;
     unsigned border;
-    bool visible, waterVisible, caster, built, dirty, published, standby;
+    bool visible, waterVisible, caster, dirty, published, standby;
     FarJob *ticket;
     struct Leaf *next, *queuedNext;
 } Leaf;
@@ -34,7 +34,7 @@ enum { MAX_IN_FLIGHT = 256 };
 static int range = 2048, quality = 2;
 static float cutRange, cutHeight;
 static struct {
-    bool valid, building, cold, orbit, atlas;
+    bool valid, building, cold, orbit, atlas, preview;
     WorldSurfaceKind kind;
     uint32_t seed;
     uint64_t patches, faces;
@@ -164,8 +164,12 @@ static void Select(Slot *slot, SurfaceAddress origin, int size, ChunkRenderCover
     float dv=(origin.v+half)*2.0f/SURFACE_FACE_BLOCKS-1;
     float inverse=1/sqrtf(1+du*du+dv*dv);
     float spacing=inverse*sqrtf(inverse);
-    bool split=distance<size*(2+quality)*spacing || slot->exact==frame;
-    if (size>CHUNK_SIZE && distance<80) split=true;
+    // Publish one small, closed cut first. Keep the ground under the eye
+    // exact, and use the same height, cave, ocean and edge samples as the
+    // eventual detailed cut. Never mix incomplete children into this cut.
+    float density=selection.preview ? 1.0f : 2+quality;
+    bool split=distance<size*density*spacing || slot->exact==frame;
+    if (size>CHUNK_SIZE && distance<(selection.preview ? 32 : 80)) split=true;
     // One complete 64 by 64 sample grid per face in both reference frames.
     // Its footprints and neighbours are independent of orbital camera motion.
     if (selection.orbit) split=size>SURFACE_FACE_BLOCKS/4;
@@ -379,7 +383,6 @@ static void Publish(const Camera3D *camera, ChunkRenderCoverageStats *stats)
             FarStatus status = FarPublishPatch(&leaf->patch, &leaf->ticket, false);
             if (status == FAR_READY) {
                 leaf->dirty = false;
-                leaf->built = true;
                 stats->farBuilt++;
                 stats->farUploadBytes += leaf->patch.gpuVertexBytes;
                 --pending;
@@ -466,14 +469,14 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
     if (!selection.orbit && (selection.building || selection.valid) &&
         stride>fmaxf(4096,cutRange)) {
         // A distant jump cannot reuse the previous cap. Drop it
-        // immediately so the visible skyline can fill in progressively.
+        // immediately and build a new local view.
         ResetSurfaceHorizon();
         lastEye=reference.origin;
     }
     Publish(camera,stats);
     bool moved = selection.orbit != orbit || (!orbit && (cutHeight != slant ||
                  cutRange != reach || Vector3DistanceSqr(focus,next) >= 16*16));
-    bool refine = false;
+    bool refine = selection.preview && !selection.cold;
     if (!selection.building && selection.valid && !moved && (stride<=.4f || stats->farEdited)) {
         for (int i=0; i<count; ++i) {
             FarNeighbor n=Lookup(live[i].source->surfaceAddress);
@@ -485,6 +488,7 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
     if (!selection.building && (!selection.valid || moved || refine)) {
         uint64_t failures=stats->farMissing;
         selection.orbit=orbit;
+        selection.preview=selection.cold && !orbit && range>=2048;
         focus=next;
         lookAhead=Vector3Distance(next,reference.origin);
         cutHeight=slant;
@@ -526,10 +530,11 @@ void PrepareSurfaceHorizon(const SurfaceDrawView *view, LiveLodColumn *live, int
         // Include standby and staging tiles. During a handoff both cuts own
         // memory even though just one of them can be submitted for drawing.
         stats->farResident++;
+        stats->farPublished+=leaf->published;
         stats->farTickets += leaf->ticket != NULL;
         stats->farCpuTileBytes += sizeof(*leaf) + leaf->patch.cpuVertexBytes;
         stats->farGpuVertexBytes += leaf->patch.gpuVertexBytes;
-        bool eligible=leaf->built && (selection.cold || leaf->published) && !leaf->standby;
+        bool eligible=leaf->published && !leaf->standby;
         stats->farCached+=leaf->patch.cached && eligible;
         Cull(leaf,camera,eligible);
     }

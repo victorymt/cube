@@ -791,6 +791,7 @@ static bool ScreenshotWriteDebugFields(
     REPORT_LINE("render.coverage.far_upload_bytes=%" PRIu64 "\n", info->coverage.render.farUploadBytes);
     REPORT_LINE("render.coverage.far_tickets=%" PRIu64 "\n", info->coverage.render.farTickets);
     REPORT_LINE("render.coverage.far_resident=%" PRIu64 "\n", info->coverage.render.farResident);
+    REPORT_LINE("render.coverage.far_published=%" PRIu64 "\n", info->coverage.render.farPublished);
     REPORT_LINE("render.coverage.far_cpu_tile_bytes=%" PRIu64 "\n", info->coverage.render.farCpuTileBytes);
     REPORT_LINE("render.coverage.far_gpu_vertex_bytes=%" PRIu64 "\n", info->coverage.render.farGpuVertexBytes);
     REPORT_LINE("render.coverage.far_pending=%" PRIu64 "\n", info->coverage.render.farPending);

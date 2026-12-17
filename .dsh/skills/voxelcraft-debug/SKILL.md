@@ -93,6 +93,8 @@ PNG 和同名 `.txt` 报告在同一目录。报告是 `key=value`，先看 `for
 
 报告字段和 DSL 运行时字段是两套命名：报告写 `streaming.surface_ready`，DSL 里写 `stream.surface_ready`；`stream.audit_complete` 只在 DSL 里存在，不进报告。写脚本时别混用。
 
+检查母星首次进入和读档时用 `docs/visual/planet-first-cover.dsl` 并加 `--trace-frames`。报告中 `render.coverage.far_published` 大于零才有整批远景，`far_missing` 为零时也可能还在加载。用 `python3 tests/test_planet_first_cover_e2e.py RUN_DIR` 检查加载提示、海面和悬岩。
+
 **比较两张截图前先对齐 seed、位置、相机、天气、day time**，否则差异不代表回归。
 
 ## 复现用户提交的画面/bug

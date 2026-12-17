@@ -15,6 +15,7 @@
 #include "space/space_state.h"
 #include "space/space_world_transition.h"
 #include "space/space_units.h"
+#include "world/chunks.h"
 #include "world/terrain.h"
 #include "world/world_environment.h"
 
@@ -392,6 +393,28 @@ bool LandingTransitionUpdate(LandingTransition *transition, Player *player,
         }
     }
     return skipPressed;
+}
+
+bool DrawTerrainArrival(void)
+{
+    ChunkRenderCoverageStats c = ChunksGetRenderCoverageStats();
+    if (c.farPublished || (!c.farPending && !c.farMissing) || !HomeWorldSurfaceIsActive())
+        return false;
+    // Only the first complete terrain cover is required. The next cut can
+    // still have thousands of pending jobs when this indicator disappears.
+    int w = GetScreenWidth(), h = GetScreenHeight();
+    int width = w < 640 ? w / 2 : 320;
+    int x = (w - width) / 2, y = h / 2;
+    const char *label = c.farMissing ? "RETRYING TERRAIN" : "LOADING TERRAIN";
+    DrawRectangleGradientV(0, 0, w, h, (Color){ 12, 25, 40, 255 },
+                           (Color){ 30, 63, 83, 255 });
+    UiDrawText(label, (w - UiMeasureText(label, 18)) / 2, y - 24, 18, RAYWHITE);
+    DrawRectangle(x, y + 8, width, 3, Fade(WHITE, 0.22f));
+    if (c.farResident > c.farPending) {
+        int ready = (int)(width * (c.farResident - c.farPending) / c.farResident);
+        DrawRectangle(x, y + 8, ready, 3, SKYBLUE);
+    }
+    return true;
 }
 
 void DrawLandingTransitionOverlay(const LandingTransition *transition)

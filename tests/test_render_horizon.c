@@ -56,7 +56,7 @@ void WorldRendererDrawShadowModelTransformed(const Model *model, Matrix transfor
     assert(model && isfinite(transform.m12) && transform.m15 == 1);
     shadows++;
 }
-static bool held, track, hideWater;
+static bool held, track, hideWater, countJobs, failOnce;
 static unsigned horizonAhead, closeJobs;
 // Each aligned square owns a contiguous interval in Morton order. Check the
 // entire cut for overlaps without materializing every chunk on the globe.
@@ -109,7 +109,7 @@ FarStatus FarQueuePatch(const FarPatch *p, FarLookup lookup, bool atlas, FarJob 
     assert(SurfaceAddressIsValid(p->origin));
     assert(p->origin.u % p->size == 0 && p->origin.v % p->size == 0);
     assert(p->size >= CHUNK_SIZE && p->step == p->size/16);
-    if (held) {
+    if (countJobs) {
         Vector3 point = FarPoint(p->origin.face,p->origin.u+p->size/2,p->origin.v+p->size/2,0);
         horizonAhead += p->size >= 128 && point.y > fabsf(point.z);
         closeJobs += p->size<=32;
@@ -122,6 +122,7 @@ FarStatus FarPublishPatch(FarPatch *p, FarJob **ticket, bool borderChanged)
     assert(*ticket == &job);
     if (held) return FAR_PENDING;
     *ticket = NULL;
+    if (failOnce) { failOnce=false; return FAR_FAILED; }
     if (borderChanged) return FAR_PENDING;
     if (!p->solid) samples++;
     SurfaceAddress mid = p->origin;
@@ -184,6 +185,7 @@ static ChunkRenderCoverageStats Prepare(void)
     }
     assert(!stats.farPending);
     assert(stats.farResident == stats.farPatches+1);
+    assert(stats.farPublished == stats.farResident);
     stats.farBuilt = total;
     assert(stats.farPatches && !stats.farMissing && samples-released == stats.farPatches+1);
     return stats;
@@ -424,24 +426,31 @@ static void TestAtlasFallback(void)
     unsigned oldReleased = released;
     shaderReady = false;
     ChunkRenderCoverageStats fallback = Prepare();
-    assert(fallback.farBuilt == first.farResident);
-    assert(released-oldReleased == first.farResident && !Prepare().farBuilt);
+    assert(fallback.farBuilt == first.farBuilt);
+    assert(fallback.farResident == first.farResident && fallback.farPublished == first.farPublished);
+    assert(released-oldReleased == first.farBuilt && !Prepare().farBuilt);
     // Float UVs remain valid after the shader recovers.
     shaderReady = true;
     assert(!Prepare().farBuilt);
     ResetSurfaceHorizon();
     assert(samples == released);
 
-    // Fail again with atlas jobs queued. None may publish after fallback.
-    held = true;
+    // Fail during refinement, with the first cover visible and jobs queued.
     ChunkRenderCoverageStats waiting = {0};
-    PrepareView(&waiting);
-    assert(waiting.farTickets && !waiting.farBuilt);
+    for (int i=0; i<8 && !waiting.farPublished; ++i) {
+        waiting=(ChunkRenderCoverageStats){0};
+        PrepareView(&waiting);
+    }
+    assert(waiting.farPublished && waiting.farTickets);
+    oldReleased = released;
     unsigned oldCancelled = cancelled;
     shaderReady = false;
-    held = false;
-    assert(Prepare().farBuilt == first.farResident);
+    ChunkRenderCoverageStats rebuilding = {0};
+    PrepareView(&rebuilding);
+    assert(!rebuilding.farPublished && !rebuilding.farBuilt && rebuilding.farTickets);
+    assert(released-oldReleased == waiting.farPublished);
     assert(cancelled-oldCancelled == waiting.farTickets);
+    assert(Prepare().farBuilt == first.farBuilt);
     ResetSurfaceHorizon();
     assert(samples == released);
 }
@@ -456,7 +465,8 @@ static void TestUploadBudgets(void)
         generation++;
         ChunkRenderCoverageStats stats = {0};
         PrepareView(&stats);
-        assert(!stats.farBuilt && stats.farTickets == 256);
+        assert(!stats.farBuilt && !stats.farPublished);
+        assert(stats.farTickets == stats.farPending && stats.farTickets <= 256);
         uint64_t bytesPerTile = stats.farCpuTileBytes / stats.farResident;
         stats = (ChunkRenderCoverageStats){0};
         PrepareView(&stats);
@@ -480,6 +490,64 @@ static void TestUploadBudgets(void)
     }
 }
 
+// A pilot arriving above the ocean has no live columns to hide missing
+// leaves. Verify both sides of a face edge throughout the first refinement.
+static void TestColdArrival(void)
+{
+    ConfigureSurfaceHorizon(2048,2);
+    generation++;
+    owner.deferred=true;
+    SurfaceAddress origin={0,0,12,SURFACE_FACE_BLOCKS/2,0};
+    Vector2 map;
+    assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection(origin),&map));
+    camera=(Camera3D){.position={map.x,1680,map.y},.target={map.x+1,1680,map.y}};
+    unsigned first=0;
+    // A failed upload on the first batch must retry without revealing a gap.
+    failOnce=true;
+    for (int tick=0; tick<100; ++tick) {
+        SurfaceDrawView view=SurfaceDrawFromCamera(camera,0,0,true);
+        ChunkRenderCoverageStats stats={0};
+        PrepareSurfaceHorizon(&view,NULL,0,INFINITY,&stats);
+        coveredCount=0;
+        track=true;
+        DrawSurfaceHorizon(false,WHITE,&stats);
+        track=false;
+        DrawSurfaceHorizon(true,WHITE,&stats);
+        assert(stats.farMissing==(tick==1) && stats.farBuilt<=stats.farUploadLimit);
+        if (stats.farMissing) assert(!stats.farPublished && stats.farTickets);
+        if (!stats.farPublished) {
+            assert(!first && stats.farPending && !stats.farDraws && !stats.farWater);
+            continue;
+        }
+        if (!first) {
+            first=stats.farPublished;
+            assert(stats.farPending && first<stats.farPatches);
+            origin=SurfaceAddressOffset(origin,-24,0,0);
+            assert(origin.face==4);
+            assert(SurfaceMapCoordinatesFromDirection(SurfaceAddressDirection(origin),&map));
+            camera.position=(Vector3){map.x,1680,map.y};
+            camera.target=(Vector3){map.x+1,1680,map.y};
+            held=true;
+        } else if (held) {
+            assert(first==stats.farPublished && !stats.farBuilt && stats.farPending);
+            held=false;
+        }
+        assert(stats.farDraws && stats.farWater);
+        qsort(covered,coveredCount,sizeof(*covered),CompareIntervals);
+        for (size_t i=1; i<coveredCount; ++i) assert(covered[i-1].end<=covered[i].start);
+        for (int u=-16; u<=16; ++u) for (int v=-16; v<=16; ++v) {
+            SurfaceAddress cell=SurfaceAddressOffset(origin,u*CHUNK_SIZE,v*CHUNK_SIZE,0);
+            assert(Covered(cell.face,cell.u/CHUNK_SIZE,cell.v/CHUNK_SIZE));
+        }
+        if (!stats.farPending) {
+            assert(stats.farPublished==stats.farResident && stats.farPublished>first);
+            ResetSurfaceHorizon();
+            return;
+        }
+    }
+    assert(false);
+}
+
 int main(void)
 {
     TestDetachedBedClearance();
@@ -490,24 +558,53 @@ int main(void)
     for (int h=0; h<1500; ++h)
         assert(SurfaceLiveRadius(h) >= SurfaceLiveRadius(h+1));
     held = true;
+    countJobs = true;
     camera.target=(Vector3){0,0,1};
+    unsigned initialTickets = 0;
     for (int i = 0; i < 3; i++) {
         ChunkRenderCoverageStats waiting = {0};
         PrepareView(&waiting);
-        assert(waiting.farPending == waiting.farPatches+1 && waiting.farPending > 256);
+        assert(waiting.farPending == waiting.farPatches+1 && waiting.farPending <= 256);
         assert(!waiting.farBuilt && !waiting.farMissing);
-        assert(waiting.farTickets == 256 && !waiting.farGpuVertexBytes);
+        assert(waiting.farTickets == waiting.farPending && !waiting.farGpuVertexBytes);
+        assert(!waiting.farPublished);
+        initialTickets=waiting.farTickets;
         assert(waiting.farCpuTileBytes >= waiting.farResident * sizeof(FarPatch));
     }
     // The initial queue must contain both a northern skyline and close
     // replacements even before workers have completed their first job.
-    assert(horizonAhead>=32 && closeJobs>=8);
+    assert(horizonAhead>=16 && closeJobs>=8);
     generation++;
     held = false;
+    ChunkRenderCoverageStats preview = {0};
+    for (int i=0; i<8 && !preview.farPublished; i++) {
+        preview=(ChunkRenderCoverageStats){0};
+        horizonAhead=closeJobs=0;
+        PrepareView(&preview);
+        assert(!preview.farMissing && preview.farBuilt <= preview.farUploadLimit);
+        if (!preview.farPublished) {
+            DrawSurfaceHorizon(false, WHITE, &preview);
+            DrawSurfaceHorizon(true, WHITE, &preview);
+            assert(!preview.farDraws && !preview.farWater && preview.farPending);
+        }
+    }
+    assert(cancelled == initialTickets);
+    assert(preview.farPublished == initialTickets && preview.farTickets == 256);
+    assert(preview.farPending > 256 && preview.farPatches > preview.farPublished);
+    assert(horizonAhead>=32 && closeJobs>=8);
+    countJobs=false;
+    held=true;
+    ChunkRenderCoverageStats paused={0};
+    PrepareView(&paused);
+    DrawSurfaceHorizon(false, WHITE, &paused);
+    DrawSurfaceHorizon(true, WHITE, &paused);
+    assert(paused.farPublished == initialTickets && paused.farPublished == paused.farDraws+1);
+    assert(paused.farDraws == paused.farWater && !paused.farBuilt && paused.farPending);
+    held=false;
+    draws=0;
     ChunkRenderCoverageStats a = Prepare();
-    assert(cancelled == 256);
     assert(a.farUploadLimit == 96 && a.farUploadBudgetUs == 3000);
-    assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == a.farPatches+1);
+    assert(a.farRange == 2048 && a.farQuality == 2 && a.farBuilt == paused.farPending);
     DrawSurfaceHorizon(false, WHITE, &a);
     DrawSurfaceHorizon(true, WHITE, &a);
     assert(a.farDraws == a.farPatches && a.farWater == a.farDraws && draws == 2*a.farDraws);
@@ -525,7 +622,8 @@ int main(void)
     assert(landOnly.farDraws == a.farDraws && !landOnly.farWater);
     hideWater = false;
     unsigned stable = lookups;
-    assert(!Prepare().farBuilt && !released && lookups == stable);
+    unsigned previousReleases = released;
+    assert(!Prepare().farBuilt && released == previousReleases && lookups == stable);
     // Hold every new child. Refining the same terrain must keep the
     // previous cut drawable for both passes until the group is ready.
     held = true;
@@ -615,10 +713,12 @@ int main(void)
     TestShelfBackup();
     TestSpaceProjection();
     TestOrbitHandoff();
-    free(covered);
     ResetSurfaceHorizon();
     assert(samples == released);
     TestAtlasFallback();
     TestUploadBudgets();
+    TestColdArrival();
+    free(covered);
+    assert(samples == released);
     puts("render horizon tests passed");
 }

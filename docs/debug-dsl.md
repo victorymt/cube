@@ -913,6 +913,7 @@ Runtime values are sampled when an expression is evaluated:
 | `render.coverage.far_upload_bytes` | number | Terrain and water vertex bytes successfully published this frame |
 | `render.coverage.far_tickets` | number | Outstanding worker tickets, including completed jobs waiting for upload |
 | `render.coverage.far_resident` | number | Allocated remote tiles, including standby tiles under live columns and both sets during replacement |
+| `render.coverage.far_published` | number | Tiles in the last complete terrain cover, including standby and offscreen tiles. Zero until a complete set can be drawn. |
 | `render.coverage.far_cpu_tile_bytes` | number | Resident tile structures with inline samples and any retained CPU vertex arrays. Excludes tree nodes, worker buffers and raylib metadata allocations |
 | `render.coverage.far_gpu_vertex_bytes` | number | Resident terrain and water vertex buffer payloads, including offscreen models. Excludes driver overhead, textures and other passes |
 | `render.coverage.far_pending` | number | Remote tiles waiting for sampling, meshing or upload, including hidden replacements under exact columns. Wait for zero with `far_patches > 0` before comparing settled views. |
@@ -1178,6 +1179,21 @@ independently of the graphics menu. Each screenshot report records the
 budget, resident bytes and `far_cached` sample provenance together. Compare
 settled views with zero tickets and zero pending tiles. A retained tile can
 keep its cache provenance across a preset change.
+
+The [first terrain replay](visual/planet-first-cover.dsl) captures a new world,
+a jump above the coast, and a reload. Homeworld displays the terrain progress
+bar while the first set is incomplete. At the default range it first builds
+a coarser set from the same ground, cave and ocean samples, keeping the
+ground beneath the camera detailed. It then refines in the background.
+`render.coverage.far_published > 0` indicates a complete set is available
+even while `far_pending` is positive. A jump beyond the previous coverage
+or a new world can clear that set. Crossing a cube edge keeps it.
+`stream.surface_ready` only tests local terrain around the player.
+`far_missing` counts failures in this frame and can be zero during startup.
+Run `python3 tests/test_planet_first_cover_e2e.py` to use an empty cache,
+check the sea and shelf faces in the captures and match them against each
+published frame. Pass a run directory recorded with `--trace-frames` to
+check existing captures.
 
 `render lod delay FRAMES` exercises the normal Homeworld `final` pass. A value
 from 1 through 36000 requests a rebuild on one ready exact column beyond 30

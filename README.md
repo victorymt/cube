@@ -90,6 +90,8 @@ During assisted descent, press `X` once to cancel and brake. Press again to star
 
 On spherical Homeworld, cruise is limited to 280 m/s below 11 km. Higher up it grows to 3,200 m/s. In the standard explorer, allow about 234 m to stop at 150 m/s. The approach panel scans up to 64 m ahead, so start braking early. Cruise follows your view. Leave room for the wings when you approach a pier. At 400 km the game switches to star system coordinates and cancels cruise.
 
+When you enter Homeworld, a terrain progress bar stays up until a complete first view is ready. Distant hills, caves and shorelines continue to gain detail as you explore.
+
 ## Saves
 
 `F5` saves the world, `F9` loads it and `F8` toggles autosave every 60 seconds. The game also saves on quit. **Back up your world before starting another one in the same directory.** The seed recreates the terrain. It does not restore edits.

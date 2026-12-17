@@ -424,6 +424,7 @@ static void TestDebugReport(void)
     assert(strstr(contents, "render.coverage.landscape_monuments=0\n"));
     assert(strstr(contents, "render.coverage.live_pending=0\n"));
     assert(strstr(contents, "render.coverage.far_pending=0\n"));
+    assert(strstr(contents, "render.coverage.far_published=0\n"));
     assert(strstr(contents, "render.coverage.far_upload_limit=64\n"));
     assert(strstr(contents, "render.coverage.far_upload_budget_us=2000\n"));
     assert(strstr(contents, "render.coverage.far_upload_bytes=7296\n"));

@@ -304,6 +304,7 @@ bool GameDebugRenderDslResolve(GameRuntime *game, const char *name,
         RENDER_COVERAGE_NUMBER("far_upload_bytes", coverage.farUploadBytes);
         RENDER_COVERAGE_NUMBER("far_tickets", coverage.farTickets);
         RENDER_COVERAGE_NUMBER("far_resident", coverage.farResident);
+        RENDER_COVERAGE_NUMBER("far_published", coverage.farPublished);
         RENDER_COVERAGE_NUMBER("far_cpu_tile_bytes", coverage.farCpuTileBytes);
         RENDER_COVERAGE_NUMBER("far_gpu_vertex_bytes", coverage.farGpuVertexBytes);
         RENDER_COVERAGE_NUMBER("far_pending", coverage.farPending);

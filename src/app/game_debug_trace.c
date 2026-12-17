@@ -267,6 +267,7 @@ static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
         "\"live_missing\":%llu,"
         "\"live_duplicates\":%llu,"
         "\"far_patches\":%llu,"
+        "\"far_published\":%llu,"
         "\"far_pending\":%llu,"
         "\"far_missing\":%llu,"
         "\"monument_parts\":%llu,"
@@ -288,6 +289,7 @@ static void TraceFlight(TraceBuffer *buffer, const GameRuntime *game)
         (unsigned long long)coverage.liveMissing,
         (unsigned long long)coverage.liveDuplicates,
         (unsigned long long)coverage.farPatches,
+        (unsigned long long)coverage.farPublished,
         (unsigned long long)coverage.farPending,
         (unsigned long long)coverage.farMissing,
         (unsigned long long)coverage.monumentParts,

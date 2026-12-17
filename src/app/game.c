@@ -1093,6 +1093,7 @@ static void GameEndDrawing(GameRuntime *game, GameFrameView *frame)
         frame->debugEndDrawingMainCpuMs =
             GameDebugTraceMainCpuNowMs() - endCpuStarted;
     }
+    PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }
 
 static void GameRenderPanels(GameRuntime *game)
@@ -1116,8 +1117,9 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
         ShipHudState shipHud = { 0 };
         float shipSpeed = GameBuildShipHud(game, &shipHud, shipHudSystem, sizeof(shipHudSystem));
         GameRenderEnvironmentOverlays(game, frame, &shipHud, &orbit);
+        bool arriving = DrawTerrainArrival();
         if (!game->hideHud) {
-            GameRenderHud(game, frame, shipSpeed);
+            if (!arriving) GameRenderHud(game, frame, shipSpeed);
             GameRenderPanels(game);
             GameRenderPauseOverlay(game);
             GamePluginsRender(game, frame ? frame->dt : 0.0f);
@@ -1126,7 +1128,6 @@ static void GameRenderFrame(GameRuntime *game, GameFrameView *frame)
         PerfMarkDrawStageComplete(PERF_STAGE_SCENE_AND_UI);
     }
     GameEndDrawing(game, frame);
-    PerfMarkDrawStageComplete(PERF_STAGE_END_DRAWING);
 }
 static bool GameUpdateControls(GameRuntime *game, bool landingSkipPressed, float dt)
 {
